@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  server:
+    build: .
+    restart: on-failure
+    ports:
+      - "5001:5001"
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./blnk.json:/blnk.json
+      - ./ui:/ui
+    environment:
+      - OUTBOUND_HOST_PORT=service-b:8082
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317
+      - OTEL_EXPORTER_OTLP_INSECURE=true
+
+  worker:
+    build: .
+    restart: on-failure
+    entrypoint: [ "./blnk", "workers"]
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./blnk.json:/blnk.json
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
+
+  migration:
+    build: .
+    entrypoint: [ "./blnk", "migrate","up" ]
+    depends_on:
+      - postgres
+    volumes:
+      - ./blnk.json:/blnk.json
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
+
+  redis:
+    image: redis:7.2.4
+    ports:
+      - "6379:6379"
+
+  postgres:
+    image: postgres:latest
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: blnk
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-U", "postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+volumes:
+  pg_data:
