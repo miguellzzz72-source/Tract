@@ -35,7 +35,6 @@ Tract is a financial ledger platform that allows users to build financial produc
 }
 ```
 
-
 | Property | Description |
 | ------ | ------ |
 | port | preferred port number for the server. default is  ```4300``` |
@@ -46,9 +45,13 @@ Tract is a financial ledger platform that allows users to build financial produc
 | data_source.name | Name of preferred database. Tract currently supports a couple of databases. |
 | data_source.name | DNS of database|
 
+### Databases
 | Data Base | Support |
 | ------ | ------ |
 | Postgres | ✅ |
 | MYSQL | ✅ |
 | MongoDB | ✅ |
 | Redis | ✅ |
+
+
+## Create Config file
