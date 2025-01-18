@@ -1,9 +1,0 @@
-{
-  "port": "4100",
-  "project_name": "Tract",
-  "default_currency": "NGN",
-  "data_source": {
-    "name": "MONGO",
-    "dns":""
-  }
-}
