@@ -44,7 +44,7 @@ Tract is a financial ledger tool that enables you build financial products easil
 | data_source.name | Name of preferred database. Tract currently supports a couple of databases. |
 | data_source.name | DNS of database|
 
-### Databases
+## Supported Databases
 | Data Base | Support |
 | ------ | ------ |
 | Postgres | ✅ |
@@ -74,7 +74,7 @@ $ git clone https://github.com/miguellzzz72-source/tract && cd tract
 $ make build
 ```
 
-## Accessing Tract
+## Get Started Tract
 Tract is a RESTful server. It exposes interact with your tract server. The API exposes the following endpoints
 
 ### Create ledger ```POST```
