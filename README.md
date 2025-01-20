@@ -74,8 +74,8 @@ $ git clone https://github.com/miguellzzz72-source/tract && cd tract
 $ make build
 ```
 
-## Get Started Tract
-Tract is a RESTful server. It exposes interact with your tract server. The API exposes the following endpoints
+## Get Started with Saiffu
+Tract is a RESTFUL server. It exposes interact with your tract server. The API exposes the following endpoints
 
 ### Create ledger ```POST```
 ```/ledgers```
