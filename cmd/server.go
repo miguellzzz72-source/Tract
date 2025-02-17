@@ -1,11 +1,11 @@
 package main
 
 import (
-	"fmt"
 	"log"
-	"net/http"
 
+	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/ledger"
 	"github.com/spf13/cobra"
 )
 
@@ -18,12 +18,10 @@ func serverCommands() *cobra.Command {
 			if err != nil {
 				log.Fatalf("Error getting config: %v\n", err)
 			}
-			log.Printf("server running on port %s", cfg.Port)
-			err = http.ListenAndServe(fmt.Sprintf(":%s", cfg.Port), nil)
-			if err != nil {
-				panic(err)
-			}
 
+			api := api.NewAPI(ledger.NewLedger()).Router()
+
+			api.Run(":" + cfg.Port)
 		},
 	}
 

@@ -5,7 +5,10 @@ import (
 	"log"
 	"time"
 
-	"github.com/joho/godotenv"
+	"go.mongodb.org/mongo-driver/bson"
+
+	"github.com/miguellzzz72-source/tract"
+
 	"github.com/sirupsen/logrus"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -13,8 +16,7 @@ import (
 
 //TODO validate db dns format and ensure it's a mongodb dns
 
-func connect(dns string) *mongo.Client {
-	godotenv.Load()
+func connectMongo(dns string) *mongo.Client {
 	if dns == "" {
 		dns = "mongodb://localhost:27017"
 	}
@@ -41,6 +43,75 @@ type mongoDataSource struct {
 	conn *mongo.Client
 }
 
+func (m mongoDataSource) getCollection(db, collection string) *mongo.Collection {
+	return m.conn.Database(db).Collection(collection)
+}
+
 func newMongoDataSource(dns string) DataSource {
-	return &mongoDataSource{conn: connect(dns)}
+	return &mongoDataSource{conn: connectMongo(dns)}
+}
+
+func (m mongoDataSource) CreateLedger(ledger tract.Ledger) (tract.Ledger, error) {
+	coll := m.getCollection("tract", "ledgers")
+
+	_, err := coll.InsertOne(context.Background(), ledger)
+
+	if err != nil {
+		return tract.Ledger{}, err
+	}
+
+	return ledger, nil
+}
+
+func (m mongoDataSource) CreateBalance(balance tract.Balance) (tract.Balance, error) {
+	coll := m.getCollection("tract", "balances")
+
+	_, err := coll.InsertOne(context.Background(), balance)
+
+	if err != nil {
+		return tract.Balance{}, err
+	}
+
+	return balance, nil
+}
+
+func (m mongoDataSource) RecordTransaction(transaction tract.Transaction) (tract.Transaction, error) {
+	coll := m.getCollection("tract", "transactions")
+
+	_, err := coll.InsertOne(context.Background(), transaction)
+
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	return transaction, nil
+}
+
+func (m mongoDataSource) GetLedger(LedgerID string) (tract.Ledger, error) {
+	coll := m.getCollection("tract", "ledgers")
+
+	var ledger tract.Ledger
+
+	err := coll.FindOne(context.Background(), bson.M{"id": LedgerID}).Decode(&ledger)
+	if err != nil {
+		return tract.Ledger{}, err
+	}
+
+	return ledger, nil
+}
+
+func (m mongoDataSource) GetBalance(BalanceID string) (tract.Balance, error) {
+	panic("")
+}
+
+func (m mongoDataSource) GetTransaction(TransactionID string) (tract.Transaction, error) {
+	panic("")
+}
+
+func (p mongoDataSource) GetTransactionByRef(reference string) (tract.Transaction, error) {
+	panic("")
+}
+
+func (p mongoDataSource) UpdateBalance(balanceID string, update tract.BalanceUpdate) (tract.BalanceUpdate, error) {
+	panic("")
 }
