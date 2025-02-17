@@ -209,7 +209,7 @@ Tract is a RESTFUL server. It exposes interaction with your Tract server. The ap
 | MongoDB | ✅ |
 | Redis | ✅ |
 
-##Create Ledger
+## Create Ledger
 ```shell
 curl --location --request POST 'localhost:4100/ledger' \
 --header 'Content-Type: application/json' \
