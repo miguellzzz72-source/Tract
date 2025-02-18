@@ -207,7 +207,7 @@ Tract is a RESTFUL server. It exposes interaction with your Tract server. The ap
 | Postgres | ✅ |
 | MYSQL | ✅ |
 | MongoDB | ✅ |
-| Redis | ✅ |
+| Redis | ⌛  |
 
 ## Create Ledger
 ```shell
