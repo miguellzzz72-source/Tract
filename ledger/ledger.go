@@ -2,7 +2,7 @@ package ledger
 
 import (
 	"errors"
-	"fmt"
+	"log"
 	"time"
 
 	"github.com/miguellzzz72-source/tract"
@@ -51,7 +51,7 @@ func (l ledger) CreateLedger(ledger tract.Ledger) (tract.Ledger, error) {
 	ledger.Created = time.Now().UnixNano()
 
 	currentLedger, err := l.datasource.GetLedger(ledger.ID)
-	fmt.Println(currentLedger, err)
+	log.Println(currentLedger, err)
 	if currentLedger.ID != "" {
 		return tract.Ledger{}, errors.New("ledger id already in use")
 	}
@@ -63,7 +63,7 @@ func (l ledger) CreateBalance(balance tract.Balance) (tract.Balance, error) {
 	balance.Created = time.Now().UnixNano()
 
 	//todo validateBalanceBefore creation. Prevent Duplicate
-	//unique ids + currency + tag
+
 	return l.datasource.CreateBalance(balance)
 }
 
@@ -72,23 +72,23 @@ func (l ledger) RecordTransaction(transaction tract.Transaction) (tract.Transact
 	transaction.Created = time.Now().UnixNano()
 	err := l.verifyTransactionRef(transaction.Reference)
 	if err != nil {
-		fmt.Println("verify ref error", err)
+		log.Println("verify ref error", err)
 	}
 	transaction, err = l.datasource.RecordTransaction(transaction)
 	if err != nil {
 		go l.writeToDisk(transaction)
-		fmt.Println("record transaction error", err)
+		log.Println("record transaction error", err)
 		return tract.Transaction{}, err
 	}
 
 	_, err = l.datasource.GetLedger(transaction.LedgerID)
 	if err != nil {
-		fmt.Println("get ledger error", err)
+		log.Println("get ledger error", err)
 	}
 
 	balance, err := l.validateBalance(&transaction)
 	if err != nil {
-		fmt.Println("valdidate balance error", err)
+		log.Println("valdidate balance error", err)
 	}
 
 	balanceUpdate := tract.BalanceUpdate{ModificationRef: transaction.ID, DebitBalance: balance.DebitBalance, CreditBalance: balance.CreditBalance, Balance: balance.Balance}
@@ -96,7 +96,7 @@ func (l ledger) RecordTransaction(transaction tract.Transaction) (tract.Transact
 
 	_, err = l.datasource.UpdateBalance(transaction.BalanceID, balanceUpdate)
 	if err != nil {
-		fmt.Println("update balance error", err)
+		log.Println("update balance error", err)
 	}
 	return transaction, nil
 }

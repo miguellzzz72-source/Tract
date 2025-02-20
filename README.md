@@ -182,11 +182,20 @@ Tract is a RESTFUL server. It exposes interaction with your Tract server. The ap
 ```json
 {
   "port": "4100",
-  "project_name": "MyWallet",
+  "project_name": "Payme",
   "default_currency": "NGN",
   "data_source": {
-    "name": "MONGO",
-    "dns":""
+    "name": "POSTGRES",
+    "dns":"postgres://postgres:@localhost:5432/tract?sslmode=disable"
+  },
+  "notification": {
+    "slack": {
+      "webhook_url": ""
+    },
+    "webhook": {
+      "url": "",
+      "headers": {}
+    }
   }
 }
 ```
