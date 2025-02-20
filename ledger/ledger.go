@@ -2,8 +2,11 @@ package ledger
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
@@ -47,6 +50,7 @@ func (l ledger) validateBalance(transaction *tract.Transaction) (tract.Balance, 
 
 	return balance, nil
 }
+
 func (l ledger) CreateLedger(ledger tract.Ledger) (tract.Ledger, error) {
 	ledger.Created = time.Now().UnixNano()
 
@@ -70,25 +74,31 @@ func (l ledger) CreateBalance(balance tract.Balance) (tract.Balance, error) {
 func (l ledger) RecordTransaction(transaction tract.Transaction) (tract.Transaction, error) {
 	//TODO Roll back operations, create transaction, update balance. if update balance fails roll back create transaction
 	transaction.Created = time.Now().UnixNano()
-	err := l.verifyTransactionRef(transaction.Reference)
-	if err != nil {
-		log.Println("verify ref error", err)
+	transaction.ID = fmt.Sprintf("trans_%s", uuid.New().String())
+
+	transactionData, err := l.GetTransactionByRef(transaction.Reference)
+	if transactionData.ID != "" {
+		return tract.Transaction{}, errors.New("reference already used")
 	}
+
+	balance, err := l.validateBalance(&transaction)
+	if err != nil {
+		log.Println("validate balance error", err)
+		return tract.Transaction{}, err
+	}
+
+	_, err = l.datasource.GetLedger(balance.LedgerID)
+	if err != nil {
+		log.Println("get ledger error", err)
+		return tract.Transaction{}, err
+	}
+
+	transaction.LedgerID = balance.LedgerID
 	transaction, err = l.datasource.RecordTransaction(transaction)
 	if err != nil {
 		go l.writeToDisk(transaction)
 		log.Println("record transaction error", err)
 		return tract.Transaction{}, err
-	}
-
-	_, err = l.datasource.GetLedger(transaction.LedgerID)
-	if err != nil {
-		log.Println("get ledger error", err)
-	}
-
-	balance, err := l.validateBalance(&transaction)
-	if err != nil {
-		log.Println("valdidate balance error", err)
 	}
 
 	balanceUpdate := tract.BalanceUpdate{ModificationRef: transaction.ID, DebitBalance: balance.DebitBalance, CreditBalance: balance.CreditBalance, Balance: balance.Balance}
