@@ -129,14 +129,14 @@ func (p relationalDB) GetTransactionByRef(reference string) (tract.Transaction, 
 	return transaction, nil
 }
 
-func (p relationalDB) UpdateBalance(balanceID string, update tract.BalanceUpdate) (tract.BalanceUpdate, error) {
+func (p relationalDB) UpdateBalance(balanceID string, update tract.Balance) (tract.Balance, error) {
 	_, err := p.orm.NewUpdate().
 		Model(&update).
 		Where("id = ?", balanceID).
 		Exec(context.Background())
 
 	if err != nil {
-		return tract.BalanceUpdate{}, err
+		return tract.Balance{}, err
 	}
 
 	return update, nil

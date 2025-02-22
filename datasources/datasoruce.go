@@ -16,7 +16,7 @@ type DataSource interface {
 	GetBalance(BalanceID string) (tract.Balance, error)
 	GetTransaction(TransactionID string) (tract.Transaction, error)
 	GetTransactionByRef(reference string) (tract.Transaction, error)
-	UpdateBalance(balanceID string, update tract.BalanceUpdate) (tract.BalanceUpdate, error)
+	UpdateBalance(balanceID string, update tract.Balance) (tract.Balance, error)
 }
 
 func NewDataSource(configuration *config.Configuration) DataSource {

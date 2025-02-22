@@ -101,17 +101,52 @@ func (m mongoDataSource) GetLedger(LedgerID string) (tract.Ledger, error) {
 }
 
 func (m mongoDataSource) GetBalance(BalanceID string) (tract.Balance, error) {
-	panic("")
+	coll := m.getCollection("tract", "balances")
+
+	var balance tract.Balance
+
+	err := coll.FindOne(context.Background(), bson.M{"id": BalanceID}).Decode(&balance)
+	if err != nil {
+		return tract.Balance{}, err
+	}
+
+	return balance, nil
 }
 
 func (m mongoDataSource) GetTransaction(TransactionID string) (tract.Transaction, error) {
-	panic("")
+	coll := m.getCollection("tract", "transactions")
+
+	var transaction tract.Transaction
+
+	err := coll.FindOne(context.Background(), bson.M{"id": TransactionID}).Decode(&transaction)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	return transaction, nil
 }
 
-func (p mongoDataSource) GetTransactionByRef(reference string) (tract.Transaction, error) {
-	panic("")
+func (m mongoDataSource) GetTransactionByRef(reference string) (tract.Transaction, error) {
+	coll := m.getCollection("tract", "transactions")
+
+	var transaction tract.Transaction
+
+	err := coll.FindOne(context.Background(), bson.M{"reference": reference}).Decode(&transaction)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	return transaction, nil
 }
 
-func (p mongoDataSource) UpdateBalance(balanceID string, update tract.BalanceUpdate) (tract.BalanceUpdate, error) {
-	panic("")
+func (m mongoDataSource) UpdateBalance(balanceID string, update tract.Balance) (tract.Balance, error) {
+	coll := m.getCollection("tract", "balances")
+
+	err := coll.FindOneAndUpdate(context.Background(), bson.M{"id": balanceID}, bson.M{"$set": update}).Decode(&update)
+
+	if err != nil {
+		return tract.Balance{}, err
+	}
+
+	return update, nil
 }
