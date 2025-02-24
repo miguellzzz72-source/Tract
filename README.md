@@ -1,3 +1,5 @@
+![example workflow](https://github.com/miguellzzz72-source/tract/actions/workflows/go.yml/badge.svg)
+
 # Intro
 
 Tract is an open-source financial ledger server that enables you build financial products easily.
