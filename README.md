@@ -1,4 +1,5 @@
-![example workflow](https://github.com/miguellzzz72-source/tract/actions/workflows/go.yml/badge.svg)
+![Buil and Test](https://github.com/miguellzzz72-source/tract/actions/workflows/go.yml/badge.svg)
+![Deploy To Docker](https://github.com/miguellzzz72-source/tract/actions/workflows/docker-publish.yml/badge.svg)
 
 # Intro
 
@@ -158,12 +159,7 @@ Fault tolerance is a key aspect of any system design, as it helps ensure that th
 
 ## Option 1: Docker Image
 ```bash
-$ docker run \
-	-p 5005:5005 \
-	--name tract \
-    --network=host \
-	-v `pwd`/tract.json:/tract.json \
-	docker.cloudsmith.io/tract/tract:latest
+$ docker run -v `pwd`/tract.json:/tract.json -p 4300:4100 miguellzzz72-source/tract:latest
 ```
 
 ## Option 2: Building from source

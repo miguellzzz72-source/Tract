@@ -15,6 +15,9 @@ test:
 build:
 	go build -o ${PROJECT} ./cmd/*.go
 
+docker_run:
+	docker run -v `pwd`/tract.json:/tract.json -p 4300:4100 miguellzzz72-source/tract:main
+
 run:
 	./${PROJECT}
 
