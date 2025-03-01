@@ -22,7 +22,6 @@ func preRun(rootcmd *cobra.Command, args []string) {
 	if err == nil {
 		log.Println("config loaded ✅")
 	}
-	//wallets.NewWalletService()
 }
 
 func NewCLI() *wLite {

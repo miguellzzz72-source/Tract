@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/miguellzzz72-source/tract"
+	tract "github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/datasources"
 )
@@ -23,10 +23,6 @@ func NewLedger() *ledger {
 	}
 	dataSource := datasources.NewDataSource(configuration)
 	return &ledger{datasource: dataSource, config: configuration}
-}
-
-func (l ledger) verifyTransactionRef(reference string) error {
-	return nil
 }
 
 func (l ledger) writeToDisk(transaction tract.Transaction) {
@@ -68,12 +64,10 @@ func (l ledger) validateTransaction(transaction tract.Transaction) (tract.Balanc
 	} //ensures reference does not exist
 	balance, err := l.validateBalance(&transaction)
 	if err != nil {
-		log.Println("validate balance error", err)
 		return tract.Balance{}, err
 	} //ensures balance exist
 	_, err = l.datasource.GetLedger(balance.LedgerID)
 	if err != nil {
-		log.Println("get ledger error", err)
 		return tract.Balance{}, err
 	} //ensure ledger exist
 
@@ -88,7 +82,6 @@ func (l ledger) recordTransaction(LedgerID string, transaction tract.Transaction
 	transaction, err := l.datasource.RecordTransaction(transaction)
 	if err != nil {
 		go l.writeToDisk(transaction)
-		log.Println("record transaction error", err)
 		return err
 	}
 	return nil
@@ -106,7 +99,6 @@ func (l ledger) RecordTransaction(transaction tract.Transaction) (tract.Transact
 	}
 	_, err = l.datasource.UpdateBalance(transaction.BalanceID, balance)
 	if err != nil {
-		log.Println("update balance error", err)
 		return tract.Transaction{}, err
 	}
 	return transaction, nil

@@ -1,5 +1,5 @@
-![Buil and Test](https://github.com/miguellzzz72-source/tract/actions/workflows/go.yml/badge.svg)
-![Deploy To Docker](https://github.com/miguellzzz72-source/tract/actions/workflows/docker-publish.yml/badge.svg)
+![Buil and Test](https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml/badge.svg)
+![Deploy To Docker](https://github.com/miguellzzz72-source/Tract/actions/workflows/docker-publish.yml/badge.svg)
 
 # Intro
 
@@ -159,15 +159,15 @@ Fault tolerance is a key aspect of any system design, as it helps ensure that th
 
 ## Option 1: Docker Image
 ```bash
-$ docker run -v `pwd`/tract.json:/tract.json -p 4100:4100 miguellzzz72-source/tract:latest
+$ docker run -v `pwd`/Tract.json:/Tract.json -p 4100:4100 miguellzzz72-source/Tract:latest
 ```
 
 ## Option 2: Building from source
-To build tract from source code, you need:
+To build Tract from source code, you need:
 * Go [version 1.16 or greater](https://golang.org/doc/install).
 
 ```bash
-$ git clone https://github.com/miguellzzz72-source/tract && cd tract
+$ git clone https://github.com/miguellzzz72-source/Tract && cd Tract
 $ make build
 ```
 
@@ -184,7 +184,7 @@ Tract is a RESTFUL server. It exposes interaction with your Tract server. The ap
   "default_currency": "NGN",
   "data_source": {
     "name": "POSTGRES",
-    "dns":"postgres://postgres:@localhost:5432/tract?sslmode=disable"
+    "dns":"postgres://postgres:@localhost:5432/Tract?sslmode=disable"
   },
   "notification": {
     "slack": {

@@ -5,13 +5,14 @@ import (
 	"database/sql"
 	"log"
 
+	"github.com/miguellzzz72-source/tract"
+
 	"github.com/uptrace/bun/dialect/mssqldialect"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/uptrace/bun"
 
 	_ "github.com/go-sql-driver/mysql"
-	"github.com/miguellzzz72-source/tract"
 	_ "github.com/lib/pq"
 )
 

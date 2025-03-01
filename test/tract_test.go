@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/miguellzzz72-source/tract"
+	tract "github.com/miguellzzz72-source/tract"
 )
 
 func getBalanceMock(credit, debit, balance int64) tract.Balance {

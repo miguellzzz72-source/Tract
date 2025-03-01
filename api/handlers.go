@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/gin-gonic/gin"
-	"github.com/miguellzzz72-source/tract"
+	tract "github.com/miguellzzz72-source/tract"
 )
 
 type api struct {

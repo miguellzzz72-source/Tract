@@ -3,7 +3,7 @@ package datasources
 import (
 	"log"
 
-	"github.com/miguellzzz72-source/tract"
+	tract "github.com/miguellzzz72-source/tract"
 
 	"github.com/miguellzzz72-source/tract/config"
 )

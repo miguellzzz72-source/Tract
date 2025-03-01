@@ -12,7 +12,7 @@ import (
 func serverCommands() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "start wallet server",
+		Short: "start tract server",
 		Run: func(cmd *cobra.Command, args []string) {
 			cfg, err := config.Fetch()
 			if err != nil {
