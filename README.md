@@ -1,5 +1,6 @@
 ![Buil and Test](https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml/badge.svg)
 ![Deploy To Docker](https://github.com/miguellzzz72-source/Tract/actions/workflows/docker-publish.yml/badge.svg)
+![Linter](https://github.com/miguellzzz72-source/Tract/actions/workflows/lint.yml/badge.svg)
 
 # Intro
 
