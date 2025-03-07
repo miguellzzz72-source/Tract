@@ -3,9 +3,10 @@ package main
 import (
 	"log"
 
+	"github.com/miguellzzz72-source/tract/pkg"
+
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/ledger"
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +20,7 @@ func serverCommands() *cobra.Command {
 				log.Fatalf("Error getting config: %v\n", err)
 			}
 
-			api := api.NewAPI(ledger.NewLedger()).Router()
+			api := api.NewAPI(pkg.NewTract()).Router()
 
 			err = api.Run(":" + cfg.Port)
 

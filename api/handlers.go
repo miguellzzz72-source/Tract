@@ -2,14 +2,17 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"sync"
 
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/pkg"
+
 	"github.com/gin-gonic/gin"
-	tract "github.com/miguellzzz72-source/tract"
 )
 
 type api struct {
-	ledger tract.Service
+	tract   *pkg.Tract
 	router *gin.Engine
 }
 
@@ -21,14 +24,14 @@ func (a api) Router() *gin.Engine {
 	router.GET("/ledger/:id", a.GetLedger)
 	router.GET("/balance/:id", a.GetBalance)
 	router.GET("/transaction/:id", a.GetTransaction)
-
+	router.GET("/transaction/group/currency", a.GroupTransactionsByCurrency)
 	return a.router
 }
 
-func NewAPI(ledger tract.Service) *api {
+func NewAPI(tract *pkg.Tract) *api {
 	r := gin.Default()
 	gin.SetMode(gin.DebugMode)
-	return &api{ledger: ledger, router: r}
+	return &api{tract: tract, router: r}
 }
 
 func (a api) CreateLedger(c *gin.Context) {
@@ -37,7 +40,7 @@ func (a api) CreateLedger(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	resp, err := a.ledger.CreateLedger(ledger)
+	resp, err := a.tract.CreateLedger(ledger)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -52,7 +55,7 @@ func (a api) CreateBalance(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	resp, err := a.ledger.CreateBalance(balance)
+	resp, err := a.tract.CreateBalance(balance)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -70,7 +73,7 @@ func (a api) RecordTransaction(c *gin.Context) {
 	mutex := sync.Mutex{}
 
 	mutex.Lock()
-	resp, err := a.ledger.RecordTransaction(transaction)
+	resp, err := a.tract.RecordTransaction(transaction)
 	mutex.Unlock()
 
 	if err != nil {
@@ -89,7 +92,9 @@ func (a api) GetLedger(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.ledger.GetLedger(id)
+	idInt, _ := strconv.Atoi(id)
+
+	resp, err := a.tract.GetLedgerByID(int64(idInt))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -106,7 +111,9 @@ func (a api) GetBalance(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.ledger.GetBalance(id)
+	idInt, _ := strconv.Atoi(id)
+
+	resp, err := a.tract.GetBalance(int64(idInt))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -123,7 +130,18 @@ func (a api) GetTransaction(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.ledger.GetTransaction(id)
+	resp, err := a.tract.GetTransaction(id)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+func (a api) GroupTransactionsByCurrency(c *gin.Context) {
+
+	resp, err := a.tract.GroupTransactionsByCurrency()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
