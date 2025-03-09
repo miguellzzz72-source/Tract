@@ -10,10 +10,14 @@ type Tract struct {
 	config     *config.Configuration
 }
 
-func NewTract() *Tract {
+func NewTract() (*Tract, error) {
 	configuration, err := config.Fetch()
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
-	return &Tract{datasource: datasources.NewDataSource(configuration), config: configuration}
+	db, err := datasources.NewDataSource(configuration)
+	if err != nil {
+		return nil, err
+	}
+	return &Tract{datasource: db, config: configuration}, nil
 }
