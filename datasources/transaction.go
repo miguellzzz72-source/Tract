@@ -42,6 +42,10 @@ func (d datasource) RecordTransaction(txn tract.Transaction) (tract.Transaction,
 		metaDataJSON,
 	)
 
+	if err != nil {
+		return txn, err
+	}
+
 	return txn, nil
 }
 
