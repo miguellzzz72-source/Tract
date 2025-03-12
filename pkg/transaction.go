@@ -3,20 +3,88 @@ package pkg
 import (
 	"database/sql"
 	"errors"
+	"log"
+	"time"
+
+	"github.com/go-co-op/gocron"
+
+	config2 "github.com/miguellzzz72-source/tract/config"
+
+	"github.com/miguellzzz72-source/tract/datasources"
 
 	"github.com/miguellzzz72-source/tract"
+)
+
+const (
+	STATUS_SCHEDULED  = "SCHEDULED"
+	STATUS_QUEUED     = "QUEUED"
+	STATUS_SUCCESSFUL = "SUCCESSFUL"
 )
 
 func (l Tract) validateBlnCurrency(transaction *tract.Transaction) (tract.Balance, error) {
 	balance, err := l.datasource.GetBalanceByID(transaction.BalanceID)
 	if err != nil {
-		return *balance, err
+		return tract.Balance{}, err
 	}
 	if balance.Currency != transaction.Currency {
 		//todo write flagged transactions table
-		return *balance, errors.New("currency mismatch")
+		return tract.Balance{}, errors.New("currency mismatch")
 	}
 	return *balance, nil
+}
+
+func getQueueName() (string, error) {
+	conf, err := config2.Fetch()
+	if err != nil {
+		return "", err
+	}
+	return conf.ConfluentKafka.QueueName, nil
+}
+
+// ScheduleTransaction checks if the current transaction has a scheduled date. if it does it updates the tag to SCHEDULED and set the status to scheduled.
+func (l Tract) scheduleTransaction(transaction *tract.Transaction) error {
+	if transaction.ScheduledFor.Year() == 1 {
+		return nil
+	}
+	transaction.Status = STATUS_SCHEDULED
+	transaction.Tag = STATUS_SCHEDULED
+	transaction.SkipBalanceUpdate = true
+	return nil
+}
+
+// Helper function to get the opposite DRCR value
+func inverseDRCR(drcr string) string {
+	if drcr == "Debit" {
+		return "Credit"
+	}
+	return "Debit"
+}
+
+func (l Tract) applyBalanceToQueuedTransaction(transaction tract.Transaction) error {
+	//gets balance to apply transaction to
+	balance, err := l.datasource.GetBalanceByID(transaction.BalanceID)
+	if err != nil {
+		return err
+	}
+	//calculates new balances
+	err = l.applyTransactionToBalance(balance, &transaction)
+	if err != nil {
+		return err
+	}
+
+	//updates the transaction status from QUEUED to SUCCESSFUL
+	err = l.datasource.UpdateTransactionStatus(transaction.TransactionID, STATUS_SUCCESSFUL) //todo update the before and after for all balances
+	if err != nil {
+		return err
+
+	}
+	//updates balance in the db
+	err = l.datasource.UpdateBalance(balance)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (l Tract) validateTxnAndReturnBalance(transaction tract.Transaction) (tract.Balance, error) {
@@ -25,7 +93,7 @@ func (l Tract) validateTxnAndReturnBalance(transaction tract.Transaction) (tract
 		return tract.Balance{}, err
 	}
 
-	if errors.Is(err, nil) && txn.ID != 0 {
+	if errors.Is(err, nil) && txn.TransactionID != "" {
 		return tract.Balance{}, errors.New("reference already used")
 	}
 
@@ -33,6 +101,7 @@ func (l Tract) validateTxnAndReturnBalance(transaction tract.Transaction) (tract
 	if err != nil {
 		return tract.Balance{}, err
 	}
+
 	_, err = l.datasource.GetLedgerByID(balance.LedgerID)
 	if err != nil {
 		return tract.Balance{}, err
@@ -41,9 +110,16 @@ func (l Tract) validateTxnAndReturnBalance(transaction tract.Transaction) (tract
 	return balance, nil
 }
 
-func (l Tract) recordTransaction(LedgerID int64, transaction tract.Transaction) error {
-	transaction.LedgerID = LedgerID
+func (l Tract) recordTransaction(LedgerID string, transaction tract.Transaction) (tract.Transaction, error) {
 	transaction, err := l.datasource.RecordTransaction(transaction)
+	if err != nil {
+		return transaction, err
+	}
+	return transaction, nil
+}
+
+func (l Tract) applyTransactionToBalance(balance *tract.Balance, transaction *tract.Transaction) error {
+	err := balance.UpdateBalances(transaction)
 	if err != nil {
 		return err
 	}
@@ -56,27 +132,97 @@ func (l Tract) RecordTransaction(transaction tract.Transaction) (tract.Transacti
 		return tract.Transaction{}, err
 	}
 
-	err = balance.UpdateBalances(&transaction)
+	err = l.applyTransactionToBalance(&balance, &transaction)
 	if err != nil {
 		return tract.Transaction{}, err
 	}
 
-	balance.ModificationRef = transaction.ID //update the balance with the last transaction id that modified it.
-	err = l.recordTransaction(balance.LedgerID, transaction)
+	transaction.Status = STATUS_SUCCESSFUL
+
+	err = l.scheduleTransaction(&transaction) //checks if it's a scheduled transaction and updates the status to scheduled
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+	transaction, err = l.recordTransaction(balance.LedgerID, transaction)
 	if err != nil {
 		return tract.Transaction{}, err
 	}
 
-	err = l.datasource.UpdateBalance(&balance)
-	if err != nil {
-		return tract.Transaction{}, err
+	//if SkipBalanceUpdate is true it skips the db update leave the balance as it was before the transaction was processed.
+	//This is useful for when we want to store a transaction record but don't compute the balance. it's used in places like scheduling transactions
+	if !transaction.SkipBalanceUpdate {
+		err = l.datasource.UpdateBalance(&balance)
+		if err != nil {
+			return tract.Transaction{}, err
+		}
 	}
 
 	return transaction, nil
 }
 
+func (l Tract) QueueTransaction(transaction tract.Transaction) (tract.Transaction, error) {
+	_, err := l.validateTxnAndReturnBalance(transaction)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+	transaction.Status = STATUS_QUEUED
+	transaction.SkipBalanceUpdate = true                //does not apply transaction to the balance
+	transaction, err = l.RecordTransaction(transaction) //saves transaction to db
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+	go func() {
+		err = Enqueue(transaction) //send transaction to kafka
+		if err != nil {
+		}
+	}()
+
+	return transaction, nil
+}
+
+func (l Tract) ProcessTransactionFromQueue() {
+	messageChan := make(chan tract.Transaction)
+	go Dequeue(messageChan)
+	for {
+		transaction, ok := <-messageChan
+		if !ok {
+			log.Println("Message: No transaction from queue")
+		}
+
+		err := l.applyBalanceToQueuedTransaction(transaction)
+		if err != nil {
+			Enqueue(transaction) //requeue transaction due to error processing it.
+			return
+		}
+
+	}
+
+}
+
 func (l Tract) GetTransaction(TransactionID string) (tract.Transaction, error) {
 	return l.datasource.GetTransaction(TransactionID)
+}
+
+func (l Tract) GetScheduledTransaction() {
+	log.Println("Message: Fetching scheduled transactions...")
+	s := gocron.NewScheduler(time.UTC)
+	_, err := s.Every(5).Seconds().Do(func() {
+		transactions, err := l.datasource.GetScheduledTransactions()
+		if err != nil {
+			return
+		}
+		log.Printf("Message: Got %d scheduled transactions...", len(transactions))
+		for _, transaction := range transactions {
+			err = Enqueue(transaction) //send transaction to kafka
+			if err != nil {
+				log.Printf("Error: Error queuing scheduled transaction: %v", err)
+			}
+		}
+	})
+	if err != nil {
+		log.Printf("Error: Error starting scheduled transaction job: %v", err)
+	}
+	s.StartAsync()
 }
 
 func (l Tract) GetTransactionByRef(reference string) (tract.Transaction, error) {
@@ -91,4 +237,32 @@ func (l Tract) GroupTransactionsByCurrency() (map[string]struct {
 	TotalAmount int64 `json:"total_amount"`
 }, error) {
 	return l.datasource.GroupTransactionsByCurrency()
+}
+
+func (l Tract) RefundTransaction(transactionID string) (tract.Transaction, error) {
+	// Retrieve the original transaction by its ID
+	originalTxn, err := l.GetTransaction(transactionID)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	// Create a new inverse transaction with the opposite "drcr" value
+	refundTxn := tract.Transaction{
+		Tag:       "Refund",
+		Reference: datasources.GenerateUUIDWithSuffix("ref"),
+		Amount:    originalTxn.Amount, // Inverse amount
+		Currency:  originalTxn.Currency,
+		DRCR:      inverseDRCR(originalTxn.DRCR), // Function to get the opposite DRCR
+		LedgerID:  originalTxn.LedgerID,
+		BalanceID: originalTxn.BalanceID,
+		MetaData:  map[string]interface{}{"refunded_transaction_id": transactionID},
+	}
+
+	// Record the new inverse transaction
+	refundTxn, err = l.RecordTransaction(refundTxn)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	return refundTxn, nil
 }

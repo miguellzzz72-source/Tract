@@ -19,5 +19,9 @@ func NewTract() (*Tract, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tract{datasource: db, config: configuration}, nil
+
+	newTract := &Tract{datasource: db, config: configuration}
+	go newTract.ProcessTransactionFromQueue()
+	newTract.GetScheduledTransaction()
+	return newTract, nil
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/miguellzzz72-source/tract/pkg"
@@ -19,16 +20,15 @@ func serverCommands() *cobra.Command {
 			if err != nil {
 				log.Fatalf("Error getting config: %v\n", err)
 			}
-
+			fmt.Println(cfg.Port)
 			newTract, err := pkg.NewTract()
 			if err != nil {
 				log.Fatalf("Error creating tract: %v\n", err)
 			}
 			router := api.NewAPI(newTract).Router()
 			err = router.Run(":" + cfg.Port)
-
 			if err != nil {
-				panic(err)
+				log.Fatal(err)
 			}
 		},
 	}

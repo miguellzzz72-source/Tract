@@ -19,7 +19,7 @@ docker_run:
 	docker run -v `pwd`/tract.json:/tract.json -p 4300:4100 miguellzzz72-source/tract:main
 
 run:
-	./${PROJECT}
+	./${PROJECT} start
 
 build_run:
 	make build

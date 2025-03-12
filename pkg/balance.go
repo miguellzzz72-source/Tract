@@ -8,7 +8,7 @@ func (l Tract) CreateBalance(balance tract.Balance) (tract.Balance, error) {
 	return l.datasource.CreateBalance(balance)
 }
 
-func (l Tract) GetBalance(id int64) (*tract.Balance, error) {
+func (l Tract) GetBalance(id string) (*tract.Balance, error) {
 	return l.datasource.GetBalanceByID(id)
 }
 

@@ -12,6 +12,6 @@ func (l Tract) GetAllLedgers() ([]tract.Ledger, error) {
 	return l.datasource.GetAllLedgers()
 }
 
-func (l Tract) GetLedgerByID(id int64) (*tract.Ledger, error) {
+func (l Tract) GetLedgerByID(id string) (*tract.Ledger, error) {
 	return l.datasource.GetLedgerByID(id)
 }
