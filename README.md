@@ -261,7 +261,7 @@ Tract offers a powerful feature that allows you to schedule transactions for fut
 
 ## Option 1: Docker Image
 ```bash
-$ docker run -v `pwd`/Tract.json:/Tract.json -p 4100:4100 miguellzzz72-source/tract:latest
+$ docker run -v `pwd`/tract.json:/tract.json -p 4100:4100 miguellzzz72-source/tract:latest
 ```
 
 ## Option 2: Building from source
