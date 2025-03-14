@@ -3,6 +3,7 @@ package pkg
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -28,7 +29,7 @@ func (l Tract) validateBlnCurrency(transaction *tract.Transaction) (tract.Balanc
 	}
 	if balance.Currency != transaction.Currency {
 		//todo write flagged transactions table
-		return tract.Balance{}, errors.New("currency mismatch")
+		return tract.Balance{}, errors.New("transaction currency does not match the balance currency. Please ensure they are consistent")
 	}
 	return *balance, nil
 }
@@ -94,19 +95,13 @@ func (l Tract) validateTxnAndReturnBalance(transaction tract.Transaction) (tract
 	}
 
 	if errors.Is(err, nil) && txn.TransactionID != "" {
-		return tract.Balance{}, errors.New("reference already used")
+		return tract.Balance{}, fmt.Errorf("this reference has already been used. Please use a unique reference")
 	}
 
 	balance, err := l.validateBlnCurrency(&transaction)
 	if err != nil {
 		return tract.Balance{}, err
 	}
-
-	_, err = l.datasource.GetLedgerByID(balance.LedgerID)
-	if err != nil {
-		return tract.Balance{}, err
-	}
-
 	return balance, nil
 }
 
@@ -132,13 +127,13 @@ func (l Tract) RecordTransaction(transaction tract.Transaction) (tract.Transacti
 		return tract.Transaction{}, err
 	}
 
+	transaction.LedgerID = balance.LedgerID
 	err = l.applyTransactionToBalance(&balance, &transaction)
 	if err != nil {
 		return tract.Transaction{}, err
 	}
 
 	transaction.Status = STATUS_SUCCESSFUL
-
 	err = l.scheduleTransaction(&transaction) //checks if it's a scheduled transaction and updates the status to scheduled
 	if err != nil {
 		return tract.Transaction{}, err
