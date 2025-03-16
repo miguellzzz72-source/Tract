@@ -261,7 +261,7 @@ Tract offers a powerful feature that allows you to schedule transactions for fut
 
 ## Option 1: Docker Image
 ```bash
-$ docker run -v `pwd`/tract.json:/tract.json -p 4100:4100 miguellzzz72-source/tract:latest
+$ docker run -v `pwd`/tract.json:/tract.json -p 5001:5001 miguellzzz72-source/tract:latest
 ```
 
 ## Option 2: Building from source
@@ -281,11 +281,10 @@ Tract is a RESTFUL server. It exposes interaction with your Tract server. The ap
 
 ```json
 {
-  "port": "",
+  "port": "5001",
   "project_name": "",
   "default_currency": "NGN",
   "end_point_secret": "secret",
-  "synchronization_method": "db lock | queue",
   "data_source": {
     "name": "POSTGRES",
     "dns": "postgres://postgres:@localhost:5432/tract?sslmode=disable"
