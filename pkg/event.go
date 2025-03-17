@@ -1,0 +1,94 @@
+package pkg
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/mitchellh/mapstructure"
+
+	"github.com/miguellzzz72-source/tract"
+)
+
+func processMapping(event map[string]interface{}, mapping map[string]string) map[string]interface{} {
+	result := make(map[string]interface{})
+	for key, value := range mapping {
+		if strings.HasPrefix(value, "{") && strings.HasSuffix(value, "}") {
+			path := strings.Trim(value, "{}")
+			extractedValue, err := extractValueFromPath(event, path)
+			if err == nil {
+				result[key] = extractedValue
+			}
+		} else {
+			result[key] = value
+		}
+	}
+
+	return result
+}
+
+func extractValueFromPath(data map[string]interface{}, path string) (interface{}, error) {
+	keys := strings.Split(path, ".")
+	currentData := data
+	for _, key := range keys {
+		value, exists := currentData[key]
+		if !exists {
+			return nil, fmt.Errorf("key %s not found", key)
+		}
+
+		switch v := value.(type) {
+		case map[string]interface{}:
+			currentData = v
+		default:
+			if key == keys[len(keys)-1] {
+				return v, nil
+			} else {
+				return nil, fmt.Errorf("unexpected data type for key %s", key)
+			}
+		}
+	}
+	return nil, fmt.Errorf("path not found")
+}
+
+func (l Tract) CreatEvent(event tract.Event) (tract.Transaction, error) {
+	eventMapper, err := l.GetEventMapperByID(event.MapperID)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+	var transaction tract.Transaction
+
+	transactionRecord := processMapping(event.Data, eventMapper.MappingInstruction)
+	err = mapstructure.Decode(transactionRecord, &transaction)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	transaction.DRCR = event.Drcr
+	transaction.BalanceID = event.BalanceID
+
+	transaction, err = l.QueueTransaction(transaction)
+	if err != nil {
+		return tract.Transaction{}, err
+	}
+
+	return transaction, nil
+}
+
+func (l Tract) CreateEventMapper(mapper tract.EventMapper) (tract.EventMapper, error) {
+	return l.datasource.CreateEventMapper(mapper)
+}
+
+func (l Tract) GetAllEventMappers() ([]tract.EventMapper, error) {
+	return l.datasource.GetAllEventMappers()
+}
+
+func (l Tract) GetEventMapperByID(id string) (*tract.EventMapper, error) {
+	return l.datasource.GetEventMapperByID(id)
+}
+
+func (l Tract) UpdateEventMapper(mapper tract.EventMapper) error {
+	return l.datasource.UpdateEventMapper(mapper)
+}
+
+func (l Tract) DeleteEventMapperByID(id string) error {
+	return l.datasource.DeleteEventMapper(id)
+}

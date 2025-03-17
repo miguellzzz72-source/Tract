@@ -8,5 +8,5 @@ RUN go build -o tract ./cmd/*.go
 FROM gcr.io/distroless/base
 COPY --from=build-env /go/src/tract/tract .
 
-EXPOSE 8080
+EXPOSE 5001
 CMD ["./tract", "start"]
