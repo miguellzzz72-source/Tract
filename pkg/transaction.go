@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	STATUS_SCHEDULED  = "SCHEDULED"
-	STATUS_QUEUED     = "QUEUED"
-	STATUS_SUCCESSFUL = "SUCCESSFUL"
+	STATUS_SCHEDULED = "SCHEDULED"
+	STATUS_QUEUED    = "QUEUED"
+	STATUS_APPLIED   = "APPLIED"
 )
 
 func (l Tract) validateBlnCurrency(transaction *tract.Transaction) (tract.Balance, error) {
@@ -61,7 +61,7 @@ func inverseDRCR(drcr string) string {
 	return "Debit"
 }
 
-func (l Tract) updateBalance(balance tract.Balance) error {
+func (l Tract) updateBalance(balance tract.Balance, transaction tract.Transaction) error {
 	err := l.datasource.UpdateBalance(&balance)
 	if err != nil {
 		return err
@@ -69,6 +69,7 @@ func (l Tract) updateBalance(balance tract.Balance) error {
 	go func() {
 		l.checkBalanceMonitors(&balance)
 	}()
+
 	return nil
 }
 
@@ -85,13 +86,13 @@ func (l Tract) applyBalanceToQueuedTransaction(transaction tract.Transaction) er
 	}
 
 	//updates the transaction status from QUEUED to SUCCESSFUL
-	err = l.datasource.UpdateTransactionStatus(transaction.TransactionID, STATUS_SUCCESSFUL) //todo update the before and after for all balances
+	err = l.datasource.UpdateTransactionStatus(transaction.TransactionID, STATUS_APPLIED) //todo update the before and after for all balances
 	if err != nil {
 		return err
 
 	}
 	//updates balance in the db
-	err = l.updateBalance(*balance)
+	err = l.updateBalance(*balance, transaction)
 	if err != nil {
 		return err
 	}
@@ -113,6 +114,7 @@ func (l Tract) validateTxnAndReturnBalance(transaction tract.Transaction) (tract
 	if err != nil {
 		return tract.Balance{}, err
 	}
+
 	return balance, nil
 }
 
@@ -138,6 +140,13 @@ func (l Tract) RecordTransaction(transaction tract.Transaction) (tract.Transacti
 		return tract.Transaction{}, err
 	}
 
+	riskScore := l.ApplyFraudScore(balance, transaction.Amount)
+	fmt.Println("risk score for transaction", riskScore)
+	if riskScore >= transaction.RiskToleranceThreshold && transaction.RiskToleranceThreshold > 0 {
+		return tract.Transaction{}, fmt.Errorf("this transaction has been flagged as a high risk")
+	}
+	transaction.RiskScore = riskScore
+
 	transaction.LedgerID = balance.LedgerID
 	err = l.applyTransactionToBalance(&balance, &transaction)
 	if err != nil {
@@ -145,7 +154,7 @@ func (l Tract) RecordTransaction(transaction tract.Transaction) (tract.Transacti
 	}
 
 	if transaction.Status == "" {
-		transaction.Status = STATUS_SUCCESSFUL
+		transaction.Status = STATUS_APPLIED
 	}
 	err = l.scheduleTransaction(&transaction) //checks if it's a scheduled transaction and updates the status to scheduled
 	if err != nil {
@@ -159,7 +168,7 @@ func (l Tract) RecordTransaction(transaction tract.Transaction) (tract.Transacti
 	//if SkipBalanceUpdate is true it skips the db update leave the balance as it was before the transaction was processed.
 	//This is useful for when we want to store a transaction record but don't compute the balance. it's used in places like scheduling transactions
 	if !transaction.SkipBalanceUpdate {
-		err = l.updateBalance(balance)
+		err = l.updateBalance(balance, transaction)
 		if err != nil {
 			return tract.Transaction{}, err
 		}
