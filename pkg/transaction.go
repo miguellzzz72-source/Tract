@@ -228,6 +228,10 @@ func (l Tract) GetTransaction(TransactionID string) (tract.Transaction, error) {
 	return l.datasource.GetTransaction(TransactionID)
 }
 
+func (l Tract) GetAllTransactions() ([]tract.Transaction, error) {
+	return l.datasource.GetAllTransactions()
+}
+
 func (l Tract) GetScheduledTransaction() {
 	log.Println("Message: Fetching scheduled transactions...")
 	s := gocron.NewScheduler(time.UTC)

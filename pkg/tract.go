@@ -23,7 +23,7 @@ func NewTract() (*Tract, error) {
 
 	bt := NewBalanceTracker()
 	newTract := &Tract{datasource: db, config: configuration, bt: bt}
-	go newTract.ProcessTransactionFromQueue()
+	//go newTract.ProcessTransactionFromQueue()
 	newTract.GetScheduledTransaction()
 	return newTract, nil
 }

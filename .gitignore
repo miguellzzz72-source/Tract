@@ -1,4 +1,6 @@
 tract
+*/node_modules
+node_modules
 .env
 .idea
 tract.json
