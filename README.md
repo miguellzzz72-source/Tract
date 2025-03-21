@@ -302,7 +302,6 @@ Tract offers a powerful feature that allows you to schedule transactions for fut
 
 [//]: # ()
 
-Certainly! Let's simplify and provide a more developer-centric explanation:
 
 ---
 # Fraud Detection
