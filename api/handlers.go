@@ -4,33 +4,18 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"time"
+
+	"github.com/miguellzzz72-source/tract/pkg"
 
 	"github.com/go-playground/validator/v10"
 
-	"github.com/miguellzzz72-source/tract"
-	"github.com/miguellzzz72-source/tract/pkg"
-
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract"
 )
 
 type Api struct {
 	tract   *pkg.Tract
 	router *gin.Engine
-}
-
-type createCustomer struct {
-	IdentityType string    `json:"identity_type"` // "individual" or "organization"
-	FirstName    string    `json:"first_name"`
-	LastName     string    `json:"last_name"`
-	OtherNames   string    `json:"other_names"`
-	Gender       string    `json:"gender"`
-	DOB          time.Time `json:"dob"`
-	EmailAddress string    `json:"email_address"`
-	PhoneNumber  string    `json:"phone_number"`
-	Nationality  string    `json:"nationality"`
-	Name         string    `json:"name"`
-	Category     string    `json:"category"`
 }
 
 func (a Api) Router() *gin.Engine {
