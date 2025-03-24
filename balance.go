@@ -1,12 +1,11 @@
-package pkg
+package tract
 
 import (
 	"fmt"
 	"log"
 	"math"
-	"sync"
 
-	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // Max constants for normalization
@@ -18,20 +17,14 @@ const (
 	maxDebitBalance      = 700000
 )
 
-type BalanceTracker struct {
-	balances    map[string]tract.Balance
-	frequencies map[string]int
-	mutex       sync.Mutex
-}
-
-func NewBalanceTracker() *BalanceTracker {
-	return &BalanceTracker{
-		balances:    make(map[string]tract.Balance),
-		frequencies: make(map[string]int),
+func NewBalanceTracker() *model.BalanceTracker {
+	return &model.BalanceTracker{
+		Balances:    make(map[string]*model.Balance),
+		Frequencies: make(map[string]int),
 	}
 }
 
-func (l Tract) checkBalanceMonitors(updatedBalance *tract.Balance) {
+func (l Tract) checkBalanceMonitors(updatedBalance *model.Balance) {
 	// Fetch monitors for this balance using datasource
 	monitors, err := l.datasource.GetBalanceMonitors(updatedBalance.BalanceID)
 	if err != nil {
@@ -48,31 +41,35 @@ func (l Tract) checkBalanceMonitors(updatedBalance *tract.Balance) {
 
 }
 
-func (l Tract) CreateBalance(balance tract.Balance) (tract.Balance, error) {
+func (l Tract) CreateBalance(balance model.Balance) (model.Balance, error) {
 	return l.datasource.CreateBalance(balance)
 }
 
-func (l Tract) GetBalanceByID(id string, include []string) (*tract.Balance, error) {
+func (l Tract) GetBalanceByID(id string, include []string) (*model.Balance, error) {
 	return l.datasource.GetBalanceByID(id, include)
 }
 
-func (l Tract) GetAllBalances() ([]tract.Balance, error) {
+func (l Tract) GetAllBalances() ([]model.Balance, error) {
 	return l.datasource.GetAllBalances()
 }
 
-func (l Tract) CreateMonitor(monitor tract.BalanceMonitor) (tract.BalanceMonitor, error) {
+func (l Tract) CreateMonitor(monitor model.BalanceMonitor) (model.BalanceMonitor, error) {
 	return l.datasource.CreateMonitor(monitor)
 }
 
-func (l Tract) GetMonitorByID(id string) (*tract.BalanceMonitor, error) {
+func (l Tract) GetMonitorByID(id string) (*model.BalanceMonitor, error) {
 	return l.datasource.GetMonitorByID(id)
 }
 
-func (l Tract) GetAllMonitors() ([]tract.BalanceMonitor, error) {
+func (l Tract) GetAllMonitors() ([]model.BalanceMonitor, error) {
 	return l.datasource.GetAllMonitors()
 }
 
-func (l Tract) UpdateMonitor(monitor *tract.BalanceMonitor) error {
+func (l Tract) GetBalanceMonitors(balanceId string) ([]model.BalanceMonitor, error) {
+	return l.datasource.GetBalanceMonitors(balanceId)
+}
+
+func (l Tract) UpdateMonitor(monitor *model.BalanceMonitor) error {
 	return l.datasource.UpdateMonitor(monitor)
 }
 
@@ -81,20 +78,20 @@ func (l Tract) DeleteMonitor(id string) error {
 }
 
 // ApplyFraudScore updates the balance and computes the fraud score
-func (l Tract) ApplyFraudScore(newBalance tract.Balance, amount int64) float64 {
+func (l Tract) ApplyFraudScore(newBalance *model.Balance, amount int64) float64 {
 	bt := l.bt
-	bt.mutex.Lock()
-	defer bt.mutex.Unlock()
+	bt.Mutex.Lock()
+	defer bt.Mutex.Unlock()
 
-	oldBalance, exists := bt.balances[newBalance.BalanceID]
+	oldBalance, exists := bt.Balances[newBalance.BalanceID]
 
 	if exists && (oldBalance.CreditBalance != newBalance.CreditBalance || oldBalance.DebitBalance != newBalance.DebitBalance) {
-		bt.frequencies[newBalance.BalanceID]++
+		bt.Frequencies[newBalance.BalanceID]++
 	}
 
-	bt.balances[newBalance.BalanceID] = newBalance
+	bt.Balances[newBalance.BalanceID] = newBalance
 
-	changeFrequency := float64(bt.frequencies[newBalance.BalanceID])
+	changeFrequency := float64(bt.Frequencies[newBalance.BalanceID])
 	transactionAmount := float64(amount)
 	currentBalance := float64(newBalance.Balance)
 	creditBalance := float64(newBalance.CreditBalance)

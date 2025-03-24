@@ -1,10 +1,11 @@
 package main
 
 import (
-	"fmt"
 	"log"
 
-	"github.com/miguellzzz72-source/tract/pkg"
+	"github.com/miguellzzz72-source/tract"
+
+	"github.com/miguellzzz72-source/tract/database"
 
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
@@ -20,8 +21,11 @@ func serverCommands() *cobra.Command {
 			if err != nil {
 				log.Fatalf("Error getting config: %v\n", err)
 			}
-			fmt.Println(cfg.Port)
-			newTract, err := pkg.NewTract()
+			db, err := database.NewDataSource(cfg)
+			if err != nil {
+				log.Fatalf("Error getting datasource: %v\n", err)
+			}
+			newTract, err := tract.NewTract(db)
 			if err != nil {
 				log.Fatalf("Error creating tract: %v\n", err)
 			}

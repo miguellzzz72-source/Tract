@@ -1,4 +1,4 @@
-package datasources
+package database
 
 import (
 	"database/sql"
@@ -7,100 +7,29 @@ import (
 
 	"github.com/google/uuid"
 
-	tract "github.com/miguellzzz72-source/tract"
-
 	"github.com/miguellzzz72-source/tract/config"
 )
 
-type DataSource interface {
-	transaction
-	ledger
-	balance
-	identity
-	balanceMonitor
-	eventMapper
-	account
+type Datasource struct {
+	Conn *sql.DB
 }
 
-type transaction interface {
-	RecordTransaction(txn tract.Transaction) (tract.Transaction, error)
-	GetTransaction(id string) (tract.Transaction, error)
-	GetTransactionByRef(reference string) (tract.Transaction, error)
-	UpdateTransactionStatus(id string, status string) error
-	GroupTransactionsByCurrency() (map[string]struct {
-		TotalAmount int64 `json:"total_amount"`
-	}, error)
-	GetAllTransactions() ([]tract.Transaction, error)
-	GetScheduledTransactions() ([]tract.Transaction, error)
-}
-
-type ledger interface {
-	CreateLedger(ledger tract.Ledger) (tract.Ledger, error)
-	GetAllLedgers() ([]tract.Ledger, error)
-	GetLedgerByID(id string) (*tract.Ledger, error)
-}
-
-type balance interface {
-	CreateBalance(balance tract.Balance) (tract.Balance, error)
-	GetBalanceByID(id string, include []string) (*tract.Balance, error)
-	GetAllBalances() ([]tract.Balance, error)
-	UpdateBalance(balance *tract.Balance) error
-}
-
-type account interface {
-	CreateAccount(account tract.Account) (tract.Account, error)
-	GetAccountByID(id string) (*tract.Account, error)
-	GetAllAccounts() ([]tract.Account, error)
-	GetAccountByNumber(number string) (*tract.Account, error)
-	UpdateAccount(account *tract.Account) error
-	DeleteAccount(id string) error
-}
-
-type balanceMonitor interface {
-	CreateMonitor(monitor tract.BalanceMonitor) (tract.BalanceMonitor, error)
-	GetMonitorByID(id string) (*tract.BalanceMonitor, error)
-	GetAllMonitors() ([]tract.BalanceMonitor, error)
-	GetBalanceMonitors(balanceID string) ([]tract.BalanceMonitor, error)
-	UpdateMonitor(monitor *tract.BalanceMonitor) error
-	DeleteMonitor(id string) error
-}
-
-type identity interface {
-	CreateIdentity(identity tract.Identity) (tract.Identity, error)
-	GetIdentityByID(id string) (*tract.Identity, error)
-	GetAllIdentities() ([]tract.Identity, error)
-	UpdateIdentity(identity *tract.Identity) error
-	DeleteIdentity(id string) error
-}
-
-type eventMapper interface {
-	CreateEventMapper(mapper tract.EventMapper) (tract.EventMapper, error)
-	GetAllEventMappers() ([]tract.EventMapper, error)
-	GetEventMapperByID(id string) (*tract.EventMapper, error)
-	UpdateEventMapper(mapper tract.EventMapper) error
-	DeleteEventMapper(id string) error
-}
-
-type datasource struct {
-	conn *sql.DB
-}
-
-func NewDataSource(configuration *config.Configuration) (DataSource, error) {
-	con, err := connectDB(configuration.DataSource.Dns)
+func NewDataSource(configuration *config.Configuration) (IDataSource, error) {
+	con, err := ConnectDB(configuration.DataSource.Dns)
 	if err != nil {
 		return nil, err
 	}
-	return &datasource{conn: con}, nil
+	return &Datasource{Conn: con}, nil
 }
 
-func connectDB(dns string) (*sql.DB, error) {
+func ConnectDB(dns string) (*sql.DB, error) {
 	db, err := sql.Open("postgres", dns)
 	if err != nil {
 		return nil, err
 	}
 	err = db.Ping()
 	if err != nil {
-		log.Printf("database connection error ❌: %v", err)
+		log.Printf("database Connection error ❌: %v", err)
 		return nil, err
 	}
 	err = createLedgerTable(db)
@@ -222,6 +151,7 @@ func createAccountTable(db *sql.DB) error {
 			name TEXT NOT NULL,
 			number TEXT NOT NULL UNIQUE,
 			bank_name TEXT NOT NULL,
+			currency TEXT NOT NULL,
 			created_at TIMESTAMP NOT NULL DEFAULT NOW(),
 		    ledger_id TEXT NOT NULL REFERENCES ledgers(ledger_id),
 		    identity_id TEXT NOT NULL REFERENCES identity(identity_id),

@@ -1,12 +1,12 @@
-package pkg
+package tract
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/mitchellh/mapstructure"
+	"github.com/miguellzzz72-source/tract/model"
 
-	"github.com/miguellzzz72-source/tract"
+	"github.com/mitchellh/mapstructure"
 )
 
 func processMapping(event map[string]interface{}, mapping map[string]string) map[string]interface{} {
@@ -49,17 +49,17 @@ func extractValueFromPath(data map[string]interface{}, path string) (interface{}
 	return nil, fmt.Errorf("path not found")
 }
 
-func (l Tract) CreatEvent(event tract.Event) (tract.Transaction, error) {
+func (l Tract) CreatEvent(event model.Event) (model.Transaction, error) {
 	eventMapper, err := l.GetEventMapperByID(event.MapperID)
 	if err != nil {
-		return tract.Transaction{}, err
+		return model.Transaction{}, err
 	}
-	var transaction tract.Transaction
+	var transaction model.Transaction
 
 	transactionRecord := processMapping(event.Data, eventMapper.MappingInstruction)
 	err = mapstructure.Decode(transactionRecord, &transaction)
 	if err != nil {
-		return tract.Transaction{}, err
+		return model.Transaction{}, err
 	}
 
 	transaction.DRCR = event.Drcr
@@ -67,25 +67,25 @@ func (l Tract) CreatEvent(event tract.Event) (tract.Transaction, error) {
 
 	transaction, err = l.QueueTransaction(transaction)
 	if err != nil {
-		return tract.Transaction{}, err
+		return model.Transaction{}, err
 	}
 
 	return transaction, nil
 }
 
-func (l Tract) CreateEventMapper(mapper tract.EventMapper) (tract.EventMapper, error) {
+func (l Tract) CreateEventMapper(mapper model.EventMapper) (model.EventMapper, error) {
 	return l.datasource.CreateEventMapper(mapper)
 }
 
-func (l Tract) GetAllEventMappers() ([]tract.EventMapper, error) {
+func (l Tract) GetAllEventMappers() ([]model.EventMapper, error) {
 	return l.datasource.GetAllEventMappers()
 }
 
-func (l Tract) GetEventMapperByID(id string) (*tract.EventMapper, error) {
+func (l Tract) GetEventMapperByID(id string) (*model.EventMapper, error) {
 	return l.datasource.GetEventMapperByID(id)
 }
 
-func (l Tract) UpdateEventMapper(mapper tract.EventMapper) error {
+func (l Tract) UpdateEventMapper(mapper model.EventMapper) error {
 	return l.datasource.UpdateEventMapper(mapper)
 }
 
