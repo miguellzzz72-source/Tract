@@ -566,9 +566,7 @@ Tract is a RESTFUL server. It exposes interaction with your Tract server. The ap
    "account_number_generation": {
       "http_service": {
          "url": "https://example.com/generate_account_number",
-         "method": "POST",
          "headers": {
-            "Content-Type": "application/json",
             "Authorization": "Bearer some_auth_token"
          }
       }
