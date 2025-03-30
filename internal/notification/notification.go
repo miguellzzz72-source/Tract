@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/request"
+	"github.com/miguellzzz72-source/tract/internal/request"
 
 	"github.com/miguellzzz72-source/tract/config"
 )

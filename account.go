@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/miguellzzz72-source/tract/internal/request"
+
 	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/request"
 )
 
 // applyExternalAccount sets the account number and bank name for a given tract.Account object.
@@ -121,7 +122,6 @@ func (l Tract) CreateAccount(account model.Account) (model.Account, error) {
 	if err != nil {
 		return model.Account{}, err
 	}
-	fmt.Println(account.Name)
 	return l.datasource.CreateAccount(account)
 }
 
