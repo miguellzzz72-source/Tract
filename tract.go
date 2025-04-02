@@ -7,6 +7,7 @@ import (
 )
 
 type Tract struct {
+	queue      *Queue
 	datasource database.IDataSource
 	config     *config.Configuration
 	bt         *model.BalanceTracker
@@ -19,8 +20,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	}
 
 	bt := NewBalanceTracker()
-	newTract := &Tract{datasource: db, config: configuration, bt: bt}
-	go newTract.ProcessTransactionFromQueue()
-	newTract.GetScheduledTransaction()
+	newQueue := NewQueue(configuration)
+	newTract := &Tract{datasource: db, config: configuration, bt: bt, queue: newQueue}
 	return newTract, nil
 }
