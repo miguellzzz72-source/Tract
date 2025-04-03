@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sirupsen/logrus"
+
 	"github.com/miguellzzz72-source/tract/model"
 )
 
@@ -178,7 +180,7 @@ func (d Datasource) GetAllBalances() ([]model.Balance, error) {
 	defer func(rows *sql.Rows) {
 		err := rows.Close()
 		if err != nil {
-
+			logrus.Error(err)
 		}
 	}(rows)
 
