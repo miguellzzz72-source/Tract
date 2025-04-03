@@ -14,13 +14,14 @@ services:
 
   worker:
     build: .
-    entrypoint: [ "./tract", "workers"]
-    volumes:
-      - ./tract.json:/tract.json
     restart: on-failure
+    entrypoint: [ "./tract", "workers"]
     depends_on:
       - redis
       - postgres
+    volumes:
+      - ./tract.json:/tract.json
+
 
 
   redis:
