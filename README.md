@@ -21,7 +21,8 @@ Whether you're launching a fintech startup or integrating financial functionalit
 - **Card Processing Services**: Process payments smoothly and efficiently.
 - **Brokerage Systems**: Manage investments with a reliable back-end.
 
-# Get Started
+
+## Get Started
 - [Install Tract](https://tract.mintlify.app)
 - [Dive Deeper into Tract](https://github.com/miguellzzz72-source/tract/wiki)
 
