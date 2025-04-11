@@ -3,13 +3,11 @@ package main
 import (
 	"log"
 
-	"github.com/miguellzzz72-source/tract/internal/notification"
-
-	"github.com/caddyserver/certmagic"
+	"github.com/sirupsen/logrus"
 
 	"github.com/miguellzzz72-source/tract"
 
-	"github.com/miguellzzz72-source/tract/database"
+	"github.com/caddyserver/certmagic"
 
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
@@ -31,32 +29,27 @@ func serveTLS(conf config.ServerConfig) error {
 
 }
 
-func serverCommands() *cobra.Command {
+func serverCommands(b *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "start tract server",
 		Run: func(cmd *cobra.Command, args []string) {
+			_, err := tract.SetupOTelSDK(cmd.Context())
+			if err != nil {
+				return
+			}
+			router := api.NewAPI(b.tract).Router()
 			cfg, err := config.Fetch()
 			if err != nil {
-				log.Fatalf("Error getting config: %v\n", err)
+				log.Fatal(err)
 			}
-			db, err := database.NewDataSource(cfg)
-			if err != nil {
-				notification.NotifyError(err)
-				log.Fatalf("Error getting datasource: %v\n", err)
-			}
-			newTract, err := tract.NewTract(db)
-			if err != nil {
-				notification.NotifyError(err)
-				log.Fatalf("Error creating tract: %v\n", err)
-			}
-			router := api.NewAPI(newTract).Router()
 			if cfg.Server.SSL {
 				err := serveTLS(cfg.Server)
 				if err != nil {
 					log.Fatalf("Error creating tls: %v\n", err)
 				}
 			}
+			logrus.Infof("Tract sever running on localhost:%s ✅", cfg.Server.Port)
 			err = router.Run(":" + cfg.Server.Port)
 			if err != nil {
 				log.Fatal(err)

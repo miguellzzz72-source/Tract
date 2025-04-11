@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+
 	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/gin-gonic/gin"
@@ -75,6 +77,7 @@ func NewAPI(b *tract.Tract) *Api {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
 
+	r.Use(otelgin.Middleware("Tract Sever"))
 	//r.LoadHTMLGlob("ui/**/*")
 	r.Static("/static", "ui")
 
@@ -167,7 +170,5 @@ func NewAPI(b *tract.Tract) *Api {
 			"customers": customers,
 		})
 	})
-
-	gin.SetMode(gin.DebugMode)
 	return &Api{tract: b, router: r}
 }

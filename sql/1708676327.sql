@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS tract.balances
 (
     id SERIAL PRIMARY KEY,
     balance_id TEXT NOT NULL UNIQUE,
+    indicator TEXT,
     balance BIGINT NOT NULL,
     credit_balance BIGINT NOT NULL,
     debit_balance BIGINT NOT NULL,
@@ -115,12 +116,29 @@ CREATE TABLE IF NOT EXISTS tract.transactions
 
 -- +migrate Up
 CREATE INDEX idx_transactions_reference ON tract.transactions (reference);
+CREATE INDEX idx_balances_indicator ON tract.balances (indicator);
+CREATE UNIQUE INDEX idx_unique_indicator_on_non_nulls
+    ON tract.balances (indicator)
+    WHERE indicator IS NOT NULL;
+
+-- +migrate Up
+INSERT INTO tract.ledgers (name, ledger_id, created_at, meta_data)
+VALUES ('General Ledger', 'general_ledger_id', NOW(), '{}')
+ON CONFLICT (ledger_id) DO NOTHING;
+
+
 
 -- +migrate Down
-DROP TABLE IF EXISTS tract.ledgers CASCADE;
-DROP TABLE IF EXISTS tract.identity CASCADE;
-DROP TABLE IF EXISTS tract.balances CASCADE;
-DROP TABLE IF EXISTS tract.accounts CASCADE;
-DROP TABLE IF EXISTS tract.balance_monitors CASCADE;
-DROP TABLE IF EXISTS tract.event_mappers CASCADE;
+DELETE FROM tract.ledgers WHERE ledger_id = 'general_ledger_id';
+
+-- +migrate Down
+DROP INDEX IF EXISTS tract.idx_transactions_reference;
+DROP INDEX IF EXISTS tract.idx_balances_indicator;
+
 DROP TABLE IF EXISTS tract.transactions CASCADE;
+DROP TABLE IF EXISTS tract.balance_monitors CASCADE;
+DROP TABLE IF EXISTS tract.accounts CASCADE;
+DROP TABLE IF EXISTS tract.balances CASCADE;
+DROP TABLE IF EXISTS tract.identity CASCADE;
+DROP TABLE IF EXISTS tract.event_mappers CASCADE;
+DROP TABLE IF EXISTS tract.ledgers CASCADE;
