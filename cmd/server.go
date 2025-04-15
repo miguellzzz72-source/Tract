@@ -5,8 +5,6 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/miguellzzz72-source/tract"
-
 	"github.com/caddyserver/certmagic"
 
 	"github.com/miguellzzz72-source/tract/api"
@@ -34,10 +32,10 @@ func serverCommands(b *tractInstance) *cobra.Command {
 		Use:   "start",
 		Short: "start tract server",
 		Run: func(cmd *cobra.Command, args []string) {
-			_, err := tract.SetupOTelSDK(cmd.Context())
-			if err != nil {
-				return
-			}
+			//_, err := tract.SetupOTelSDK(cmd.Context())
+			//if err != nil {
+			//	return
+			//}
 			router := api.NewAPI(b.tract).Router()
 			cfg, err := config.Fetch()
 			if err != nil {

@@ -84,8 +84,6 @@ func (l Tract) getSourceAndDestination(transaction *model.Transaction) (source *
 		}
 	}
 
-	fmt.Println("here>>>", source, destination)
-
 	return sourceBalance, destinationBalance, nil
 }
 

@@ -8,8 +8,6 @@ import (
 
 	"github.com/miguellzzz72-source/tract/api/middleware"
 
-	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
-
 	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/gin-gonic/gin"
@@ -84,8 +82,6 @@ func NewAPI(b *tract.Tract) *Api {
 		return nil
 	}
 	r := gin.Default()
-	r.Use(otelgin.Middleware("Tract Sever"))
-
 	if conf.Server.Secure {
 		r.Use(middleware.SecretKeyAuthMiddleware())
 	}

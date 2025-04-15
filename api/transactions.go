@@ -1,7 +1,10 @@
 package api
 
 import (
+	"context"
 	"net/http"
+
+	"github.com/miguellzzz72-source/tract"
 
 	"github.com/sirupsen/logrus"
 
@@ -32,6 +35,11 @@ func (a Api) RecordTransaction(c *gin.Context) {
 }
 
 func (a Api) QueueTransaction(c *gin.Context) {
+	tracer := tract.Init(context.Background(), "Tract")
+
+	ctx, span := tracer.Start(c.Request.Context(), "/QueueTransaction")
+	defer span.End()
+
 	var newTransaction model2.RecordTransaction
 	if err := c.ShouldBindJSON(&newTransaction); err != nil {
 		logrus.Error(err)
@@ -43,7 +51,7 @@ func (a Api) QueueTransaction(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.QueueTransaction(c.Request.Context(), newTransaction.ToTransaction())
+	resp, err := a.tract.QueueTransaction(ctx, newTransaction.ToTransaction())
 	if err != nil {
 		logrus.Error(err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
