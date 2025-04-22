@@ -11,7 +11,6 @@ RUN go build -o tract ./cmd/*.go
 
 FROM gcr.io/distroless/base
 COPY --from=build-env /go/src/tract/tract .
-COPY ui /ui
 
 
 CMD ["./tract", "start"]
