@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   server:
-    build: .
+    image: miguellzzz72-source/tract:v0.5.0
     restart: on-failure
     ports:
       - "5001:5001"
@@ -20,7 +20,7 @@ services:
       - OTEL_EXPORTER_OTLP_INSECURE=true
 
   worker:
-    build: .
+    image: miguellzzz72-source/tract:v0.5.0
     restart: on-failure
     entrypoint: [ "./tract", "workers"]
     depends_on:
