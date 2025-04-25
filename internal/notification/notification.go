@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/miguellzzz72-source/tract/internal/request"
+	"github.com/sirupsen/logrus"
 
 	"github.com/miguellzzz72-source/tract/config"
 )
@@ -71,6 +72,7 @@ func SlackNotification(err error) {
 
 func NotifyError(systemError error) {
 	go func(systemError error) {
+		logrus.Error(systemError)
 		conf, err := config.Fetch()
 		if err != nil {
 			log.Println(err)

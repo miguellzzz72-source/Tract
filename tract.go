@@ -2,14 +2,19 @@ package tract
 
 import (
 	"embed"
+	"fmt"
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/redis/go-redis/v9"
 )
 
 type Tract struct {
 	queue      *Queue
+	search     *TypesenseClient
+	redis      redis.UniversalClient
 	datasource database.IDataSource
 	bt         *model.BalanceTracker
 }
@@ -26,9 +31,13 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	if err != nil {
 		return nil, err
 	}
-
+	redis, err := redis_db.NewRedisClient([]string{fmt.Sprintf("redis://%s", configuration.Redis.Dns)})
+	if err != nil {
+		return nil, err
+	}
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
-	newTract := &Tract{datasource: db, bt: bt, queue: newQueue}
+	newSearch := NewTypesenseClient("", []string{""})
+	newTract := &Tract{datasource: db, bt: bt, queue: newQueue, redis: redis.Client(), search: newSearch}
 	return newTract, nil
 }

@@ -62,11 +62,11 @@ func preRun(app *tractInstance) func(cmd *cobra.Command, args []string) error {
 func setupTract(cfg *config.Configuration) (*tract.Tract, error) {
 	db, err := database.NewDataSource(cfg)
 	if err != nil {
-		return &tract.Tract{}, fmt.Errorf("Error getting datasource: %v\n", err)
+		return &tract.Tract{}, fmt.Errorf("error getting datasource: %v", err)
 	}
 	newTract, err := tract.NewTract(db)
 	if err != nil {
-		return &tract.Tract{}, fmt.Errorf("Error creating tract: %v\n", err)
+		return &tract.Tract{}, fmt.Errorf("error creating tract: %v", err)
 	}
 	return newTract, nil
 }
