@@ -15,17 +15,5 @@ Every financial product is made up of different transactions happening concurren
 Tract gives you, the developer, a starting point to improve how you build, operate and perfectly manage money movement and storage in a reliable, scaleable and secure way.
 
 ## Get Started and Core Features
-- [Install Tract](https://docs.tractserver.xyz)
-- [Managing ledgers](https://docs.tractserver.xyz/ledger/get-started)
-- [Managing balances](https://docs.tractserver.xyz/balance/get-started)
-- [Balance monitoring](https://docs.tractserver.xyz/balance/monitoring)
-- [Accounts](https://docs.tractserver.xyz/account/get-started)
-- [External account generation](https://docs.tractserver.xyz/account/external-generation)
-- [Queuing transactions](https://docs.tractserver.xyz/transaction/queuing-transactions)
-- [Scheduling transactions](https://docs.tractserver.xyz/transaction/scheduling-transactions)
-- [Fraud detection](https://docs.tractserver.xyz/fraud)
-- [Notifications and webhooks](https://docs.tractserver.xyz/notifications)
-- [More Controls and configurations](https://docs.tractserver.xyz/config)
-- [API Reference](https://docs.tractserver.xyz/misc/create-ledger)
-
+- [Documentation](https://docs.tractserver.xyz)
 

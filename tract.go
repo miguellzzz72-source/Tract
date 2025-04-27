@@ -1,6 +1,7 @@
 package tract
 
 import (
+	"context"
 	"embed"
 	"fmt"
 
@@ -37,7 +38,11 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	}
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
-	newSearch := NewTypesenseClient("", []string{""})
+	newSearch := NewTypesenseClient("tract-api-key", []string{"http://typesense:8108"})
 	newTract := &Tract{datasource: db, bt: bt, queue: newQueue, redis: redis.Client(), search: newSearch}
 	return newTract, nil
+}
+
+func (b Tract) Search(collection string, query map[string]interface{}) (interface{}, error) {
+	return b.search.Search(context.Background(), collection, query)
 }
