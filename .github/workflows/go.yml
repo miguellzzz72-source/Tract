@@ -52,7 +52,7 @@ jobs:
       - name: Migrate Database
         run: go run ./cmd/*.go migrate up
         env:
-          TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract
+          TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract?sslmode=disable
           TRACT_REDIS_DNS: redis://localhost:6379
 
       - name: Test
