@@ -5,6 +5,8 @@ import (
 	"embed"
 	"fmt"
 
+	"github.com/typesense/typesense-go/typesense/api"
+
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
@@ -32,17 +34,18 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	if err != nil {
 		return nil, err
 	}
-	redis, err := redis_db.NewRedisClient([]string{fmt.Sprintf("redis://%s", configuration.Redis.Dns)})
+	redisClient, err := redis_db.NewRedisClient([]string{fmt.Sprintf("redis://%s", configuration.Redis.Dns)})
 	if err != nil {
 		return nil, err
 	}
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
-	newSearch := NewTypesenseClient("tract-api-key", []string{"http://typesense:8108"})
-	newTract := &Tract{datasource: db, bt: bt, queue: newQueue, redis: redis.Client(), search: newSearch}
+
+	newSearch := NewTypesenseClient("tract-api-key", []string{"http://localhost:8108"})
+	newTract := &Tract{datasource: db, bt: bt, queue: newQueue, redis: redisClient.Client(), search: newSearch}
 	return newTract, nil
 }
 
-func (b Tract) Search(collection string, query map[string]interface{}) (interface{}, error) {
+func (b Tract) Search(collection string, query *api.SearchCollectionParams) (interface{}, error) {
 	return b.search.Search(context.Background(), collection, query)
 }

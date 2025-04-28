@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/miguellzzz72-source/tract"
-	"github.com/miguellzzz72-source/tract/database"
 
 	"github.com/miguellzzz72-source/tract/config"
 
@@ -22,68 +21,30 @@ import (
 
 const NumberOfQueues = 5
 
-func processTransaction(cxt context.Context, t *asynq.Task) error {
+func (b *tractInstance) processTransaction(cxt context.Context, t *asynq.Task) error {
 	var txn model.Transaction
 	if err := json.Unmarshal(t.Payload(), &txn); err != nil {
 		logrus.Error(err)
 		return err
 	}
-	cfg, err := config.Fetch()
-	if err != nil {
-		return err
-	}
-	db, err := database.NewDataSource(cfg)
-	if err != nil {
-		log.Fatalf("Error getting datasource: %v\n", err)
-	}
-	newTract, err := tract.NewTract(db)
-	if err != nil {
-		log.Fatalf("Error creating tract: %v\n", err)
-	}
 
 	logrus.Printf(" [*] Processing Transaction %s. source %s destination %s", txn.TransactionID, txn.Source, txn.Destination)
-	_, err = newTract.RecordTransaction(cxt, &txn)
+	_, err := b.tract.RecordTransaction(cxt, &txn)
 	if err != nil {
+		_, err := b.tract.RejectTransaction(cxt, &txn, err.Error())
+		if err != nil {
+			return err
+		}
+		err = tract.SendWebhook(tract.NewWebhook{
+			Event:   "transaction.rejected",
+			Payload: txn,
+		})
 		return err
 	}
 	return nil
 }
 
-func aggregateDebit(_ string, tasks []*asynq.Task) *asynq.Task {
-	var amount int64
-	var source, destination string
-	groupIds := make([]string, 0)
-	for _, task := range tasks {
-		var transaction model.Transaction
-		if err := json.Unmarshal(task.Payload(), &transaction); err != nil {
-			log.Printf("Failed to unmarshal task payload: %v", err)
-			continue // Skip this task if unmarshalling fails
-		}
-
-		amount += transaction.Amount
-		groupIds = append(groupIds, transaction.TransactionID)
-		source = transaction.Source
-		destination = transaction.Destination
-
-	}
-	aggregatedTransaction := model.Transaction{
-		Amount:      amount,
-		Source:      source,
-		Destination: destination,
-		GroupIds:    groupIds,
-	}
-
-	payload, err := json.Marshal(aggregatedTransaction)
-	if err != nil {
-		log.Fatalf(
-			"Failed to marshal aggregated transaction: %v", err)
-	}
-
-	aggregatedTask := asynq.NewTask("new:transactions", payload)
-	return aggregatedTask
-}
-
-func workerCommands() *cobra.Command {
+func workerCommands(b *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "workers",
 		Short: "start tract workers",
@@ -105,10 +66,9 @@ func workerCommands() *cobra.Command {
 			srv := asynq.NewServer(
 				asynq.RedisClientOpt{Addr: conf.Redis.Dns},
 				asynq.Config{
-					Concurrency:     1,
-					Queues:          queues,
-					GroupMaxDelay:   time.Second,
-					GroupAggregator: asynq.GroupAggregatorFunc(aggregateDebit),
+					Concurrency:   1,
+					Queues:        queues,
+					GroupMaxDelay: time.Second,
 				},
 			)
 
@@ -116,8 +76,7 @@ func workerCommands() *cobra.Command {
 			// Register handler for each queue
 			for i := 1; i <= NumberOfQueues; i++ {
 				queueName := fmt.Sprintf("%s_%d", tract.TRANSACTION_QUEUE, i)
-				mux.HandleFunc(queueName, processTransaction)
-
+				mux.HandleFunc(queueName, b.processTransaction)
 			}
 
 			mux.HandleFunc(tract.WEBHOOK_QUEUE, tract.ProcessWebhook)
