@@ -57,7 +57,7 @@ func workerCommands(b *tractInstance) *cobra.Command {
 
 			// Dynamically create the queues map based on the number of queues
 			queues := make(map[string]int)
-			queues[tract.WEBHOOK_QUEUE] = 1
+			queues[tract.WEBHOOK_QUEUE] = 10
 			for i := 1; i <= NumberOfQueues; i++ {
 				queueName := fmt.Sprintf("%s_%d", tract.TRANSACTION_QUEUE, i)
 				queues[queueName] = 1

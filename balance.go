@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/miguellzzz72-source/tract/internal/notification"
+
 	"github.com/miguellzzz72-source/tract/model"
 )
 
@@ -26,7 +27,11 @@ func (l Tract) checkBalanceMonitors(updatedBalance *model.Balance) {
 					Event:   "balance.monitor",
 					Payload: monitor,
 				})
-				notification.NotifyError(err)
+				if err != nil {
+					notification.NotifyError(err)
+					return
+				}
+
 			}(monitor)
 
 		}

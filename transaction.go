@@ -190,7 +190,7 @@ func (l Tract) persistTransaction(ctx context.Context, transaction *model.Transa
 	return transaction, nil
 }
 
-func (l Tract) postTransactionActions(ctx context.Context, transaction *model.Transaction) {
+func (l Tract) postTransactionActions(_ context.Context, transaction *model.Transaction) {
 	err := SendWebhook(NewWebhook{
 		Event:   "transaction.applied",
 		Payload: transaction,
@@ -378,6 +378,7 @@ func (l Tract) QueueTransaction(cxt context.Context, transaction *model.Transact
 	transaction.Hash = hash
 	if len(transactions) > 0 {
 		for _, txn := range transactions {
+			transaction.PreciseAmount = int64(transaction.Amount * transaction.Precision)
 			err = l.queue.Enqueue(ctx, &txn)
 			if err != nil {
 				notification.NotifyError(err)
@@ -388,6 +389,7 @@ func (l Tract) QueueTransaction(cxt context.Context, transaction *model.Transact
 		}
 
 	} else {
+		transaction.PreciseAmount = int64(transaction.Amount * transaction.Precision)
 		err = l.queue.Enqueue(ctx, transaction)
 		if err != nil {
 			notification.NotifyError(err)

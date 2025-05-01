@@ -76,9 +76,11 @@ func NewAPI(b *tract.Tract) *Api {
 		var payload map[string]interface{}
 		err := c.Bind(&payload)
 		if err != nil {
+			fmt.Println(err)
 			return
 		}
 		fmt.Println(payload)
+		c.JSON(200, "webhook received")
 	})
 
 	return &Api{tract: b, router: r}
