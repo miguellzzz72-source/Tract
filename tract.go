@@ -46,6 +46,6 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	return newTract, nil
 }
 
-func (b Tract) Search(collection string, query *api.SearchCollectionParams) (interface{}, error) {
-	return b.search.Search(context.Background(), collection, query)
+func (l *Tract) Search(collection string, query *api.SearchCollectionParams) (interface{}, error) {
+	return l.search.Search(context.Background(), collection, query)
 }

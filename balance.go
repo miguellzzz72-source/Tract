@@ -15,7 +15,7 @@ func NewBalanceTracker() *model.BalanceTracker {
 	}
 }
 
-func (l Tract) checkBalanceMonitors(updatedBalance *model.Balance) {
+func (l *Tract) checkBalanceMonitors(updatedBalance *model.Balance) {
 	// Fetch monitors for this balance using datasource
 	monitors, _ := l.datasource.GetBalanceMonitors(updatedBalance.BalanceID)
 	// Check each monitor's condition
@@ -39,7 +39,7 @@ func (l Tract) checkBalanceMonitors(updatedBalance *model.Balance) {
 
 }
 
-func (l Tract) getOrCreateBalanceByIndicator(indicator, currency string) (*model.Balance, error) {
+func (l *Tract) getOrCreateBalanceByIndicator(indicator, currency string) (*model.Balance, error) {
 	balance, err := l.datasource.GetBalanceByIndicator(indicator, currency)
 	if err != nil {
 		balance = &model.Balance{
@@ -62,38 +62,38 @@ func (l Tract) getOrCreateBalanceByIndicator(indicator, currency string) (*model
 	return balance, nil
 }
 
-func (l Tract) CreateBalance(balance model.Balance) (model.Balance, error) {
+func (l *Tract) CreateBalance(balance model.Balance) (model.Balance, error) {
 	return l.datasource.CreateBalance(balance)
 }
 
-func (l Tract) GetBalanceByID(id string, include []string) (*model.Balance, error) {
+func (l *Tract) GetBalanceByID(id string, include []string) (*model.Balance, error) {
 	return l.datasource.GetBalanceByID(id, include)
 }
 
-func (l Tract) GetAllBalances() ([]model.Balance, error) {
+func (l *Tract) GetAllBalances() ([]model.Balance, error) {
 	return l.datasource.GetAllBalances()
 }
 
-func (l Tract) CreateMonitor(monitor model.BalanceMonitor) (model.BalanceMonitor, error) {
+func (l *Tract) CreateMonitor(monitor model.BalanceMonitor) (model.BalanceMonitor, error) {
 	return l.datasource.CreateMonitor(monitor)
 }
 
-func (l Tract) GetMonitorByID(id string) (*model.BalanceMonitor, error) {
+func (l *Tract) GetMonitorByID(id string) (*model.BalanceMonitor, error) {
 	return l.datasource.GetMonitorByID(id)
 }
 
-func (l Tract) GetAllMonitors() ([]model.BalanceMonitor, error) {
+func (l *Tract) GetAllMonitors() ([]model.BalanceMonitor, error) {
 	return l.datasource.GetAllMonitors()
 }
 
-func (l Tract) GetBalanceMonitors(balanceId string) ([]model.BalanceMonitor, error) {
+func (l *Tract) GetBalanceMonitors(balanceId string) ([]model.BalanceMonitor, error) {
 	return l.datasource.GetBalanceMonitors(balanceId)
 }
 
-func (l Tract) UpdateMonitor(monitor *model.BalanceMonitor) error {
+func (l *Tract) UpdateMonitor(monitor *model.BalanceMonitor) error {
 	return l.datasource.UpdateMonitor(monitor)
 }
 
-func (l Tract) DeleteMonitor(id string) error {
+func (l *Tract) DeleteMonitor(id string) error {
 	return l.datasource.DeleteMonitor(id)
 }

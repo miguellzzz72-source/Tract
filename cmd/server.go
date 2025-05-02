@@ -2,14 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"time"
 
 	pg_listener "github.com/miguellzzz72-source/tract/internal/pg-listener"
-
-	"github.com/sirupsen/logrus"
 
 	"github.com/miguellzzz72-source/tract"
 
@@ -65,11 +62,6 @@ func serverCommands(b *tractInstance) *cobra.Command {
 
 			//todo fix exposed api key
 			newSearch := tract.NewTypesenseClient("tract-api-key", []string{"http://typesense:8108"})
-			if err := tract.EnsureCollectionsExist(newSearch, context.Background()); err != nil {
-				fmt.Println("Failed to ensure collections exist:", err)
-				logrus.Error(err)
-			}
-
 			listener := pg_listener.NewDBListener(pg_listener.ListenerConfig{
 				PgConnStr: cfg.DataSource.Dns,
 				Interval:  10 * time.Second,
