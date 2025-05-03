@@ -52,7 +52,6 @@ func (l *Tract) getOrCreateBalanceByIndicator(indicator, currency string) (*mode
 		if err != nil {
 			return nil, err
 		}
-
 		balance, err = l.datasource.GetBalanceByIndicator(indicator, currency)
 		if err != nil {
 			return nil, err
