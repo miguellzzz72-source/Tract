@@ -44,6 +44,22 @@ func (b *tractInstance) processTransaction(cxt context.Context, t *asynq.Task) e
 	return nil
 }
 
+func (b *tractInstance) procesInflightExpiry(cxt context.Context, t *asynq.Task) error {
+	var txnID string
+	if err := json.Unmarshal(t.Payload(), &txnID); err != nil {
+		logrus.Error(err)
+		return err
+	}
+
+	_, err := b.tract.VoidInflightTransaction(cxt, txnID)
+	if err != nil {
+		return err
+	}
+
+	logrus.Printf(" [*] Inflight Transaction Expired %s", txnID)
+	return nil
+}
+
 func workerCommands(b *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "workers",
@@ -55,9 +71,10 @@ func workerCommands(b *tractInstance) *cobra.Command {
 				return
 			}
 
-			// Dynamically create the queues map based on the number of queues
 			queues := make(map[string]int)
 			queues[tract.WEBHOOK_QUEUE] = 10
+			queues[tract.EXPIREDINFLIGHT_QUEUE] = 1
+
 			for i := 1; i <= NumberOfQueues; i++ {
 				queueName := fmt.Sprintf("%s_%d", tract.TRANSACTION_QUEUE, i)
 				queues[queueName] = 1
@@ -80,6 +97,7 @@ func workerCommands(b *tractInstance) *cobra.Command {
 			}
 
 			mux.HandleFunc(tract.WEBHOOK_QUEUE, tract.ProcessWebhook)
+			mux.HandleFunc(tract.EXPIREDINFLIGHT_QUEUE, b.procesInflightExpiry)
 			if err := srv.Run(mux); err != nil {
 				log.Fatal("Error running server:", err)
 			}
