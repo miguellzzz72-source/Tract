@@ -41,7 +41,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
 
-	newSearch := NewTypesenseClient("tract-api-key", []string{"http://localhost:8108"})
+	newSearch := NewTypesenseClient("tract-api-key", []string{configuration.TypeSense.Dns})
 	newTract := &Tract{datasource: db, bt: bt, queue: newQueue, redis: redisClient.Client(), search: newSearch}
 	return newTract, nil
 }

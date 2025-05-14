@@ -42,7 +42,7 @@ services:
     build: .
     entrypoint: ["./tract", "migrate", "up"]
     depends_on:
-      - postgres
+      - server
     volumes:
       - ./tract.json:/tract.json
 
