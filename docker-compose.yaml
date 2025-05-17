@@ -25,8 +25,9 @@ services:
       - ./tract.json:/tract.json
 
   migration:
-    build: .
+    image:  miguellzzz72-source/tract:v0.6.2
     entrypoint: [ "./tract", "migrate","up" ]
+    restart: on-failure
     depends_on:
       - postgres
     volumes:
