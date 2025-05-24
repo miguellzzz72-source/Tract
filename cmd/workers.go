@@ -25,7 +25,6 @@ func (b *tractInstance) processTransaction(cxt context.Context, t *asynq.Task) e
 		return err
 	}
 	_, err := b.tract.RecordTransaction(cxt, &txn)
-
 	if err != nil {
 		return err
 	}
@@ -42,6 +41,8 @@ func (b *tractInstance) processTransaction(cxt context.Context, t *asynq.Task) e
 		})
 		return err
 	}
+
+	log.Println(" [*] Transaction Processed", txn.ID)
 	return nil
 }
 
