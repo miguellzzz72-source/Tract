@@ -381,6 +381,7 @@ func (l *Tract) QueueTransaction(cxt context.Context, transaction *model.Transac
 
 	transaction.Status = StatusQueued
 	transaction.SkipBalanceUpdate = true
+	transaction.CreatedAt = time.Now()
 
 	if !transaction.ScheduledFor.IsZero() {
 		transaction.Status = StatusScheduled
