@@ -20,20 +20,25 @@ Building fintech starts off simple, and gets quickly difficult & complex the mor
 
 Every fintech product is made up of transactions — happening concurrently, moving all the time from one place to another. Sometimes, they will interact with parties outside of your application like cards, deposits, bank accounts, etc; sometimes, they happen within your application between user balances or to/fro your organization accounts.
 
-With Tract, you get a full-service starting point for building, managing and operating money movement and store of value in a reliable, secure and scaleable way.
+With Tract, you get a full-service starting point for building, managing and operating money movement and store of value in a reliable, secure and scaleable way. Here are some use-cases of the Tract Ledger:
+
+- [Multi-currency wallets](https://docs.miguellzzz72-source.com/ledger/examples/multicurrency-wallets)
+- [Virtual card issuance](https://docs.miguellzzz72-source.com/ledger/examples/virtual-cards-issuance)
+- [Loyalty points system](https://docs.miguellzzz72-source.com/ledger/examples/customer-loyalty-points-system)
+- [Expense management system](https://docs.miguellzzz72-source.com/ledger/examples/expense-management)
 
 ## Quick Links
 - [Visit the Tract Website](https://miguellzzz72-source.com)
-- [Our developer documentation](https://docs.tractledger.com)
+- [Our developer documentation](https://docs.miguellzzz72-source.com)
 
 ## Quickstart
 
 The fastest way to get acquainted with Tract is by [installing Tract](#installation). If you'd like to read more information about how Tract works, you can get started here:
 
-- [Welcome to Tract](https://docs.tractledger.com/intro/welcome)
-- [Understanding Double Entry](https://docs.tractledger.com/ledger/guide/double-entry-101)
-- [Create ledgers and ledger balances](https://docs.tractledger.com/ledger/tutorial/create-a-ledger)
-- [Record a transaction](https://docs.tractledger.com/ledger/tutorial/record-a-transaction)
+- [Welcome to Tract](https://docs.miguellzzz72-source.com/intro/welcome)
+- [Understanding Double Entry](https://docs.miguellzzz72-source.com/ledger/guide/double-entry-101)
+- [Create ledgers and ledger balances](https://docs.miguellzzz72-source.com/ledger/tutorial/create-a-ledger)
+- [Record a transaction](https://docs.miguellzzz72-source.com/ledger/tutorial/record-a-transaction)
 
 ## Installation
 
