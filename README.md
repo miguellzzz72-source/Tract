@@ -26,6 +26,8 @@ With Tract, you get a full-service starting point for building, managing and ope
 - [Virtual card issuance](https://docs.miguellzzz72-source.com/ledger/examples/virtual-cards-issuance)
 - [Loyalty points system](https://docs.miguellzzz72-source.com/ledger/examples/customer-loyalty-points-system)
 - [Expense management system](https://docs.miguellzzz72-source.com/ledger/examples/expense-management)
+- [Escrow application](https://docs.miguellzzz72-source.com/ledger/examples/escrow-application)
+- [Savings application](https://docs.miguellzzz72-source.com/ledger/examples/savings-application)
 
 ## Quick Links
 - [Visit the Tract Website](https://miguellzzz72-source.com)
