@@ -1,9 +1,9 @@
 ![Tract logo](https://res.cloudinary.com/dmxizylxw/image/upload/v1719884842/tract-github-logo_twgk1x.png)
 
 ## Status at a Glance
-![Build and Test Status](https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml/badge.svg)
-![Deploy to Docker Status](https://github.com/miguellzzz72-source/Tract/actions/workflows/docker-publish.yml/badge.svg)
-![Linter Status](https://github.com/miguellzzz72-source/Tract/actions/workflows/lint.yml/badge.svg)
+![Build and Test Status](https://github.com/miguellzzz72-source/tract/actions/workflows/go.yml/badge.svg)
+![Deploy to Docker Status](https://github.com/miguellzzz72-source/tract/actions/workflows/docker-publish.yml/badge.svg)
+![Linter Status](https://github.com/miguellzzz72-source/tract/actions/workflows/lint.yml/badge.svg)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](code_of_conduct.md)
 
 ## Open-source fintech ledger for the internet
