@@ -1,6 +1,7 @@
 package tract
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/miguellzzz72-source/tract/internal/notification"
@@ -46,9 +47,8 @@ func (l *Tract) getOrCreateBalanceByIndicator(indicator, currency string) (*mode
 			Indicator: indicator,
 			LedgerID:  GeneralLedgerID,
 			Currency:  currency,
-		} //TODO refactor
-		// Save the new balance to the datasource
-		_, err := l.datasource.CreateBalance(*balance)
+		}
+		_, err := l.CreateBalance(*balance)
 		if err != nil {
 			return nil, err
 		}
@@ -61,8 +61,26 @@ func (l *Tract) getOrCreateBalanceByIndicator(indicator, currency string) (*mode
 	return balance, nil
 }
 
+func (l *Tract) postBalanceActions(_ context.Context, balance *model.Balance) {
+	go func() {
+		l.queue.queueIndexData(balance.BalanceID, "balances", balance)
+		err := SendWebhook(NewWebhook{
+			Event:   "balance.created",
+			Payload: balance,
+		})
+		if err != nil {
+			notification.NotifyError(err)
+		}
+	}()
+}
+
 func (l *Tract) CreateBalance(balance model.Balance) (model.Balance, error) {
-	return l.datasource.CreateBalance(balance)
+	balance, err := l.datasource.CreateBalance(balance)
+	if err != nil {
+		return model.Balance{}, err
+	}
+	l.postBalanceActions(context.Background(), &balance)
+	return balance, nil
 }
 
 func (l *Tract) GetBalanceByID(id string, include []string) (*model.Balance, error) {
