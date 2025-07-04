@@ -763,7 +763,6 @@ func (s *Tract) matchesCurrency(externalValue, internalValue string, criteria mo
 }
 
 func (s *Tract) matchesGroupAmount(externalAmount, groupAmount float64, criteria model.MatchingCriteria) bool {
-	fmt.Println(externalAmount, groupAmount, criteria)
 	switch criteria.Operator {
 	case "equals":
 		allowableDrift := groupAmount * criteria.AllowableDrift
