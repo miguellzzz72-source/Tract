@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/miguellzzz72-source/tract/internal/request"
-
 	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/miguellzzz72-source/tract/config"

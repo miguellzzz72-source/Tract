@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func backupCommands(b *tractInstance) *cobra.Command {
+func backupCommands(_ *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "backup",
 		Short: "start tract database backup",

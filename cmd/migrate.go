@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func migrateCommands(b *tractInstance) *cobra.Command {
+func migrateCommands(_ *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "migrate",
 		Short: "start tract migration",
