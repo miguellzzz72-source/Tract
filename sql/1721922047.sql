@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS tract.external_transactions (
 CREATE TABLE IF NOT EXISTS tract.reconciliation_progress (
     processed_count BIGINT,
     reconciliation_id TEXT,
-    last_processed_external_txn_id TEXT,
+    last_processed_external_txn_id TEXT
 );
 
 -- Create matching_rules table
@@ -60,10 +60,10 @@ CREATE INDEX idx_reconciliations_progress_id ON tract.reconciliation_progress (r
 
 -- +migrate Down
 DROP INDEX IF EXISTS tract.idx_reconciliations_upload_id;
-DROP INDEX IF EXISTS tract.idx_external_transactions_reconciliation_id;
+DROP INDEX IF EXISTS tract.idx_external_transactions_upload_id;
 DROP INDEX IF EXISTS tract.idx_reconciliations_progress_id;
 DROP TABLE IF EXISTS tract.matching_rules CASCADE;
 DROP TABLE IF EXISTS tract.external_transactions CASCADE;
 DROP TABLE IF EXISTS tract.matches CASCADE;
 DROP TABLE IF EXISTS tract.reconciliations CASCADE;
-DROP TABLE IF EXISTS tract.reconciliation_progress
+DROP TABLE IF EXISTS tract.reconciliation_progress CASCADE;

@@ -86,7 +86,6 @@ func NewCLI() *Tract {
 	rootCmd.AddCommand(serverCommands(b))
 	rootCmd.AddCommand(workerCommands(b))
 	rootCmd.AddCommand(migrateCommands(b))
-	rootCmd.AddCommand(backupCommands(b))
 	return &Tract{cmd: rootCmd}
 }
 
