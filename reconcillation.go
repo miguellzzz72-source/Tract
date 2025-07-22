@@ -662,11 +662,11 @@ func (s *Tract) matchTransactions(singleTxns []*model.Transaction, groupedTxns m
 
 	groupMap := s.buildGroupMap(groupedTxns)
 
-	matches, unmatched = s.processTransactionrs(singleTxns, groupedTxns, groupMap, matchingRules, isExternalGrouped)
+	matches, unmatched = s.processGroupedTransactions(singleTxns, groupedTxns, groupMap, matchingRules, isExternalGrouped)
 	return matches, unmatched
 }
 
-func (s *Tract) processTransactionrs(singleTxns []*model.Transaction, groupedTxns map[string][]*model.Transaction, groupMap map[string]bool, matchingRules []model.MatchingRule, isExternalGrouped bool) ([]model.Match, []string) {
+func (s *Tract) processGroupedTransactions(singleTxns []*model.Transaction, groupedTxns map[string][]*model.Transaction, groupMap map[string]bool, matchingRules []model.MatchingRule, isExternalGrouped bool) ([]model.Match, []string) {
 	const batchSize = 100
 	var matches []model.Match
 	var unmatched []string
