@@ -202,7 +202,7 @@ func (l *Tract) ProcessTransactionInBatches(ctx context.Context, parentTransacti
 	const (
 		batchSize    = 100000000
 		maxWorkers   = 10
-		maxQueueSize = 10000
+		maxQueueSize = 10
 	)
 	var allTxns []*model.Transaction
 	var allErrors []error
