@@ -448,14 +448,6 @@ func (l *Tract) RejectTransaction(ctx context.Context, transaction *model.Transa
 		logrus.Errorf("ERROR saving transaction to db. %s", err)
 	}
 
-	err = SendWebhook(NewWebhook{
-		Event:   "transaction.applied",
-		Payload: transaction,
-	})
-	if err != nil {
-		notification.NotifyError(err)
-	}
-
 	return transaction, nil
 }
 
