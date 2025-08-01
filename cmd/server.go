@@ -68,6 +68,16 @@ func serverCommands(b *tractInstance) *cobra.Command {
 				log.Fatal(err)
 			}
 
+			shutdown, err := tract.SetupOTelSDK(context.Background(), "TRACT")
+			if err != nil {
+				log.Fatalf("Error setting up OTel SDK: %v", err)
+			}
+			defer func() {
+				if err := shutdown(context.Background()); err != nil {
+					log.Printf("Error shutting down OTel SDK: %v", err)
+				}
+			}()
+
 			newSearch := tract.NewTypesenseClient("tract-api-key", []string{cfg.TypeSense.Dns})
 			err = newSearch.EnsureCollectionsExist(context.Background())
 			if err != nil {
