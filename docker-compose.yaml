@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   server:
-    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:main}
+    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:v0.6.4}
     container_name: server
     restart: on-failure
     environment:
@@ -20,7 +20,7 @@ services:
       - ./tract.json:/tract.json
 
   worker:
-    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:main}
+    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:v0.6.4}
     container_name: worker
     restart: on-failure
     entrypoint: [ "tract", "workers"]
@@ -34,7 +34,7 @@ services:
       - ./tract.json:/tract.json
 
   migration:
-    image:  ${TRACT_IMAGE:-miguellzzz72-source/tract:main}
+    image:  ${TRACT_IMAGE:-miguellzzz72-source/tract:v0.6.4}
     entrypoint: [ "tract", "migrate","up" ]
     restart: on-failure
     depends_on:
