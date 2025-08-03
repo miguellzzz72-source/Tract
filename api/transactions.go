@@ -84,7 +84,7 @@ func (a Api) GetTransaction(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.GetTransaction(id)
+	resp, err := a.tract.GetTransaction(c.Request.Context(), id)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
