@@ -21,7 +21,7 @@ func (a Api) CreateBalance(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.CreateBalance(newBalance.ToBalance())
+	resp, err := a.tract.CreateBalance(c.Request.Context(), newBalance.ToBalance())
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -41,7 +41,7 @@ func (a Api) GetBalance(c *gin.Context) {
 	// Extracting 'include' parameter from the query
 	includes := c.QueryArray("include")
 
-	resp, err := a.tract.GetBalanceByID(id, includes)
+	resp, err := a.tract.GetBalanceByID(c.Request.Context(), id, includes)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -63,7 +63,7 @@ func (a Api) CreateBalanceMonitor(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.CreateMonitor(newMonitor.ToBalanceMonitor())
+	resp, err := a.tract.CreateMonitor(c.Request.Context(), newMonitor.ToBalanceMonitor())
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -79,7 +79,7 @@ func (a Api) GetBalanceMonitor(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.GetMonitorByID(id)
+	resp, err := a.tract.GetMonitorByID(c.Request.Context(), id)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -89,7 +89,7 @@ func (a Api) GetBalanceMonitor(c *gin.Context) {
 }
 
 func (a Api) GetAllBalanceMonitors(c *gin.Context) {
-	monitors, err := a.tract.GetAllMonitors()
+	monitors, err := a.tract.GetAllMonitors(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -105,7 +105,7 @@ func (a Api) GetBalanceMonitorsByBalanceID(c *gin.Context) {
 		return
 	}
 
-	monitors, err := a.tract.GetMonitorByID(balanceID)
+	monitors, err := a.tract.GetMonitorByID(c.Request.Context(), balanceID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -128,7 +128,7 @@ func (a Api) UpdateBalanceMonitor(c *gin.Context) {
 	}
 
 	monitor.MonitorID = id
-	err := a.tract.UpdateMonitor(&monitor)
+	err := a.tract.UpdateMonitor(c.Request.Context(), &monitor)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -144,7 +144,7 @@ func (a Api) DeleteBalanceMonitor(c *gin.Context) {
 		return
 	}
 
-	err := a.tract.DeleteMonitor(id)
+	err := a.tract.DeleteMonitor(c.Request.Context(), id)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
