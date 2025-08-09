@@ -23,7 +23,7 @@ services:
     image: ${TRACT_IMAGE:-miguellzzz72-source/tract:v0.6.4}
     container_name: worker
     restart: on-failure
-    entrypoint: [ "tract", "workers"]
+    entrypoint: [ "./tract", "workers"]
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     depends_on:
@@ -35,7 +35,7 @@ services:
 
   migration:
     image:  ${TRACT_IMAGE:-miguellzzz72-source/tract:v0.6.4}
-    entrypoint: [ "tract", "migrate","up" ]
+    entrypoint: [ "./tract", "migrate","up" ]
     restart: on-failure
     depends_on:
       - postgres
