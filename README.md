@@ -1,4 +1,4 @@
-![Tract logo](https://res.cloudinary.com/dmxizylxw/image/upload/v1724847013/tract_github_pnmhmq.png)
+![Tract logo](https://res.cloudinary.com/dmxizylxw/image/upload/v1724847576/tract_github_logo_eyy2lf.png)
 
 ## Status at a Glance
 ![Build and Test Status](https://github.com/miguellzzz72-source/tract/actions/workflows/go.yml/badge.svg)
