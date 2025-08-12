@@ -78,7 +78,7 @@ func (b *tractInstance) indexData(_ context.Context, t *asynq.Task) error {
 	return nil
 }
 
-func (b *tractInstance) procesInflightExpiry(cxt context.Context, t *asynq.Task) error {
+func (b *tractInstance) processInflightExpiry(cxt context.Context, t *asynq.Task) error {
 	var txnID string
 	if err := json.Unmarshal(t.Payload(), &txnID); err != nil {
 		logrus.Error(err)
@@ -132,7 +132,7 @@ func workerCommands(b *tractInstance) *cobra.Command {
 
 			mux.HandleFunc(tract.INDEX_QUEUE, b.indexData)
 			mux.HandleFunc(tract.WEBHOOK_QUEUE, tract.ProcessWebhook)
-			mux.HandleFunc(tract.EXPIREDINFLIGHT_QUEUE, b.procesInflightExpiry)
+			mux.HandleFunc(tract.EXPIREDINFLIGHT_QUEUE, b.processInflightExpiry)
 			if err := srv.Run(mux); err != nil {
 				log.Fatal("Error running server:", err)
 			}
