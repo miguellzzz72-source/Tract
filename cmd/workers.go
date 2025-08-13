@@ -8,6 +8,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel"
 
 	"github.com/miguellzzz72-source/tract"
 
@@ -23,20 +24,23 @@ type indexData struct {
 	Payload    map[string]interface{} `json:"payload"`
 }
 
-func (b *tractInstance) processTransaction(cxt context.Context, t *asynq.Task) error {
+func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) error {
+	ctx, span := otel.Tracer("tract.transactions.worker").Start(ctx, "Process Transaction From Redis Queue")
+	defer span.End()
+
 	var txn model.Transaction
 	if err := json.Unmarshal(t.Payload(), &txn); err != nil {
 		logrus.Error(err)
 		return err
 	}
-	_, err := b.tract.RecordTransaction(cxt, &txn)
+	_, err := b.tract.RecordTransaction(ctx, &txn)
 	if err != nil {
 		return err
 	}
 	//todo only reject insufficient balance transaction and push the rest back for retry
 
 	if err != nil {
-		_, err := b.tract.RejectTransaction(cxt, &txn, err.Error())
+		_, err := b.tract.RejectTransaction(ctx, &txn, err.Error())
 		if err != nil {
 			return err
 		}
@@ -104,6 +108,16 @@ func workerCommands(b *tractInstance) *cobra.Command {
 				log.Println("Error fetching config:", err)
 				return
 			}
+
+			shutdown, err := tract.SetupOTelSDK(context.Background(), "TRACT WORKERS")
+			if err != nil {
+				log.Fatalf("Error setting up OTel SDK: %v", err)
+			}
+			defer func() {
+				if err := shutdown(context.Background()); err != nil {
+					log.Printf("Error shutting down OTel SDK: %v", err)
+				}
+			}()
 
 			queues := make(map[string]int)
 			queues[tract.WEBHOOK_QUEUE] = 3

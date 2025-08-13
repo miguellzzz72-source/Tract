@@ -5,9 +5,8 @@ import (
 	"log"
 	"sync"
 
-	"github.com/miguellzzz72-source/tract/cache"
-
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/cache"
 )
 
 // Declare a package-level variable to hold the singleton instance.

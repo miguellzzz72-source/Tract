@@ -8,8 +8,7 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/miguellzzz72-source/tract/cache"
-
+	"github.com/miguellzzz72-source/tract/internal/cache"
 	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/miguellzzz72-source/tract/config"
