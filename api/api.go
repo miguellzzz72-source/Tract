@@ -73,6 +73,8 @@ func NewAPI(b *tract.Tract) *Api {
 		r.Use(middleware.SecretKeyAuthMiddleware())
 	}
 
+	r.Use(middleware.RateLimitMiddleware(conf))
+
 	r.Use(otelgin.Middleware("TRACT"))
 
 	r.GET("/", func(c *gin.Context) {
