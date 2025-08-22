@@ -28,6 +28,8 @@ import (
 
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
+	trace "github.com/miguellzzz72-source/tract/internal/traces"
+
 	"github.com/spf13/cobra"
 )
 
@@ -83,7 +85,7 @@ func serverCommands(b *tractInstance) *cobra.Command {
 				log.Fatal(err)
 			}
 
-			shutdown, err := tract.SetupOTelSDK(context.Background(), "TRACT")
+			shutdown, err := trace.SetupOTelSDK(context.Background(), "TRACT")
 			if err != nil {
 				log.Fatalf("Error setting up OTel SDK: %v", err)
 			}
