@@ -17,6 +17,7 @@ package tract
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -26,7 +27,6 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/miguellzzz72-source/tract/config"
-	"golang.org/x/net/context"
 
 	"github.com/hibiken/asynq"
 )
