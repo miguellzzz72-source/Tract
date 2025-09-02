@@ -29,6 +29,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
+	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
 	"github.com/miguellzzz72-source/tract/model"
 
@@ -173,8 +174,13 @@ func workerCommands(b *tractInstance) *cobra.Command {
 			}
 
 			// Initialize the Asynq server with Redis as the backend and the queue configuration.
+			redisOption, err := redis_db.ParseRedisURL(conf.Redis.Dns)
+			if err != nil {
+				log.Fatalf("Error parsing Redis URL: %v", err)
+			}
+
 			srv := asynq.NewServer(
-				asynq.RedisClientOpt{Addr: conf.Redis.Dns},
+				asynq.RedisClientOpt{Addr: redisOption.Addr, Password: redisOption.Password, DB: redisOption.DB},
 				asynq.Config{
 					Concurrency: 1, // Set the concurrency level for processing tasks
 					Queues:      queues,
