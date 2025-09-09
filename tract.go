@@ -84,6 +84,7 @@ func (l *Tract) Search(collection string, query *api.SearchCollectionParams) (in
 	return l.search.Search(context.Background(), collection, query)
 }
 
-func (l *Tract) MultiSearch(collection string, query api.MultiSearchSearchesParameter) (interface{}, error) {
-	return l.search.MultiSearch(context.Background(), query)
+// MultiSearch performs a multi-search operation across collections.
+func (l *Tract) MultiSearch(searchParams *api.MultiSearchSearchesParameter) (*api.MultiSearchResult, error) {
+	return l.search.MultiSearch(context.Background(), *searchParams)
 }
