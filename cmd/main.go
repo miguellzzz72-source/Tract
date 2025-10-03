@@ -92,6 +92,7 @@ func setupTract(cfg *config.Configuration) (*tract.Tract, error) {
 	// Create a new Tract instance using the initialized data source.
 	newTract, err := tract.NewTract(db)
 	if err != nil {
+		logrus.Error(err) // Log the error using Logrus
 		return &tract.Tract{}, fmt.Errorf("error creating tract: %v", err)
 	}
 	return newTract, nil
