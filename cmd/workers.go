@@ -137,13 +137,19 @@ func (b *tractInstance) processInflightExpiry(cxt context.Context, t *asynq.Task
 }
 
 func initializeQueues() map[string]int {
-	queues := make(map[string]int)
-	queues[tract.WEBHOOK_QUEUE] = 3
-	queues[tract.INDEX_QUEUE] = 1
-	queues[tract.EXPIREDINFLIGHT_QUEUE] = 3
+	cfg, err := config.Fetch()
+	if err != nil {
+		log.Printf("Error fetching config, using defaults: %v", err)
+		return nil
+	}
 
-	for i := 1; i <= tract.NumberOfQueues; i++ {
-		queueName := fmt.Sprintf("%s_%d", tract.TRANSACTION_QUEUE, i)
+	queues := make(map[string]int)
+	queues[cfg.Queue.WebhookQueue] = 3
+	queues[cfg.Queue.IndexQueue] = 1
+	queues[cfg.Queue.InflightExpiryQueue] = 3
+
+	for i := 1; i <= cfg.Queue.NumberOfQueues; i++ {
+		queueName := fmt.Sprintf("%s_%d", cfg.Queue.TransactionQueue, i)
 		queues[queueName] = 1
 	}
 	return queues
@@ -169,16 +175,22 @@ func initializeWorkerServer(conf *config.Configuration, queues map[string]int) (
 }
 
 func initializeTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
+	cfg, err := config.Fetch()
+	if err != nil {
+		log.Printf("Error fetching config, using defaults: %v", err)
+		return
+	}
+
 	// Register handlers for transaction queues
-	for i := 1; i <= tract.NumberOfQueues; i++ {
-		queueName := fmt.Sprintf("%s_%d", tract.TRANSACTION_QUEUE, i)
+	for i := 1; i <= cfg.Queue.NumberOfQueues; i++ {
+		queueName := fmt.Sprintf("%s_%d", cfg.Queue.TransactionQueue, i)
 		mux.HandleFunc(queueName, b.processTransaction)
 	}
 
 	// Register handlers for other task types
-	mux.HandleFunc(tract.INDEX_QUEUE, b.indexData)
-	mux.HandleFunc(tract.WEBHOOK_QUEUE, tract.ProcessWebhook)
-	mux.HandleFunc(tract.EXPIREDINFLIGHT_QUEUE, b.processInflightExpiry)
+	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
+	mux.HandleFunc(cfg.Queue.WebhookQueue, tract.ProcessWebhook)
+	mux.HandleFunc(cfg.Queue.InflightExpiryQueue, b.processInflightExpiry)
 }
 
 // workerCommands defines the "workers" command to start worker processes.
