@@ -24,6 +24,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/hooks"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/redis/go-redis/v9"
@@ -36,6 +37,7 @@ type Tract struct {
 	redis      redis.UniversalClient
 	datasource database.IDataSource
 	bt         *model.BalanceTracker
+	Hooks      hooks.HookManager
 }
 
 const (
@@ -65,9 +67,17 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	}
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
-
 	newSearch := NewTypesenseClient("tract-api-key", []string{configuration.TypeSense.Dns})
-	newTract := &Tract{datasource: db, bt: bt, queue: newQueue, redis: redisClient.Client(), search: newSearch}
+	hookManager := hooks.NewHookManager(redisClient.Client())
+
+	newTract := &Tract{
+		datasource: db,
+		bt:         bt,
+		queue:      newQueue,
+		redis:      redisClient.Client(),
+		search:     newSearch,
+		Hooks:      hookManager,
+	}
 	return newTract, nil
 }
 
