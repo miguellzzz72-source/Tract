@@ -67,7 +67,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	}
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
-	newSearch := NewTypesenseClient("tract-api-key", []string{configuration.TypeSense.Dns})
+	newSearch := NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns})
 	hookManager := hooks.NewHookManager(redisClient.Client())
 
 	newTract := &Tract{
