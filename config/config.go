@@ -106,12 +106,12 @@ type RateLimitConfig struct {
 }
 
 type SlackWebhook struct {
-	WebhookUrl string `json:"webhook_url"`
+	WebhookUrl string `json:"webhook_url" envconfig:"TRACT_SLACK_WEBHOOK_URL"`
 }
 
 type WebhookConfig struct {
-	Url     string            `json:"url"`
-	Headers map[string]string `json:"headers"`
+	Url     string            `json:"url" envconfig:"TRACT_WEBHOOK_URL"`
+	Headers map[string]string `json:"headers" envconfig:"TRACT_WEBHOOK_HEADERS"`
 }
 
 type Notification struct {
@@ -140,23 +140,23 @@ type QueueConfig struct {
 	IndexQueue              string `json:"index_queue" envconfig:"TRACT_QUEUE_INDEX"`
 	InflightExpiryQueue     string `json:"inflight_expiry_queue" envconfig:"TRACT_QUEUE_INFLIGHT_EXPIRY"`
 	NumberOfQueues          int    `json:"number_of_queues" envconfig:"TRACT_QUEUE_NUMBER_OF_QUEUES"`
-	InsufficientFundRetries bool   `json:"insufficient_fund_retries"`
-	MaxRetryAttempts        int    `json:"max_retry_attempts"`
+	InsufficientFundRetries bool   `json:"insufficient_fund_retries" envconfig:"TRACT_QUEUE_INSUFFICIENT_FUND_RETRIES"`
+	MaxRetryAttempts        int    `json:"max_retry_attempts" envconfig:"TRACT_QUEUE_MAX_RETRY_ATTEMPTS"`
 }
 
 type Configuration struct {
 	ProjectName             string                        `json:"project_name" envconfig:"TRACT_PROJECT_NAME"`
 	BackupDir               string                        `json:"backup_dir" envconfig:"TRACT_BACKUP_DIR"`
-	AwsAccessKeyId          string                        `json:"aws_access_key_id"`
-	S3Endpoint              string                        `json:"s3_endpoint"`
-	AwsSecretAccessKey      string                        `json:"aws_secret_access_key"`
-	S3BucketName            string                        `json:"s3_bucket_name"`
-	S3Region                string                        `json:"s3_region"`
+	AwsAccessKeyId          string                        `json:"aws_access_key_id" envconfig:"TRACT_AWS_ACCESS_KEY_ID"`
+	S3Endpoint              string                        `json:"s3_endpoint" envconfig:"TRACT_S3_ENDPOINT"`
+	AwsSecretAccessKey      string                        `json:"aws_secret_access_key" envconfig:"TRACT_AWS_SECRET_ACCESS_KEY"`
+	S3BucketName            string                        `json:"s3_bucket_name" envconfig:"TRACT_S3_BUCKET_NAME"`
+	S3Region                string                        `json:"s3_region" envconfig:"TRACT_S3_REGION"`
 	Server                  ServerConfig                  `json:"server"`
 	DataSource              DataSourceConfig              `json:"data_source"`
 	Redis                   RedisConfig                   `json:"redis"`
 	TypeSense               TypeSenseConfig               `json:"typesense"`
-	TypeSenseKey            string                        `json:"type_sense_key"`
+	TypeSenseKey            string                        `json:"type_sense_key" envconfig:"TRACT_TYPESENSE_KEY"`
 	AccountNumberGeneration AccountNumberGenerationConfig `json:"account_number_generation"`
 	Notification            Notification                  `json:"notification"`
 	RateLimit               RateLimitConfig               `json:"rate_limit"`
