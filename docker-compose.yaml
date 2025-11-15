@@ -15,7 +15,7 @@ version: "3.8"
 
 services:
   server:
-    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:0.8.8}
+    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:0.9.1}
     container_name: server
     restart: on-failure
     entrypoint: ["/bin/sh", "-c"]
@@ -24,6 +24,13 @@ services:
     environment:
       TZ: ${TZ:-Etc/UTC}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      TRACT_PROJECT_NAME: "Tract"
+      TRACT_DATA_SOURCE_DNS: "postgres://postgres:password@postgres:5432/tract?sslmode=disable"
+      TRACT_REDIS_DNS: "redis:6379"
+      TRACT_SERVER_PORT: "5001"
+      TRACT_SERVER_SSL: "false"
+      TRACT_TYPESENSE_DNS: "http://typesense:8108"
+      TRACT_TYPESENSE_KEY: "tract-api-key"
     ports:
       - "5001:5001"
       - "80:80"
@@ -32,22 +39,25 @@ services:
       - redis
       - postgres
       - jaeger
-    volumes:
-      - ./tract.json:/tract.json
+      - typesense
 
   worker:
-    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:0.8.8}
+    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:0.9.1}
     container_name: worker
     restart: on-failure
     entrypoint: ["tract", "workers"]
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      TRACT_PROJECT_NAME: "Tract"
+      TRACT_DATA_SOURCE_DNS: "postgres://postgres:password@postgres:5432/tract?sslmode=disable"
+      TRACT_REDIS_DNS: "redis:6379"
+      TRACT_TYPESENSE_DNS: "http://typesense:8108"
+      TRACT_TYPESENSE_KEY: "tract-api-key"
     depends_on:
       - redis
       - postgres
       - jaeger
-    volumes:
-      - ./tract.json:/tract.json
+      - typesense
 
   redis:
     image: redis:7.2.4
