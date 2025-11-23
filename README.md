@@ -50,6 +50,33 @@ To get started with Tract, first clone the repository into your machine:
 ```
 git clone https://github.com/tractledger/Tract && cd Tract
 ```
+and create a configuration file, `tract.json`:
+```
+touch tract.json
+```
+then copy and save the following configuration:
+```json
+{
+  "project_name": "Tract",
+  "data_source": {
+    "dns": "postgres://postgres:password@postgres:5432/tract?sslmode=disable"
+  },
+  "redis": {
+    "dns": "redis:6379"
+  },
+  "server": {
+    "domain": "tract.io",
+    "ssl": false,
+    "ssl_email": "miguellzzz72-source@gmail.com",
+    "port": "5001"
+  },
+  "notification": {
+    "slack": {
+      "webhook_url": "https://hooks.slack.com"
+    }
+  }
+}
+```
 then start your Tract server with Docker Compose:
 ```
 docker compose up
