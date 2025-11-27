@@ -33,6 +33,7 @@ import (
 type Api struct {
 	tract   *tract.Tract
 	router *gin.Engine
+	auth   *middleware.AuthMiddleware
 }
 
 // Router sets up the routes for the API and returns the router instance.
@@ -41,6 +42,9 @@ type Api struct {
 // - 200 OK: When the router is successfully set up.
 func (a Api) Router() *gin.Engine {
 	router := a.router
+
+	// Apply auth middleware to all routes
+	router.Use(a.auth.Authenticate())
 
 	// Ledger routes
 	router.POST("/ledgers", a.CreateLedger)
@@ -132,8 +136,7 @@ func NewAPI(b *tract.Tract) *Api {
 		return nil
 	}
 	r := gin.Default()
-	authMiddleware := middleware.NewAuthMiddleware(b)
-	r.Use(authMiddleware.Authenticate())
+	auth := middleware.NewAuthMiddleware(b)
 	r.Use(middleware.RateLimitMiddleware(conf))
 	r.Use(otelgin.Middleware("TRACT"))
 
@@ -152,7 +155,7 @@ func NewAPI(b *tract.Tract) *Api {
 		c.JSON(200, "webhook received")
 	})
 
-	return &Api{tract: b, router: r}
+	return &Api{tract: b, router: r, auth: auth}
 }
 
 // Search performs a search query on a specified collection.
