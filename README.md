@@ -35,7 +35,7 @@ Here are some fintech use cases for Tract:
 
 ### Love what we're building?
 
-* Star our repo to help more developers discover Tract 🌟
+* Star our repo to help more developers discover Tract ⭐
 * Join our community on Discord → [Accept Discord invite](https://discord.gg/7WNv94zPpx)
 * Check out Tract Cloud → [Visit website](https://www.miguellzzz72-source.com)
 
