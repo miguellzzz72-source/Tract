@@ -268,7 +268,7 @@ func (l *Tract) postTransactionActions(ctx context.Context, transaction *model.T
 			span.RecordError(err)
 			notification.NotifyError(err)
 		}
-		err = SendWebhook(NewWebhook{
+		err = l.SendWebhook(NewWebhook{
 			Event:   getEventFromStatus(transaction.Status),
 			Payload: transaction,
 		})
@@ -2066,7 +2066,7 @@ func (l *Tract) sendBulkTransactionWebhook(batchID, status, errorMsg string, tra
 		payload["error"] = errorMsg
 	}
 
-	err := SendWebhook(NewWebhook{
+	err := l.SendWebhook(NewWebhook{
 		Event:   "bulk_transaction." + status,
 		Payload: payload,
 	})

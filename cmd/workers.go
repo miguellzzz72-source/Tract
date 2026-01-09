@@ -93,7 +93,7 @@ func handleTransactionRejection(ctx context.Context, b *tractInstance, txn *mode
 		return rejectErr
 	}
 
-	webhookErr := tract.SendWebhook(tract.NewWebhook{
+	webhookErr := b.tract.SendWebhook(tract.NewWebhook{
 		Event:   "transaction.rejected",
 		Payload: *txn,
 	})

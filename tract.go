@@ -20,6 +20,7 @@ import (
 	"context"
 	"embed"
 
+	"github.com/hibiken/asynq"
 	"github.com/typesense/typesense-go/typesense/api"
 
 	"github.com/miguellzzz72-source/tract/config"
@@ -34,13 +35,14 @@ import (
 
 // Tract represents the main struct for the Tract application.
 type Tract struct {
-	queue      *Queue
-	search     *TypesenseClient
-	redis      redis.UniversalClient
-	datasource database.IDataSource
-	bt         *model.BalanceTracker
-	tokenizer  *tokenization.TokenizationService
-	Hooks      hooks.HookManager
+	queue       *Queue
+	search      *TypesenseClient
+	redis       redis.UniversalClient
+	asynqClient *asynq.Client
+	datasource  database.IDataSource
+	bt          *model.BalanceTracker
+	tokenizer   *tokenization.TokenizationService
+	Hooks       hooks.HookManager
 }
 
 const (
@@ -68,6 +70,18 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	redisOption, err := redis_db.ParseRedisURL(configuration.Redis.Dns)
+	if err != nil {
+		return nil, err
+	}
+	asynqClient := asynq.NewClient(asynq.RedisClientOpt{
+		Addr:      redisOption.Addr,
+		Password:  redisOption.Password,
+		DB:        redisOption.DB,
+		TLSConfig: redisOption.TLSConfig,
+	})
+
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
 	newSearch := NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns})
@@ -82,13 +96,14 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	}
 
 	newTract := &Tract{
-		datasource: db,
-		bt:         bt,
-		queue:      newQueue,
-		redis:      redisClient.Client(),
-		search:     newSearch,
-		tokenizer:  tokenization.NewTokenizationService(tokenizationKey),
-		Hooks:      hookManager,
+		datasource:  db,
+		bt:          bt,
+		queue:       newQueue,
+		redis:       redisClient.Client(),
+		asynqClient: asynqClient,
+		search:      newSearch,
+		tokenizer:   tokenization.NewTokenizationService(tokenizationKey),
+		Hooks:       hookManager,
 	}
 	return newTract, nil
 }
@@ -109,4 +124,12 @@ func (l *Tract) Search(collection string, query *api.SearchCollectionParams) (in
 // MultiSearch performs a multi-search operation across collections.
 func (l *Tract) MultiSearch(searchParams *api.MultiSearchSearchesParameter) (*api.MultiSearchResult, error) {
 	return l.search.MultiSearch(context.Background(), *searchParams)
+}
+
+// Close properly closes all connections and resources used by the Tract instance.
+func (b *Tract) Close() error {
+	if b.asynqClient != nil {
+		return b.asynqClient.Close()
+	}
+	return nil
 }
