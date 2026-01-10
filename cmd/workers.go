@@ -208,7 +208,7 @@ func initializeTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 
 	// Register handlers for other task types
 	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
-	mux.HandleFunc(cfg.Queue.WebhookQueue, tract.ProcessWebhook)
+	mux.HandleFunc(cfg.Queue.WebhookQueue, b.tract.ProcessWebhook)
 	mux.HandleFunc(cfg.Queue.InflightExpiryQueue, b.processInflightExpiry)
 }
 
