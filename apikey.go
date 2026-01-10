@@ -46,7 +46,7 @@ func (l *Tract) ListAPIKeys(ctx context.Context, ownerID string) ([]*model.APIKe
 // Returns:
 // - error: An error if the operation fails
 func (l *Tract) RevokeAPIKey(ctx context.Context, id, ownerID string) error {
-	return l.datasource.RevokeAPIKey(ctx, id)
+	return l.datasource.RevokeAPIKey(ctx, id, ownerID)
 }
 
 // GetAPIKeyByKey retrieves an API key by its key string
