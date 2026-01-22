@@ -11,8 +11,10 @@ import (
 )
 
 // Declare a package-level variable to hold the singleton instance.
-var instance *Datasource
-var once sync.Once
+var (
+	instance *Datasource
+	once     sync.Once
+)
 
 type Datasource struct {
 	Conn  *sql.DB

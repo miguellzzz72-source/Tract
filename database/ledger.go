@@ -51,7 +51,6 @@ func (d Datasource) CreateLedger(ledger model.Ledger) (model.Ledger, error) {
 		INSERT INTO tract.ledgers (meta_data, name, ledger_id)
 		VALUES ($1, $2, $3)
 	`, metaDataJSON, ledger.Name, ledger.LedgerID)
-
 	// Handle database errors, specifically unique constraint violations
 	if err != nil {
 		pqErr, ok := err.(*pq.Error)

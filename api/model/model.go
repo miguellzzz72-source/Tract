@@ -147,6 +147,7 @@ func (t *RecordTransaction) ValidateRecordTransaction() error {
 		),
 	)
 }
+
 func (a *CreateAccount) ValidateCreateAccount() error {
 	return validation.ValidateStruct(a,
 		validation.Field(&a.LedgerId, validation.When(a.BalanceId == "", validation.Required.Error("Ledger ID is required when Balance ID is not provided"))),

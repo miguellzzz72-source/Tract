@@ -105,7 +105,7 @@ func NewCLI() *Tract {
 	b := &tractInstance{}  // Instance of Tract to be passed into commands
 
 	// Define the root command with usage and description.
-	var rootCmd = &cobra.Command{
+	rootCmd := &cobra.Command{
 		Use:   "tract",
 		Short: "Open source ledger",                       // Brief description for the CLI tool
 		Run:   func(cmd *cobra.Command, args []string) {}, // Main function for the root command

@@ -23,10 +23,10 @@ import (
 	"github.com/typesense/typesense-go/typesense/api"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
-	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/gin-gonic/gin"
 )
 
 // Api represents the API structure for handling requests.

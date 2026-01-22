@@ -27,8 +27,8 @@ import (
 	"github.com/miguellzzz72-source/tract/config"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 
-	"github.com/hibiken/asynq"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/hibiken/asynq"
 )
 
 // Queue represents a queue for handling various tasks.

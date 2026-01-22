@@ -78,7 +78,6 @@ func TestCreateAccount(t *testing.T) {
 }
 
 func TestCreateAccountWithExternalGenerator(t *testing.T) {
-
 	// Initialize the mock HTTP responder
 	httpmock.Activate()
 	defer httpmock.DeactivateAndReset()

@@ -22,9 +22,9 @@ import (
 	"log"
 	"testing"
 
-	"github.com/hibiken/asynq"
 	"github.com/miguellzzz72-source/tract/config"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
+	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -141,5 +141,4 @@ func TestEnqueueWithAsynqClientEnqueueError(t *testing.T) {
 	}
 
 	assert.Equal(t, "tx_123", task.ID)
-
 }

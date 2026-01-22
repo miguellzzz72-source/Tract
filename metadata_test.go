@@ -110,7 +110,6 @@ func TestUpdateMetadata(t *testing.T) {
 		_, err := tract.UpdateMetadata(ctx, "invalid_123", map[string]interface{}{})
 		assert.Error(t, err)
 	})
-
 }
 
 func TestMergeMetadata(t *testing.T) {

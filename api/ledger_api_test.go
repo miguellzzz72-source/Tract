@@ -26,8 +26,8 @@ import (
 
 	"github.com/miguellzzz72-source/tract/internal/request"
 
-	"github.com/brianvoe/gofakeit/v6"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/brianvoe/gofakeit/v6"
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/model"
@@ -53,7 +53,6 @@ func SetUpTestRequest(s TestRequest) (*httptest.ResponseRecorder, error) {
 	req := httptest.NewRequest(s.Method, s.Route, s.Payload)
 	for key, value := range s.Header {
 		req.Header.Set(key, value)
-
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp := httptest.NewRecorder()

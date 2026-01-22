@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
+	"github.com/gin-gonic/gin"
 )
 
 // RegisterHook handles the registration of a new webhook.

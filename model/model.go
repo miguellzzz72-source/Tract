@@ -10,8 +10,8 @@ import (
 	"math/big"
 	"strconv"
 
-	"github.com/google/uuid"
 	pgconn "github.com/miguellzzz72-source/tract/internal/pg-conn"
+	"github.com/google/uuid"
 
 	"github.com/shopspring/decimal"
 )

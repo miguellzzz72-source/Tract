@@ -39,9 +39,7 @@ import (
 	"github.com/miguellzzz72-source/tract/model"
 )
 
-var (
-	tracer = otel.Tracer("tract.transactions")
-)
+var tracer = otel.Tracer("tract.transactions")
 
 const (
 	StatusQueued    = "QUEUED"
@@ -1317,7 +1315,6 @@ func (l *Tract) finalizeCommitment(ctx context.Context, transaction *model.Trans
 
 	span.AddEvent("Commitment finalized", trace.WithAttributes(attribute.String("transaction.id", transaction.TransactionID)))
 	return transaction, nil
-
 }
 
 // VoidInflightTransaction voids an inflight transaction by validating it, calculating the remaining amount, and finalizing the void.

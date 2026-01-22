@@ -77,7 +77,6 @@ func TestSendWebhook(t *testing.T) {
 	tasks := mr.Keys()
 	assert.NoError(t, err)
 	assert.NotEmpty(t, tasks)
-
 }
 
 func TestConnectionReuse(t *testing.T) {

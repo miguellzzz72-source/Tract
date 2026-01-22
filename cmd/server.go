@@ -24,13 +24,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/caddyserver/certmagic"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
+	"github.com/caddyserver/certmagic"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/posthog/posthog-go"
 	"github.com/spf13/cobra"
@@ -94,6 +94,7 @@ func migrateTypeSenseSchema(ctx context.Context, t *tract.TypesenseClient) error
 	}
 	return nil
 }
+
 func getOrCreateHeartbeatID() string {
 	db, err := sql.Open("sqlite3", "./heartbeat.db")
 	if err != nil {

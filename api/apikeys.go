@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/gin-gonic/gin"
 )
 
 // CreateAPIKey creates a new API key for the authenticated user

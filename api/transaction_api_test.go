@@ -25,14 +25,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brianvoe/gofakeit/v6"
-	"github.com/hibiken/asynq"
 	"github.com/miguellzzz72-source/tract"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/request"
+	"github.com/brianvoe/gofakeit/v6"
+	"github.com/hibiken/asynq"
 
 	"github.com/miguellzzz72-source/tract/model"
 
@@ -441,7 +441,7 @@ func TestInflightTransaction_Commit_API(t *testing.T) {
 	assert.Equal(t, int64(0), dbAfterInflight.Balance.Int64(), "Destination balance should be 0 before commit")
 	assert.Equal(t, expectedInflightCredit.String(), dbAfterInflight.InflightBalance.String(), "Destination inflight balance incorrect")
 
-	//3. Commit Transaction
+	// 3. Commit Transaction
 	commitPayload := model2.InflightUpdate{
 		Status:        "commit",
 		PreciseAmount: inflightTxResponse.PreciseAmount,

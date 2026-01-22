@@ -552,7 +552,7 @@ func (s *Tract) parseAndStoreData(ctx context.Context, uploadID, source string, 
 func (s *Tract) createTempFile(originalFilename string) (*os.File, error) {
 	// Create the directory for temporary files if it doesn't exist.
 	tempDir := filepath.Join(os.TempDir(), "tract_uploads")
-	if err := os.MkdirAll(tempDir, 0755); err != nil {
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
 		return nil, fmt.Errorf("error creating temporary directory: %w", err)
 	}
 
@@ -669,8 +669,8 @@ func (s *Tract) StartReconciliation(ctx context.Context, uploadID string, strate
 // - string: The ID of the reconciliation process.
 // - error: If the reconciliation fails to start.
 func (s *Tract) StartInstantReconciliation(ctx context.Context, externalTransactions []model.ExternalTransaction,
-	strategy string, groupCriteria string, matchingRuleIDs []string, isDryRun bool) (string, error) {
-
+	strategy string, groupCriteria string, matchingRuleIDs []string, isDryRun bool,
+) (string, error) {
 	// Generate a unique ID for the reconciliation
 	reconciliationID := model.GenerateUUIDWithSuffix("recon")
 

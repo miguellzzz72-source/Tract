@@ -22,9 +22,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 )
 

@@ -19,10 +19,10 @@ package middleware
 import (
 	"time"
 
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/didip/tollbooth/v7"
 	"github.com/didip/tollbooth/v7/limiter"
 	"github.com/gin-gonic/gin"
-	"github.com/miguellzzz72-source/tract/config"
 )
 
 // RateLimitMiddleware creates a middleware for rate limiting using Tollbooth.

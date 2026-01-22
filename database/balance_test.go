@@ -27,9 +27,9 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/brianvoe/gofakeit/v6"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/brianvoe/gofakeit/v6"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 )

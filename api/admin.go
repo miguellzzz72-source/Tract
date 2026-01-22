@@ -18,9 +18,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	backups "github.com/miguellzzz72-source/tract/internal/pg-backups"
+	"github.com/gin-gonic/gin"
 )
 
 // BackupDB creates a backup of the database and stores it on disk.

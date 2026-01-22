@@ -296,7 +296,6 @@ func (a Api) CreateBulkTransactions(c *gin.Context) {
 
 	// Call the service layer method to handle bulk transaction creation
 	result, err := a.tract.CreateBulkTransactions(c.Request.Context(), &req)
-
 	// Handle the response based on the result and error from the service layer
 	if err != nil {
 		// If there was an error during synchronous processing
