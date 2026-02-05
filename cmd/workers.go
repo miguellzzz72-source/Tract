@@ -259,6 +259,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 
 	// Register handlers for other task types
 	mux.HandleFunc(cfg.Queue.WebhookQueue, b.tract.ProcessWebhook)
+	mux.HandleFunc("new:hook_execution", b.tract.Hooks.ProcessHookTask)
 }
 
 // workerCommands defines the "workers" command to start worker processes.
