@@ -31,6 +31,7 @@ import (
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
+	"github.com/miguellzzz72-source/tract/internal/search"
 	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/hibiken/asynq"
@@ -125,7 +126,7 @@ func (b *tractInstance) indexData(_ context.Context, t *asynq.Task) error {
 	payload := data.Payload
 
 	// Initialize a new TypeSense client and ensure collections exist.
-	newSearch := tract.NewTypesenseClient(b.cnf.TypeSenseKey, []string{b.cnf.TypeSense.Dns})
+	newSearch := search.NewTypesenseClient(b.cnf.TypeSenseKey, []string{b.cnf.TypeSense.Dns})
 	err := newSearch.EnsureCollectionsExist(context.Background())
 	if err != nil {
 		log.Printf("Failed to ensure collections exist: %v", err)

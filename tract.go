@@ -17,18 +17,17 @@ limitations under the License.
 package tract
 
 import (
-	"context"
 	"embed"
 	"net/http"
 	"time"
 
 	"github.com/hibiken/asynq"
-	"github.com/typesense/typesense-go/typesense/api"
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
+	"github.com/miguellzzz72-source/tract/internal/search"
 	"github.com/miguellzzz72-source/tract/internal/tokenization"
 
 	"github.com/miguellzzz72-source/tract/model"
@@ -38,7 +37,7 @@ import (
 // Tract represents the main struct for the Tract application.
 type Tract struct {
 	queue       *Queue
-	search      *TypesenseClient
+	search      *search.TypesenseClient
 	redis       redis.UniversalClient
 	asynqClient *asynq.Client
 	datasource  database.IDataSource
@@ -121,7 +120,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 
 	bt := NewBalanceTracker()
 	newQueue := NewQueue(configuration)
-	newSearch := NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns})
+	newSearch := search.NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns})
 	hookManager := hooks.NewHookManager(redisClient, asynqClient)
 	tokenizer := initializeTokenizationService(configuration)
 	httpClient := initializeHTTPClient()
@@ -137,24 +136,6 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 		httpClient:  httpClient,
 		Hooks:       hookManager,
 	}, nil
-}
-
-// Search performs a search on the specified collection using the provided query parameters.
-//
-// Parameters:
-// - collection string: The name of the collection to search.
-// - query *api.SearchCollectionParams: The search query parameters.
-//
-// Returns:
-// - interface{}: The search results.
-// - error: An error if the search operation fails.
-func (l *Tract) Search(collection string, query *api.SearchCollectionParams) (interface{}, error) {
-	return l.search.Search(context.Background(), collection, query)
-}
-
-// MultiSearch performs a multi-search operation across collections.
-func (l *Tract) MultiSearch(searchParams *api.MultiSearchSearchesParameter) (*api.MultiSearchResult, error) {
-	return l.search.MultiSearch(context.Background(), *searchParams)
 }
 
 // Close properly closes all connections and resources used by the Tract instance.
