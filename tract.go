@@ -26,6 +26,7 @@ import (
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
+	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	"github.com/miguellzzz72-source/tract/internal/tokenization"
@@ -125,7 +126,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	tokenizer := initializeTokenizationService(configuration)
 	httpClient := initializeHTTPClient()
 
-	return &Tract{
+	b := &Tract{
 		datasource:  db,
 		bt:          bt,
 		queue:       newQueue,
@@ -135,7 +136,16 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 		tokenizer:   tokenizer,
 		httpClient:  httpClient,
 		Hooks:       hookManager,
-	}, nil
+	}
+
+	notification.RegisterWebhookSender(func(event string, payload interface{}) error {
+		return b.SendWebhook(NewWebhook{
+			Event:   event,
+			Payload: payload,
+		})
+	})
+
+	return b, nil
 }
 
 // Close properly closes all connections and resources used by the Tract instance.

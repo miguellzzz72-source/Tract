@@ -30,6 +30,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	"github.com/miguellzzz72-source/tract/model"
@@ -62,6 +63,7 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 	if err != nil {
 		// Handle reference already used error
 		if strings.Contains(strings.ToLower(err.Error()), "reference") && strings.Contains(strings.ToLower(err.Error()), "already been used") {
+			notification.NotifyError(err)
 			return nil
 		}
 
