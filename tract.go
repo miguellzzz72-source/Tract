@@ -25,6 +25,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/cache"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
@@ -46,6 +47,8 @@ type Tract struct {
 	tokenizer   *tokenization.TokenizationService
 	httpClient  *http.Client
 	Hooks       hooks.HookManager
+	config      *config.Configuration
+	cache       cache.Cache
 }
 
 const (
@@ -126,6 +129,11 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	tokenizer := initializeTokenizationService(configuration)
 	httpClient := initializeHTTPClient()
 
+	newCache, err := cache.NewCache()
+	if err != nil {
+		return nil, err
+	}
+
 	b := &Tract{
 		datasource:  db,
 		bt:          bt,
@@ -136,6 +144,8 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 		tokenizer:   tokenizer,
 		httpClient:  httpClient,
 		Hooks:       hookManager,
+		config:      configuration,
+		cache:       newCache,
 	}
 
 	notification.RegisterWebhookSender(func(event string, payload interface{}) error {
@@ -154,4 +164,17 @@ func (b *Tract) Close() error {
 		return b.asynqClient.Close()
 	}
 	return nil
+}
+
+// Config returns the cached configuration for the Tract instance.
+// Falls back to config.Fetch() if not initialized (for backward compatibility with tests).
+func (b *Tract) Config() *config.Configuration {
+	if b.config != nil {
+		return b.config
+	}
+	cfg, err := config.Fetch()
+	if err != nil {
+		return &config.Configuration{}
+	}
+	return cfg
 }
