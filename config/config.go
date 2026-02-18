@@ -77,12 +77,13 @@ var (
 var ConfigStore atomic.Value
 
 type ServerConfig struct {
-	SSL       bool   `json:"ssl" envconfig:"TRACT_SERVER_SSL"`
-	Secure    bool   `json:"secure" envconfig:"TRACT_SERVER_SECURE"`
-	SecretKey string `json:"secret_key" envconfig:"TRACT_SERVER_SECRET_KEY"`
-	Domain    string `json:"domain" envconfig:"TRACT_SERVER_SSL_DOMAIN"`
-	Email     string `json:"ssl_email" envconfig:"TRACT_SERVER_SSL_EMAIL"`
-	Port      string `json:"port" envconfig:"TRACT_SERVER_PORT"`
+	SSL             bool   `json:"ssl" envconfig:"TRACT_SERVER_SSL"`
+	CertStoragePath string `json:"cert_storage_path" envconfig:"TRACT_CERT_STORAGE_PATH"`
+	Secure          bool   `json:"secure" envconfig:"TRACT_SERVER_SECURE"`
+	SecretKey       string `json:"secret_key" envconfig:"TRACT_SERVER_SECRET_KEY"`
+	Domain          string `json:"domain" envconfig:"TRACT_SERVER_SSL_DOMAIN"`
+	Email           string `json:"ssl_email" envconfig:"TRACT_SERVER_SSL_EMAIL"`
+	Port            string `json:"port" envconfig:"TRACT_SERVER_PORT"`
 }
 
 type DataSourceConfig struct {
