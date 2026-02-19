@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -309,6 +310,13 @@ func serverCommands(b *tractInstance) *cobra.Command {
 			if err != nil {
 				log.Printf("TypeSense initialization error: %v", err)
 			}
+
+			// Start lineage outbox processor
+			// This worker processes pending lineage entries that were captured atomically with transactions
+			lineageProcessor := tract.NewLineageOutboxProcessor(b.tract)
+			lineageProcessor.Start(ctx)
+			defer lineageProcessor.Stop()
+			logrus.Info("Lineage outbox processor started")
 
 			// Start server
 			if err := startServer(router, cfg.Server.Port); err != nil {
