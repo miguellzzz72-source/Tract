@@ -316,7 +316,6 @@ func serverCommands(b *tractInstance) *cobra.Command {
 			lineageProcessor := tract.NewLineageOutboxProcessor(b.tract)
 			lineageProcessor.Start(ctx)
 			defer lineageProcessor.Stop()
-			logrus.Info("Lineage outbox processor started")
 
 			// Start server
 			if err := startServer(router, cfg.Server.Port); err != nil {

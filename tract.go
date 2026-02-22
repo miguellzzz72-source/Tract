@@ -178,3 +178,11 @@ func (b *Tract) Config() *config.Configuration {
 	}
 	return cfg
 }
+
+func (b *Tract) GetSearchClient() *search.TypesenseClient {
+	return b.search
+}
+
+func (b *Tract) GetDataSource() database.IDataSource {
+	return b.datasource
+}
