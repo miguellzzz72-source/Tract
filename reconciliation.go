@@ -33,6 +33,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/files"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/sirupsen/logrus"
 	"github.com/texttheater/golang-levenshtein/levenshtein"
 	"github.com/wacul/ptr"
 	"go.opentelemetry.io/otel"
@@ -415,8 +416,7 @@ func (s *Tract) createReconciler(strategy string, groupCriteria string, matching
 			// Perform many-to-one reconciliation.
 			return s.manyToOneReconciliation(ctx, txns, groupCriteria, matchingRules, true)
 		default:
-			// Log unsupported strategies.
-			log.Printf("Unsupported reconciliation strategy: %s", strategy)
+			logrus.WithField("strategy", strategy).Warn("unsupported reconciliation strategy")
 			return nil, nil
 		}
 	}
