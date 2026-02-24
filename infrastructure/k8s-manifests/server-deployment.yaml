@@ -27,7 +27,7 @@ spec:
     spec:
       containers:
         - args:
-            - tract migrate up && tract start
+            - tract migrate up --config /tract.json && tract start --config /tract.json
           command:
             - /bin/sh
             - -c

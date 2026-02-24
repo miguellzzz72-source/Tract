@@ -27,6 +27,8 @@ spec:
         - command:
             - tract
             - workers
+            - --config
+            - /tract.json
           env:
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://jaeger:4318
@@ -42,4 +44,3 @@ spec:
         - name: tract-config
           configMap:
             name: tract-config
-status: {}
