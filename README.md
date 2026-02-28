@@ -17,7 +17,7 @@ Tract Finance provides a double-entry, production-grade ledger and tools to help
 
 [Read developer docs](https://docs.miguellzzz72-source.com/home/install)
 
-Want dedicated Support, [view our Support plans](https://miguellzzz72-source.com/pricing#support-plans)
+Want dedicated Support while you integrate Tract? [view our Support plans](https://miguellzzz72-source.com/pricing#support-plans)
 
 <br/>
 
