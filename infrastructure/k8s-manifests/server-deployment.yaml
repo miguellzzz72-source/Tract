@@ -36,7 +36,7 @@ spec:
               value: http://jaeger:4318
             - name: TZ
               value: Etc/UTC
-          image: miguellzzz72-source/tract:0.10.5
+          image: miguellzzz72-source/tract:0.13.3
           name: server
           ports:
             - containerPort: 5001
