@@ -27,6 +27,7 @@ import (
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/cache"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -49,6 +50,7 @@ type Tract struct {
 	Hooks       hooks.HookManager
 	config      *config.Configuration
 	cache       cache.Cache
+	hotPairs    *hotpairs.Manager
 }
 
 const (
@@ -127,6 +129,12 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	}
 
 	bt := NewBalanceTracker()
+	hotPairManager := hotpairs.NewManager(redisClient, hotpairs.Config{
+		Enabled:                 configuration.Queue.EnableHotLane,
+		HotQueueName:            configuration.Queue.HotQueueName,
+		HotPairTTL:              configuration.Queue.HotPairTTL,
+		LockContentionThreshold: configuration.Queue.HotPairLockContentionThreshold,
+	})
 	newQueue := NewQueue(configuration, asynqClient)
 	newSearch := search.NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns})
 	hookManager := hooks.NewHookManager(redisClient, asynqClient)
@@ -147,6 +155,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 		Hooks:       hookManager,
 		config:      configuration,
 		cache:       newCache,
+		hotPairs:    hotPairManager,
 	}
 
 	notification.RegisterWebhookSender(func(event string, payload interface{}) error {
