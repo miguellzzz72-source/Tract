@@ -19,12 +19,12 @@ package database
 import (
 	"context"
 	"database/sql"
-	"log"
 	"sync"
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/cache"
 	pgconn "github.com/miguellzzz72-source/tract/internal/pg-conn"
+	"github.com/sirupsen/logrus"
 )
 
 // Declare a package-level variable to hold the singleton instance.
@@ -72,7 +72,7 @@ func GetDBConnection(configuration *config.Configuration) (*Datasource, error) {
 
 		cacheInstance, errCache := cache.NewCache()
 		if errCache != nil {
-			log.Printf("Error creating cache: %v", errCache)
+			logrus.Errorf("Error creating cache: %v", errCache)
 			// Continue without cache instead of failing completely.
 		}
 
