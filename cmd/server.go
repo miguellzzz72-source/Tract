@@ -28,6 +28,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api"
+	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -180,7 +181,17 @@ func healthCheckHandler(c *gin.Context) {
 
 func initializeRouter(b *tractInstance) *gin.Engine {
 	router := api.NewAPI(b.tract).Router()
-	router.GET("/health", healthCheckHandler) // Add health check route
+	router.GET("/health", healthCheckHandler)
+	if h := trace.MetricsHandler(); h != nil {
+		cfg, _ := config.Fetch()
+		var secure bool
+		var token string
+		if cfg != nil {
+			secure = cfg.Server.Secure
+			token = cfg.Server.MetricsBearerToken
+		}
+		router.GET("/metrics", middleware.MetricsAuth(secure, token), gin.WrapH(h))
+	}
 	return router
 }
 
@@ -300,16 +311,14 @@ func serverCommands(b *tractInstance) *cobra.Command {
 		Run: func(cmd *cobra.Command, args []string) {
 			ctx := context.Background()
 
-			// Initialize router
-			router := initializeRouter(b)
-
 			// Load configuration
 			cfg, err := config.Fetch()
 			if err != nil {
 				logrus.Error(err)
 			}
 
-			// Initialize telemetry and observability
+			// Initialize telemetry and observability before the router,
+			// so MetricsHandler() is available when routes are registered.
 			phClient, shutdown, err := initializeTelemetryAndObservability(ctx, cfg)
 			if err != nil {
 				logrus.Fatal(err)
@@ -324,6 +333,9 @@ func serverCommands(b *tractInstance) *cobra.Command {
 			if phClient != nil {
 				defer phClient.Close()
 			}
+
+			// Initialize router (after OTel so /metrics handler is available)
+			router := initializeRouter(b)
 
 			// Initialize TypeSense
 			tsClient, err := initializeTypeSense(ctx, cfg)

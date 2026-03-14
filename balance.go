@@ -24,6 +24,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/filter"
+	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
@@ -236,6 +237,7 @@ func (l *Tract) CreateBalance(ctx context.Context, balance model.Balance) (model
 		return model.Balance{}, err
 	}
 	l.postBalanceActions(ctx, &balance)
+	metrics.BalanceCreatedTotal.Add(ctx, 1)
 	span.AddEvent("Balance created", trace.WithAttributes(attribute.String("balance.id", balance.BalanceID)))
 	return balance, nil
 }

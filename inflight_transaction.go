@@ -26,6 +26,7 @@ import (
 	"time"
 
 	redlock "github.com/miguellzzz72-source/tract/internal/lock"
+	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
@@ -199,6 +200,7 @@ func (l *Tract) CommitInflightTransaction(ctx context.Context, transactionID str
 	}
 
 	span.AddEvent("Inflight transaction committed", trace.WithAttributes(attribute.String("transaction.id", transaction.TransactionID)))
+	metrics.InflightCommitTotal.Add(ctx, 1)
 
 	committedTxn, err := l.finalizeCommitment(ctx, transaction, false)
 	if err != nil {
@@ -449,6 +451,7 @@ func (l *Tract) VoidInflightTransaction(ctx context.Context, transactionID strin
 		return transaction, err
 	}
 	span.AddEvent("Inflight transaction voided", trace.WithAttributes(attribute.String("transaction.id", transaction.TransactionID)))
+	metrics.InflightVoidTotal.Add(ctx, 1)
 
 	voidedTxn, err := l.finalizeVoidTransaction(ctx, transaction, amountLeft)
 	if err != nil {

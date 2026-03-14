@@ -31,12 +31,17 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
+	trace "github.com/miguellzzz72-source/tract/internal/traces"
 	"github.com/miguellzzz72-source/tract/model"
+	"go.opentelemetry.io/otel/attribute"
+	otelmetric "go.opentelemetry.io/otel/metric"
 
 	"github.com/hibiken/asynq"
 	"github.com/hibiken/asynqmon"
@@ -56,6 +61,8 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 	ctx, span := otel.Tracer("tract.transactions.worker").Start(ctx, "Process Transaction From Redis Queue")
 	defer span.End()
 
+	startTime := time.Now()
+
 	var txn model.Transaction
 	if err := json.Unmarshal(t.Payload(), &txn); err != nil {
 		logrus.Error(err)
@@ -69,6 +76,19 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 		return nil
 	}
 
+	handled, err := b.tract.TryRecordQueuedTransactionBatch(ctx, &txn)
+	if b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName {
+		handled, err = b.tract.TryRecordQueuedTransactionBatchForHotLane(ctx, &txn)
+	}
+	if err != nil {
+		logrus.WithError(err).Warnf("coalesced processing attempt failed for transaction %s", txn.TransactionID)
+	}
+	if handled {
+		metrics.QueueProcessingDuration.Record(ctx, time.Since(startTime).Seconds(),
+			otelmetric.WithAttributes(attribute.String("result", "success")),
+		)
+		return nil
+	}
 	_, err = b.tract.ProcessQueuedTransaction(ctx, &txn, b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName)
 	if err != nil {
 		// Handle reference already used error
@@ -94,6 +114,9 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 
 			logrus.Infof("Insufficient funds for transaction %s, retry attempt %d/%d",
 				txn.TransactionID, retryCount, b.cnf.Queue.MaxRetryAttempts)
+			metrics.WorkerRetriesTotal.Add(ctx, 1,
+				otelmetric.WithAttributes(attribute.String("reason", "insufficient_funds")),
+			)
 			return err // This will trigger a retry
 		}
 
@@ -121,9 +144,16 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 		}
 
 		logrus.Infof("Transaction %s pushed back for retry due to error: %v", txn.TransactionID, err)
+		metrics.WorkerRetriesTotal.Add(ctx, 1,
+			otelmetric.WithAttributes(attribute.String("reason", "other")),
+		)
 		return err
 	}
 
+	logrus.Infof("Transaction %s processed successfully", txn.TransactionID)
+	metrics.QueueProcessingDuration.Record(ctx, time.Since(startTime).Seconds(),
+		otelmetric.WithAttributes(attribute.String("result", "success")),
+	)
 	return nil
 }
 
@@ -527,6 +557,9 @@ func startMonitoringServer(conf *config.Configuration) *http.Server {
 	})
 
 	monitoringMux.Handle("/monitoring/", asynqmonHandler)
+	if h := trace.MetricsHandler(); h != nil {
+		monitoringMux.Handle("/metrics", middleware.MetricsAuthHandler(conf.Server.Secure, conf.Server.MetricsBearerToken, h))
+	}
 
 	monitoringAddr := fmt.Sprintf(":%s", conf.Queue.MonitoringPort)
 	srv := &http.Server{
