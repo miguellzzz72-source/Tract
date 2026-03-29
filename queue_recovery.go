@@ -48,7 +48,7 @@ func NewQueuedTransactionRecoveryProcessor(tract *Tract) *QueuedTransactionRecov
 		tract:                     tract,
 		batchSize:                100,
 		maxWorkers:               1,
-		pollInterval:             30 * time.Second,
+		pollInterval:             30 * time.Minute,
 		stuckThreshold:           2 * time.Hour,
 		maxRecoveryAttempts:      3,
 		stopCh:                   make(chan struct{}),
