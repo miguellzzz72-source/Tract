@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/miguellzzz72-source/tract"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,7 +41,7 @@ func (a Api) UpdateMetadata(c *gin.Context) {
 
 	updatedMetadata, err := a.tract.UpdateMetadata(c.Request.Context(), entityID, req.Metadata)
 	if err != nil {
-		if errors.Is(err, errors.New("entity not found")) {
+		if errors.Is(err, tract.ErrEntityNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "entity not found"})
 			return
 		}
