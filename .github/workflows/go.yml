@@ -86,6 +86,6 @@ jobs:
           TRACT_REDIS_DNS: localhost:6379
 
       - name: Test
-        run: go test -v ./...
+        run: go test -v -p 1 ./...
         env:
           TRACT_TYPESENSE_DNS: http://localhost:8108
