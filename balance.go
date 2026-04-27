@@ -18,11 +18,12 @@ package tract
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/filter"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/internal/notification"
@@ -32,6 +33,24 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
+
+// isAlreadyExists reports whether err means the balance already exists
+// (apierror.ErrConflict), e.g. a duplicate (indicator, currency) pair from
+// CreateBalance. Used by get-or-create so a concurrent create race can fall
+// through to a re-fetch instead of failing. Checking the error code (rather
+// than an empty balance ID or a substring of the message) keeps this resilient
+// to message changes.
+func isAlreadyExists(err error) bool {
+	var apiErr apierror.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == apierror.ErrConflict
+	}
+	var apiErrPtr *apierror.APIError
+	if errors.As(err, &apiErrPtr) && apiErrPtr != nil {
+		return apiErrPtr.Code == apierror.ErrConflict
+	}
+	return false
+}
 
 // balanceTracer is an OpenTelemetry tracer for tracking balance-related transactions.
 var (
@@ -153,7 +172,7 @@ func (l *Tract) getOrCreateBalanceByIndicator(ctx context.Context, indicator, cu
 			Currency:  currency,
 		}
 		_, err := l.CreateBalance(ctx, *balance)
-		if err != nil && !strings.Contains(err.Error(), "Balance already exist") {
+		if err != nil && !isAlreadyExists(err) {
 			span.RecordError(err)
 			return nil, err
 		}
@@ -236,6 +255,7 @@ func (l *Tract) CreateBalance(ctx context.Context, balance model.Balance) (model
 		span.RecordError(err)
 		return model.Balance{}, err
 	}
+
 	l.postBalanceActions(ctx, &balance)
 	metrics.BalanceCreatedTotal.Add(ctx, 1)
 	span.AddEvent("Balance created", trace.WithAttributes(attribute.String("balance.id", balance.BalanceID)))
