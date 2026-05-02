@@ -283,7 +283,6 @@ func (l *Tract) validateTxn(ctx context.Context, transaction *model.Transaction)
 	if txn {
 		err := fmt.Errorf("reference %s has already been used", transaction.Reference)
 		span.RecordError(err)
-		notification.NotifyError(err)
 		return err
 	}
 
@@ -529,7 +528,6 @@ func (l *Tract) recordTransactionSingle(ctx context.Context, transaction *model.
 		l.runTransactionPostCommitWork(ctx, span, []*model.Balance{sourceBalance, destinationBalance}, []queuedBatchPostCommitWork{work})
 
 		span.AddEvent("Transaction processed", trace.WithAttributes(attribute.String("transaction.id", work.transaction.TransactionID)))
-		logrus.Infof("Transaction %s processed successfully", work.transaction.TransactionID)
 		return work.transaction, nil
 	})
 
