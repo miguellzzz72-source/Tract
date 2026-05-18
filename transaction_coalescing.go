@@ -25,7 +25,6 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	redlock "github.com/miguellzzz72-source/tract/internal/lock"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
-	"github.com/miguellzzz72-source/tract/internal/notification"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
@@ -504,15 +503,11 @@ func (l *Tract) validateQueuedBatchTransactionReference(ctx context.Context, tra
 	}
 
 	if _, ok := batchReferences[transaction.Reference]; ok {
-		err := fmt.Errorf("reference %s has already been used", transaction.Reference)
-		notification.NotifyError(err)
-		return err
+		return fmt.Errorf("reference %s has already been used", transaction.Reference)
 	}
 
 	if _, ok := existingReferences[transaction.Reference]; ok {
-		err := fmt.Errorf("reference %s has already been used", transaction.Reference)
-		notification.NotifyError(err)
-		return err
+		return fmt.Errorf("reference %s has already been used", transaction.Reference)
 	}
 
 	if len(prefetchedReferences) == 0 {

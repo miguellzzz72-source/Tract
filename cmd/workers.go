@@ -37,7 +37,6 @@ import (
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
-	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
@@ -88,7 +87,7 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 	if err != nil {
 		// Handle reference already used error
 		if tract.IsDuplicateReferenceError(err) {
-			notification.NotifyError(err)
+			span.RecordError(err)
 			return nil
 		}
 
