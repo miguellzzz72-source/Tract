@@ -110,6 +110,7 @@ func (l *Tract) PreviewBulkTransactions(ctx context.Context, request *model.Bulk
 		attribute.Bool("preview.cumulative", preview.Cumulative),
 		attribute.Int("preview.items", len(preview.Results)),
 	)
+	preview.Finalize()
 	return preview, nil
 }
 
@@ -153,6 +154,7 @@ func (l *Tract) bulkItemDuplicateReference(ctx context.Context, item *model.Tran
 	preview.PreciseAmount = preciseString(item.PreciseAmount)
 	preview.Amount = item.Amount
 	preview.Rejection = previewRejection(fmt.Errorf("transaction validation failed: reference %s has already been used", item.Reference))
+	preview.Finalize()
 	return preview, nil
 }
 
@@ -239,5 +241,6 @@ func (l *Tract) previewBulkItem(ctx context.Context, item *model.Transaction, wo
 		}
 	}
 
+	preview.Finalize()
 	return preview, nil
 }
