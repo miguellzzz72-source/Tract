@@ -127,7 +127,7 @@ func TestConnectionReuse(t *testing.T) {
 	// Create Tract instance
 	tract, err := NewTract(nil)
 	assert.NoError(t, err)
-	defer tract.Close()
+	defer func() { _ = tract.Close() }()
 
 	// Send multiple webhook requests directly (bypass queue for immediate testing)
 	numRequests := 10
@@ -191,7 +191,7 @@ func TestHTTPClientConfiguration(t *testing.T) {
 	// Create Tract instance
 	tract, err := NewTract(nil)
 	assert.NoError(t, err)
-	defer tract.Close()
+	defer func() { _ = tract.Close() }()
 
 	// Verify HTTP client is configured properly
 	assert.NotNil(t, tract.httpClient, "HTTP client should be initialized")
@@ -241,7 +241,7 @@ func TestProcessWebhookWithReusedClient(t *testing.T) {
 
 	tract, err := NewTract(nil)
 	assert.NoError(t, err)
-	defer tract.Close()
+	defer func() { _ = tract.Close() }()
 
 	// Store reference to the HTTP client
 	clientMutex.Lock()
