@@ -228,7 +228,7 @@ func (l *Tract) CommitInflightTransactionWithRef(ctx context.Context, transactio
 		return nil, err
 	}
 
-	if err := l.queueShadowWork(ctx, transactionID, model.LineageTypeShadowCommit); err != nil {
+	if err := l.queueShadowWork(ctx, transactionID, transaction, model.LineageTypeShadowCommit); err != nil {
 		logrus.WithError(err).WithField("transaction_id", transactionID).Error("failed to queue shadow commit")
 	}
 
@@ -267,7 +267,7 @@ func (l *Tract) CommitInflightTransactionWithQueue(ctx context.Context, transact
 		return nil, err
 	}
 
-	if err := l.queueShadowWork(ctx, transactionID, model.LineageTypeShadowCommit); err != nil {
+	if err := l.queueShadowWork(ctx, transactionID, transaction, model.LineageTypeShadowCommit); err != nil {
 		logrus.WithError(err).WithField("transaction_id", transactionID).Error("failed to queue shadow commit")
 	}
 
@@ -497,7 +497,7 @@ func (l *Tract) VoidInflightTransactionWithRef(ctx context.Context, transactionI
 		return nil, err
 	}
 
-	if err := l.queueShadowWork(ctx, transactionID, model.LineageTypeShadowVoid); err != nil {
+	if err := l.queueShadowWork(ctx, transactionID, transaction, model.LineageTypeShadowVoid); err != nil {
 		logrus.WithError(err).WithField("transaction_id", transactionID).Error("failed to queue shadow void")
 	}
 
