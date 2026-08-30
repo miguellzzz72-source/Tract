@@ -27,34 +27,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/database/mocks"
 	"github.com/miguellzzz72-source/tract/model"
 )
-
-type monitorHarness struct {
-	tract *Tract
-	ds   *mocks.MockDataSource
-}
-
-func newMonitorHarness(t *testing.T) *monitorHarness {
-	t.Helper()
-
-	// Stored directly rather than through MockConfig, which runs the full
-	// validation this partial test configuration cannot satisfy.
-	config.ConfigStore.Store(&config.Configuration{
-		Redis:              config.RedisConfig{Dns: "localhost:6379"},
-		Queue:              config.QueueConfig{WebhookQueue: "monitor_cache_test", TransactionQueue: "monitor_cache_test_txn", IndexQueue: "monitor_cache_test_idx", NumberOfQueues: 1},
-		Server:             config.ServerConfig{SecretKey: "some-secret"},
-		TokenizationSecret: "12345678901234567890123456789012",
-	})
-
-	ds := new(mocks.MockDataSource)
-	b, err := NewTract(ds)
-	require.NoError(t, err)
-
-	return &monitorHarness{tract: b, ds: ds}
-}
 
 // recordingCache notes which keys were invalidated.
 type recordingCache struct {
