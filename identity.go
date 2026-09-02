@@ -131,6 +131,10 @@ func (l *Tract) GetAllIdentitiesWithFilterAndOptions(ctx context.Context, filter
 // Returns:
 // - error: An error if the identity could not be updated.
 func (l *Tract) UpdateIdentity(identity *model.Identity) error {
+	// tokenized_fields is owned by tokenization; a client cannot set or clear it.
+	if identity != nil && identity.MetaData != nil {
+		delete(identity.MetaData, "tokenized_fields")
+	}
 	if err := l.datasource.UpdateIdentity(identity); err != nil {
 		return err
 	}
