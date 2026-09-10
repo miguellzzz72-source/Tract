@@ -159,14 +159,19 @@ func (b *tractInstance) recordQueuedTransaction(ctx context.Context, span oteltr
 }
 
 func handleTransactionRejection(ctx context.Context, b *tractInstance, txn *model.Transaction, err error) error {
-	_, rejectErr := b.tract.RejectTransaction(ctx, txn, err.Error())
+	rejected, rejectErr := b.tract.RejectTransaction(ctx, txn, err.Error())
 	if rejectErr != nil {
 		return rejectErr
+	}
+	// An item of a failed atomic batch that was applied before the batch
+	// failed is rolled back, not rejected.
+	if rejected.Status != tract.StatusRejected {
+		return nil
 	}
 
 	webhookErr := b.tract.SendWebhook(tract.NewWebhook{
 		Event:   "transaction.rejected",
-		Payload: *txn,
+		Payload: *rejected,
 	})
 	return webhookErr
 }
