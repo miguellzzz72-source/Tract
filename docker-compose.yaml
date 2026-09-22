@@ -24,7 +24,7 @@ services:
     restart: "no"
 
   server:
-    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:0.15.0}
+    image: ${TRACT_IMAGE:-ghcr.io/miguellzzz72-source/tract:0.15.7}
     container_name: server
     restart: on-failure
     entrypoint: ["/bin/sh", "-c"]
@@ -42,7 +42,7 @@ services:
       - ./tract.json:/tract.json
 
   worker:
-    image: ${TRACT_IMAGE:-miguellzzz72-source/tract:0.15.0}
+    image: ${TRACT_IMAGE:-ghcr.io/miguellzzz72-source/tract:0.15.7}
     container_name: worker
     restart: on-failure
     entrypoint: ["tract", "workers"]
