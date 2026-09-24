@@ -29,7 +29,7 @@ services:
     restart: on-failure
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - "tract migrate up && tract start"
+      - "tract migrate up && exec tract start"
     environment:
       TZ: ${TZ:-Etc/UTC}
     ports:
