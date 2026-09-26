@@ -77,20 +77,9 @@ func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) e
 // recordQueuedTransaction applies a transaction taken from the queue, and
 // retries or rejects it when that fails.
 func (b *tractInstance) recordQueuedTransaction(ctx context.Context, span oteltrace.Span, t *asynq.Task, txn *model.Transaction, startTime time.Time) error {
-	handled, err := b.tract.TryRecordQueuedTransactionBatch(ctx, txn)
-	if b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName {
-		handled, err = b.tract.TryRecordQueuedTransactionBatchForHotLane(ctx, txn)
-	}
-	if err != nil {
-		logrus.WithError(err).Warnf("coalesced processing attempt failed for transaction %s", txn.TransactionID)
-	}
-	if handled {
-		metrics.QueueProcessingDuration.Record(ctx, time.Since(startTime).Seconds(),
-			otelmetric.WithAttributes(attribute.String("result", "success")),
-		)
-		return nil
-	}
-	_, err = b.tract.ProcessQueuedTransaction(ctx, txn, b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName)
+	// ProcessQueuedTransaction tries the coalesced batch first and falls back to the
+	// single-transaction path itself, so the batch is attempted only once per task.
+	_, err := b.tract.ProcessQueuedTransaction(ctx, txn, b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName)
 	if err != nil {
 		// Handle reference already used error
 		if tract.IsDuplicateReferenceError(err) {
