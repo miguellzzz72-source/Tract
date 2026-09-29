@@ -18,7 +18,6 @@ package search
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -32,18 +31,9 @@ import (
 // FAIL (not skip) when it is unreachable. Start it with `docker compose up -d
 // typesense` (port 8108 published, API key "tract-api-key").
 const (
-	defaultTestTypesenseHost = "http://localhost:8108"
-	testTypesenseKey         = "tract-api-key"
+	testTypesenseHost = "http://localhost:8108"
+	testTypesenseKey  = "tract-api-key"
 )
-
-// testTypesenseHost is overridable so the suite can run on a machine where
-// 8108 is already taken by another Typesense.
-var testTypesenseHost = func() string {
-	if host := os.Getenv("TRACT_TEST_TYPESENSE_HOST"); host != "" {
-		return host
-	}
-	return defaultTestTypesenseHost
-}()
 
 func newTestTypesenseClient(t *testing.T) *TypesenseClient {
 	t.Helper()
