@@ -20,6 +20,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -72,13 +73,14 @@ func (a Api) StartReindex(c *gin.Context) {
 		}
 	}
 
+	cfg := a.tract.Config()
 	config := search.ReindexConfig{
 		BatchSize:                 req.BatchSize,
-		BackpressureRetryInterval: a.tract.Config().TypeSense.BackpressureRetryInterval,
+		BackpressureRetryInterval: cfg.TypeSense.BackpressureRetryInterval,
 	}
 
 	reindexService := search.NewReindexService(
-		a.tract.GetSearchClient(),
+		search.NewTypesenseClient(cfg.TypeSenseKey, []string{cfg.TypeSense.Dns}, 2*time.Minute),
 		a.tract.GetDataSource(),
 		config,
 	)
