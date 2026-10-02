@@ -73,14 +73,14 @@ func (a Api) StartReindex(c *gin.Context) {
 		}
 	}
 
-	cfg := a.tract.Config()
+	tractConfig := a.tract.Config()
 	config := search.ReindexConfig{
 		BatchSize:                 req.BatchSize,
-		BackpressureRetryInterval: cfg.TypeSense.BackpressureRetryInterval,
+		BackpressureRetryInterval: tractConfig.TypeSense.BackpressureRetryInterval,
 	}
 
 	reindexService := search.NewReindexService(
-		search.NewTypesenseClient(cfg.TypeSenseKey, []string{cfg.TypeSense.Dns}, 2*time.Minute),
+		search.NewTypesenseClient(tractConfig.TypeSenseKey, []string{tractConfig.TypeSense.Dns}, 2*time.Minute),
 		a.tract.GetDataSource(),
 		config,
 	)
