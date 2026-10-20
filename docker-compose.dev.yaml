@@ -18,6 +18,12 @@ services:
     image: alpine:3.19
     container_name: init
     working_dir: /workspace
+    environment:
+      TRACT_PROJECT_NAME: ${TRACT_PROJECT_NAME:-Tract}
+      TRACT_DATA_SOURCE_DNS: ${TRACT_DATA_SOURCE_DNS:-}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
     volumes:
       - .:/workspace
     entrypoint: ["/bin/sh", "/workspace/tract-init.sh"]
