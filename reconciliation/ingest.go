@@ -481,9 +481,14 @@ type HTTPProvider struct {
 }
 
 // Fetch retrieves and normalizes the records for one window.
-func (p *HTTPProvider) Fetch(ctx context.Context, src *Source) ([]*Record, []error, error) {
+func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Time) ([]*Record, []error, error) {
 	if err := src.Validate(); err != nil {
 		return nil, nil, err
+	}
+	// A provider connector knows its own endpoint, authentication and payload
+	// shape, so it does not go through the generic URL path at all.
+	if src.Kind == KindAbacatePay {
+		return p.fetchAbacatePay(ctx, src, from, to)
 	}
 	if src.Kind != KindHTTP {
 		return nil, nil, fmt.Errorf("%w: source %s is %s, not http", ErrInvalidSource, src.ID, src.Kind)
