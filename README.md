@@ -369,6 +369,31 @@ Pagination is not optional: the API returns at most 100 transactions per page, s
 
 A `200` with `success: false` is treated as a failure, not an empty statement: otherwise an expired token would report "no movement today".
 
+### The pull runs on a schedule, not on a click
+
+Everything else in this module assumes somebody asked. A reconciliation that only runs when an operator presses a button is a tool; the product is a reconciliation that has already happened when the client wakes up.
+
+`tract workers` registers an Asynq **Scheduler** that enqueues a pull task on a cron (`TRACT_RECON_PULL_SCHEDULE`, default daily at 06:00). It is a scheduler and not a ticker: the schedule survives a restart, two worker processes do not each run their own copy, and the task lands on a queue with the retry and visibility every other task has.
+
+The run pulls every active pull-capable source, then matches what arrived:
+
+```bash
+TRACT_RECON_PULL_SCHEDULE="0 6 * * *"   # five fields: minute hour day month weekday
+```
+
+The spec is five fields, not six. Asynq rejects a six-field spec with `expected exactly 5 fields`, and because the error is returned at start-up the process fails loudly instead of waking up to a silent 06:00 that never happens.
+
+Two properties decide whether this is safe to leave running unattended:
+
+| Property | Why |
+|---|---|
+| One broken source does not stop the others | a client with three connectors and one expired token still gets the other two pulled, and a report that names the failure. Aborting the run on one `401` would mean an expired credential silently stops all reconciliation |
+| A pull is not a match | they are separate steps with separate failure modes, and the report keeps them apart: "imported 412 records, then matched" and "imported 412 records, matching failed" are different facts. A failed match does not un-pull the records |
+
+The task returns success even when individual sources fail — the report carries the reason. Retrying the whole task because one client's token expired would re-pull the healthy sources over and over.
+
+An empty ingest is not matched: a run over zero records would be stored as completed and prove nothing.
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.
