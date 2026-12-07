@@ -25,17 +25,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	redis_db "github.com/blnkfinance/blnk/internal/redis-db"
-	"github.com/blnkfinance/blnk/internal/request"
+	"github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	redis_db "github.com/tractfinance/tract/internal/redis-db"
+	"github.com/tractfinance/tract/internal/request"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,9 +98,9 @@ func (tl *testLogger) Fatal(args ...interface{}) {
 }
 
 // StartTestAsynqWorker sets up and starts an Asynq server for testing purposes.
-// It takes the testing object, configuration, Blnk instance, and the specific transaction queue name.
+// It takes the testing object, configuration, Tract instance, and the specific transaction queue name.
 // It returns a cleanup function that should be deferred by the caller to shut down the server.
-func StartTestAsynqWorker(t *testing.T, cnf *config.Configuration, blnkInstance *blnk.Blnk, transactionQueueName string) func() {
+func StartTestAsynqWorker(t *testing.T, cnf *config.Configuration, tractInstance *tract.Tract, transactionQueueName string) func() {
 	redisOption, err := redis_db.ParseRedisURL(cnf.Redis.Dns, cnf.Redis.SkipTLSVerify)
 	require.NoError(t, err, "Failed to parse Redis URL for Asynq")
 
@@ -132,11 +132,11 @@ func StartTestAsynqWorker(t *testing.T, cnf *config.Configuration, blnkInstance 
 		}
 
 		t.Logf("TEST_WORKER: Picked up transaction %s (Ref: %s) for processing.", txn.TransactionID, txn.Reference)
-		processedTxn, err := blnkInstance.RecordTransaction(ctx, &txn) // Use blnkInstance from the outer scope
+		processedTxn, err := tractInstance.RecordTransaction(ctx, &txn) // Use tractInstance from the outer scope
 		if err != nil {
 			t.Logf("TEST_WORKER: Error recording transaction %s (Ref: %s): %v", txn.TransactionID, txn.Reference, err)
 			if strings.Contains(strings.ToLower(err.Error()), "insufficient funds") || strings.Contains(strings.ToLower(err.Error()), "transaction exceeds overdraft limit") {
-				_, rejectErr := blnkInstance.RejectTransaction(ctx, &txn, err.Error())
+				_, rejectErr := tractInstance.RejectTransaction(ctx, &txn, err.Error())
 				if rejectErr != nil {
 					t.Logf("TEST_WORKER: Error rejecting transaction %s after processing error: %v", txn.TransactionID, rejectErr)
 					return fmt.Errorf("processing error: %v, rejection error: %w", err, rejectErr)

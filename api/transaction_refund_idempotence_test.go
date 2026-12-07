@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/model"
 )
 
 // A repeated refund must not move money.

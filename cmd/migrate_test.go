@@ -20,21 +20,21 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	migrate "github.com/rubenv/sql-migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const migrateScratchDB = "blnk_migrate_cmd_test"
+const migrateScratchDB = "tract_migrate_cmd_test"
 
 // createScratchDatabase creates a throwaway database on the local test
 // Postgres so migrations can be applied and rolled back without touching
-// the shared blnk test database.
+// the shared tract test database.
 func createScratchDatabase(t *testing.T) string {
 	t.Helper()
 
-	admin, err := sql.Open("postgres", "postgres://postgres:@localhost:5432/blnk?sslmode=disable")
+	admin, err := sql.Open("postgres", "postgres://postgres:@localhost:5432/tract?sslmode=disable")
 	require.NoError(t, err)
 	require.NoError(t, admin.Ping(), "Postgres must be running for the cmd test suite")
 
@@ -69,9 +69,9 @@ func TestRunMigrations_UpAndDown(t *testing.T) {
 
 	var tableCount int
 	require.NoError(t, db.QueryRow(
-		`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'blnk'`,
+		`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'tract'`,
 	).Scan(&tableCount))
-	assert.Greater(t, tableCount, 5, "migrate up must create the blnk schema tables")
+	assert.Greater(t, tableCount, 5, "migrate up must create the tract schema tables")
 
 	// Up again: idempotent, nothing new to apply.
 	applied, err = runMigrations(migrate.Up)
@@ -96,7 +96,7 @@ func TestRunMigrations_BadDSNFailsFast(t *testing.T) {
 }
 
 func TestMigrateCommands_Wiring(t *testing.T) {
-	cmd := migrateCommands(&blnkInstance{})
+	cmd := migrateCommands(&tractInstance{})
 	subcommands := make(map[string]bool)
 	for _, sub := range cmd.Commands() {
 		subcommands[sub.Use] = true
@@ -113,7 +113,7 @@ func TestMigrateUpCommand_RunsViaCobra(t *testing.T) {
 	})
 
 	// Execute the actual cobra command (bypassing root preRun, which needs a
-	// blnk.json file) and verify it migrated the scratch database.
+	// tract.json file) and verify it migrated the scratch database.
 	upCmd := migrateUpCommands()
 	require.NoError(t, upCmd.RunE(upCmd, nil))
 
@@ -123,14 +123,14 @@ func TestMigrateUpCommand_RunsViaCobra(t *testing.T) {
 
 	var exists bool
 	require.NoError(t, db.QueryRow(
-		`SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'blnk' AND table_name = 'gorp_migrations')`,
+		`SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'tract' AND table_name = 'gorp_migrations')`,
 	).Scan(&exists))
 	assert.True(t, exists, "the cobra up command must record applied migrations")
 }
 
 func TestMigrateUpCommand_ReturnsErrorOnFailure(t *testing.T) {
 	// A migration failure must surface as an error so the CLI exits non-zero
-	// (compose/k8s chain `migrate up && blnk start`).
+	// (compose/k8s chain `migrate up && tract start`).
 	config.MockConfig(&config.Configuration{
 		DataSource: config.DataSourceConfig{Dns: "postgres://invalid:invalid@127.0.0.1:1/nope?sslmode=disable&connect_timeout=2"},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},

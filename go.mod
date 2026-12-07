@@ -1,4 +1,4 @@
-module github.com/blnkfinance/blnk
+module github.com/tractfinance/tract
 
 go 1.25.0
 

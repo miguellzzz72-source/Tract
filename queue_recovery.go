@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 )
 
@@ -35,7 +35,7 @@ const (
 )
 
 type QueuedTransactionRecoveryProcessor struct {
-	blnk                     *Blnk
+	tract                     *Tract
 	batchSize                int
 	maxWorkers               int
 	pollInterval             time.Duration
@@ -50,16 +50,16 @@ type QueuedTransactionRecoveryProcessor struct {
 
 // NewQueuedTransactionRecoveryProcessor creates the stuck queued-transaction recovery loop
 // with conservative single-worker defaults to avoid recovery-induced lock storms.
-func NewQueuedTransactionRecoveryProcessor(blnk *Blnk) *QueuedTransactionRecoveryProcessor {
+func NewQueuedTransactionRecoveryProcessor(tract *Tract) *QueuedTransactionRecoveryProcessor {
 	return &QueuedTransactionRecoveryProcessor{
-		blnk:                     blnk,
+		tract:                     tract,
 		batchSize:                100,
 		maxWorkers:               1,
 		pollInterval:             30 * time.Minute,
 		stuckThreshold:           2 * time.Hour,
 		maxRecoveryAttempts:      3,
 		stopCh:                   make(chan struct{}),
-		processQueuedTransaction: blnk.processQueuedTransaction,
+		processQueuedTransaction: tract.processQueuedTransaction,
 	}
 }
 
@@ -136,7 +136,7 @@ func (p *QueuedTransactionRecoveryProcessor) processBatch(ctx context.Context) {
 // using the provided threshold. This is exposed for the manual trigger API endpoint.
 // recovered is the number of stuck rows successfully resolved; err is non-nil when
 // any row in the batch could not be recovered.
-func (b *Blnk) RecoverQueuedTransactions(ctx context.Context, threshold time.Duration) (int, error) {
+func (b *Tract) RecoverQueuedTransactions(ctx context.Context, threshold time.Duration) (int, error) {
 	if threshold < 2*time.Minute {
 		threshold = 2 * time.Minute
 	}
@@ -147,7 +147,7 @@ func (b *Blnk) RecoverQueuedTransactions(ctx context.Context, threshold time.Dur
 
 // recoverWithThreshold loads currently stuck queued transactions and reprocesses them serially.
 func (p *QueuedTransactionRecoveryProcessor) recoverWithThreshold(ctx context.Context, threshold time.Duration) (int, error) {
-	stuckTxns, err := p.blnk.datasource.GetStuckQueuedTransactions(ctx, threshold, p.batchSize)
+	stuckTxns, err := p.tract.datasource.GetStuckQueuedTransactions(ctx, threshold, p.batchSize)
 	if err != nil {
 		logrus.Errorf("failed to get stuck queued transactions: %v", err)
 		return 0, err
@@ -182,7 +182,7 @@ func (p *QueuedTransactionRecoveryProcessor) recoverWithThreshold(ctx context.Co
 func (p *QueuedTransactionRecoveryProcessor) processStuckTransaction(ctx context.Context, stuckTxn *model.Transaction) error {
 	restoreTransactionFlagsFromMetadata(stuckTxn)
 	queueCopy := createQueueCopy(stuckTxn, stuckTxn.Reference)
-	return p.blnk.WithQueuedAtomicBatch(ctx, queueCopy, func(batchFailed bool) error {
+	return p.tract.WithQueuedAtomicBatch(ctx, queueCopy, func(batchFailed bool) error {
 		return p.recoverStuckTransaction(ctx, stuckTxn, queueCopy, batchFailed)
 	})
 }
@@ -218,7 +218,7 @@ func (p *QueuedTransactionRecoveryProcessor) recoverStuckTransaction(ctx context
 
 	if stuckTxn.Atomic {
 		if parentID, ok := stuckTxn.MetaData["QUEUED_PARENT_TRANSACTION"].(string); ok && parentID != "" {
-			siblings, err := p.blnk.datasource.GetTransactionsByParent(ctx, parentID, 100, 0)
+			siblings, err := p.tract.datasource.GetTransactionsByParent(ctx, parentID, 100, 0)
 			if err != nil {
 				return err
 			}
@@ -265,7 +265,7 @@ func (p *QueuedTransactionRecoveryProcessor) recoverStuckTransaction(ctx context
 // lineage and no automatic retry.
 func (p *QueuedTransactionRecoveryProcessor) rejectStuckTransaction(ctx context.Context, stuckTxn *model.Transaction, reason string) error {
 	rejectionCopy := createQueueCopy(stuckTxn, stuckTxn.Reference)
-	_, err := p.blnk.RejectTransaction(ctx, rejectionCopy, reason)
+	_, err := p.tract.RejectTransaction(ctx, rejectionCopy, reason)
 	if err != nil {
 		if isReferenceAlreadyUsedError(err) {
 			return nil
@@ -294,7 +294,7 @@ func (p *QueuedTransactionRecoveryProcessor) updateRecoveryMetadata(ctx context.
 	meta["recovery_last_attempt"] = time.Now().UTC().Format(time.RFC3339)
 	txn.MetaData = meta
 
-	if err := p.blnk.datasource.UpdateTransactionMetadata(ctx, txn.TransactionID, meta); err != nil {
+	if err := p.tract.datasource.UpdateTransactionMetadata(ctx, txn.TransactionID, meta); err != nil {
 		logrus.Errorf("failed to update recovery metadata for transaction %s: %v", txn.TransactionID, err)
 		return
 	}

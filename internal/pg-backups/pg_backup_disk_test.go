@@ -23,7 +23,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,7 +50,7 @@ func diskBackupConfig(t *testing.T, backupDir string) {
 	config.MockConfig(&config.Configuration{
 		BackupDir:  backupDir,
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 	})
 }
 
@@ -86,7 +86,7 @@ echo "-- fake dump" > "$out"
 	args, err := os.ReadFile(argsFile)
 	require.NoError(t, err)
 	assert.Contains(t, string(args), "-U postgres")
-	assert.Contains(t, string(args), "-d blnk")
+	assert.Contains(t, string(args), "-d tract")
 }
 
 func TestBackupToDisk_PgDumpFails(t *testing.T) {
@@ -124,7 +124,7 @@ func TestBackupToDisk_UnreachableDatabase(t *testing.T) {
 	config.MockConfig(&config.Configuration{
 		BackupDir:  t.TempDir(),
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:59999/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:59999/tract?sslmode=disable"},
 	})
 
 	bm, err := NewBackupManager()

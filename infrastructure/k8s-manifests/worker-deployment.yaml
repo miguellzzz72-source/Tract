@@ -8,7 +8,7 @@ metadata:
   labels:
     io.kompose.service: worker
   name: worker
-  namespace: blnk
+  namespace: tract
 spec:
   replicas: 1
   selector:
@@ -25,24 +25,24 @@ spec:
     spec:
       containers:
         - command:
-            - blnk
+            - tract
             - workers
             - --config
-            - /blnk.json
+            - /tract.json
           env:
             - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
               value: http://jaeger:4318/v1/traces
-          image: jerryenebeli/blnk:0.13.3
+          image: tractfinance/tract:0.13.3
           name: worker
           ports:
             - containerPort: 5004
           resources: {}
           volumeMounts:
-            - name: blnk-config
-              mountPath: /blnk.json
-              subPath: blnk.json
+            - name: tract-config
+              mountPath: /tract.json
+              subPath: tract.json
       restartPolicy: Always
       volumes:
-        - name: blnk-config
+        - name: tract-config
           configMap:
-            name: blnk-config
+            name: tract-config

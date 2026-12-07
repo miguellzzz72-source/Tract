@@ -13,7 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
-package blnk_test
+package tract_test
 
 import (
 	"encoding/json"
@@ -24,8 +24,8 @@ import (
 	"testing"
 )
 
-func TestBlnkInit(t *testing.T) {
-	script, err := os.ReadFile("blnk-init.sh")
+func TestTractInit(t *testing.T) {
+	script, err := os.ReadFile("tract-init.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,33 +34,33 @@ func TestBlnkInit(t *testing.T) {
 	for c := byte(1); c < 32; c++ {
 		controls.WriteByte(c)
 	}
-	const defaultDSN = "postgres://postgres:password@postgres:5432/blnk?sslmode=disable"
+	const defaultDSN = "postgres://postgres:password@postgres:5432/tract?sslmode=disable"
 	tests := []struct {
 		name    string
 		env     []string
 		project string
 		dsn     string
 	}{
-		{name: "defaults", project: "Blnk", dsn: defaultDSN},
+		{name: "defaults", project: "Tract", dsn: defaultDSN},
 		{
 			name: "encoded credentials and database",
 			env: []string{
 				"POSTGRES_USER=user@name", "POSTGRES_PASSWORD=p@ss word:/?#%\\\"é",
 				"POSTGRES_DB=ledger/name space", "LC_ALL=C.UTF-8",
 			},
-			project: "Blnk",
+			project: "Tract",
 			dsn:     "postgres://user%40name:p%40ss%20word%3A%2F%3F%23%25%5C%22%C3%A9@postgres:5432/ledger%2Fname%20space?sslmode=disable",
 		},
 		{
 			name:    "project line break and JSON escapes",
-			env:     []string{"BLNK_PROJECT_NAME=My \"project\"\\name\n"},
+			env:     []string{"TRACT_PROJECT_NAME=My \"project\"\\name\n"},
 			project: "My \"project\"\\name\n", dsn: defaultDSN,
 		},
 		{
 			name: "all control characters",
 			env: []string{
-				"BLNK_PROJECT_NAME=Project" + controls.String(),
-				"BLNK_DATA_SOURCE_DNS=postgres://override/" + controls.String(),
+				"TRACT_PROJECT_NAME=Project" + controls.String(),
+				"TRACT_DATA_SOURCE_DNS=postgres://override/" + controls.String(),
 			},
 			project: "Project" + controls.String(),
 			dsn:     "postgres://override/" + controls.String(),
@@ -69,9 +69,9 @@ func TestBlnkInit(t *testing.T) {
 			name: "explicit DSN override",
 			env: []string{
 				"POSTGRES_PASSWORD=ignored",
-				"BLNK_DATA_SOURCE_DNS=postgres://custom:p%40ss@db/ledger?sslmode=require\t\r\n",
+				"TRACT_DATA_SOURCE_DNS=postgres://custom:p%40ss@db/ledger?sslmode=require\t\r\n",
 			},
-			project: "Blnk",
+			project: "Tract",
 			dsn:     "postgres://custom:p%40ss@db/ledger?sslmode=require\t\r\n",
 		},
 	}
@@ -83,7 +83,7 @@ func TestBlnkInit(t *testing.T) {
 			for _, tc := range tests {
 				t.Run(tc.name, func(t *testing.T) {
 					dir := t.TempDir()
-					scriptPath := filepath.Join(dir, "blnk-init.sh")
+					scriptPath := filepath.Join(dir, "tract-init.sh")
 					if err := os.WriteFile(scriptPath, script, 0600); err != nil {
 						t.Fatal(err)
 					}
@@ -101,7 +101,7 @@ func TestBlnkInit(t *testing.T) {
 						}
 					}
 					run()
-					configPath := filepath.Join(dir, "blnk.json")
+					configPath := filepath.Join(dir, "tract.json")
 					data, err := os.ReadFile(configPath)
 					if err != nil {
 						t.Fatal(err)

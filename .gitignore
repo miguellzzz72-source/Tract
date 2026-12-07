@@ -1,9 +1,9 @@
-blnk
+tract
 */node_modules
 node_modules
 .env
 .idea
-blnk.json
+tract.json
 promtail
 dump.rdb
 heartbeat.db

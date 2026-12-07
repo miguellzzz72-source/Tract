@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -53,14 +53,14 @@ func TestTryRecordQueuedTransactionBatchSkipsWithoutSiblingTransactions(t *testi
 		9,
 	).Return([]*model.Transaction{}, nil).Once()
 
-	blnkInstance := &Blnk{
+	tractInstance := &Tract{
 		datasource: ds,
 		config: &config.Configuration{
 			Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
 		},
 	}
 
-	handled, err := blnkInstance.TryRecordQueuedTransactionBatch(context.Background(), &model.Transaction{
+	handled, err := tractInstance.TryRecordQueuedTransactionBatch(context.Background(), &model.Transaction{
 		TransactionID:     "txn_current_q",
 		ParentTransaction: "txn_parent",
 		Source:            "bln_income",
@@ -94,14 +94,14 @@ func TestTryRecordQueuedTransactionBatchFailsOpenOnDiscoveryError(t *testing.T) 
 		9,
 	).Return(nil, assert.AnError).Once()
 
-	blnkInstance := &Blnk{
+	tractInstance := &Tract{
 		datasource: ds,
 		config: &config.Configuration{
 			Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
 		},
 	}
 
-	handled, err := blnkInstance.TryRecordQueuedTransactionBatch(context.Background(), &model.Transaction{
+	handled, err := tractInstance.TryRecordQueuedTransactionBatch(context.Background(), &model.Transaction{
 		TransactionID:     "txn_current_q",
 		ParentTransaction: "txn_parent",
 		Source:            "bln_income",
@@ -160,14 +160,14 @@ func TestBuildQueuedCoalescingBatchFallsBackToSourceScope(t *testing.T) {
 		},
 	}, nil).Once()
 
-	blnkInstance := &Blnk{
+	tractInstance := &Tract{
 		datasource: ds,
 		config: &config.Configuration{
 			Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
 		},
 	}
 
-	batch, scope, err := blnkInstance.buildQueuedCoalescingBatch(context.Background(), leader, 10)
+	batch, scope, err := tractInstance.buildQueuedCoalescingBatch(context.Background(), leader, 10)
 	assert.NoError(t, err)
 	assert.Equal(t, queuedCoalescingScopeSource, scope)
 	assert.Len(t, batch, 2)
@@ -228,14 +228,14 @@ func TestBuildQueuedCoalescingBatchFallsBackToDestinationScope(t *testing.T) {
 		},
 	}, nil).Once()
 
-	blnkInstance := &Blnk{
+	tractInstance := &Tract{
 		datasource: ds,
 		config: &config.Configuration{
 			Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
 		},
 	}
 
-	batch, scope, err := blnkInstance.buildQueuedCoalescingBatch(context.Background(), leader, 10)
+	batch, scope, err := tractInstance.buildQueuedCoalescingBatch(context.Background(), leader, 10)
 	assert.NoError(t, err)
 	assert.Equal(t, queuedCoalescingScopeDestination, scope)
 	assert.Len(t, batch, 2)
@@ -310,26 +310,26 @@ func TestCallerMetadataCannotSetOverdraftLimit(t *testing.T) {
 }
 
 func TestValidateQueuedBatchTransactionReferenceUsesPrefetchedSet(t *testing.T) {
-	blnkInstance := &Blnk{}
+	tractInstance := &Tract{}
 	prefetched := map[string]struct{}{
 		"ref_1_q": {},
 	}
 	existing := map[string]struct{}{}
 	batch := make(map[string]struct{})
 
-	err := blnkInstance.validateQueuedBatchTransactionReference(context.Background(), &model.Transaction{
+	err := tractInstance.validateQueuedBatchTransactionReference(context.Background(), &model.Transaction{
 		Reference: "ref_1_q",
 	}, prefetched, existing, batch)
 	assert.NoError(t, err)
 	assert.Contains(t, batch, "ref_1_q")
 
-	err = blnkInstance.validateQueuedBatchTransactionReference(context.Background(), &model.Transaction{
+	err = tractInstance.validateQueuedBatchTransactionReference(context.Background(), &model.Transaction{
 		Reference: "ref_1_q",
 	}, prefetched, existing, batch)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "already been used")
 
-	err = blnkInstance.validateQueuedBatchTransactionReference(context.Background(), &model.Transaction{
+	err = tractInstance.validateQueuedBatchTransactionReference(context.Background(), &model.Transaction{
 		Reference: "ref_existing_q",
 	}, prefetched, map[string]struct{}{"ref_existing_q": {}}, map[string]struct{}{})
 	assert.Error(t, err)
@@ -392,15 +392,15 @@ func TestIsDuplicateReferenceError(t *testing.T) {
 }
 
 func TestBatchReferenceCheckEnabled(t *testing.T) {
-	blnkInstance := &Blnk{
+	tractInstance := &Tract{
 		config: &config.Configuration{
 			Transaction: config.TransactionConfig{
 				DisableBatchReferenceCheck: false,
 			},
 		},
 	}
-	assert.True(t, blnkInstance.batchReferenceCheckEnabled())
+	assert.True(t, tractInstance.batchReferenceCheckEnabled())
 
-	blnkInstance.config.Transaction.DisableBatchReferenceCheck = true
-	assert.False(t, blnkInstance.batchReferenceCheckEnabled())
+	tractInstance.config.Transaction.DisableBatchReferenceCheck = true
+	assert.False(t, tractInstance.batchReferenceCheckEnabled())
 }

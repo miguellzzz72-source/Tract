@@ -14,21 +14,21 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 	"math/big"
 
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/model"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func (l *Blnk) processLineageDebit(ctx context.Context, txn *model.Transaction, sourceBalance, destinationBalance *model.Balance) error {
+func (l *Tract) processLineageDebit(ctx context.Context, txn *model.Transaction, sourceBalance, destinationBalance *model.Balance) error {
 	ctx, span := tracer.Start(ctx, "ProcessLineageDebit")
 	defer span.End()
 
@@ -123,7 +123,7 @@ func receiveReference(parentRef, provider string) string {
 
 // remainingDebitAmount returns the original debit amount minus any releases
 // already persisted for this transaction's providers.
-func (l *Blnk) remainingDebitAmount(ctx context.Context, txn *model.Transaction, mappings []model.LineageMapping) (*big.Int, error) {
+func (l *Tract) remainingDebitAmount(ctx context.Context, txn *model.Transaction, mappings []model.LineageMapping) (*big.Int, error) {
 	released := big.NewInt(0)
 	for _, m := range mappings {
 		ref := releaseReference(txn.Reference, m.Provider)
@@ -154,7 +154,7 @@ func (l *Blnk) remainingDebitAmount(ctx context.Context, txn *model.Transaction,
 // Returns:
 // - map[string]*destinationLineageInfo: Map of provider to destination lineage balances.
 // - error: An error if any balance could not be created.
-func (l *Blnk) prepareDestinationLineageBalances(ctx context.Context, mappings []model.LineageMapping, destinationBalance *model.Balance) (map[string]*destinationLineageInfo, error) {
+func (l *Tract) prepareDestinationLineageBalances(ctx context.Context, mappings []model.LineageMapping, destinationBalance *model.Balance) (map[string]*destinationLineageInfo, error) {
 	result := make(map[string]*destinationLineageInfo, len(mappings))
 
 	for _, mapping := range mappings {
@@ -182,7 +182,7 @@ func (l *Blnk) prepareDestinationLineageBalances(ctx context.Context, mappings [
 // Returns:
 // - *redlock.MultiLocker: The acquired multi-lock.
 // - error: An error if the locks could not be acquired.
-func (l *Blnk) acquireLineageLocks(ctx context.Context, balanceIDs []string) (*redlock.MultiLocker, error) {
+func (l *Tract) acquireLineageLocks(ctx context.Context, balanceIDs []string) (*redlock.MultiLocker, error) {
 	// Prefix all keys to avoid collision with main transaction locks
 	lockKeys := make([]string, 0, len(balanceIDs))
 	for _, id := range balanceIDs {
@@ -209,7 +209,7 @@ func (l *Blnk) acquireLineageLocks(ctx context.Context, balanceIDs []string) (*r
 // Returns:
 // - *model.Balance: The aggregate balance.
 // - error: An error if the balance could not be retrieved or created.
-func (l *Blnk) getSourceAggregateBalance(ctx context.Context, sourceBalance *model.Balance) (*model.Balance, error) {
+func (l *Tract) getSourceAggregateBalance(ctx context.Context, sourceBalance *model.Balance) (*model.Balance, error) {
 	sourceIdentity, err := l.datasource.GetIdentityByID(sourceBalance.IdentityID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get source identity: %w", err)
@@ -237,7 +237,7 @@ func (l *Blnk) getSourceAggregateBalance(ctx context.Context, sourceBalance *mod
 // - destinationBalance *model.Balance: The destination balance.
 // - sourceAggBalance *model.Balance: The source aggregate balance.
 // - destLineageBalances map[string]*destinationLineageInfo: Pre-created destination lineage balances (may be nil).
-func (l *Blnk) processAllocations(ctx context.Context, txn *model.Transaction, allocations []Allocation, mappings []model.LineageMapping, sourceBalance, destinationBalance, sourceAggBalance *model.Balance, destLineageBalances map[string]*destinationLineageInfo) error {
+func (l *Tract) processAllocations(ctx context.Context, txn *model.Transaction, allocations []Allocation, mappings []model.LineageMapping, sourceBalance, destinationBalance, sourceAggBalance *model.Balance, destLineageBalances map[string]*destinationLineageInfo) error {
 	for _, alloc := range allocations {
 		if alloc.Amount.Cmp(big.NewInt(0)) == 0 {
 			continue
@@ -280,7 +280,7 @@ func (l *Blnk) processAllocations(ctx context.Context, txn *model.Transaction, a
 //
 // Returns:
 // - error: An error if the transaction could not be queued.
-func (l *Blnk) queueReleaseTransaction(ctx context.Context, txn *model.Transaction, alloc Allocation, mapping *model.LineageMapping, sourceBalance, sourceAggBalance *model.Balance) error {
+func (l *Tract) queueReleaseTransaction(ctx context.Context, txn *model.Transaction, alloc Allocation, mapping *model.LineageMapping, sourceBalance, sourceAggBalance *model.Balance) error {
 	releaseTxn := &model.Transaction{
 		Source:        sourceAggBalance.BalanceID,
 		Destination:   alloc.BalanceID,
@@ -319,7 +319,7 @@ func (l *Blnk) queueReleaseTransaction(ctx context.Context, txn *model.Transacti
 //
 // Returns:
 // - error: An error if destination lineage processing fails.
-func (l *Blnk) processDestinationLineage(ctx context.Context, txn *model.Transaction, alloc Allocation, mapping *model.LineageMapping, sourceBalance, destinationBalance *model.Balance, destLineageBalances map[string]*destinationLineageInfo) error {
+func (l *Tract) processDestinationLineage(ctx context.Context, txn *model.Transaction, alloc Allocation, mapping *model.LineageMapping, sourceBalance, destinationBalance *model.Balance, destLineageBalances map[string]*destinationLineageInfo) error {
 	if destinationBalance == nil || !destinationBalance.TrackFundLineage || destinationBalance.IdentityID == "" {
 		return nil
 	}
@@ -366,7 +366,7 @@ func (l *Blnk) processDestinationLineage(ctx context.Context, txn *model.Transac
 // - *model.Balance: The destination shadow balance.
 // - *model.Balance: The destination aggregate balance.
 // - error: An error if the balances could not be retrieved or created.
-func (l *Blnk) getOrCreateDestinationLineageBalances(ctx context.Context, provider string, destinationBalance *model.Balance) (*model.Balance, *model.Balance, error) {
+func (l *Tract) getOrCreateDestinationLineageBalances(ctx context.Context, provider string, destinationBalance *model.Balance) (*model.Balance, *model.Balance, error) {
 	destIdentity, err := l.datasource.GetIdentityByID(destinationBalance.IdentityID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get destination identity: %w", err)
@@ -405,7 +405,7 @@ func (l *Blnk) getOrCreateDestinationLineageBalances(ctx context.Context, provid
 //
 // Returns:
 // - error: An error if the transaction could not be queued.
-func (l *Blnk) queueReceiveTransaction(ctx context.Context, txn *model.Transaction, alloc Allocation, mapping *model.LineageMapping, sourceBalance, destinationBalance, destShadowBalance, destAggBalance *model.Balance) error {
+func (l *Tract) queueReceiveTransaction(ctx context.Context, txn *model.Transaction, alloc Allocation, mapping *model.LineageMapping, sourceBalance, destinationBalance, destShadowBalance, destAggBalance *model.Balance) error {
 	receiveTxn := &model.Transaction{
 		Source:        destShadowBalance.BalanceID,
 		Destination:   destAggBalance.BalanceID,

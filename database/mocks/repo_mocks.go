@@ -21,8 +21,8 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/filter"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/filter"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/mock"
 )
 

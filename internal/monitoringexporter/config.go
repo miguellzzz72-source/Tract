@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	envDSN       = "BLNK_MONITORING_DSN"
-	envLegacyDSN = "BLNK_CLOUD_DSN"
+	envDSN       = "TRACT_MONITORING_DSN"
+	envLegacyDSN = "TRACT_CLOUD_DSN"
 
 	defaultTimeout = 5 * time.Second
 )

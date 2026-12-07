@@ -27,10 +27,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	blnkservice "github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	tractservice "github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 // TestBalanceMonitorEdge_ConcurrentTransactions is the whole point of the
@@ -148,7 +148,7 @@ func TestBalanceMonitorEdge_InflightCommit(t *testing.T) {
 	e.settle()
 	assert.Equal(t, 0, e.webhooks(), "an inflight transaction has not moved the balance")
 
-	commitBytes, _ := request.ToJsonReq(&model2.InflightUpdate{Status: blnkservice.InflightActionCommit, SkipQueue: true})
+	commitBytes, _ := request.ToJsonReq(&model2.InflightUpdate{Status: tractservice.InflightActionCommit, SkipQueue: true})
 	commitResp, _ := SetUpTestRequest(TestRequest{
 		Payload: commitBytes,
 		Method:  "PUT",

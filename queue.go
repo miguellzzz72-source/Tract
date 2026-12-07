@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -25,15 +25,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/internal/metrics"
-	redis_db "github.com/blnkfinance/blnk/internal/redis-db"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/internal/metrics"
+	redis_db "github.com/tractfinance/tract/internal/redis-db"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 )

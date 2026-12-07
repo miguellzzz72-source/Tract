@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 
-	authz "github.com/blnkfinance/blnk/api/middleware"
-	"github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	coremodel "github.com/blnkfinance/blnk/model"
+	authz "github.com/tractfinance/tract/api/middleware"
+	"github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/apierror"
+	coremodel "github.com/tractfinance/tract/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -118,7 +118,7 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 		return
 	}
 
-	apiKey, err := a.blnk.CreateAPIKey(c.Request.Context(), req.Name, ownerID, req.Scopes, req.ExpiresAt)
+	apiKey, err := a.tract.CreateAPIKey(c.Request.Context(), req.Name, ownerID, req.Scopes, req.ExpiresAt)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -144,7 +144,7 @@ func (a Api) ListAPIKeys(c *gin.Context) {
 		return
 	}
 
-	keys, err := a.blnk.ListAPIKeys(c.Request.Context(), ownerID)
+	keys, err := a.tract.ListAPIKeys(c.Request.Context(), ownerID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -172,7 +172,7 @@ func (a Api) RevokeAPIKey(c *gin.Context) {
 		return
 	}
 
-	if err := a.blnk.RevokeAPIKey(c.Request.Context(), id, ownerID); err != nil {
+	if err := a.tract.RevokeAPIKey(c.Request.Context(), id, ownerID); err != nil {
 		switch err {
 		case database.ErrAPIKeyNotFound:
 			respondCode(c, apierror.ErrAPIKeyNotFound, "API key not found", nil)

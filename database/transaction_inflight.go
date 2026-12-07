@@ -22,7 +22,7 @@ import (
 	"errors"
 	"math/big"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract/internal/apierror"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -36,7 +36,7 @@ func (d Datasource) GetTotalCommittedTransactions(ctx context.Context, parentID 
 	// SQL query to calculate the total precise amount for the given parent transaction
 	query := `
 		SELECT SUM(precise_amount) AS total_amount
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE parent_transaction = $1 AND status = 'APPLIED'
 		GROUP BY parent_transaction;
 	`

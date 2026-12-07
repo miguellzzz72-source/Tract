@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -28,7 +28,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
 // recordingCache notes which keys were invalidated.
@@ -55,7 +55,7 @@ func (c *recordingCache) Delete(_ context.Context, key string) error {
 func TestUpdateMonitor_InvalidatesBothBalancesWhenMoved(t *testing.T) {
 	h := newMonitorHarness(t)
 	recorder := &recordingCache{}
-	h.blnk.cache = recorder
+	h.tract.cache = recorder
 
 	stored := &model.BalanceMonitor{
 		MonitorID: "mon_move",
@@ -70,7 +70,7 @@ func TestUpdateMonitor_InvalidatesBothBalancesWhenMoved(t *testing.T) {
 		BalanceID: "bln_new",
 		Condition: model.AlertCondition{Field: "balance", Operator: "<", PreciseValue: big.NewInt(100)},
 	}
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), moved))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), moved))
 
 	assert.ElementsMatch(t, []string{"monitors:bln_new", "monitors:bln_old"}, recorder.deleted)
 	h.ds.AssertExpectations(t)
@@ -79,7 +79,7 @@ func TestUpdateMonitor_InvalidatesBothBalancesWhenMoved(t *testing.T) {
 func TestUpdateMonitor_InvalidatesOnceWhenTheBalanceIsUnchanged(t *testing.T) {
 	h := newMonitorHarness(t)
 	recorder := &recordingCache{}
-	h.blnk.cache = recorder
+	h.tract.cache = recorder
 
 	stored := &model.BalanceMonitor{
 		MonitorID: "mon_same",
@@ -89,7 +89,7 @@ func TestUpdateMonitor_InvalidatesOnceWhenTheBalanceIsUnchanged(t *testing.T) {
 	h.ds.On("GetMonitorByID", "mon_same").Return(stored, nil).Once()
 	h.ds.On("UpdateMonitor", mock.Anything).Return(nil).Once()
 
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), &model.BalanceMonitor{
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), &model.BalanceMonitor{
 		MonitorID: "mon_same", BalanceID: "bln_same",
 	}))
 
@@ -113,7 +113,7 @@ func TestUpdateMonitor_SetValueZeroLowersTheStoredLine(t *testing.T) {
 
 	update := &model.BalanceMonitor{MonitorID: "mon_zero"}
 	update.Condition.SetValue(0)
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), update))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), update))
 	h.ds.AssertExpectations(t)
 }
 
@@ -132,7 +132,7 @@ func TestUpdateMonitor_SetDescriptionEmptyClearsTheName(t *testing.T) {
 
 	update := &model.BalanceMonitor{MonitorID: "mon_name"}
 	update.SetDescription("")
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), update))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), update))
 	h.ds.AssertExpectations(t)
 }
 
@@ -148,7 +148,7 @@ func TestUpdateMonitor_GoZeroValueWithoutSetValueKeepsTheStoredLine(t *testing.T
 		return m.Condition.Value == 500
 	})).Return(nil).Once()
 
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), &model.BalanceMonitor{
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), &model.BalanceMonitor{
 		MonitorID: "mon_keep",
 		Condition: model.AlertCondition{Value: 0},
 	}))
@@ -174,7 +174,7 @@ func TestUpdateMonitor_SDKRenameJSONKeepsTheStoredLine(t *testing.T) {
 		`{"description":"from sdk","balance_id":"","condition":{"field":"","operator":"","value":0,"precision":0}}`,
 	), &update))
 	update.MonitorID = "mon_sdk"
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), &update))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), &update))
 	assert.False(t, update.PrecisionUnchanged())
 	h.ds.AssertExpectations(t)
 }
@@ -196,7 +196,7 @@ func TestUpdateMonitor_JSONValueZeroWithoutFieldMovesTheLine(t *testing.T) {
 	var update model.BalanceMonitor
 	require.NoError(t, json.Unmarshal([]byte(`{"condition":{"value":0}}`), &update))
 	update.MonitorID = "mon_zero"
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), &update))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), &update))
 	assert.False(t, update.PrecisionUnchanged())
 	h.ds.AssertExpectations(t)
 }
@@ -218,7 +218,7 @@ func TestUpdateMonitor_JSONValueZeroWithPrecisionWritesBoth(t *testing.T) {
 	var update model.BalanceMonitor
 	require.NoError(t, json.Unmarshal([]byte(`{"condition":{"value":0,"precision":100}}`), &update))
 	update.MonitorID = "mon_zero_prec"
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), &update))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), &update))
 	assert.False(t, update.PrecisionUnchanged())
 	h.ds.AssertExpectations(t)
 }
@@ -240,7 +240,7 @@ func TestUpdateMonitor_PrecisionWithoutValueKeepsTheStoredLine(t *testing.T) {
 		MonitorID: "mon_prec",
 		Condition: model.AlertCondition{Precision: 100},
 	}
-	require.NoError(t, h.blnk.UpdateMonitor(context.Background(), update))
+	require.NoError(t, h.tract.UpdateMonitor(context.Background(), update))
 	assert.True(t, update.PrecisionUnchanged())
 	h.ds.AssertExpectations(t)
 }

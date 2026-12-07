@@ -26,10 +26,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	blnkservice "github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	tractservice "github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 // createMonitorOn is createMonitor with the condition field and operator open,
@@ -98,7 +98,7 @@ func TestBalanceMonitorEdge_EveryConditionField(t *testing.T) {
 		assert.True(t, e.monitorState(t, m.MonitorID), "money in flight is what this monitor watches")
 
 		// Committing drains the inflight balance, which re-arms the monitor.
-		e.settleInflight(t, txn, blnkservice.InflightActionCommit)
+		e.settleInflight(t, txn, tractservice.InflightActionCommit)
 		e.settle()
 		assert.Equal(t, 1, e.webhooks())
 		assert.False(t, e.monitorState(t, m.MonitorID), "a commit drains inflight, so the monitor re-arms")
@@ -112,7 +112,7 @@ func TestBalanceMonitorEdge_EveryConditionField(t *testing.T) {
 		txn := e.inflight(t, funding.BalanceID, wallet.BalanceID, 900)
 		e.awaitWebhooks(t, 1)
 
-		e.settleInflight(t, txn, blnkservice.InflightActionVoid)
+		e.settleInflight(t, txn, tractservice.InflightActionVoid)
 		e.settle()
 		assert.Equal(t, 1, e.webhooks(), "voiding is not an alert")
 		assert.False(t, e.monitorState(t, m.MonitorID), "a void releases inflight, so the monitor re-arms")
@@ -341,7 +341,7 @@ func TestBalanceMonitorEdge_DeleteWhileTriggered(t *testing.T) {
 	e.settle()
 	assert.Equal(t, 1, e.webhooks(), "a deleted monitor alerts no further")
 
-	_, err := e.blnk.GetMonitorByID(context.Background(), created.MonitorID)
+	_, err := e.tract.GetMonitorByID(context.Background(), created.MonitorID)
 	assert.Error(t, err)
 }
 

@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,16 +22,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/internal/metrics"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/internal/metrics"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func (l *Blnk) RejectTransaction(ctx context.Context, transaction *model.Transaction, reason string) (*model.Transaction, error) {
+func (l *Tract) RejectTransaction(ctx context.Context, transaction *model.Transaction, reason string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "RejectTransaction")
 	defer span.End()
 
@@ -80,7 +80,7 @@ func (l *Blnk) RejectTransaction(ctx context.Context, transaction *model.Transac
 	if transaction.MetaData == nil {
 		transaction.MetaData = make(map[string]interface{})
 	}
-	transaction.MetaData["blnk_rejection_reason"] = reason
+	transaction.MetaData["tract_rejection_reason"] = reason
 
 	// Fill AmountString (including "0") before insert. Recovery copies of
 	// zero-amount QUEUED parents otherwise persist "" into a numeric column.

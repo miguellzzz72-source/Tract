@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	dbmocks "github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/model"
+	dbmocks "github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -32,7 +32,7 @@ func positiveStuckTxn() *model.Transaction {
 }
 
 func TestNewQueuedTransactionRecoveryProcessor_UsesSingleWorker(t *testing.T) {
-	processor := NewQueuedTransactionRecoveryProcessor(&Blnk{})
+	processor := NewQueuedTransactionRecoveryProcessor(&Tract{})
 
 	assert.Equal(t, 1, processor.maxWorkers)
 	assert.Equal(t, 100, processor.batchSize)
@@ -40,8 +40,8 @@ func TestNewQueuedTransactionRecoveryProcessor_UsesSingleWorker(t *testing.T) {
 
 func TestProcessStuckTransaction_UsesCoalescingBeforeDirectReplay(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := positiveStuckTxn()
 
@@ -63,8 +63,8 @@ func TestProcessStuckTransaction_UsesCoalescingBeforeDirectReplay(t *testing.T) 
 
 func TestProcessStuckTransaction_UsesHotLaneCoalescingWhenMarkedHot(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := positiveStuckTxn()
 	stuckTxn.MetaData = map[string]interface{}{
@@ -89,8 +89,8 @@ func TestProcessStuckTransaction_UsesHotLaneCoalescingWhenMarkedHot(t *testing.T
 
 func TestProcessStuckTransaction_FallsBackToDirectReplayWhenBatchNotHandled(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := positiveStuckTxn()
 
@@ -112,8 +112,8 @@ func TestProcessStuckTransaction_FallsBackToDirectReplayWhenBatchNotHandled(t *t
 
 func TestProcessStuckTransaction_ZeroAmountFillsNumericAmountOnReject(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := &model.Transaction{
 		TransactionID: "txn_zero",
@@ -150,8 +150,8 @@ func TestProcessStuckTransaction_ZeroAmountFillsNumericAmountOnReject(t *testing
 
 func TestProcessStuckTransaction_RejectFailureRemainsRetryable(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := positiveStuckTxn()
 	stuckTxn.MetaData = map[string]interface{}{"recovery_attempts": 3}
@@ -168,8 +168,8 @@ func TestProcessStuckTransaction_RejectFailureRemainsRetryable(t *testing.T) {
 
 func TestProcessStuckTransaction_MetadataUpdateFailureKeepsTxnRetryable(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := positiveStuckTxn()
 	processor.processQueuedTransaction = func(ctx context.Context, txn *model.Transaction, hotLane bool) (transactionExecutionResult, error) {
@@ -187,7 +187,7 @@ func TestProcessStuckTransaction_MetadataUpdateFailureKeepsTxnRetryable(t *testi
 }
 
 func TestQueueTransaction_RejectsZeroAmount(t *testing.T) {
-	b := &Blnk{}
+	b := &Tract{}
 	_, err := b.QueueTransaction(context.Background(), &model.Transaction{
 		Amount:        0,
 		PreciseAmount: big.NewInt(0),
@@ -204,8 +204,8 @@ func TestQueueTransaction_RejectsZeroAmount(t *testing.T) {
 
 func TestRecoverWithThreshold_CountsOnlySuccessfulRecoveries(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	okTxn := positiveStuckTxn()
 	failTxn := positiveStuckTxn()
@@ -243,8 +243,8 @@ func TestProcessStuckTransaction_RejectsWhenOverdraftLimitExceeded(t *testing.T)
 
 	t.Run("reject write fails", func(t *testing.T) {
 		mockDS := &dbmocks.MockDataSource{}
-		blnk := &Blnk{datasource: mockDS}
-		processor := NewQueuedTransactionRecoveryProcessor(blnk)
+		tract := &Tract{datasource: mockDS}
+		processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 		stuckTxn := positiveStuckTxn()
 		processor.processQueuedTransaction = func(ctx context.Context, txn *model.Transaction, hotLane bool) (transactionExecutionResult, error) {
@@ -269,8 +269,8 @@ func TestProcessStuckTransaction_RejectsWhenOverdraftLimitExceeded(t *testing.T)
 
 	t.Run("reject write succeeds", func(t *testing.T) {
 		mockDS := &dbmocks.MockDataSource{}
-		blnk, _, _ := setupMetadataQueuesBlnk(t, mockDS, "")
-		processor := NewQueuedTransactionRecoveryProcessor(blnk)
+		tract, _, _ := setupMetadataQueuesTract(t, mockDS, "")
+		processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 		stuckTxn := positiveStuckTxn()
 		processor.processQueuedTransaction = func(ctx context.Context, txn *model.Transaction, hotLane bool) (transactionExecutionResult, error) {
@@ -288,7 +288,7 @@ func TestProcessStuckTransaction_RejectsWhenOverdraftLimitExceeded(t *testing.T)
 		require.NoError(t, err)
 		require.NotNil(t, recorded)
 		assert.Equal(t, StatusRejected, recorded.Status)
-		assert.Equal(t, overLimit.Error(), recorded.MetaData["blnk_rejection_reason"])
+		assert.Equal(t, overLimit.Error(), recorded.MetaData["tract_rejection_reason"])
 		mockDS.AssertNotCalled(t, "UpdateTransactionMetadata", mock.Anything, mock.Anything, mock.Anything)
 		mockDS.AssertExpectations(t)
 	})
@@ -296,8 +296,8 @@ func TestProcessStuckTransaction_RejectsWhenOverdraftLimitExceeded(t *testing.T)
 
 func TestProcessStuckTransaction_OverdraftSentenceAloneIsNotRejected(t *testing.T) {
 	mockDS := &dbmocks.MockDataSource{}
-	blnk := &Blnk{datasource: mockDS}
-	processor := NewQueuedTransactionRecoveryProcessor(blnk)
+	tract := &Tract{datasource: mockDS}
+	processor := NewQueuedTransactionRecoveryProcessor(tract)
 
 	stuckTxn := positiveStuckTxn()
 	processor.processQueuedTransaction = func(ctx context.Context, txn *model.Transaction, hotLane bool) (transactionExecutionResult, error) {

@@ -28,12 +28,12 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	blnk "github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	tract "github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 
 	"github.com/gin-gonic/gin"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
@@ -178,13 +178,13 @@ func (a Api) QueueTransaction(c *gin.Context) {
 	// A dry run answers what the transaction would do and stops there, so it
 	// never reaches the queue.
 	if newTransaction.DryRun {
-		preview, err := a.blnk.PreviewTransaction(c.Request.Context(), newTransaction.ToTransaction())
+		preview, err := a.tract.PreviewTransaction(c.Request.Context(), newTransaction.ToTransaction())
 		a.respondPreview(c, preview, err)
 		return
 	}
 
-	// Queue the transaction using the Blnk service
-	resp, err := a.blnk.QueueTransaction(c.Request.Context(), newTransaction.ToTransaction())
+	// Queue the transaction using the Tract service
+	resp, err := a.tract.QueueTransaction(c.Request.Context(), newTransaction.ToTransaction())
 	if err != nil {
 		logrus.WithError(err).Error("failed to queue transaction")
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound), withDefault(apierror.ErrTxnValidation))
@@ -259,18 +259,18 @@ func (a Api) RefundTransaction(c *gin.Context) {
 	}
 
 	if req.DryRun {
-		preview, err := a.blnk.PreviewRefund(c.Request.Context(), id)
+		preview, err := a.tract.PreviewRefund(c.Request.Context(), id)
 		a.respondPreview(c, preview, err)
 		return
 	}
 
-	refundOptions := blnk.RefundOptions{
+	refundOptions := tract.RefundOptions{
 		SkipQueue:   req.SkipQueue,
 		Description: req.Description,
 		MetaData:    req.MetaData,
 	}
 
-	transaction, err := a.blnk.ProcessRefundsInBatches(c.Request.Context(), id, refundOptions)
+	transaction, err := a.tract.ProcessRefundsInBatches(c.Request.Context(), id, refundOptions)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound), withDefault(apierror.ErrGenBadRequest))
 		return
@@ -301,7 +301,7 @@ func (a Api) GetTransaction(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.GetTransaction(c.Request.Context(), id)
+	resp, err := a.tract.GetTransaction(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound))
 		return
@@ -328,7 +328,7 @@ func (a Api) GetTransactionByRef(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.GetTransactionByRef(c.Request.Context(), reference)
+	resp, err := a.tract.GetTransactionByRef(c.Request.Context(), reference)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound))
 		return
@@ -378,7 +378,7 @@ func (a Api) GetAllTransactions(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		transactions, err := a.blnk.GetAllTransactionsWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		transactions, err := a.tract.GetAllTransactionsWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -395,7 +395,7 @@ func (a Api) GetAllTransactions(c *gin.Context) {
 	}
 
 	// Fall back to legacy method when no filters are present
-	transactions, err := a.blnk.GetAllTransactions(limitInt, offsetInt)
+	transactions, err := a.tract.GetAllTransactions(limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -439,7 +439,7 @@ func (a Api) FilterTransactions(c *gin.Context) {
 		return
 	}
 
-	transactions, count, err := a.blnk.GetAllTransactionsWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
+	transactions, count, err := a.tract.GetAllTransactionsWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -482,7 +482,7 @@ func (a Api) UpdateInflightStatus(c *gin.Context) {
 	}
 
 	status := req.Status
-	if status != blnk.InflightActionCommit && status != blnk.InflightActionVoid {
+	if status != tract.InflightActionCommit && status != tract.InflightActionVoid {
 		respondCode(c, apierror.ErrTxnInvalidStatusAction, "status not supported. use either commit or void", nil)
 		return
 	}
@@ -523,7 +523,7 @@ func (a Api) UpdateInflightStatus(c *gin.Context) {
 	}
 
 	if req.DryRun {
-		preview, err := a.blnk.PreviewInflightAction(c.Request.Context(), id, status, amount)
+		preview, err := a.tract.PreviewInflightAction(c.Request.Context(), id, status, amount)
 		a.respondPreview(c, preview, err)
 		return
 	}
@@ -531,9 +531,9 @@ func (a Api) UpdateInflightStatus(c *gin.Context) {
 	// Default: route the action through the inflight-commit queue. The response
 	// is the still-inflight parent plus a queued marker; the worker applies it.
 	if !req.SkipQueue {
-		txn, queued, err := a.blnk.QueueInflightAction(c.Request.Context(), id, amount, status, req.Reference)
+		txn, queued, err := a.tract.QueueInflightAction(c.Request.Context(), id, amount, status, req.Reference)
 		if err != nil {
-			if errors.Is(err, blnk.ErrInflightActionQueued) {
+			if errors.Is(err, tract.ErrInflightActionQueued) {
 				respondCode(c, apierror.ErrGenConflict, "a commit or void is already queued for this transaction", nil)
 				return
 			}
@@ -549,7 +549,7 @@ func (a Api) UpdateInflightStatus(c *gin.Context) {
 	}
 
 	// skip_queue: process synchronously (legacy behavior).
-	transaction, err := a.blnk.ProcessTransactionInBatches(c.Request.Context(), id, amount, 1, false, a.blnk.GetInflightTransactionsByParentID, a.blnk.InflightWorker(status, req.Reference))
+	transaction, err := a.tract.ProcessTransactionInBatches(c.Request.Context(), id, amount, 1, false, a.tract.GetInflightTransactionsByParentID, a.tract.InflightWorker(status, req.Reference))
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound), withDefault(apierror.ErrGenBadRequest))
 		return
@@ -572,7 +572,7 @@ type queuedInflightResponse struct {
 }
 
 // CreateBulkTransactions handles the creation of multiple transactions in a batch.
-// It parses the request, calls the Blnk service to handle the core logic,
+// It parses the request, calls the Tract service to handle the core logic,
 // and returns the appropriate HTTP response based on the result.
 func (a Api) CreateBulkTransactions(c *gin.Context) {
 	var req model2.BulkTransactionRequest
@@ -610,7 +610,7 @@ func (a Api) CreateBulkTransactions(c *gin.Context) {
 	// Projected after the per-item validation above, so a dry run is held to
 	// the same input rules as a real batch, but before anything is dispatched.
 	if req.DryRun {
-		preview, err := a.blnk.PreviewBulkTransactions(c.Request.Context(), bulkReq)
+		preview, err := a.tract.PreviewBulkTransactions(c.Request.Context(), bulkReq)
 		if err != nil {
 			respondError(c, err,
 				withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound),
@@ -623,7 +623,7 @@ func (a Api) CreateBulkTransactions(c *gin.Context) {
 	}
 
 	// Call the service layer method to handle bulk transaction creation
-	result, err := a.blnk.CreateBulkTransactions(c.Request.Context(), bulkReq)
+	result, err := a.tract.CreateBulkTransactions(c.Request.Context(), bulkReq)
 	// Handle the response based on the result and error from the service layer
 	if err != nil {
 		// Some failures (e.g. async-bulk semaphore saturation) return a nil
@@ -680,7 +680,7 @@ func (a Api) GetTransactionLineage(c *gin.Context) {
 		return
 	}
 
-	lineage, err := a.blnk.GetTransactionLineage(c.Request.Context(), id)
+	lineage, err := a.tract.GetTransactionLineage(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound))
 		return
@@ -704,7 +704,7 @@ func (a Api) RecoverQueuedTransactions(c *gin.Context) {
 		threshold = parsed
 	}
 
-	recovered, err := a.blnk.RecoverQueuedTransactions(c.Request.Context(), threshold)
+	recovered, err := a.tract.RecoverQueuedTransactions(c.Request.Context(), threshold)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -727,7 +727,7 @@ func (a Api) RecoverQueuedTransactions(c *gin.Context) {
 // than failing the whole request, mirroring BulkInflightUpdate, whose
 // per-item failures do not abort the rest of the batch. Only an
 // infrastructure error aborts.
-func (a Api) respondBulkInflightPreview(c *gin.Context, action string, items []blnk.BulkInflightItem) {
+func (a Api) respondBulkInflightPreview(c *gin.Context, action string, items []tract.BulkInflightItem) {
 	preview := model.BulkTransactionPreview{
 		DryRun:     true,
 		WouldApply: true,
@@ -763,7 +763,7 @@ func (a Api) respondBulkInflightPreview(c *gin.Context, action string, items []b
 	}
 
 	for _, item := range items {
-		itemPreview, err := a.blnk.PreviewInflightAction(c.Request.Context(), item.TransactionID, action, item.Amount)
+		itemPreview, err := a.tract.PreviewInflightAction(c.Request.Context(), item.TransactionID, action, item.Amount)
 		if err != nil {
 			// The id could not be resolved at all (missing, or an
 			// infrastructure failure). Report it against the item rather than
@@ -807,7 +807,7 @@ const bulkInflightMaxWorkers = 8
 
 // toAPIResults converts service-layer BulkInflightOutcome values to the
 // public BulkInflightResult shape returned by the handlers.
-func toAPIResults(outcomes []blnk.BulkInflightOutcome) (model2.BulkInflightResponse, int) {
+func toAPIResults(outcomes []tract.BulkInflightOutcome) (model2.BulkInflightResponse, int) {
 	resp := model2.BulkInflightResponse{
 		Results: make([]model2.BulkInflightResult, len(outcomes)),
 	}
@@ -850,24 +850,24 @@ func (a Api) BulkVoidInflight(c *gin.Context) {
 		return
 	}
 
-	items := make([]blnk.BulkInflightItem, len(req.TransactionIDs))
+	items := make([]tract.BulkInflightItem, len(req.TransactionIDs))
 	for i, id := range req.TransactionIDs {
-		items[i] = blnk.BulkInflightItem{TransactionID: id}
+		items[i] = tract.BulkInflightItem{TransactionID: id}
 	}
 
 	// Ahead of both the queueing and the synchronous branch: a dry run must
 	// not release a hold on either path.
 	if req.DryRun {
-		a.respondBulkInflightPreview(c, blnk.InflightActionVoid, items)
+		a.respondBulkInflightPreview(c, tract.InflightActionVoid, items)
 		return
 	}
 
 	if !req.SkipQueue {
-		c.JSON(http.StatusOK, a.queueBulkInflight(c.Request.Context(), blnk.InflightActionVoid, items))
+		c.JSON(http.StatusOK, a.queueBulkInflight(c.Request.Context(), tract.InflightActionVoid, items))
 		return
 	}
 
-	outcomes, err := a.blnk.BulkInflightUpdate(c.Request.Context(), blnk.BulkInflightVoid, items, bulkInflightMaxWorkers)
+	outcomes, err := a.tract.BulkInflightUpdate(c.Request.Context(), tract.BulkInflightVoid, items, bulkInflightMaxWorkers)
 	if err != nil {
 		respondError(c, err, withDefault(apierror.ErrGenBadRequest))
 		return
@@ -880,19 +880,19 @@ func (a Api) BulkVoidInflight(c *gin.Context) {
 // response: QUEUED on success, ALREADY_QUEUED when one is already in flight
 // (both count as accepted), and a classified failure code if pre-validation
 // rejects the item synchronously.
-func (a Api) queueBulkInflight(ctx context.Context, action string, items []blnk.BulkInflightItem) model2.BulkInflightResponse {
+func (a Api) queueBulkInflight(ctx context.Context, action string, items []tract.BulkInflightItem) model2.BulkInflightResponse {
 	resp := model2.BulkInflightResponse{Results: make([]model2.BulkInflightResult, 0, len(items))}
 	for _, it := range items {
-		_, _, err := a.blnk.QueueInflightAction(ctx, it.TransactionID, it.Amount, action, "")
+		_, _, err := a.tract.QueueInflightAction(ctx, it.TransactionID, it.Amount, action, "")
 		switch {
 		case err == nil:
 			resp.Results = append(resp.Results, model2.BulkInflightResult{TransactionID: it.TransactionID, Status: "queued", Code: "QUEUED"})
 			resp.Succeeded++
-		case errors.Is(err, blnk.ErrInflightActionQueued):
+		case errors.Is(err, tract.ErrInflightActionQueued):
 			resp.Results = append(resp.Results, model2.BulkInflightResult{TransactionID: it.TransactionID, Status: "queued", Code: "ALREADY_QUEUED", Message: err.Error()})
 			resp.Succeeded++
 		default:
-			resp.Results = append(resp.Results, model2.BulkInflightResult{TransactionID: it.TransactionID, Status: "failed", Code: blnk.ClassifyInflightError(err), Message: err.Error()})
+			resp.Results = append(resp.Results, model2.BulkInflightResult{TransactionID: it.TransactionID, Status: "failed", Code: tract.ClassifyInflightError(err), Message: err.Error()})
 			resp.Failed++
 		}
 	}
@@ -933,7 +933,7 @@ func (a Api) BulkCommitInflight(c *gin.Context) {
 		return
 	}
 
-	items := make([]blnk.BulkInflightItem, len(req.Transactions))
+	items := make([]tract.BulkInflightItem, len(req.Transactions))
 	for i, it := range req.Transactions {
 		// Match single-tx semantics: precise_amount wins; else apply precision
 		// via the same DB-lookup helper used by UpdateInflightStatus.
@@ -943,22 +943,22 @@ func (a Api) BulkCommitInflight(c *gin.Context) {
 		} else {
 			amount = model.ApplyPrecisionWithDBLookup(&model.Transaction{Amount: it.Amount, TransactionID: it.TransactionID}, ds.Conn)
 		}
-		items[i] = blnk.BulkInflightItem{TransactionID: it.TransactionID, Amount: amount}
+		items[i] = tract.BulkInflightItem{TransactionID: it.TransactionID, Amount: amount}
 	}
 
 	// Ahead of both the queueing and the synchronous branch: a dry run must
 	// not settle a hold on either path.
 	if req.DryRun {
-		a.respondBulkInflightPreview(c, blnk.InflightActionCommit, items)
+		a.respondBulkInflightPreview(c, tract.InflightActionCommit, items)
 		return
 	}
 
 	if !req.SkipQueue {
-		c.JSON(http.StatusOK, a.queueBulkInflight(c.Request.Context(), blnk.InflightActionCommit, items))
+		c.JSON(http.StatusOK, a.queueBulkInflight(c.Request.Context(), tract.InflightActionCommit, items))
 		return
 	}
 
-	outcomes, err := a.blnk.BulkInflightUpdate(c.Request.Context(), blnk.BulkInflightCommit, items, bulkInflightMaxWorkers)
+	outcomes, err := a.tract.BulkInflightUpdate(c.Request.Context(), tract.BulkInflightCommit, items, bulkInflightMaxWorkers)
 	if err != nil {
 		respondError(c, err, withDefault(apierror.ErrGenBadRequest))
 		return

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func TestGetDBConnection_Singleton(t *testing.T) {
 	// Create a mock configuration with a valid DNS string
 	mockConfig := &config.Configuration{
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:password@localhost/blnk?sslmode=disable",
+			Dns: "postgres://postgres:password@localhost/tract?sslmode=disable",
 		},
 	}
 
@@ -78,7 +78,7 @@ func TestGetDBConnection_RetriesAfterFailedAttempt(t *testing.T) {
 
 	working := &config.Configuration{
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:password@localhost/blnk?sslmode=disable",
+			Dns: "postgres://postgres:password@localhost/tract?sslmode=disable",
 		},
 	}
 	ds2, err2 := GetDBConnection(working)
@@ -100,7 +100,7 @@ func TestNewDataSource_NoPanicAfterFailedAttempt(t *testing.T) {
 
 	working := &config.Configuration{
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:password@localhost/blnk?sslmode=disable",
+			Dns: "postgres://postgres:password@localhost/tract?sslmode=disable",
 		},
 	}
 	require.NotPanics(t, func() {
@@ -120,7 +120,7 @@ func TestGetDBConnection_ConcurrentCallersShareOneInstance(t *testing.T) {
 
 	cfg := &config.Configuration{
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:password@localhost/blnk?sslmode=disable",
+			Dns: "postgres://postgres:password@localhost/tract?sslmode=disable",
 		},
 	}
 
@@ -157,7 +157,7 @@ func TestGetDBConnection_FastPathDoesNotBlockOnTheBuildLock(t *testing.T) {
 
 	cfg := &config.Configuration{
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:password@localhost/blnk?sslmode=disable",
+			Dns: "postgres://postgres:password@localhost/tract?sslmode=disable",
 		},
 	}
 	// Build the singleton first so subsequent calls take the fast path.
@@ -184,7 +184,7 @@ func TestGetDBConnection_FastPathDoesNotBlockOnTheBuildLock(t *testing.T) {
 
 func TestConnectDB_Success(t *testing.T) {
 	// Provide a valid DNS string for your testing database
-	dns := "postgres://postgres:password@localhost/blnk?sslmode=disable"
+	dns := "postgres://postgres:password@localhost/tract?sslmode=disable"
 
 	db, err := ConnectDB(config.DataSourceConfig{Dns: dns})
 	assert.NoError(t, err)

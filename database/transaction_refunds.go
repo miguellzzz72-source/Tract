@@ -21,8 +21,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -36,7 +36,7 @@ func refundableTransactionsByParentIDSQL() string {
 			t.precision, t.currency, t.destination, t.description, t.status, t.created_at, 
 			t.meta_data, t.scheduled_for, t.hash
 		FROM 
-			blnk.transactions t
+			tract.transactions t
 		WHERE 
 			-- Case 1: The transaction is the parent itself and is APPLIED
 			(t.transaction_id = $1 AND t.status = 'APPLIED')

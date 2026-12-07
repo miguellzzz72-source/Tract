@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -216,7 +216,7 @@ func BenchmarkValidateTxn(b *testing.B) {
 	setupBenchmarkConfig()
 	mockDS := setupMockDataSource()
 
-	blnkInstance := &Blnk{
+	tractInstance := &Tract{
 		datasource: mockDS,
 		config:     setupBenchmarkConfig(),
 	}
@@ -225,7 +225,7 @@ func BenchmarkValidateTxn(b *testing.B) {
 
 	for i := 0; b.Loop(); i++ {
 		txn := createTestTransaction("source-001", "dest-001", fmt.Sprintf("ref-%d", i), 100.00)
-		err := blnkInstance.validateTxn(ctx, txn)
+		err := tractInstance.validateTxn(ctx, txn)
 		if err != nil {
 			b.Fatal(err)
 		}

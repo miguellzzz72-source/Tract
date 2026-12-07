@@ -20,40 +20,40 @@
 -- recreated without the column first.
 
 -- +migrate Up
-DROP FUNCTION IF EXISTS blnk.get_balances_by_id(TEXT, TEXT);
+DROP FUNCTION IF EXISTS tract.get_balances_by_id(TEXT, TEXT);
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.get_balances_by_id(source_id TEXT, destination_id TEXT)
+CREATE OR REPLACE FUNCTION tract.get_balances_by_id(source_id TEXT, destination_id TEXT)
     RETURNS TABLE(balance_id TEXT, currency TEXT, ledger_id TEXT, balance BIGINT, credit_balance BIGINT, debit_balance BIGINT, inflight_balance BIGINT, inflight_credit_balance BIGINT, inflight_debit_balance BIGINT, created_at TIMESTAMP, version INTEGER)
     LANGUAGE sql
     IMMUTABLE
     STRICT
 AS
 $$
-SELECT b.balance_id, b.currency, b.ledger_id, b.balance, b.credit_balance, b.debit_balance, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.created_at, b.version FROM blnk.balances b WHERE b.balance_id IN (source_id, destination_id)
+SELECT b.balance_id, b.currency, b.ledger_id, b.balance, b.credit_balance, b.debit_balance, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.created_at, b.version FROM tract.balances b WHERE b.balance_id IN (source_id, destination_id)
 $$;
 -- +migrate StatementEnd
 
 -- +migrate Up
-ALTER TABLE blnk.transactions DROP COLUMN IF EXISTS rate;
-ALTER TABLE blnk.balances DROP COLUMN IF EXISTS currency_multiplier;
-ALTER TABLE blnk.balances DROP COLUMN IF EXISTS modification_ref;
+ALTER TABLE tract.transactions DROP COLUMN IF EXISTS rate;
+ALTER TABLE tract.balances DROP COLUMN IF EXISTS currency_multiplier;
+ALTER TABLE tract.balances DROP COLUMN IF EXISTS modification_ref;
 
 -- +migrate Down
-ALTER TABLE blnk.balances ADD COLUMN IF NOT EXISTS modification_ref TEXT;
-ALTER TABLE blnk.balances ADD COLUMN IF NOT EXISTS currency_multiplier NUMERIC NOT NULL DEFAULT 1;
-ALTER TABLE blnk.transactions ADD COLUMN IF NOT EXISTS rate FLOAT DEFAULT 1;
+ALTER TABLE tract.balances ADD COLUMN IF NOT EXISTS modification_ref TEXT;
+ALTER TABLE tract.balances ADD COLUMN IF NOT EXISTS currency_multiplier NUMERIC NOT NULL DEFAULT 1;
+ALTER TABLE tract.transactions ADD COLUMN IF NOT EXISTS rate FLOAT DEFAULT 1;
 
-DROP FUNCTION IF EXISTS blnk.get_balances_by_id(TEXT, TEXT);
+DROP FUNCTION IF EXISTS tract.get_balances_by_id(TEXT, TEXT);
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.get_balances_by_id(source_id TEXT, destination_id TEXT)
+CREATE OR REPLACE FUNCTION tract.get_balances_by_id(source_id TEXT, destination_id TEXT)
     RETURNS TABLE(balance_id TEXT, currency TEXT, currency_multiplier BIGINT, ledger_id TEXT, balance BIGINT, credit_balance BIGINT, debit_balance BIGINT, inflight_balance BIGINT, inflight_credit_balance BIGINT, inflight_debit_balance BIGINT, created_at TIMESTAMP, version INTEGER)
     LANGUAGE sql
     IMMUTABLE
     STRICT
 AS
 $$
-SELECT b.balance_id, b.currency, b.currency_multiplier, b.ledger_id, b.balance, b.credit_balance, b.debit_balance, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.created_at, b.version FROM blnk.balances b WHERE b.balance_id IN (source_id, destination_id)
+SELECT b.balance_id, b.currency, b.currency_multiplier, b.ledger_id, b.balance, b.credit_balance, b.debit_balance, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.created_at, b.version FROM tract.balances b WHERE b.balance_id IN (source_id, destination_id)
 $$;
 -- +migrate StatementEnd

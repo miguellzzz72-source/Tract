@@ -8,17 +8,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
 
-func setupBlnk() (*blnk.Blnk, error) {
+func setupTract() (*tract.Tract, error) {
 	config.MockConfig(&config.Configuration{
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {
@@ -29,30 +29,30 @@ func setupBlnk() (*blnk.Blnk, error) {
 		return nil, err
 	}
 
-	return blnk.NewBlnk(db)
+	return tract.NewTract(db)
 }
 
 func TestAuthMiddleware_Authenticate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	// Setup blnk service
-	blnkService, err := setupBlnk()
+	// Setup tract service
+	tractService, err := setupTract()
 	assert.NoError(t, err)
 
 	// Create test API keys
-	validKey, err := blnkService.CreateAPIKey(context.Background(), "valid-key", "test-owner", []string{"ledgers:read"}, time.Now().Add(24*time.Hour))
+	validKey, err := tractService.CreateAPIKey(context.Background(), "valid-key", "test-owner", []string{"ledgers:read"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	insufficientKey, err := blnkService.CreateAPIKey(context.Background(), "insufficient-key", "test-owner", []string{"ledgers:read"}, time.Now().Add(24*time.Hour))
+	insufficientKey, err := tractService.CreateAPIKey(context.Background(), "insufficient-key", "test-owner", []string{"ledgers:read"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	expiredKey, err := blnkService.CreateAPIKey(context.Background(), "expired-key", "test-owner", []string{"ledgers:read"}, time.Now().Add(-24*time.Hour))
+	expiredKey, err := tractService.CreateAPIKey(context.Background(), "expired-key", "test-owner", []string{"ledgers:read"}, time.Now().Add(-24*time.Hour))
 	assert.NoError(t, err)
 
-	revokedKey, err := blnkService.CreateAPIKey(context.Background(), "revoked-key", "test-owner", []string{"read"}, time.Now().Add(24*time.Hour))
+	revokedKey, err := tractService.CreateAPIKey(context.Background(), "revoked-key", "test-owner", []string{"read"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	err = blnkService.RevokeAPIKey(context.Background(), revokedKey.APIKeyID, revokedKey.OwnerID)
+	err = tractService.RevokeAPIKey(context.Background(), revokedKey.APIKeyID, revokedKey.OwnerID)
 	assert.NoError(t, err)
 
 	allPermissionsScopes := []string{
@@ -70,19 +70,19 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 		"backup:read", "backup:write", "backup:delete",
 	}
 
-	comprehensiveKey, err := blnkService.CreateAPIKey(context.Background(), "comprehensive-key", "test-owner", allPermissionsScopes, time.Now().Add(24*time.Hour))
+	comprehensiveKey, err := tractService.CreateAPIKey(context.Background(), "comprehensive-key", "test-owner", allPermissionsScopes, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	metadataWriterKey, err := blnkService.CreateAPIKey(context.Background(), "metadata-writer", "test-owner", []string{"metadata:write"}, time.Now().Add(24*time.Hour))
+	metadataWriterKey, err := tractService.CreateAPIKey(context.Background(), "metadata-writer", "test-owner", []string{"metadata:write"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	wildcardAllKey, err := blnkService.CreateAPIKey(context.Background(), "wildcard-all", "test-owner", []string{"*:*"}, time.Now().Add(24*time.Hour))
+	wildcardAllKey, err := tractService.CreateAPIKey(context.Background(), "wildcard-all", "test-owner", []string{"*:*"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	wildcardWriteKey, err := blnkService.CreateAPIKey(context.Background(), "wildcard-write", "test-owner", []string{"*:write"}, time.Now().Add(24*time.Hour))
+	wildcardWriteKey, err := tractService.CreateAPIKey(context.Background(), "wildcard-write", "test-owner", []string{"*:write"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
-	metadataWildcardActionKey, err := blnkService.CreateAPIKey(context.Background(), "metadata-wildcard-action", "test-owner", []string{"metadata:*"}, time.Now().Add(24*time.Hour))
+	metadataWildcardActionKey, err := tractService.CreateAPIKey(context.Background(), "metadata-wildcard-action", "test-owner", []string{"metadata:*"}, time.Now().Add(24*time.Hour))
 	assert.NoError(t, err)
 
 	tests := []struct {
@@ -249,7 +249,7 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 				}
 			},
 			expectedCode:  http.StatusUnauthorized,
-			expectedError: "Authentication required. Use X-Blnk-Key header",
+			expectedError: "Authentication required. Use X-Tract-Key header",
 		},
 		{
 			name:   "Comprehensive key for GET /ledgers",
@@ -652,14 +652,14 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			blnk, err := setupBlnk()
+			tract, err := setupTract()
 			if err != nil {
-				t.Fatalf("Failed to setup blnk: %v", err)
+				t.Fatalf("Failed to setup tract: %v", err)
 			}
 
 			// Create a new router and middleware
 			router := gin.New()
-			authMiddleware := NewAuthMiddleware(blnk)
+			authMiddleware := NewAuthMiddleware(tract)
 
 			// Store test configuration
 			if tt.setupConfig != nil {
@@ -693,7 +693,7 @@ func TestAuthMiddleware_Authenticate(t *testing.T) {
 func TestAuthMiddleware_ReadScopedKeysCanPOSTQueryRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	service, err := setupBlnk()
+	service, err := setupTract()
 	assert.NoError(t, err)
 
 	tests := []struct {

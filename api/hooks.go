@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/internal/hooks"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/internal/hooks"
 	"github.com/gin-gonic/gin"
 )
 
@@ -51,7 +51,7 @@ func (a *Api) RegisterHook(c *gin.Context) {
 		return
 	}
 
-	if err := a.blnk.Hooks.RegisterHook(c.Request.Context(), &hook); err != nil {
+	if err := a.tract.Hooks.RegisterHook(c.Request.Context(), &hook); err != nil {
 		respondBareAPIError(c, apierror.NewAPIError(apierror.ErrInvalidInput, "failed to register hook", err), apierror.ErrHookOperationFailed)
 		return
 	}
@@ -72,7 +72,7 @@ func (a *Api) UpdateHook(c *gin.Context) {
 		return
 	}
 
-	if err := a.blnk.Hooks.UpdateHook(c.Request.Context(), hookID, &hook); err != nil {
+	if err := a.tract.Hooks.UpdateHook(c.Request.Context(), hookID, &hook); err != nil {
 		respondBareAPIError(c, apierror.NewAPIError(apierror.ErrInvalidInput, "failed to update hook", err), hookFailureCode(err))
 		return
 	}
@@ -87,7 +87,7 @@ func (a *Api) GetHook(c *gin.Context) {
 	}
 
 	hookID := c.Param("id")
-	hook, err := a.blnk.Hooks.GetHook(c.Request.Context(), hookID)
+	hook, err := a.tract.Hooks.GetHook(c.Request.Context(), hookID)
 	if err != nil {
 		respondBareAPIError(c, apierror.NewAPIError(apierror.ErrNotFound, "hook not found", err), apierror.ErrHookNotFound)
 		return
@@ -103,7 +103,7 @@ func (a *Api) ListHooks(c *gin.Context) {
 	}
 
 	hookType := hooks.HookType(c.Query("type"))
-	hooks, err := a.blnk.Hooks.ListHooks(c.Request.Context(), hookType)
+	hooks, err := a.tract.Hooks.ListHooks(c.Request.Context(), hookType)
 	if err != nil {
 		respondBareAPIError(c, apierror.NewAPIError(apierror.ErrInvalidInput, "failed to list hooks", err), apierror.ErrHookOperationFailed)
 		return
@@ -119,7 +119,7 @@ func (a *Api) DeleteHook(c *gin.Context) {
 	}
 
 	hookID := c.Param("id")
-	if err := a.blnk.Hooks.DeleteHook(c.Request.Context(), hookID); err != nil {
+	if err := a.tract.Hooks.DeleteHook(c.Request.Context(), hookID); err != nil {
 		respondBareAPIError(c, apierror.NewAPIError(apierror.ErrInvalidInput, "failed to delete hook", err), hookFailureCode(err))
 		return
 	}

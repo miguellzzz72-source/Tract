@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"database/sql"
@@ -25,12 +25,12 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/blnkfinance/blnk/internal/cache"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/cache"
+	"github.com/tractfinance/tract/model"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 
-	"github.com/blnkfinance/blnk/database"
+	"github.com/tractfinance/tract/database"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
@@ -74,16 +74,16 @@ func TestCreateLedger(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	d, err := NewBlnk(datasource)
+	d, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	ledger := model.Ledger{Name: "Test Ledger", MetaData: map[string]interface{}{"key": "value"}}
 	metaDataJSON, _ := json.Marshal(ledger.MetaData)
 
 	// Set expectations on mock
-	mock.ExpectExec("INSERT INTO blnk.ledgers").
+	mock.ExpectExec("INSERT INTO tract.ledgers").
 		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -107,15 +107,15 @@ func TestGetAllLedgers(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	d, err := NewBlnk(datasource)
+	d, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	rows := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
 		AddRow("ldg_1234567", "general ledger", time.Now(), `{"key":"value"}`)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM blnk.ledgers ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
 		WithArgs(1, 1).
 		WillReturnRows(rows)
 
@@ -136,15 +136,15 @@ func TestGetLedgerByID(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	d, err := NewBlnk(datasource)
+	d, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 	testID := gofakeit.UUID()
 	row := sqlmock.NewRows([]string{gofakeit.UUID(), "name", "created_at", "meta_data"}).
 		AddRow(testID, "test-name", time.Now(), `{"key":"value"}`)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM blnk.ledgers WHERE ledger_id =").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id =").
 		WithArgs(testID).
 		WillReturnRows(row)
 
@@ -165,9 +165,9 @@ func TestUpdateLedger(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	d, err := NewBlnk(datasource)
+	d, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	testID := "ldg_1234567"
@@ -179,12 +179,12 @@ func TestUpdateLedger(t *testing.T) {
 	row := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
 		AddRow(testID, originalName, testTime, `{"key":"value"}`)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM blnk.ledgers WHERE ledger_id =").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id =").
 		WithArgs(testID).
 		WillReturnRows(row)
 
 	// Mock the UPDATE query
-	mock.ExpectExec("UPDATE blnk.ledgers SET name = \\$1 WHERE ledger_id = \\$2").
+	mock.ExpectExec("UPDATE tract.ledgers SET name = \\$1 WHERE ledger_id = \\$2").
 		WithArgs(newName, testID).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -207,16 +207,16 @@ func TestUpdateLedgerNotFound(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	d, err := NewBlnk(datasource)
+	d, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	testID := "ldg_nonexistent"
 	newName := "Updated Ledger"
 
 	// Mock the GetLedgerByID call to return no rows (ledger not found)
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM blnk.ledgers WHERE ledger_id =").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id =").
 		WithArgs(testID).
 		WillReturnError(sql.ErrNoRows)
 

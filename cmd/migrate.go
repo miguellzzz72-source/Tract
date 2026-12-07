@@ -15,7 +15,7 @@ limitations under the License.
 */
 
 /*
-Package main provides the CLI commands for managing database migrations in the Blnk application.
+Package main provides the CLI commands for managing database migrations in the Tract application.
 This includes commands for applying and rolling back migrations.
 */
 
@@ -24,19 +24,19 @@ package main
 import (
 	"fmt"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
 	migrate "github.com/rubenv/sql-migrate"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
 
 // migrateCommands creates the root command for migration-related operations.
-func migrateCommands(_ *blnkInstance) *cobra.Command {
+func migrateCommands(_ *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "migrate",
-		Short: "start blnk migration",
+		Short: "start tract migration",
 	}
 
 	// Add subcommands for migrating up and down.
@@ -47,12 +47,12 @@ func migrateCommands(_ *blnkInstance) *cobra.Command {
 }
 
 // runMigrations fetches the configuration, connects to the database, and
-// applies (or rolls back) the embedded SQL migrations in the "blnk" schema.
+// applies (or rolls back) the embedded SQL migrations in the "tract" schema.
 // It returns the number of migrations applied.
 func runMigrations(direction migrate.MigrationDirection) (int, error) {
 	// Define the source of the migrations.
 	migrations := migrate.EmbedFileSystemMigrationSource{
-		FileSystem: blnk.SQLFiles,
+		FileSystem: tract.SQLFiles,
 		Root:       "sql",
 	}
 
@@ -71,8 +71,8 @@ func runMigrations(direction migrate.MigrationDirection) (int, error) {
 
 	// Set the schema for the migrations. (Previously only the up path set
 	// this; a standalone `migrate down` would have targeted the default
-	// search_path instead of the blnk schema.)
-	migrate.SetSchema("blnk")
+	// search_path instead of the tract schema.)
+	migrate.SetSchema("tract")
 
 	return migrate.Exec(db, "postgres", migrations, direction)
 }

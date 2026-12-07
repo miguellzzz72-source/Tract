@@ -22,8 +22,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -37,7 +37,7 @@ func (d Datasource) GetTransactionsByCriteria(ctx context.Context, minAmount, ma
 	query := `
 		SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, 
 			   currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE 1=1
 	`
 	var args []interface{}

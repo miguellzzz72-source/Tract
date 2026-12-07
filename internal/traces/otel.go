@@ -24,7 +24,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/monitoringexporter"
+	"github.com/tractfinance/tract/internal/monitoringexporter"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"

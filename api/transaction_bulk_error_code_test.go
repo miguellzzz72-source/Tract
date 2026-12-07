@@ -25,7 +25,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract/internal/apierror"
 )
 
 // TestBulkMissingBalanceReportsBalanceNotFound pins the bulk route to the same

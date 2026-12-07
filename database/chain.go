@@ -21,8 +21,8 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel"
 )
 
@@ -50,7 +50,7 @@ func (d Datasource) ChainPendingTransactions(ctx context.Context, cutoff time.Ti
 	var lastSeq int64
 	var head string
 	if err := tx.QueryRowContext(ctx,
-		`SELECT last_seq, head_hash FROM blnk.chain_state WHERE chain_key = $1 FOR UPDATE`,
+		`SELECT last_seq, head_hash FROM tract.chain_state WHERE chain_key = $1 FOR UPDATE`,
 		chainKey,
 	).Scan(&lastSeq, &head); err != nil {
 		return 0, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to lock chain state", err)
@@ -61,7 +61,7 @@ func (d Datasource) ChainPendingTransactions(ctx context.Context, cutoff time.Ti
 		       COALESCE(amount::text, ''), COALESCE(precise_amount::text, ''),
 		       COALESCE(currency, ''), COALESCE(status, ''), COALESCE(reference, ''),
 		       created_at
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE chain_seq IS NULL AND created_at < $1
 		ORDER BY id ASC
 		LIMIT $2`, cutoff, batchSize)
@@ -106,7 +106,7 @@ func (d Datasource) ChainPendingTransactions(ctx context.Context, cutoff time.Ti
 	}
 
 	stmt, err := tx.PrepareContext(ctx,
-		`UPDATE blnk.transactions SET chain_seq = $1, chain_prev_hash = $2, chain_hash = $3 WHERE id = $4`)
+		`UPDATE tract.transactions SET chain_seq = $1, chain_prev_hash = $2, chain_hash = $3 WHERE id = $4`)
 	if err != nil {
 		return 0, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to prepare chain update", err)
 	}
@@ -118,7 +118,7 @@ func (d Datasource) ChainPendingTransactions(ctx context.Context, cutoff time.Ti
 	}
 
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE blnk.chain_state SET last_seq = $1, head_hash = $2, updated_at = timezone('UTC', now()) WHERE chain_key = $3`,
+		`UPDATE tract.chain_state SET last_seq = $1, head_hash = $2, updated_at = timezone('UTC', now()) WHERE chain_key = $3`,
 		lastSeq, head, chainKey,
 	); err != nil {
 		return 0, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to advance chain state", err)
@@ -137,7 +137,7 @@ func (d Datasource) GetChainState(ctx context.Context) (*model.ChainState, error
 	var s model.ChainState
 	err := d.Conn.QueryRowContext(ctx,
 		`SELECT chain_key, last_seq, head_hash, genesis_hash, genesis_at, updated_at
-		 FROM blnk.chain_state WHERE chain_key = $1`, chainKey,
+		 FROM tract.chain_state WHERE chain_key = $1`, chainKey,
 	).Scan(&s.ChainKey, &s.LastSeq, &s.HeadHash, &s.GenesisHash, &s.GenesisAt, &s.UpdatedAt)
 	if err != nil {
 		return nil, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to get chain state", err)
@@ -154,7 +154,7 @@ func (d Datasource) GetChainedTransactionsAfter(ctx context.Context, afterSeq in
 		       COALESCE(amount::text, ''), COALESCE(precise_amount::text, ''),
 		       COALESCE(currency, ''), COALESCE(status, ''), COALESCE(reference, ''),
 		       created_at
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE chain_seq IS NOT NULL AND chain_seq > $1
 		ORDER BY chain_seq ASC
 		LIMIT $2`, afterSeq, limit)
@@ -185,7 +185,7 @@ func (d Datasource) GetChainedTransactionsAfter(ctx context.Context, afterSeq in
 func (d Datasource) CountUnchainedTransactions(ctx context.Context, cutoff time.Time) (int64, error) {
 	var n int64
 	if err := d.Conn.QueryRowContext(ctx,
-		`SELECT count(*) FROM blnk.transactions WHERE chain_seq IS NULL AND created_at < $1`, cutoff,
+		`SELECT count(*) FROM tract.transactions WHERE chain_seq IS NULL AND created_at < $1`, cutoff,
 	).Scan(&n); err != nil {
 		return 0, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to count unchained transactions", err)
 	}

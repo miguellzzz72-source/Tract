@@ -24,7 +24,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +33,7 @@ import (
 // the helper the pg-backups package already uses. The stub honours -f by
 // writing the dump file the real binary would produce.
 //
-// The happy path used to be gated behind BLNK_TEST_PG_DUMP, which nothing sets
+// The happy path used to be gated behind TRACT_TEST_PG_DUMP, which nothing sets
 // — not the workflows, not the compose files, nothing in the repo — so it never
 // ran anywhere, including CI. Depending on a real pg_dump instead would only
 // half-fix that: pg_dump refuses to dump from a server newer than its own major
@@ -69,7 +69,7 @@ echo "-- fake dump" > "$out"
 func TestBackupDB(t *testing.T) {
 	t.Run("Unwritable backup dir", func(t *testing.T) {
 		router, _, _ := setupRouterWithConfig(t, func(cfg *config.Configuration) {
-			cfg.BackupDir = "/dev/null/blnk-backups"
+			cfg.BackupDir = "/dev/null/tract-backups"
 		})
 
 		req := httptest.NewRequest("GET", "/backup", nil)
@@ -107,7 +107,7 @@ func TestBackupDB(t *testing.T) {
 func TestBackupDBS3(t *testing.T) {
 	t.Run("Unwritable backup dir", func(t *testing.T) {
 		router, _, _ := setupRouterWithConfig(t, func(cfg *config.Configuration) {
-			cfg.BackupDir = "/dev/null/blnk-backups"
+			cfg.BackupDir = "/dev/null/tract-backups"
 		})
 
 		req := httptest.NewRequest("GET", "/backup-s3", nil)

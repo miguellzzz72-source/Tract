@@ -19,8 +19,8 @@ import (
 	"net/http"
 	"strconv"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/apierror"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/apierror"
 
 	"github.com/gin-gonic/gin"
 )
@@ -49,7 +49,7 @@ func (a Api) CreateLedger(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.CreateLedger(newLedger.ToLedger())
+	resp, err := a.tract.CreateLedger(newLedger.ToLedger())
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenConflict, apierror.ErrLgrDuplicate))
 		return
@@ -77,7 +77,7 @@ func (a Api) GetLedger(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.GetLedgerByID(id)
+	resp, err := a.tract.GetLedgerByID(id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrLgrNotFound))
 		return
@@ -130,7 +130,7 @@ func (a Api) GetAllLedgers(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.blnk.GetAllLedgersWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		resp, err := a.tract.GetAllLedgersWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -141,7 +141,7 @@ func (a Api) GetAllLedgers(c *gin.Context) {
 	}
 
 	// Fall back to the legacy method when no filters are present
-	resp, err := a.blnk.GetAllLedgers(limitInt, offsetInt)
+	resp, err := a.tract.GetAllLedgers(limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -176,7 +176,7 @@ func (a Api) FilterLedgers(c *gin.Context) {
 		return
 	}
 
-	resp, count, err := a.blnk.GetAllLedgersWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
+	resp, count, err := a.tract.GetAllLedgersWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -219,7 +219,7 @@ func (a Api) UpdateLedger(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.UpdateLedger(id, updateLedger.Name)
+	resp, err := a.tract.UpdateLedger(id, updateLedger.Name)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrLgrNotFound))
 		return

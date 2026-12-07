@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -114,7 +114,7 @@ func TestResolveTLSDomains(t *testing.T) {
 }
 
 func TestResolveCertStoragePath(t *testing.T) {
-	assert.Equal(t, "/var/lib/blnk/certs", resolveCertStoragePath(config.ServerConfig{}))
+	assert.Equal(t, "/var/lib/tract/certs", resolveCertStoragePath(config.ServerConfig{}))
 	assert.Equal(t, "/tmp/certs", resolveCertStoragePath(config.ServerConfig{CertStoragePath: "/tmp/certs"}))
 }
 
@@ -206,7 +206,7 @@ func TestInitializeTypeSense(t *testing.T) {
 
 	t.Run("real typesense initializes collections", func(t *testing.T) {
 		cfg := &config.Configuration{
-			TypeSenseKey: "blnk-api-key",
+			TypeSenseKey: "tract-api-key",
 			TypeSense:    config.TypeSenseConfig{Dns: "http://localhost:8108"},
 		}
 		client, err := initializeTypeSense(context.Background(), cfg)
@@ -240,11 +240,11 @@ func TestInitializeRouter(t *testing.T) {
 	assert.Contains(t, w.Body.String(), `"status":"UP"`)
 }
 
-func TestSetupBlnk(t *testing.T) {
+func TestSetupTract(t *testing.T) {
 	cfg := realInfraConfig(t)
 
-	instance, err := setupBlnk(cfg)
+	instance, err := setupTract(cfg)
 	require.NoError(t, err)
 	require.NotNil(t, instance)
-	require.NotNil(t, instance.GetDataSource(), "a real config must produce a wired Blnk instance")
+	require.NotNil(t, instance.GetDataSource(), "a real config must produce a wired Tract instance")
 }

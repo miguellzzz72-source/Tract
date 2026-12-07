@@ -21,7 +21,7 @@ func TestLogHookPostsSanitizedPayload(t *testing.T) {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		authHeader = r.Header.Get("Authorization")
-		projectHeader = r.Header.Get("X-Blnk-Project-ID")
+		projectHeader = r.Header.Get("X-Tract-Project-ID")
 
 		var payload logPayload
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
@@ -33,7 +33,7 @@ func TestLogHookPostsSanitizedPayload(t *testing.T) {
 	defer server.Close()
 
 	hook := NewLogHook(Config{
-		PublicKey: "blnk_obs_test",
+		PublicKey: "tract_obs_test",
 		ProjectID: "monproj_test",
 		Endpoint:  server.URL,
 		Timeout:   time.Second,
@@ -54,7 +54,7 @@ func TestLogHookPostsSanitizedPayload(t *testing.T) {
 
 	select {
 	case payload := <-received:
-		if authHeader != "Bearer blnk_obs_test" {
+		if authHeader != "Bearer tract_obs_test" {
 			t.Fatalf("unexpected auth header: %s", authHeader)
 		}
 		if projectHeader != "" {

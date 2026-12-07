@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/metrics"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/metrics"
 	"github.com/sirupsen/logrus"
 	"github.com/typesense/typesense-go/typesense/api"
 	"go.opentelemetry.io/otel/attribute"

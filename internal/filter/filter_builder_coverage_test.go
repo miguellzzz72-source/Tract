@@ -169,13 +169,13 @@ func TestBuildStandardCondition_AllOperators_SQLAndArgs(t *testing.T) {
 
 func TestBuild_HostileFieldNames_Rejected(t *testing.T) {
 	hostileFields := []string{
-		"name; DROP TABLE blnk.ledgers",
+		"name; DROP TABLE tract.ledgers",
 		"name--",
 		"name' OR '1'='1",
 		"name OR 1=1",
 		`name"`,
 		"name)`",
-		"created_at; DELETE FROM blnk.transactions",
+		"created_at; DELETE FROM tract.transactions",
 		"*",
 		"1; SELECT pg_sleep(10)",
 		"meta_data->>'x'",
@@ -205,7 +205,7 @@ func TestBuild_HostileFieldNames_Rejected(t *testing.T) {
 
 func TestBuild_HostileSortField_RejectedOrDefaulted(t *testing.T) {
 	hostile := []string{
-		"created_at; DROP TABLE blnk.ledgers--",
+		"created_at; DROP TABLE tract.ledgers--",
 		"name--",
 		"name' ASC; --",
 		"(SELECT 1)",
@@ -230,12 +230,12 @@ func TestBuild_HostileSortField_RejectedOrDefaulted(t *testing.T) {
 // into the generated SQL text.
 func TestBuild_HostileValues_AreParameterized(t *testing.T) {
 	hostileValues := []string{
-		"'; DROP TABLE blnk.ledgers; --",
+		"'; DROP TABLE tract.ledgers; --",
 		"x' OR '1'='1",
 		"100%_underscore_%percent",
 		`quote " double 'single'`,
 		"$1; SELECT pg_sleep(5)",
-		"\\'); DELETE FROM blnk.balances; --",
+		"\\'); DELETE FROM tract.balances; --",
 	}
 
 	type probe struct {
@@ -304,7 +304,7 @@ func TestBuild_HostileValues_AreParameterized(t *testing.T) {
 }
 
 func TestBuild_InOperator_HostileStringValues_UseSinglePlaceholder(t *testing.T) {
-	hostile := []interface{}{"'; DROP TABLE blnk.ledgers; --", "x' OR '1'='1"}
+	hostile := []interface{}{"'; DROP TABLE tract.ledgers; --", "x' OR '1'='1"}
 	result, err := Build(&QueryFilterSet{Filters: []QueryFilter{
 		{Field: "name", Operator: OpIn, Values: hostile},
 	}}, "ledgers", "", 1)
@@ -313,7 +313,7 @@ func TestBuild_InOperator_HostileStringValues_UseSinglePlaceholder(t *testing.T)
 	assert.Equal(t, "name = ANY($1)", result.Conditions[0])
 	assert.NotContains(t, result.Conditions[0], "DROP")
 	require.Len(t, result.Args, 1)
-	assert.Equal(t, pq.Array([]string{"'; DROP TABLE blnk.ledgers; --", "x' OR '1'='1"}), result.Args[0])
+	assert.Equal(t, pq.Array([]string{"'; DROP TABLE tract.ledgers; --", "x' OR '1'='1"}), result.Args[0])
 }
 
 func TestBuild_UnsupportedTable_Rejected(t *testing.T) {
@@ -386,7 +386,7 @@ func TestBuild_InEmptyValues_MustNotSilentlyDropFilter(t *testing.T) {
 func TestBuild_IsNullWithValueSupplied_IgnoresValue(t *testing.T) {
 	// Supplying a value to isnull is meaningless; the builder must not bind it.
 	result, err := Build(&QueryFilterSet{Filters: []QueryFilter{
-		{Field: "identity_id", Operator: OpIsNull, Value: "'; DROP TABLE blnk.balances; --"},
+		{Field: "identity_id", Operator: OpIsNull, Value: "'; DROP TABLE tract.balances; --"},
 	}}, "balances", "", 1)
 	require.NoError(t, err)
 	require.Len(t, result.Conditions, 1)
@@ -520,7 +520,7 @@ func TestBuild_IndicatorCondition_AllOperators(t *testing.T) {
 			require.Len(t, result.Conditions, 1)
 			require.Len(t, result.CTEs, 1)
 			assert.Contains(t, result.CTEs[0], tt.wantSub)
-			assert.Contains(t, result.CTEs[0], "_indicator_matches AS (SELECT b.balance_id FROM blnk.balances b WHERE")
+			assert.Contains(t, result.CTEs[0], "_indicator_matches AS (SELECT b.balance_id FROM tract.balances b WHERE")
 			assert.Equal(t,
 				"(source IN (SELECT balance_id FROM _indicator_matches) OR destination IN (SELECT balance_id FROM _indicator_matches))",
 				result.Conditions[0])
@@ -1092,7 +1092,7 @@ func TestGetValidFieldsForTable_AllowlistsAreClosed(t *testing.T) {
 		})
 	}
 
-	assert.Empty(t, GetValidFieldsForTable("users; DROP TABLE blnk.ledgers"))
+	assert.Empty(t, GetValidFieldsForTable("users; DROP TABLE tract.ledgers"))
 	assert.Empty(t, GetValidFieldsForTable(""))
 }
 

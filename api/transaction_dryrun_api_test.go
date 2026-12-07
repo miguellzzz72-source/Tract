@@ -8,15 +8,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	blnk "github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	tract "github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 // newDryRunFixture creates a ledger with a funded source balance and an empty
 // destination, and returns their ids.
-func newDryRunFixture(t *testing.T, b *blnk.Blnk) (string, string) {
+func newDryRunFixture(t *testing.T, b *tract.Tract) (string, string) {
 	t.Helper()
 
 	ledger, err := b.CreateLedger(model.Ledger{Name: gofakeit.Name()})

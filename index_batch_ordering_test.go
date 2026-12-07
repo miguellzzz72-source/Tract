@@ -1,12 +1,12 @@
-package blnk
+package tract
 
 import (
 	"context"
 	"testing"
 
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/internal/search"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/internal/search"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -28,7 +28,7 @@ func TestProcessIndexBatch_RefreshBeforePrimaryRead(t *testing.T) {
 	const id = "txn_overlap"
 	ctx := t.Context()
 	ds := &batchOrderingDataSource{stamp: "original"}
-	b := &Blnk{datasource: ds}
+	b := &Tract{datasource: ds}
 	batch := search.NewIndexBatch(id)
 	batch.AddDependency("balances", "bln_source", map[string]interface{}{"balance_id": "bln_source"})
 	batch.SetPrimary("transactions", id, map[string]interface{}{

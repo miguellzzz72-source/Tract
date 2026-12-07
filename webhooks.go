@@ -11,7 +11,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
-package blnk
+package tract
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/sirupsen/logrus"
 
 	"github.com/hibiken/asynq"
@@ -103,8 +103,8 @@ func processHTTP(data NewWebhook, client *http.Client) error {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte(signatureData))
 		signature := hex.EncodeToString(mac.Sum(nil))
-		req.Header.Set("X-Blnk-Signature", signature)
-		req.Header.Set("X-Blnk-Timestamp", timestamp)
+		req.Header.Set("X-Tract-Signature", signature)
+		req.Header.Set("X-Tract-Timestamp", timestamp)
 	} else {
 		logrus.Warn("webhook sent unsigned: server.secret_key is not configured")
 	}
@@ -129,14 +129,14 @@ func processHTTP(data NewWebhook, client *http.Client) error {
 	return nil
 }
 
-// SendWebhook enqueues a webhook notification task using the Blnk instance's asynq client.
+// SendWebhook enqueues a webhook notification task using the Tract instance's asynq client.
 //
 // Parameters:
 // - newWebhook NewWebhook: The webhook notification data to enqueue.
 //
 // Returns:
 // - error: An error if the task could not be enqueued.
-func (b *Blnk) SendWebhook(newWebhook NewWebhook) error {
+func (b *Tract) SendWebhook(newWebhook NewWebhook) error {
 	conf := b.Config()
 
 	if conf.Notification.Webhook.Url == "" {
@@ -165,7 +165,7 @@ func (b *Blnk) SendWebhook(newWebhook NewWebhook) error {
 //
 // Returns:
 // - error: An error if the webhook processing fails.
-func (b *Blnk) ProcessWebhook(_ context.Context, task *asynq.Task) error {
+func (b *Tract) ProcessWebhook(_ context.Context, task *asynq.Task) error {
 	conf, err := config.Fetch()
 	if err != nil {
 		return err

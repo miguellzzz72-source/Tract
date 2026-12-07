@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blnkfinance/blnk/internal/filter"
+	"github.com/tractfinance/tract/internal/filter"
 	"github.com/gin-gonic/gin"
 )
 

@@ -14,20 +14,20 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 	"math/big"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func (l *Blnk) processLineageCredit(ctx context.Context, txn *model.Transaction, destBalance *model.Balance, provider string) error {
+func (l *Tract) processLineageCredit(ctx context.Context, txn *model.Transaction, destBalance *model.Balance, provider string) error {
 	ctx, span := tracer.Start(ctx, "ProcessLineageCredit")
 	defer span.End()
 
@@ -79,7 +79,7 @@ func (l *Blnk) processLineageCredit(ctx context.Context, txn *model.Transaction,
 // - *model.Balance: The shadow balance for the provider.
 // - *model.Balance: The aggregate balance for all providers.
 // - error: An error if the balances could not be retrieved or created.
-func (l *Blnk) getOrCreateLineageBalances(ctx context.Context, identityID, provider, currency string) (*model.Balance, *model.Balance, error) {
+func (l *Tract) getOrCreateLineageBalances(ctx context.Context, identityID, provider, currency string) (*model.Balance, *model.Balance, error) {
 	identity, err := l.datasource.GetIdentityByID(identityID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get identity %s: %w", identityID, err)
@@ -114,7 +114,7 @@ func (l *Blnk) getOrCreateLineageBalances(ctx context.Context, identityID, provi
 //
 // Returns:
 // - error: An error if the mapping could not be created.
-func (l *Blnk) upsertCreditLineageMapping(ctx context.Context, destBalance *model.Balance, provider string, shadowBalance, aggregateBalance *model.Balance, identityID string) error {
+func (l *Tract) upsertCreditLineageMapping(ctx context.Context, destBalance *model.Balance, provider string, shadowBalance, aggregateBalance *model.Balance, identityID string) error {
 	mapping := model.LineageMapping{
 		BalanceID:          destBalance.BalanceID,
 		Provider:           provider,
@@ -143,7 +143,7 @@ func (l *Blnk) upsertCreditLineageMapping(ctx context.Context, destBalance *mode
 //
 // Returns:
 // - error: An error if the shadow transaction could not be queued.
-func (l *Blnk) queueShadowCreditTransaction(ctx context.Context, txn *model.Transaction, destBalance *model.Balance, provider string, shadowBalance, aggregateBalance *model.Balance, identityID string) error {
+func (l *Tract) queueShadowCreditTransaction(ctx context.Context, txn *model.Transaction, destBalance *model.Balance, provider string, shadowBalance, aggregateBalance *model.Balance, identityID string) error {
 	shadowTxn := &model.Transaction{
 		Source:        shadowBalance.BalanceID,
 		Destination:   aggregateBalance.BalanceID,

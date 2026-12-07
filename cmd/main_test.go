@@ -22,21 +22,21 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // The root pre-run must load the file named by --config. It used to load a
-// hard-coded "blnk.json" from the working directory instead, so the flag was
-// silently ignored and Blnk fell back to environment variables.
+// hard-coded "tract.json" from the working directory instead, so the flag was
+// silently ignored and Tract fell back to environment variables.
 //
 // The env vars keep the old behaviour bootable, so a regression fails on the
 // project name assertion rather than on log.Fatal in preRun.
 func TestRootCommandHonoursConfigFlag(t *testing.T) {
-	dsn := "postgres://postgres:@localhost:5432/blnk?sslmode=disable"
-	t.Setenv("BLNK_DATA_SOURCE_DNS", dsn)
-	t.Setenv("BLNK_REDIS_DNS", "localhost:6379")
+	dsn := "postgres://postgres:@localhost:5432/tract?sslmode=disable"
+	t.Setenv("TRACT_DATA_SOURCE_DNS", dsn)
+	t.Setenv("TRACT_REDIS_DNS", "localhost:6379")
 
 	path := filepath.Join(t.TempDir(), "custom.json")
 	body, err := json.Marshal(map[string]any{
@@ -59,5 +59,5 @@ func TestRootCommandHonoursConfigFlag(t *testing.T) {
 func TestRootCommandConfigFlagDefault(t *testing.T) {
 	flag := NewCLI().cmd.PersistentFlags().Lookup("config")
 	require.NotNil(t, flag)
-	assert.Equal(t, "./blnk.json", flag.DefValue)
+	assert.Equal(t, "./tract.json", flag.DefValue)
 }

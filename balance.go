@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,12 +22,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/internal/filter"
-	"github.com/blnkfinance/blnk/internal/metrics"
-	"github.com/blnkfinance/blnk/internal/notification"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/internal/filter"
+	"github.com/tractfinance/tract/internal/metrics"
+	"github.com/tractfinance/tract/internal/notification"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -54,7 +54,7 @@ func isAlreadyExists(err error) bool {
 
 // balanceTracer is an OpenTelemetry tracer for tracking balance-related transactions.
 var (
-	balanceTracer = otel.Tracer("blnk.transactions")
+	balanceTracer = otel.Tracer("tract.transactions")
 )
 
 // NewBalanceTracker creates a new BalanceTracker instance.
@@ -76,7 +76,7 @@ func NewBalanceTracker() *model.BalanceTracker {
 // Parameters:
 // - ctx context.Context: The context for the operation.
 // - updatedBalance *model.Balance: A pointer to the updated Balance model.
-func (l *Blnk) checkBalanceMonitors(ctx context.Context, updatedBalance *model.Balance) {
+func (l *Tract) checkBalanceMonitors(ctx context.Context, updatedBalance *model.Balance) {
 	ctx, span := balanceTracer.Start(ctx, "CheckBalanceMonitors")
 	defer span.End()
 
@@ -133,7 +133,7 @@ func (l *Blnk) checkBalanceMonitors(ctx context.Context, updatedBalance *model.B
 
 // sendMonitorWebhook enqueues the balance.monitor notification for a monitor
 // whose condition has been met.
-func (l *Blnk) sendMonitorWebhook(monitor model.BalanceMonitor) error {
+func (l *Tract) sendMonitorWebhook(monitor model.BalanceMonitor) error {
 	return l.SendWebhook(NewWebhook{
 		Event:   "balance.monitor",
 		Payload: monitor,
@@ -151,7 +151,7 @@ func (l *Blnk) sendMonitorWebhook(monitor model.BalanceMonitor) error {
 // Returns:
 // - []model.BalanceMonitor: A slice of monitors for the balance.
 // - error: An error if the monitors could not be retrieved.
-func (l *Blnk) getBalanceMonitorsCached(ctx context.Context, balanceID string) ([]model.BalanceMonitor, error) {
+func (l *Tract) getBalanceMonitorsCached(ctx context.Context, balanceID string) ([]model.BalanceMonitor, error) {
 	cacheKey := "monitors:" + balanceID
 
 	var monitors []model.BalanceMonitor
@@ -186,7 +186,7 @@ func (l *Blnk) getBalanceMonitorsCached(ctx context.Context, balanceID string) (
 // Returns:
 // - *model.Balance: A pointer to the Balance model.
 // - error: An error if the balance could not be retrieved or created.
-func (l *Blnk) getOrCreateBalanceByIndicator(ctx context.Context, indicator, currency string) (*model.Balance, error) {
+func (l *Tract) getOrCreateBalanceByIndicator(ctx context.Context, indicator, currency string) (*model.Balance, error) {
 	ctx, span := balanceTracer.Start(ctx, "GetOrCreateBalanceByIndicator")
 	defer span.End()
 
@@ -249,7 +249,7 @@ func (l *Blnk) getOrCreateBalanceByIndicator(ctx context.Context, indicator, cur
 // Parameters:
 // - ctx context.Context: The context for the operation.
 // - balance *model.Balance: A pointer to the newly created Balance model.
-func (l *Blnk) postBalanceActions(ctx context.Context, balance *model.Balance) {
+func (l *Tract) postBalanceActions(ctx context.Context, balance *model.Balance) {
 	_, span := balanceTracer.Start(ctx, "PostBalanceActions")
 	defer span.End()
 
@@ -281,7 +281,7 @@ func (l *Blnk) postBalanceActions(ctx context.Context, balance *model.Balance) {
 // Returns:
 // - model.Balance: The created Balance model.
 // - error: An error if the balance could not be created.
-func (l *Blnk) CreateBalance(ctx context.Context, balance model.Balance) (model.Balance, error) {
+func (l *Tract) CreateBalance(ctx context.Context, balance model.Balance) (model.Balance, error) {
 	ctx, span := balanceTracer.Start(ctx, "CreateBalance")
 	defer span.End()
 
@@ -308,7 +308,7 @@ func (l *Blnk) CreateBalance(ctx context.Context, balance model.Balance) (model.
 // Returns:
 // - *model.Balance: A pointer to the Balance model if found.
 // - error: An error if the balance could not be retrieved.
-func (l *Blnk) GetBalanceByID(ctx context.Context, id string, include []string, withQueued bool) (*model.Balance, error) {
+func (l *Tract) GetBalanceByID(ctx context.Context, id string, include []string, withQueued bool) (*model.Balance, error) {
 	_, span := balanceTracer.Start(ctx, "GetBalanceByID")
 	defer span.End()
 
@@ -330,7 +330,7 @@ func (l *Blnk) GetBalanceByID(ctx context.Context, id string, include []string, 
 // Returns:
 // - []model.Balance: A slice of Balance models.
 // - error: An error if the balances could not be retrieved.
-func (l *Blnk) GetAllBalances(ctx context.Context, limit, offset int) ([]model.Balance, error) {
+func (l *Tract) GetAllBalances(ctx context.Context, limit, offset int) ([]model.Balance, error) {
 	_, span := balanceTracer.Start(ctx, "GetAllBalances")
 	defer span.End()
 
@@ -355,7 +355,7 @@ func (l *Blnk) GetAllBalances(ctx context.Context, limit, offset int) ([]model.B
 // Returns:
 // - []model.Balance: A slice of Balance models matching the filter criteria.
 // - error: An error if the balances could not be retrieved.
-func (l *Blnk) GetAllBalancesWithFilter(ctx context.Context, filters *filter.QueryFilterSet, limit, offset int) ([]model.Balance, error) {
+func (l *Tract) GetAllBalancesWithFilter(ctx context.Context, filters *filter.QueryFilterSet, limit, offset int) ([]model.Balance, error) {
 	_, span := balanceTracer.Start(ctx, "GetAllBalancesWithFilter")
 	defer span.End()
 
@@ -369,7 +369,7 @@ func (l *Blnk) GetAllBalancesWithFilter(ctx context.Context, filters *filter.Que
 }
 
 // GetAllBalancesWithFilterAndOptions retrieves balances with advanced filters, sorting, and optional count.
-func (l *Blnk) GetAllBalancesWithFilterAndOptions(ctx context.Context, filters *filter.QueryFilterSet, opts *filter.QueryOptions, limit, offset int) ([]model.Balance, *int64, error) {
+func (l *Tract) GetAllBalancesWithFilterAndOptions(ctx context.Context, filters *filter.QueryFilterSet, opts *filter.QueryOptions, limit, offset int) ([]model.Balance, *int64, error) {
 	_, span := balanceTracer.Start(ctx, "GetAllBalancesWithFilterAndOptions")
 	defer span.End()
 
@@ -393,7 +393,7 @@ func (l *Blnk) GetAllBalancesWithFilterAndOptions(ctx context.Context, filters *
 // Returns:
 // - model.BalanceMonitor: The created BalanceMonitor model.
 // - error: An error if the monitor could not be created.
-func (l *Blnk) CreateMonitor(ctx context.Context, monitor model.BalanceMonitor) (model.BalanceMonitor, error) {
+func (l *Tract) CreateMonitor(ctx context.Context, monitor model.BalanceMonitor) (model.BalanceMonitor, error) {
 	_, span := balanceTracer.Start(ctx, "CreateMonitor")
 	defer span.End()
 
@@ -420,7 +420,7 @@ func (l *Blnk) CreateMonitor(ctx context.Context, monitor model.BalanceMonitor) 
 // Returns:
 // - *model.BalanceMonitor: A pointer to the BalanceMonitor model if found.
 // - error: An error if the monitor could not be retrieved.
-func (l *Blnk) GetMonitorByID(ctx context.Context, id string) (*model.BalanceMonitor, error) {
+func (l *Tract) GetMonitorByID(ctx context.Context, id string) (*model.BalanceMonitor, error) {
 	_, span := balanceTracer.Start(ctx, "GetMonitorByID")
 	defer span.End()
 
@@ -442,7 +442,7 @@ func (l *Blnk) GetMonitorByID(ctx context.Context, id string) (*model.BalanceMon
 // Returns:
 // - []model.BalanceMonitor: A slice of BalanceMonitor models.
 // - error: An error if the monitors could not be retrieved.
-func (l *Blnk) GetAllMonitors(ctx context.Context) ([]model.BalanceMonitor, error) {
+func (l *Tract) GetAllMonitors(ctx context.Context) ([]model.BalanceMonitor, error) {
 	_, span := balanceTracer.Start(ctx, "GetAllMonitors")
 	defer span.End()
 
@@ -465,7 +465,7 @@ func (l *Blnk) GetAllMonitors(ctx context.Context) ([]model.BalanceMonitor, erro
 // Returns:
 // - []model.BalanceMonitor: A slice of BalanceMonitor models.
 // - error: An error if the monitors could not be retrieved.
-func (l *Blnk) GetBalanceMonitors(ctx context.Context, balanceID string) ([]model.BalanceMonitor, error) {
+func (l *Tract) GetBalanceMonitors(ctx context.Context, balanceID string) ([]model.BalanceMonitor, error) {
 	_, span := balanceTracer.Start(ctx, "GetBalanceMonitors")
 	defer span.End()
 
@@ -487,7 +487,7 @@ func (l *Blnk) GetBalanceMonitors(ctx context.Context, balanceID string) ([]mode
 //
 // Returns:
 // - error: An error if the monitor could not be updated.
-func (l *Blnk) UpdateMonitor(ctx context.Context, monitor *model.BalanceMonitor) error {
+func (l *Tract) UpdateMonitor(ctx context.Context, monitor *model.BalanceMonitor) error {
 	ctx, span := balanceTracer.Start(ctx, "UpdateMonitor")
 	defer span.End()
 
@@ -574,7 +574,7 @@ func (l *Blnk) UpdateMonitor(ctx context.Context, monitor *model.BalanceMonitor)
 //
 // Returns:
 // - error: An error if the monitor could not be deleted.
-func (l *Blnk) DeleteMonitor(ctx context.Context, id string) error {
+func (l *Tract) DeleteMonitor(ctx context.Context, id string) error {
 	_, span := balanceTracer.Start(ctx, "DeleteMonitor")
 	defer span.End()
 
@@ -607,7 +607,7 @@ func (l *Blnk) DeleteMonitor(ctx context.Context, id string) error {
 // Returns:
 // - int: The total number of snapshots created
 // - error: An error if the snapshot creation fails
-func (l *Blnk) TakeBalanceSnapshots(ctx context.Context, batchSize int) {
+func (l *Tract) TakeBalanceSnapshots(ctx context.Context, batchSize int) {
 	go func() {
 		startTime := time.Now()
 
@@ -675,7 +675,7 @@ func (l *Blnk) TakeBalanceSnapshots(ctx context.Context, batchSize int) {
 // Returns:
 // - *model.Balance: A pointer to the Balance model representing the state at the given time.
 // - error: An error if the historical balance state could not be retrieved.
-func (l *Blnk) GetBalanceAtTime(ctx context.Context, balanceID string, targetTime time.Time, fromSource bool) (*model.Balance, error) {
+func (l *Tract) GetBalanceAtTime(ctx context.Context, balanceID string, targetTime time.Time, fromSource bool) (*model.Balance, error) {
 	_, span := balanceTracer.Start(ctx, "GetBalanceAtTime")
 	defer span.End()
 
@@ -727,7 +727,7 @@ func (l *Blnk) GetBalanceAtTime(ctx context.Context, balanceID string, targetTim
 // Returns:
 // - *model.Balance: A pointer to the Balance model if found.
 // - error: An error if the balance could not be retrieved.
-func (l *Blnk) GetBalanceByIndicator(ctx context.Context, indicator, currency string) (*model.Balance, error) {
+func (l *Tract) GetBalanceByIndicator(ctx context.Context, indicator, currency string) (*model.Balance, error) {
 	_, span := balanceTracer.Start(ctx, "GetBalanceByIndicator")
 	defer span.End()
 
@@ -755,7 +755,7 @@ func (l *Blnk) GetBalanceByIndicator(ctx context.Context, indicator, currency st
 //
 // Returns:
 // - error: An error is returned if either the balance or identity records are not found or the update fails.
-func (l *Blnk) UpdateBalanceIdentity(balanceID, identityID string) error {
+func (l *Tract) UpdateBalanceIdentity(balanceID, identityID string) error {
 	// Ensure the referenced identity exists
 	_, err := l.datasource.GetIdentityByID(identityID)
 	if err != nil {

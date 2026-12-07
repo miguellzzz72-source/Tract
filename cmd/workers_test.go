@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/hibiken/asynq"
 )
 
@@ -122,7 +122,7 @@ func TestInflightCommitQueuePolled(t *testing.T) {
 // Without this, asynq archives every task with "handler not found".
 func TestInflightCommitHandlerRegistered(t *testing.T) {
 	cfg := mockConfig(t)
-	b := &blnkInstance{cnf: cfg}
+	b := &tractInstance{cnf: cfg}
 	mux := asynq.NewServeMux()
 	initializeTaskHandlers(b, mux)
 
@@ -131,7 +131,7 @@ func TestInflightCommitHandlerRegistered(t *testing.T) {
 	noHandlerErr := fmt.Sprintf("asynq: no handler found for task %q", cfg.Queue.InflightCommitQueue)
 
 	func() {
-		defer func() { _ = recover() }() // nil blnk panics inside handler body — that's fine, it means handler was found
+		defer func() { _ = recover() }() // nil tract panics inside handler body — that's fine, it means handler was found
 		if err := mux.ProcessTask(context.Background(), task); err != nil && err.Error() == noHandlerErr {
 			t.Fatalf("no handler registered for %q — tasks will be archived unprocessed", cfg.Queue.InflightCommitQueue)
 		}

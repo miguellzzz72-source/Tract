@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -41,7 +41,7 @@ import (
 // The answer is advisory. It describes the balances as they stand now, and
 // another transaction may change them before the caller posts for real. Callers
 // that need the funds held should use inflight instead.
-func (l *Blnk) PreviewTransaction(ctx context.Context, transaction *model.Transaction) (*model.TransactionPreview, error) {
+func (l *Tract) PreviewTransaction(ctx context.Context, transaction *model.Transaction) (*model.TransactionPreview, error) {
 	ctx, span := tracer.Start(ctx, "PreviewTransaction")
 	defer span.End()
 
@@ -83,7 +83,7 @@ func (l *Blnk) PreviewTransaction(ctx context.Context, transaction *model.Transa
 // endpoint actually answers, and its rejection code would stop matching what
 // a real post returns — the one thing a preview promises. Nothing is
 // written: the refund is never queued and the parent is not marked refunded.
-func (l *Blnk) PreviewRefund(ctx context.Context, transactionID string) (*model.TransactionPreview, error) {
+func (l *Tract) PreviewRefund(ctx context.Context, transactionID string) (*model.TransactionPreview, error) {
 	ctx, span := tracer.Start(ctx, "PreviewRefund")
 	defer span.End()
 
@@ -201,7 +201,7 @@ func (l *Blnk) PreviewRefund(ctx context.Context, transactionID string) (*model.
 // The real refund reaches these through ProcessTransactionInBatches, which
 // pages the same query until it is exhausted, so the projection pages it too
 // rather than reading a single row and answering for that one.
-func (l *Blnk) refundableLegsForPreview(ctx context.Context, transactionID string) ([]*model.Transaction, error) {
+func (l *Tract) refundableLegsForPreview(ctx context.Context, transactionID string) ([]*model.Transaction, error) {
 	batchSize := l.Config().Transaction.BatchSize
 	if batchSize <= 0 {
 		batchSize = 100
@@ -242,7 +242,7 @@ func normalizePreviewStatus(transaction *model.Transaction) {
 }
 
 // previewSingleTransaction projects one source-to-destination movement.
-func (l *Blnk) previewSingleTransaction(ctx context.Context, transaction *model.Transaction) (*model.TransactionPreview, error) {
+func (l *Tract) previewSingleTransaction(ctx context.Context, transaction *model.Transaction) (*model.TransactionPreview, error) {
 	ctx, span := tracer.Start(ctx, "PreviewSingleTransaction")
 	defer span.End()
 
@@ -323,7 +323,7 @@ func (l *Blnk) previewSingleTransaction(ctx context.Context, transaction *model.
 //	                    here is projected on its own, against the balances
 //	                    as they stand, not carrying an earlier leg's effect
 //	                    forward.
-func (l *Blnk) previewSplitTransaction(ctx context.Context, transaction *model.Transaction) (*model.TransactionPreview, error) {
+func (l *Tract) previewSplitTransaction(ctx context.Context, transaction *model.Transaction) (*model.TransactionPreview, error) {
 	ctx, span := tracer.Start(ctx, "PreviewSplitTransaction")
 	defer span.End()
 
@@ -427,7 +427,7 @@ type previewBalance struct {
 // A real post resolves @indicators through getOrCreateBalanceByIndicator, which
 // creates the balance when it is missing. A preview must not, so an unknown
 // indicator is projected against a zeroed stand-in and reported as virtual.
-func (l *Blnk) resolveBalancesForPreview(ctx context.Context, transaction *model.Transaction) (*previewBalance, *previewBalance, error) {
+func (l *Tract) resolveBalancesForPreview(ctx context.Context, transaction *model.Transaction) (*previewBalance, *previewBalance, error) {
 	source, err := l.resolveBalanceForPreview(ctx, transaction.Source, transaction.Currency, model.PreviewRoleSource)
 	if err != nil {
 		return nil, nil, err
@@ -441,7 +441,7 @@ func (l *Blnk) resolveBalancesForPreview(ctx context.Context, transaction *model
 	return source, destination, nil
 }
 
-func (l *Blnk) resolveBalanceForPreview(ctx context.Context, identifier, currency, role string) (*previewBalance, error) {
+func (l *Tract) resolveBalanceForPreview(ctx context.Context, identifier, currency, role string) (*previewBalance, error) {
 	_, span := tracer.Start(ctx, "ResolveBalanceForPreview")
 	defer span.End()
 
@@ -484,7 +484,7 @@ func (l *Blnk) resolveBalanceForPreview(ctx context.Context, identifier, currenc
 // canProcessTransaction subtracts them only when present. Reading the lighter
 // row while the deployment enforces queued checks would let a preview approve a
 // transaction the real post then rejects.
-func (l *Blnk) fetchBalanceForPreview(balanceID string) (*model.Balance, error) {
+func (l *Tract) fetchBalanceForPreview(balanceID string) (*model.Balance, error) {
 	if l.config != nil && l.config.Transaction.EnableQueuedChecks {
 		return l.datasource.GetBalanceByID(balanceID, []string{}, true)
 	}
@@ -515,13 +515,13 @@ func (l *Blnk) fetchBalanceForPreview(balanceID string) (*model.Balance, error) 
 // kind of answer a caller is getting, only its precision within a window they
 // were told not to rely on.
 type previewBalanceSet struct {
-	blnk  *Blnk
+	tract  *Tract
 	order []string
 	byID  map[string]*previewBalance
 }
 
-func newPreviewBalanceSet(l *Blnk) *previewBalanceSet {
-	return &previewBalanceSet{blnk: l, byID: make(map[string]*previewBalance)}
+func newPreviewBalanceSet(l *Tract) *previewBalanceSet {
+	return &previewBalanceSet{tract: l, byID: make(map[string]*previewBalance)}
 }
 
 func (s *previewBalanceSet) resolvePair(ctx context.Context, transaction *model.Transaction) (*previewBalance, *previewBalance, error) {
@@ -541,7 +541,7 @@ func (s *previewBalanceSet) resolve(ctx context.Context, identifier, currency, r
 		return existing, nil
 	}
 
-	resolved, err := s.blnk.resolveBalanceForPreview(ctx, identifier, currency, role)
+	resolved, err := s.tract.resolveBalanceForPreview(ctx, identifier, currency, role)
 	if err != nil {
 		return nil, err
 	}
@@ -599,7 +599,7 @@ func sameBalanceErr(source, destination *previewBalance) error {
 }
 
 // notePreviewCaveats records conditions worth surfacing that are not rejections.
-func (l *Blnk) notePreviewCaveats(ctx context.Context, preview *model.TransactionPreview, transaction *model.Transaction, source, destination *previewBalance) {
+func (l *Tract) notePreviewCaveats(ctx context.Context, preview *model.TransactionPreview, transaction *model.Transaction, source, destination *previewBalance) {
 	if err := sameBalanceErr(source, destination); err != nil {
 		preview.WouldApply = false
 		preview.Rejection = previewRejection(err)

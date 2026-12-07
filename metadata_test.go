@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/internal/search"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/internal/search"
+	"github.com/tractfinance/tract/model"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -56,7 +56,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Ledger Metadata", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		existingMetadata := map[string]interface{}{"existing": "value"}
 		ledger := &model.Ledger{MetaData: existingMetadata}
@@ -64,7 +64,7 @@ func TestUpdateMetadata(t *testing.T) {
 		mockDS.On("UpdateLedgerMetadata", "ldg_123", mock.Anything).Return(map[string]interface{}{"existing": "value", "new": "value"}, nil)
 
 		newMetadata := map[string]interface{}{"new": "value"}
-		result, err := blnk.UpdateMetadata(ctx, "ldg_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "ldg_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Contains(t, result, "existing")
@@ -74,7 +74,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Ledger Metadata writes only the requested keys", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		ledger := &model.Ledger{MetaData: map[string]interface{}{"existing": "value", "other": "stale"}}
 		newMetadata := map[string]interface{}{"new": "value"}
@@ -85,7 +85,7 @@ func TestUpdateMetadata(t *testing.T) {
 		mockDS.On("GetLedgerByID", "ldg_123").Return(ledger, nil)
 		mockDS.On("UpdateLedgerMetadata", "ldg_123", newMetadata).Return(saved, nil)
 
-		result, err := blnk.UpdateMetadata(ctx, "ldg_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "ldg_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Equal(t, saved, result)
@@ -94,7 +94,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Transaction Metadata", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		// Set up expectations for transaction exists check
 		mockDS.On("TransactionExistsByIDOrParentID", ctx, "txn_123").Return(true, nil)
@@ -103,7 +103,7 @@ func TestUpdateMetadata(t *testing.T) {
 		newMetadata := map[string]interface{}{"new": "value"}
 		mockDS.On("UpdateTransactionMetadata", ctx, "txn_123", newMetadata).Return(nil)
 
-		result, err := blnk.UpdateMetadata(ctx, "txn_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "txn_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Equal(t, newMetadata, result) // Should return just the new metadata
@@ -112,7 +112,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Transaction Metadata leaves execution flags", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		mockDS.On("TransactionExistsByIDOrParentID", ctx, "txn_123").Return(true, nil)
 
@@ -124,7 +124,7 @@ func TestUpdateMetadata(t *testing.T) {
 		}
 		mockDS.On("UpdateTransactionMetadata", ctx, "txn_123", map[string]interface{}{"invoice": "INV-1"}).Return(nil)
 
-		result, err := blnk.UpdateMetadata(ctx, "txn_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "txn_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Equal(t, map[string]interface{}{"invoice": "INV-1"}, result)
@@ -134,7 +134,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Balance Metadata", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		existingMetadata := map[string]interface{}{"existing": "value"}
 		balance := &model.Balance{MetaData: existingMetadata}
@@ -143,7 +143,7 @@ func TestUpdateMetadata(t *testing.T) {
 		mockDS.On("UpdateBalanceMetadata", mock.Anything, "bln_123", mock.Anything).Return(nil)
 
 		newMetadata := map[string]interface{}{"new": "value"}
-		result, err := blnk.UpdateMetadata(ctx, "bln_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "bln_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Contains(t, result, "existing")
@@ -153,7 +153,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Balance Metadata writes only the requested keys", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		balance := &model.Balance{MetaData: map[string]interface{}{"existing": "value", "other": "stale"}}
 		newMetadata := map[string]interface{}{"new": "value"}
@@ -161,7 +161,7 @@ func TestUpdateMetadata(t *testing.T) {
 		mockDS.On("GetBalanceByID", "bln_123", mock.Anything, false).Return(balance, nil)
 		mockDS.On("UpdateBalanceMetadata", mock.Anything, "bln_123", newMetadata).Return(nil)
 
-		result, err := blnk.UpdateMetadata(ctx, "bln_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "bln_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Equal(t, map[string]interface{}{"existing": "value", "other": "stale", "new": "value"}, result)
@@ -170,7 +170,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Identity Metadata", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		existingMetadata := map[string]interface{}{"existing": "value"}
 		identity := &model.Identity{MetaData: existingMetadata}
@@ -179,7 +179,7 @@ func TestUpdateMetadata(t *testing.T) {
 		mockDS.On("UpdateIdentityMetadata", "idt_123", mock.Anything).Return(map[string]interface{}{"existing": "value", "new": "value"}, nil)
 
 		newMetadata := map[string]interface{}{"new": "value"}
-		result, err := blnk.UpdateMetadata(ctx, "idt_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "idt_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Contains(t, result, "existing")
@@ -189,7 +189,7 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Update Identity Metadata writes only the requested keys", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
 		identity := &model.Identity{MetaData: map[string]interface{}{
 			"existing":         "value",
@@ -209,7 +209,7 @@ func TestUpdateMetadata(t *testing.T) {
 		mockDS.On("GetIdentityByID", "idt_123").Return(identity, nil)
 		mockDS.On("UpdateIdentityMetadata", "idt_123", map[string]interface{}{"new": "value"}).Return(saved, nil)
 
-		result, err := blnk.UpdateMetadata(ctx, "idt_123", newMetadata)
+		result, err := tract.UpdateMetadata(ctx, "idt_123", newMetadata)
 
 		assert.NoError(t, err)
 		assert.Equal(t, saved, result)
@@ -218,9 +218,9 @@ func TestUpdateMetadata(t *testing.T) {
 
 	t.Run("Invalid Entity ID", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnk := &Blnk{datasource: mockDS}
+		tract := &Tract{datasource: mockDS}
 
-		_, err := blnk.UpdateMetadata(ctx, "invalid_123", map[string]interface{}{})
+		_, err := tract.UpdateMetadata(ctx, "invalid_123", map[string]interface{}{})
 		assert.Error(t, err)
 	})
 }
@@ -269,19 +269,19 @@ func TestMetadataUpdatedEventName(t *testing.T) {
 	assert.Equal(t, "transaction.metadata.updated", metadataUpdatedEventName("transactions"))
 }
 
-// setupMetadataWebhookBlnk wires a Blnk instance against miniredis with a
+// setupMetadataWebhookTract wires a Tract instance against miniredis with a
 // unique webhook queue and the given mock datasource.
-func setupMetadataWebhookBlnk(t *testing.T, mockDS *mocks.MockDataSource, webhookURL string) (*Blnk, string) {
+func setupMetadataWebhookTract(t *testing.T, mockDS *mocks.MockDataSource, webhookURL string) (*Tract, string) {
 	t.Helper()
-	b, webhookQueue, _ := setupMetadataQueuesBlnk(t, mockDS, webhookURL)
+	b, webhookQueue, _ := setupMetadataQueuesTract(t, mockDS, webhookURL)
 	return b, webhookQueue
 }
 
-// setupMetadataQueuesBlnk is setupMetadataWebhookBlnk with the Typesense index
+// setupMetadataQueuesTract is setupMetadataWebhookTract with the Typesense index
 // queue wired up too, for tests that assert on what gets reindexed. A dummy
 // Typesense DNS is enough: queueIndexData only enqueues, it never dials
 // Typesense, and it short-circuits when the DNS is empty.
-func setupMetadataQueuesBlnk(t *testing.T, mockDS *mocks.MockDataSource, webhookURL string) (b *Blnk, webhookQueue, indexQueue string) {
+func setupMetadataQueuesTract(t *testing.T, mockDS *mocks.MockDataSource, webhookURL string) (b *Tract, webhookQueue, indexQueue string) {
 	t.Helper()
 
 	mr, err := miniredis.Run()
@@ -312,7 +312,7 @@ func setupMetadataQueuesBlnk(t *testing.T, mockDS *mocks.MockDataSource, webhook
 	}
 	config.ConfigStore.Store(cnf)
 
-	b, err = NewBlnk(mockDS)
+	b, err = NewTract(mockDS)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = b.Close() })
 	return b, webhookQueue, indexQueue
@@ -476,7 +476,7 @@ func TestUpdateMetadata_EmitsWebhookForEachEntity(t *testing.T) {
 			newMetadata := map[string]interface{}{"new": "value"}
 			tc.setupMock(mockDS, newMetadata)
 
-			b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+			b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 			_, err := b.UpdateMetadata(ctx, tc.entityID, newMetadata)
 			require.NoError(t, err)
 
@@ -502,7 +502,7 @@ func TestUpdateMetadata_NoWebhookWhenURLNotConfigured(t *testing.T) {
 	mockDS.On("GetLedgerByID", "ldg_nowh").Return(ledger, nil).Once()
 	mockDS.On("UpdateLedgerMetadata", "ldg_nowh", mock.Anything).Return(map[string]interface{}{"k": "v"}, nil).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "")
 	_, err := b.UpdateMetadata(context.Background(), "ldg_nowh", map[string]interface{}{"k": "v"})
 	require.NoError(t, err)
 
@@ -518,7 +518,7 @@ func TestUpdateEntityMetadata_DoesNotEmitWebhook(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
 	mockDS.On("UpdateLedgerMetadata", "ldg_internal", mock.Anything).Return(nil, nil)
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	err := b.updateEntityMetadata(context.Background(), "ledgers", "ldg_internal", map[string]interface{}{"internal": true})
 	require.NoError(t, err)
 
@@ -550,7 +550,7 @@ func TestUpdateIdentity_EmitsMetadataWebhook(t *testing.T) {
 	}).Return(nil).Once()
 	mockDS.On("GetIdentityByID", "idt_upd_1").Return(stored, nil).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	require.NoError(t, b.UpdateIdentity(requested))
 
 	tasks := listWebhookTasks(t, b.Config().Redis.Dns, queueName)
@@ -577,7 +577,7 @@ func TestUpdateIdentity_DropsWebhookWhenReloadFails(t *testing.T) {
 	mockDS.On("UpdateIdentity", requested).Return(nil).Once()
 	mockDS.On("GetIdentityByID", "idt_upd_3").Return((*model.Identity)(nil), errors.New("db down")).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	require.NoError(t, b.UpdateIdentity(requested))
 
 	// NotifyError may enqueue system.error on this same queue. That is not
@@ -596,7 +596,7 @@ func TestUpdateIdentity_SkipsWebhookWithoutMetadata(t *testing.T) {
 	identity := &model.Identity{IdentityID: "idt_upd_2", FirstName: "Ada"}
 	mockDS.On("UpdateIdentity", identity).Return(nil).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	require.NoError(t, b.UpdateIdentity(identity))
 
 	tasks := listWebhookTasks(t, b.Config().Redis.Dns, queueName)
@@ -614,7 +614,7 @@ func TestTokenizeIdentityField_DoesNotEmitMetadataWebhook(t *testing.T) {
 	mockDS.On("GetIdentityByID", "idt_tok_1").Return(identity, nil).Once()
 	mockDS.On("UpdateIdentity", mock.Anything).Return(nil).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	require.NoError(t, b.TokenizeIdentityField("idt_tok_1", "EmailAddress"))
 
 	tasks := listWebhookTasks(t, b.Config().Redis.Dns, queueName)
@@ -632,7 +632,7 @@ func TestUpdateMetadata_TransactionPatchPayloadWithoutRefetch(t *testing.T) {
 			{TransactionID: "txn_child_1", ParentTransaction: "bulk_wh_1"},
 		}, nil).Maybe()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	_, err := b.UpdateMetadata(context.Background(), "bulk_wh_1", newMetadata)
 	require.NoError(t, err)
 
@@ -660,7 +660,7 @@ func TestUpdateMetadata_TransactionIgnoresOverdraftLimit(t *testing.T) {
 	mockDS.On("ListTransactionsByMetadataScope", mock.Anything, "txn_od_1", mock.Anything, mock.Anything).
 		Return([]*model.Transaction{}, nil).Maybe()
 
-	b, _ := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, _ := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	got, err := b.UpdateMetadata(context.Background(), "txn_od_1", newMetadata)
 	require.NoError(t, err)
 
@@ -692,7 +692,7 @@ func TestUpdateMetadata_TransactionIndexUsesFullDocumentNotPatch(t *testing.T) {
 	mockDS.On("ListTransactionsByMetadataScope", mock.Anything, "txn_idx_1", mock.Anything, mock.Anything).
 		Return([]*model.Transaction{fullTxn}, nil).Once()
 
-	b, webhookQueue, indexQueue := setupMetadataQueuesBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, webhookQueue, indexQueue := setupMetadataQueuesTract(t, mockDS, "http://localhost:1/webhooks")
 	require.NotNil(t, b.queue)
 
 	_, err := b.UpdateMetadata(context.Background(), "txn_idx_1", newMetadata)
@@ -767,7 +767,7 @@ func TestUpdateMetadata_BalanceIndexRereadsCurrentPosition(t *testing.T) {
 	mockDS.On("UpdateBalanceMetadata", mock.Anything, "bln_idx_1", mock.Anything).Return(nil).Once()
 	mockDS.On("GetBalanceByID", "bln_idx_1", mock.Anything, false).Return(postUpdate, nil).Once()
 
-	b, webhookQueue, indexQueue := setupMetadataQueuesBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, webhookQueue, indexQueue := setupMetadataQueuesTract(t, mockDS, "http://localhost:1/webhooks")
 	require.NotNil(t, b.queue)
 
 	_, err := b.UpdateMetadata(context.Background(), "bln_idx_1", newMetadata)
@@ -823,7 +823,7 @@ func TestUpdateMetadata_SequentialUpdatesPreserveEachCommit(t *testing.T) {
 		},
 	).Twice()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 
 	_, err := b.UpdateMetadata(context.Background(), "ldg_race", map[string]interface{}{"step": "a"})
 	require.NoError(t, err)
@@ -873,7 +873,7 @@ func TestUpdateMetadata_EnqueueFailureStillReportsCommittedWrite(t *testing.T) {
 	mockDS.On("GetLedgerByID", "ldg_enq_fail").Return(ledger, nil).Once()
 	mockDS.On("UpdateLedgerMetadata", "ldg_enq_fail", mock.Anything).Return(map[string]interface{}{"existing": "value", "k": "v"}, nil).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 	// Closing the client breaks the enqueue while leaving the persist mocked
 	// as successful, which is exactly the partial-success window.
 	require.NoError(t, b.Close())
@@ -903,7 +903,7 @@ func TestUpdateMetadata_PersistFailureEmitsNoEvent(t *testing.T) {
 	mockDS.On("UpdateLedgerMetadata", "ldg_persist_fail", mock.Anything).
 		Return(nil, errors.New("write conflict")).Once()
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 
 	_, err := b.UpdateMetadata(context.Background(), "ldg_persist_fail", map[string]interface{}{"k": "v"})
 	require.Error(t, err, "a failed persist must fail the call")
@@ -935,7 +935,7 @@ func TestUpdateMetadata_BulkTransactionAppliesRawPatch(t *testing.T) {
 	mockDS.On("ListTransactionsByMetadataScope", mock.Anything, "bulk_meta_1", mock.Anything, mock.Anything).
 		Return([]*model.Transaction{childOne, childTwo}, nil).Once()
 
-	b, webhookQueue, indexQueue := setupMetadataQueuesBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, webhookQueue, indexQueue := setupMetadataQueuesTract(t, mockDS, "http://localhost:1/webhooks")
 
 	returned, err := b.UpdateMetadata(context.Background(), "bulk_meta_1", patch)
 	require.NoError(t, err)
@@ -1005,7 +1005,7 @@ func TestUpdateMetadata_ConcurrentUpdatesEachCarryOwnCommit(t *testing.T) {
 		},
 	).Times(updates)
 
-	b, queueName := setupMetadataWebhookBlnk(t, mockDS, "http://localhost:1/webhooks")
+	b, queueName := setupMetadataWebhookTract(t, mockDS, "http://localhost:1/webhooks")
 
 	var wg sync.WaitGroup
 	errs := make(chan error, updates)

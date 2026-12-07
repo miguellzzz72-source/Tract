@@ -27,14 +27,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 // newMonitorTestBalance creates the ledger and balance a monitor needs.
-func newMonitorTestBalance(t *testing.T, b *blnk.Blnk) model.Balance {
+func newMonitorTestBalance(t *testing.T, b *tract.Tract) model.Balance {
 	t.Helper()
 
 	ledger, err := b.CreateLedger(model.Ledger{Name: gofakeit.Name()})

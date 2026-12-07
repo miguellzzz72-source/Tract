@@ -25,11 +25,11 @@ import (
 	"testing"
 	"time"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/request"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

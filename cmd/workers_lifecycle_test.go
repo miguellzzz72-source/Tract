@@ -29,9 +29,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
@@ -59,7 +59,7 @@ func TestProcessTransaction_AppliesQueuedTransaction(t *testing.T) {
 	require.NoError(t, b.processTransaction(context.Background(), task))
 
 	// The money must actually have moved.
-	dstAfter, err := b.blnk.GetDataSource().GetBalanceByIDLite(dst.BalanceID)
+	dstAfter, err := b.tract.GetDataSource().GetBalanceByIDLite(dst.BalanceID)
 	require.NoError(t, err)
 	assert.Equal(t, "5000", dstAfter.Balance.String(), "destination must be credited 50 at precision 100")
 }
@@ -88,12 +88,12 @@ func TestProcessTransaction_InsufficientFundsRejects(t *testing.T) {
 	task := asynq.NewTask("transaction_queue_cmd_test_1", payload)
 	require.NoError(t, b.processTransaction(context.Background(), task), "rejection is a handled outcome, not a handler error")
 
-	recorded, err := b.blnk.GetTransactionByRef(context.Background(), txn.Reference)
+	recorded, err := b.tract.GetTransactionByRef(context.Background(), txn.Reference)
 	require.NoError(t, err)
 	assert.Equal(t, "REJECTED", recorded.Status)
 
 	// The destination must not have been credited.
-	dstAfter, err := b.blnk.GetDataSource().GetBalanceByIDLite(dst.BalanceID)
+	dstAfter, err := b.tract.GetDataSource().GetBalanceByIDLite(dst.BalanceID)
 	require.NoError(t, err)
 	assert.Equal(t, "0", dstAfter.Balance.String())
 }
@@ -118,7 +118,7 @@ func TestProcessTransaction_DuplicateReferenceAcks(t *testing.T) {
 	replayTask := asynq.NewTask("transaction_queue_cmd_test_1", replayPayload)
 	require.NoError(t, b.processTransaction(context.Background(), replayTask), "duplicate reference is a handled outcome, not a handler error")
 
-	dstAfter, err := b.blnk.GetDataSource().GetBalanceByIDLite(dst.BalanceID)
+	dstAfter, err := b.tract.GetDataSource().GetBalanceByIDLite(dst.BalanceID)
 	require.NoError(t, err)
 	assert.Equal(t, "5000", dstAfter.Balance.String(), "destination must not be credited twice")
 }
@@ -136,9 +136,9 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 	cfg.Queue.InsufficientFundRetries = false
 	// Webhooks are only enqueued here; nothing serves this queue.
 	cfg.Notification.Webhook.Url = "http://127.0.0.1:1/bulk"
-	newBlnk, err := setupBlnk(cfg)
+	newTract, err := setupTract(cfg)
 	require.NoError(t, err, "Postgres and Redis must be running for the cmd test suite")
-	b := &blnkInstance{blnk: newBlnk, cnf: cfg}
+	b := &tractInstance{tract: newTract, cnf: cfg}
 	ctx := context.Background()
 
 	srv, err := initializeWorkerServer(cfg, initializeQueues())
@@ -174,12 +174,12 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 		return bulkFailedWebhooks(t, inspector, cfg.Queue.WebhookQueue, batchID)
 	}
 	newBalance := func() *model.Balance {
-		balance, err := b.blnk.GetDataSource().CreateBalance(model.Balance{Currency: "USD", LedgerID: "general_ledger_id"})
+		balance, err := b.tract.GetDataSource().CreateBalance(model.Balance{Currency: "USD", LedgerID: "general_ledger_id"})
 		require.NoError(t, err)
 		return &balance
 	}
 	balanceOf := func(id string) *model.Balance {
-		balance, err := b.blnk.GetDataSource().GetBalanceByIDLite(id)
+		balance, err := b.tract.GetDataSource().GetBalanceByIDLite(id)
 		require.NoError(t, err)
 		return balance
 	}
@@ -205,7 +205,7 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 					bt.src = newBalance()
 					funded := queuedTransaction(funding.BalanceID, bt.src.BalanceID, 100, true)
 					funded.SkipQueue = true
-					_, err := b.blnk.QueueTransaction(ctx, funded)
+					_, err := b.tract.QueueTransaction(ctx, funded)
 					require.NoError(t, err)
 
 					var items []*model.Transaction
@@ -214,7 +214,7 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 						bt.dsts = append(bt.dsts, dst)
 						items = append(items, &model.Transaction{Reference: "ref_" + gofakeit.UUID(), Source: bt.src.BalanceID, Destination: dst.BalanceID, Amount: amount, Precision: 100, Currency: "USD"})
 					}
-					result, err := b.blnk.CreateBulkTransactions(ctx, &model.BulkTransactionRequest{Atomic: true, Inflight: inflight, RunAsync: runAsync, Transactions: items})
+					result, err := b.tract.CreateBulkTransactions(ctx, &model.BulkTransactionRequest{Atomic: true, Inflight: inflight, RunAsync: runAsync, Transactions: items})
 					require.NoError(t, err)
 					bt.id = result.BatchID
 					batches = append(batches, bt)
@@ -241,7 +241,7 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 			status, kind, action = "INFLIGHT", "inflight", "voided"
 		}
 		var held int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM blnk.transactions
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM tract.transactions
 			WHERE status = $2 AND meta_data->>'QUEUED_PARENT_TRANSACTION' = $1
 			AND reference NOT LIKE '%_refund'`, bt.id, status).Scan(&held))
 		messages := failedWebhooks(bt.id)
@@ -256,7 +256,7 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 		// Every other item ends REJECTED: the one that failed, and the
 		// ones the worker reached after it, which were never applied.
 		var rejected int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM blnk.transactions
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM tract.transactions
 			WHERE status = 'REJECTED' AND meta_data->>'QUEUED_PARENT_TRANSACTION' = $1`, bt.id).Scan(&rejected))
 		assert.Equal(t, len(bt.amounts)-held, rejected, "%s: the items not applied must be rejected", bt.name)
 
@@ -267,7 +267,7 @@ func TestWorker_AtomicBulkRejectionRollsBackQueuedBatch(t *testing.T) {
 			reversal = `status = 'VOID'`
 		}
 		var reversed int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM blnk.transactions
+		require.NoError(t, db.QueryRow(`SELECT count(*) FROM tract.transactions
 			WHERE meta_data->>'QUEUED_PARENT_TRANSACTION' = $1 AND `+reversal, bt.id).Scan(&reversed))
 		assert.Equal(t, held, reversed, "%s: each reversal must be listed under the batch id", bt.name)
 	}
@@ -319,7 +319,7 @@ func bulkWebhooks(t *testing.T, inspector *asynq.Inspector, queue, batchID strin
 // with no worker serving it, so a test hands them to processTransaction
 // itself, in request order.
 type queuedAtomicBatch struct {
-	b         *blnkInstance
+	b         *tractInstance
 	inspector *asynq.Inspector
 	db        *sql.DB
 	id        string
@@ -346,9 +346,9 @@ func queueBulkRequest(t *testing.T, req model.BulkTransactionRequest, amounts ..
 	cfg.Queue.InsufficientFundRetries = false
 	// Webhooks are only enqueued here; nothing serves this queue.
 	cfg.Notification.Webhook.Url = "http://127.0.0.1:1/bulk"
-	newBlnk, err := setupBlnk(cfg)
+	newTract, err := setupTract(cfg)
 	require.NoError(t, err, "Postgres and Redis must be running for the cmd test suite")
-	b := &blnkInstance{blnk: newBlnk, cnf: cfg}
+	b := &tractInstance{tract: newTract, cnf: cfg}
 	ctx := context.Background()
 
 	queue := cfg.Queue.TransactionQueue + "_1"
@@ -363,7 +363,7 @@ func queueBulkRequest(t *testing.T, req model.BulkTransactionRequest, amounts ..
 	})
 
 	bt := &queuedAtomicBatch{b: b, inspector: inspector, db: db}
-	ds := b.blnk.GetDataSource()
+	ds := b.tract.GetDataSource()
 	funding, err := ds.CreateBalance(model.Balance{Currency: "USD", LedgerID: "general_ledger_id"})
 	require.NoError(t, err)
 	src, err := ds.CreateBalance(model.Balance{Currency: "USD", LedgerID: "general_ledger_id"})
@@ -371,7 +371,7 @@ func queueBulkRequest(t *testing.T, req model.BulkTransactionRequest, amounts ..
 	bt.src = &src
 	funded := queuedTransaction(funding.BalanceID, src.BalanceID, 100, true)
 	funded.SkipQueue = true
-	_, err = b.blnk.QueueTransaction(ctx, funded)
+	_, err = b.tract.QueueTransaction(ctx, funded)
 	require.NoError(t, err)
 
 	var items []*model.Transaction
@@ -382,7 +382,7 @@ func queueBulkRequest(t *testing.T, req model.BulkTransactionRequest, amounts ..
 		items = append(items, &model.Transaction{Reference: "ref_" + gofakeit.UUID(), Source: src.BalanceID, Destination: dst.BalanceID, Amount: amount, Precision: 100, Currency: "USD"})
 	}
 	req.Transactions = items
-	result, err := b.blnk.CreateBulkTransactions(ctx, &req)
+	result, err := b.tract.CreateBulkTransactions(ctx, &req)
 	require.NoError(t, err)
 	bt.id = result.BatchID
 
@@ -414,7 +414,7 @@ func queueBulkRequest(t *testing.T, req model.BulkTransactionRequest, amounts ..
 
 func (bt *queuedAtomicBatch) balance(t *testing.T, id string) *model.Balance {
 	t.Helper()
-	balance, err := bt.b.blnk.GetDataSource().GetBalanceByIDLite(id)
+	balance, err := bt.b.tract.GetDataSource().GetBalanceByIDLite(id)
 	require.NoError(t, err)
 	return balance
 }
@@ -437,7 +437,7 @@ func (bt *queuedAtomicBatch) assertRolledBack(t *testing.T, when string) {
 func (bt *queuedAtomicBatch) underBatch(t *testing.T, where string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, bt.db.QueryRow(`SELECT count(*) FROM blnk.transactions
+	require.NoError(t, bt.db.QueryRow(`SELECT count(*) FROM tract.transactions
 		WHERE meta_data->>'QUEUED_PARENT_TRANSACTION' = $1 AND `+where, bt.id).Scan(&n))
 	return n
 }
@@ -455,7 +455,7 @@ func TestWorker_AtomicBulkRefundKeepsTheBatchID(t *testing.T) {
 	bt.assertRolledBack(t, "after the rollback")
 
 	refundRef := model.RefundReference(paid.TransactionID)
-	refund, err := bt.b.blnk.GetDataSource().GetTransactionByRef(ctx, refundRef)
+	refund, err := bt.b.tract.GetDataSource().GetTransactionByRef(ctx, refundRef)
 	require.NoError(t, err, "the 50 must have been refunded")
 	assert.Equal(t, "APPLIED", refund.Status)
 	assert.Equal(t, bt.id, refund.MetaData["QUEUED_PARENT_TRANSACTION"], "the refund must keep the batch id")
@@ -469,7 +469,7 @@ func TestWorker_AtomicBulkRefundKeepsTheBatchID(t *testing.T) {
 	// A second pass refunds nothing: the refused item delivered again, and
 	// a refund of the whole batch id.
 	require.NoError(t, bt.b.processTransaction(ctx, bt.tasks[1]), "a redelivered item of a failed batch must be handled")
-	_, err = bt.b.blnk.ProcessRefundsInBatches(ctx, bt.id, blnk.RefundOptions{SkipQueue: true})
+	_, err = bt.b.tract.ProcessRefundsInBatches(ctx, bt.id, tract.RefundOptions{SkipQueue: true})
 	require.Error(t, err, "everything under the batch id has been refunded already")
 	bt.assertRolledBack(t, "after a second pass")
 	assert.Equal(t, 0, bt.underBatch(t, `reference LIKE '%\_refund\_refund%'`), "a refund must never be refunded")
@@ -527,9 +527,9 @@ func TestWorker_AtomicBulkRollbackFinishesOnRetry(t *testing.T) {
 					"the refund must be listed under the batch id")
 			}
 			assert.Equal(t, 1, bt.underBatch(t, `status = 'REJECTED'`), "the refused item is recorded once")
-			rejected, err := bt.b.blnk.GetDataSource().GetTransactionByRef(ctx, refused.Reference)
+			rejected, err := bt.b.tract.GetDataSource().GetTransactionByRef(ctx, refused.Reference)
 			require.NoError(t, err)
-			assert.Contains(t, rejected.MetaData["blnk_rejection_reason"], "insufficient funds", "the item keeps the reason it was refused for")
+			assert.Contains(t, rejected.MetaData["tract_rejection_reason"], "insufficient funds", "the item keeps the reason it was refused for")
 
 			messages := webhooks()
 			require.Len(t, messages, 1, "one bulk_transaction.failed per batch")
@@ -621,7 +621,7 @@ func TestProcessInflightCommitAndExpiry(t *testing.T) {
 		src, dst := createBalancePair(t, b)
 		txn := queuedTransaction(src.BalanceID, dst.BalanceID, 20, true)
 		txn.Inflight = true
-		recorded, err := b.blnk.RecordTransaction(ctx, txn)
+		recorded, err := b.tract.RecordTransaction(ctx, txn)
 		require.NoError(t, err)
 		require.Equal(t, "INFLIGHT", recorded.Status)
 		return recorded.TransactionID
@@ -635,7 +635,7 @@ func TestProcessInflightCommitAndExpiry(t *testing.T) {
 		task := asynq.NewTask("inflight_commit_cmd_test", payload)
 		require.NoError(t, b.processInflightCommit(ctx, task))
 
-		committed, err := b.blnk.GetTransaction(ctx, txnID)
+		committed, err := b.tract.GetTransaction(ctx, txnID)
 		require.NoError(t, err)
 		// Committing creates a child COMMIT entry; the parent leaves INFLIGHT.
 		assert.NotEqual(t, "VOID", committed.Status)
@@ -654,9 +654,9 @@ func TestProcessInflightCommitAndExpiry(t *testing.T) {
 		task := asynq.NewTask("inflight_expiry_cmd_test", payload)
 		require.NoError(t, b.processInflightExpiry(ctx, task))
 
-		expired, err := b.blnk.GetTransaction(ctx, txnID)
+		expired, err := b.tract.GetTransaction(ctx, txnID)
 		require.NoError(t, err)
-		afterVoid, err := b.blnk.GetDataSource().GetBalanceByIDLite(expired.Source)
+		afterVoid, err := b.tract.GetDataSource().GetBalanceByIDLite(expired.Source)
 		require.NoError(t, err)
 		assert.Equal(t, "0", afterVoid.InflightDebitBalance.String(), "expiry must release the inflight hold")
 
@@ -664,7 +664,7 @@ func TestProcessInflightCommitAndExpiry(t *testing.T) {
 		// acks instead of releasing the amount a second time.
 		err = b.processInflightExpiry(ctx, task)
 		require.NoError(t, err, "a replayed expiry must be acked, not errored")
-		afterReplay, err := b.blnk.GetDataSource().GetBalanceByIDLite(expired.Source)
+		afterReplay, err := b.tract.GetDataSource().GetBalanceByIDLite(expired.Source)
 		require.NoError(t, err)
 		assert.Equal(t, "0", afterReplay.InflightDebitBalance.String(), "a replayed expiry must not move inflight again")
 	})
@@ -677,7 +677,7 @@ func TestProcessInflightCommitAndExpiry(t *testing.T) {
 }
 
 // TestProcessInflightExpiry_CommittedQueuedHoldLeavesOtherHold is the regression
-// for https://github.com/blnkfinance/blnk/issues/416.
+// for https://github.com/tractfinance/tract/issues/416.
 //
 // A queued inflight is two rows: the QUEUED placeholder returned to the caller,
 // and the INFLIGHT "_q" row the worker applies. The expiry job is scheduled with
@@ -695,20 +695,20 @@ func TestProcessInflightExpiry_CommittedQueuedHoldLeavesOtherHold(t *testing.T) 
 	other := queuedTransaction(src.BalanceID, dst.BalanceID, 200, true)
 	other.Inflight = true
 	other.SkipQueue = true
-	otherRecorded, err := b.blnk.QueueTransaction(ctx, other)
+	otherRecorded, err := b.tract.QueueTransaction(ctx, other)
 	require.NoError(t, err)
 	require.Equal(t, "INFLIGHT", otherRecorded.Status)
 
 	expiring := queuedTransaction(src.BalanceID, dst.BalanceID, 100, true)
 	expiring.Inflight = true
 	expiring.InflightExpiryDate = time.Now().Add(30 * time.Minute)
-	placeholder, err := b.blnk.QueueTransaction(ctx, expiring)
+	placeholder, err := b.tract.QueueTransaction(ctx, expiring)
 	require.NoError(t, err)
 	require.Equal(t, "QUEUED", placeholder.Status)
 
 	var holdID string
 	require.Eventually(t, func() bool {
-		hold, err := b.blnk.GetTransactionByRef(ctx, expiring.Reference+"_q")
+		hold, err := b.tract.GetTransactionByRef(ctx, expiring.Reference+"_q")
 		if err != nil || hold.Status != "INFLIGHT" {
 			return false
 		}
@@ -716,11 +716,11 @@ func TestProcessInflightExpiry_CommittedQueuedHoldLeavesOtherHold(t *testing.T) 
 		return true
 	}, 15*time.Second, 100*time.Millisecond, "worker must apply the queued inflight as the _q row")
 
-	committed, err := b.blnk.CommitInflightTransaction(ctx, holdID, big.NewInt(0))
+	committed, err := b.tract.CommitInflightTransaction(ctx, holdID, big.NewInt(0))
 	require.NoError(t, err)
 	require.Equal(t, "APPLIED", committed.Status)
 
-	afterCommit, err := b.blnk.GetDataSource().GetBalanceByIDLite(src.BalanceID)
+	afterCommit, err := b.tract.GetDataSource().GetBalanceByIDLite(src.BalanceID)
 	require.NoError(t, err)
 	require.Equal(t, "20000", afterCommit.InflightDebitBalance.String(), "only the unrelated 200.00 hold remains inflight after the commit")
 	require.Equal(t, "10000", afterCommit.DebitBalance.String())
@@ -739,18 +739,18 @@ func TestProcessInflightExpiry_CommittedQueuedHoldLeavesOtherHold(t *testing.T) 
 	err = b.processInflightExpiry(ctx, asynq.NewTask(info.Type, info.Payload))
 	require.NoError(t, err)
 
-	afterExpiry, err := b.blnk.GetDataSource().GetBalanceByIDLite(src.BalanceID)
+	afterExpiry, err := b.tract.GetDataSource().GetBalanceByIDLite(src.BalanceID)
 	require.NoError(t, err)
 	require.Equal(t, "20000", afterExpiry.InflightDebitBalance.String(), "expiry must not take the committed amount from the other hold")
 	require.Equal(t, "10000", afterExpiry.DebitBalance.String(), "the committed debit must stay applied")
 
-	voided, err := b.blnk.GetDataSource().IsParentTransactionVoid(ctx, placeholder.TransactionID)
+	voided, err := b.tract.GetDataSource().IsParentTransactionVoid(ctx, placeholder.TransactionID)
 	require.NoError(t, err)
 	require.False(t, voided, "expiry must not void the placeholder once its _q hold is committed")
 }
 
 // startCmdTransactionWorker runs the transaction queue handler until the test ends.
-func startCmdTransactionWorker(t *testing.T, b *blnkInstance) func() {
+func startCmdTransactionWorker(t *testing.T, b *tractInstance) func() {
 	t.Helper()
 	connOpt, err := workerRedisConnOpt(b.cnf)
 	require.NoError(t, err)
@@ -781,7 +781,7 @@ func TestIndexData(t *testing.T) {
 		require.NoError(t, b.indexData(ctx, task), "indexing must be a silent no-op when search is not configured")
 	})
 
-	b.cnf.TypeSenseKey = "blnk-api-key"
+	b.cnf.TypeSenseKey = "tract-api-key"
 	b.cnf.TypeSense = config.TypeSenseConfig{Dns: "http://localhost:8108"}
 
 	t.Run("malformed payload errors", func(t *testing.T) {
@@ -791,7 +791,7 @@ func TestIndexData(t *testing.T) {
 	})
 
 	t.Run("indexes a document into typesense", func(t *testing.T) {
-		payload, err := json.Marshal(blnk.IndexTask{
+		payload, err := json.Marshal(tract.IndexTask{
 			Collection: "ledgers",
 			Payload: map[string]interface{}{
 				"ledger_id":  "ldg_worker_idx_test",

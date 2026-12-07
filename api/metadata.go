@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/gin-gonic/gin"
 )
 
@@ -41,7 +41,7 @@ func (a Api) UpdateMetadata(c *gin.Context) {
 	// Known conditions (entity not found, unsupported entity type, invalid
 	// entity ID) classify to META_* codes; anything else is an internal
 	// failure (e.g. database error) and falls back to a sanitized 500.
-	updatedMetadata, err := a.blnk.UpdateMetadata(c.Request.Context(), entityID, req.Metadata)
+	updatedMetadata, err := a.tract.UpdateMetadata(c.Request.Context(), entityID, req.Metadata)
 	if err != nil {
 		respondError(c, err)
 		return

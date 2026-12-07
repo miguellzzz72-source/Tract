@@ -22,8 +22,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -42,11 +42,11 @@ func (d Datasource) GetStuckQueuedTransactions(ctx context.Context, threshold ti
 	// POST /transactions/recover.
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, parent_transaction, source, reference, amount, COALESCE(precise_amount::text, '0'), precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
-		FROM blnk.transactions t
+		FROM tract.transactions t
 		WHERE t.status = 'QUEUED'
 		  AND t.created_at < $1
 		  AND NOT EXISTS (
-		      SELECT 1 FROM blnk.transactions child
+		      SELECT 1 FROM tract.transactions child
 		      WHERE child.parent_transaction = t.transaction_id
 		  )
 		ORDER BY t.created_at ASC

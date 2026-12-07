@@ -8,7 +8,7 @@ You may obtain a copy of the License at
     http://www.apache.org/licenses/LICENSE-2.0
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -55,7 +55,7 @@ func TestClassifyInflightError(t *testing.T) {
 // guards on BulkInflightUpdate. These run without any infra because they
 // return before touching the DB / lock service.
 func TestBulkInflightUpdate_InputValidation(t *testing.T) {
-	l := &Blnk{}
+	l := &Tract{}
 
 	t.Run("empty items returns error", func(t *testing.T) {
 		_, err := l.BulkInflightUpdate(context.TODO(), BulkInflightVoid, nil, 4)

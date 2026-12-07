@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"embed"
@@ -23,22 +23,22 @@ import (
 
 	"github.com/hibiken/asynq"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/cache"
-	"github.com/blnkfinance/blnk/internal/hooks"
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/internal/notification"
-	redis_db "github.com/blnkfinance/blnk/internal/redis-db"
-	"github.com/blnkfinance/blnk/internal/search"
-	"github.com/blnkfinance/blnk/internal/tokenization"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/cache"
+	"github.com/tractfinance/tract/internal/hooks"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/internal/notification"
+	redis_db "github.com/tractfinance/tract/internal/redis-db"
+	"github.com/tractfinance/tract/internal/search"
+	"github.com/tractfinance/tract/internal/tokenization"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/redis/go-redis/v9"
 )
 
-// Blnk represents the main struct for the Blnk application.
-type Blnk struct {
+// Tract represents the main struct for the Tract application.
+type Tract struct {
 	queue       *Queue
 	search      *search.TypesenseClient
 	redis       redis.UniversalClient
@@ -104,16 +104,16 @@ func initializeHTTPClient() *http.Client {
 	}
 }
 
-// NewBlnk initializes a new instance of Blnk with the provided database datasource.
+// NewTract initializes a new instance of Tract with the provided database datasource.
 // It fetches the configuration, initializes Redis client, balance tracker, queue, and search client.
 //
 // Parameters:
 // - db database.IDataSource: The datasource for database operations.
 //
 // Returns:
-// - *Blnk: A pointer to the newly created Blnk instance.
+// - *Tract: A pointer to the newly created Tract instance.
 // - error: An error if any of the initialization steps fail.
-func NewBlnk(db database.IDataSource) (*Blnk, error) {
+func NewTract(db database.IDataSource) (*Tract, error) {
 	configuration, err := config.Fetch()
 	if err != nil {
 		return nil, err
@@ -139,7 +139,7 @@ func NewBlnk(db database.IDataSource) (*Blnk, error) {
 
 	newCache := cache.NewCacheWithClient(redisClient)
 
-	b := &Blnk{
+	b := &Tract{
 		datasource:  db,
 		bt:          bt,
 		queue:       newQueue,
@@ -164,17 +164,17 @@ func NewBlnk(db database.IDataSource) (*Blnk, error) {
 	return b, nil
 }
 
-// Close properly closes all connections and resources used by the Blnk instance.
-func (b *Blnk) Close() error {
+// Close properly closes all connections and resources used by the Tract instance.
+func (b *Tract) Close() error {
 	if b.asynqClient != nil {
 		return b.asynqClient.Close()
 	}
 	return nil
 }
 
-// Config returns the cached configuration for the Blnk instance.
+// Config returns the cached configuration for the Tract instance.
 // Falls back to config.Fetch() if not initialized (for backward compatibility with tests).
-func (b *Blnk) Config() *config.Configuration {
+func (b *Tract) Config() *config.Configuration {
 	if b.config != nil {
 		return b.config
 	}
@@ -185,10 +185,10 @@ func (b *Blnk) Config() *config.Configuration {
 	return cfg
 }
 
-func (b *Blnk) GetSearchClient() *search.TypesenseClient {
+func (b *Tract) GetSearchClient() *search.TypesenseClient {
 	return b.search
 }
 
-func (b *Blnk) GetDataSource() database.IDataSource {
+func (b *Tract) GetDataSource() database.IDataSource {
 	return b.datasource
 }

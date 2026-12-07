@@ -14,14 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 	"math/big"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -34,7 +34,7 @@ import (
 //
 // Nothing is written: no settlement transaction is recorded, no hold is
 // released, and nothing is queued.
-func (l *Blnk) PreviewInflightAction(ctx context.Context, txID, action string, amount *big.Int) (*model.TransactionPreview, error) {
+func (l *Tract) PreviewInflightAction(ctx context.Context, txID, action string, amount *big.Int) (*model.TransactionPreview, error) {
 	ctx, span := tracer.Start(ctx, "PreviewInflightAction")
 	defer span.End()
 
@@ -189,7 +189,7 @@ func (l *Blnk) PreviewInflightAction(ctx context.Context, txID, action string, a
 // A transaction id resolves to itself. An id that names no inflight transaction
 // directly may still be the parent of a split, so it is expanded the same way
 // the real commit and void paths expand it.
-func (l *Blnk) inflightLegsForPreview(ctx context.Context, txID string) ([]*model.Transaction, error) {
+func (l *Tract) inflightLegsForPreview(ctx context.Context, txID string) ([]*model.Transaction, error) {
 	transaction, err := l.fetchAndValidateInflightTransaction(ctx, txID)
 	if err == nil {
 		return []*model.Transaction{transaction}, nil
@@ -215,7 +215,7 @@ func (l *Blnk) inflightLegsForPreview(ctx context.Context, txID string) ([]*mode
 // The commit path's own validation decides the amount, so a projected commit
 // refuses exactly what a real one would: an already-settled hold, or an amount
 // beyond what remains.
-func (l *Blnk) buildInflightSettlementForPreview(ctx context.Context, leg *model.Transaction, action string, amount *big.Int) (*model.Transaction, error) {
+func (l *Tract) buildInflightSettlementForPreview(ctx context.Context, leg *model.Transaction, action string, amount *big.Int) (*model.Transaction, error) {
 	// Work on a copy: validateAndUpdateAmount writes the settled amount onto
 	// the transaction it is given.
 	settlement := leg.Clone()

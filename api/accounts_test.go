@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -237,7 +237,7 @@ func TestGenerateMockAccount(t *testing.T) {
 		return
 	}
 	assert.Equal(t, http.StatusOK, resp.Code)
-	assert.Equal(t, "Blnk Bank", response["bank_name"])
+	assert.Equal(t, "Tract Bank", response["bank_name"])
 	assert.NotEmpty(t, response["account_number"])
 }
 

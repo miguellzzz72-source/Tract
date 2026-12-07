@@ -26,7 +26,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,7 +38,7 @@ func storeNotificationConfig(t *testing.T, slackURL, webhookURL string) {
 	t.Helper()
 	config.MockConfig(&config.Configuration{
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 		Notification: config.Notification{
 			Slack:   config.SlackWebhook{WebhookUrl: slackURL},
 			Webhook: config.WebhookConfig{Url: webhookURL},
@@ -124,7 +124,7 @@ func TestSlackNotification_PayloadShape(t *testing.T) {
 	// Header block.
 	require.NotNil(t, payload.Blocks[0].Text)
 	assert.Equal(t, "header", payload.Blocks[0].Type)
-	assert.Equal(t, "Error From Blnk 🐞", payload.Blocks[0].Text.Text)
+	assert.Equal(t, "Error From Tract 🐞", payload.Blocks[0].Text.Text)
 
 	// Error block must carry the actual error message.
 	require.NotEmpty(t, payload.Blocks[1].Fields)

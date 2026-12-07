@@ -6,19 +6,19 @@ import (
 )
 
 func TestParseDSN(t *testing.T) {
-	cfg, err := ParseDSN("https://blnk_obs_abc123@observe.blnk.cloud/monproj_123")
+	cfg, err := ParseDSN("https://tract_obs_abc123@observe.tract.cloud/monproj_123")
 	if err != nil {
 		t.Fatalf("ParseDSN returned error: %v", err)
 	}
 
-	if cfg.PublicKey != "blnk_obs_abc123" {
-		t.Fatalf("expected write key blnk_obs_abc123, got %s", cfg.PublicKey)
+	if cfg.PublicKey != "tract_obs_abc123" {
+		t.Fatalf("expected write key tract_obs_abc123, got %s", cfg.PublicKey)
 	}
 	if cfg.ProjectID != "monproj_123" {
 		t.Fatalf("expected project id monproj_123, got %s", cfg.ProjectID)
 	}
-	if cfg.Endpoint != "https://observe.blnk.cloud" {
-		t.Fatalf("expected endpoint https://observe.blnk.cloud, got %s", cfg.Endpoint)
+	if cfg.Endpoint != "https://observe.tract.cloud" {
+		t.Fatalf("expected endpoint https://observe.tract.cloud, got %s", cfg.Endpoint)
 	}
 	if cfg.Timeout != 5*time.Second {
 		t.Fatalf("expected default timeout 5s, got %s", cfg.Timeout)
@@ -51,11 +51,11 @@ func TestParseDSNAllowsCustomHostWithSameShape(t *testing.T) {
 func TestParseDSNRejectsInvalidInputs(t *testing.T) {
 	tests := []string{
 		"",
-		"http://pk_test@observe.blnk.cloud/project_123",
-		"https://observe.blnk.cloud/project_123",
+		"http://pk_test@observe.tract.cloud/project_123",
+		"https://observe.tract.cloud/project_123",
 		"https://example.com/in/e_test",
-		"https://pk_test@observe.blnk.cloud",
-		"https://pk_test@observe.blnk.cloud/project/extra",
+		"https://pk_test@observe.tract.cloud",
+		"https://pk_test@observe.tract.cloud/project/extra",
 	}
 
 	for _, input := range tests {
@@ -81,7 +81,7 @@ func TestFromEnv(t *testing.T) {
 		t.Fatalf("expected empty config without DSN")
 	}
 
-	t.Setenv(envDSN, "https://blnk_obs_live@observe.blnk.cloud/monproj_live")
+	t.Setenv(envDSN, "https://tract_obs_live@observe.tract.cloud/monproj_live")
 
 	cfg, enabled, err = FromEnv()
 	if err != nil {
@@ -97,7 +97,7 @@ func TestFromEnv(t *testing.T) {
 
 func TestFromEnvFallsBackToLegacyCloudDSN(t *testing.T) {
 	t.Setenv(envDSN, "")
-	t.Setenv(envLegacyDSN, "https://legacy_key@observe.blnk.cloud/legacy_project")
+	t.Setenv(envLegacyDSN, "https://legacy_key@observe.tract.cloud/legacy_project")
 
 	cfg, enabled, err := FromEnv()
 	if err != nil {
@@ -113,28 +113,28 @@ func TestFromEnvFallsBackToLegacyCloudDSN(t *testing.T) {
 
 func TestHeadersAndSignalURL(t *testing.T) {
 	cfg := Config{
-		PublicKey: "blnk_obs_abc123",
+		PublicKey: "tract_obs_abc123",
 		ProjectID: "monproj_123",
-		Endpoint:  "https://observe.blnk.cloud/",
+		Endpoint:  "https://observe.tract.cloud/",
 	}
 
 	headers := cfg.Headers()
-	if headers["Authorization"] != "Bearer blnk_obs_abc123" {
+	if headers["Authorization"] != "Bearer tract_obs_abc123" {
 		t.Fatalf("unexpected auth header: %s", headers["Authorization"])
 	}
-	if _, ok := headers["X-Blnk-Project-ID"]; ok {
+	if _, ok := headers["X-Tract-Project-ID"]; ok {
 		t.Fatalf("did not expect project header")
 	}
-	if _, ok := headers["X-Blnk-Environment"]; ok {
+	if _, ok := headers["X-Tract-Environment"]; ok {
 		t.Fatalf("did not expect environment header")
 	}
-	if _, ok := headers["X-Blnk-Instance-ID"]; ok {
+	if _, ok := headers["X-Tract-Instance-ID"]; ok {
 		t.Fatalf("did not expect instance id header")
 	}
-	if cfg.SignalURL("logs") != "https://observe.blnk.cloud/monitoring/ingest/v1/logs" {
+	if cfg.SignalURL("logs") != "https://observe.tract.cloud/monitoring/ingest/v1/logs" {
 		t.Fatalf("unexpected logs URL: %s", cfg.SignalURL("logs"))
 	}
-	if cfg.OTLPSignalURL("traces") != "https://observe.blnk.cloud/monitoring/ingest/v1/otlp/traces" {
+	if cfg.OTLPSignalURL("traces") != "https://observe.tract.cloud/monitoring/ingest/v1/otlp/traces" {
 		t.Fatalf("unexpected OTLP traces URL: %s", cfg.OTLPSignalURL("traces"))
 	}
 }

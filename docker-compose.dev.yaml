@@ -19,14 +19,14 @@ services:
     container_name: init
     working_dir: /workspace
     environment:
-      BLNK_PROJECT_NAME: ${BLNK_PROJECT_NAME:-Blnk}
-      BLNK_DATA_SOURCE_DNS: ${BLNK_DATA_SOURCE_DNS:-}
+      TRACT_PROJECT_NAME: ${TRACT_PROJECT_NAME:-Tract}
+      TRACT_DATA_SOURCE_DNS: ${TRACT_DATA_SOURCE_DNS:-}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DB:-blnk}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
     volumes:
       - .:/workspace
-    entrypoint: ["/bin/sh", "/workspace/blnk-init.sh"]
+    entrypoint: ["/bin/sh", "/workspace/tract-init.sh"]
     restart: "no"
 
   server:
@@ -46,13 +46,13 @@ services:
       - postgres
       - jaeger
     volumes:
-      - ./blnk.json:/blnk.json
+      - ./tract.json:/tract.json
 
   worker:
     build: .
     container_name: worker
     restart: on-failure
-    entrypoint: ["blnk", "workers"]
+    entrypoint: ["tract", "workers"]
     environment:
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     ports:
@@ -63,17 +63,17 @@ services:
       - postgres
       - jaeger
     volumes:
-      - ./blnk.json:/blnk.json
+      - ./tract.json:/tract.json
 
   migration:
     build: .
-    entrypoint: ["blnk", "migrate", "up"]
+    entrypoint: ["tract", "migrate", "up"]
     restart: on-failure
     depends_on:
       - init
       - postgres
     volumes:
-      - ./blnk.json:/blnk.json
+      - ./tract.json:/tract.json
 
   redis:
     image: redis:7.2.4
@@ -89,7 +89,7 @@ services:
       TZ: ${TZ:-Etc/UTC}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DB:-blnk}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -102,7 +102,7 @@ services:
     image: typesense/typesense:29.0
     container_name: typesense
     command:
-      ["--data-dir", "/data", "--api-key=blnk-api-key", "--listen-port", "8108"]
+      ["--data-dir", "/data", "--api-key=tract-api-key", "--listen-port", "8108"]
     environment:
       TYPESENSE_MEMORY_USED_MAX_PERCENTAGE: "${TYPESENSE_MEMORY_USED_MAX_PERCENTAGE:-85}"
     ports:

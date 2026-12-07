@@ -21,8 +21,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

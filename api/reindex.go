@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/internal/search"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/internal/search"
 	"github.com/gin-gonic/gin"
 )
 
@@ -73,15 +73,15 @@ func (a Api) StartReindex(c *gin.Context) {
 		}
 	}
 
-	blnkConfig := a.blnk.Config()
+	tractConfig := a.tract.Config()
 	config := search.ReindexConfig{
 		BatchSize:                 req.BatchSize,
-		BackpressureRetryInterval: blnkConfig.TypeSense.BackpressureRetryInterval,
+		BackpressureRetryInterval: tractConfig.TypeSense.BackpressureRetryInterval,
 	}
 
 	reindexService := search.NewReindexService(
-		search.NewTypesenseClient(blnkConfig.TypeSenseKey, []string{blnkConfig.TypeSense.Dns}, 2*time.Minute),
-		a.blnk.GetDataSource(),
+		search.NewTypesenseClient(tractConfig.TypeSenseKey, []string{tractConfig.TypeSense.Dns}, 2*time.Minute),
+		a.tract.GetDataSource(),
 		config,
 	)
 	globalReindexManager.service = reindexService

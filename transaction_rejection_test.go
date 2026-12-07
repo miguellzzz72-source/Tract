@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -26,10 +26,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/internal/hooks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/internal/hooks"
+	"github.com/tractfinance/tract/model"
 )
 
 func TestRejectTransaction_QueuesPostTransactionHook(t *testing.T) {
@@ -63,7 +63,7 @@ func TestRejectTransaction_QueuesPostTransactionHook(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
 	mockDS.On("RecordTransaction", mock.Anything, mock.Anything).Return(txn, nil)
 
-	b, err := NewBlnk(mockDS)
+	b, err := NewTract(mockDS)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = b.Close() })
 
@@ -103,7 +103,7 @@ func TestRejectTransaction_QueuesPostTransactionHook(t *testing.T) {
 		var body model.Transaction
 		require.NoError(t, json.Unmarshal(payload.Payload.Data, &body))
 		require.Equal(t, StatusRejected, body.Status)
-		require.Equal(t, reason, body.MetaData["blnk_rejection_reason"])
+		require.Equal(t, reason, body.MetaData["tract_rejection_reason"])
 		found = true
 	}
 	require.True(t, found, "a rejected transaction must queue its POST_TRANSACTION hooks")

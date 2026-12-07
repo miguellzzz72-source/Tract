@@ -7,7 +7,7 @@ import (
 )
 
 // meter is the package-level OTel meter used to create all instruments.
-var meter = otel.Meter("blnk")
+var meter = otel.Meter("tract")
 
 func init() {
 	if err := Init(); err != nil {
@@ -86,7 +86,7 @@ var ChainLagSeconds metric.Float64Gauge
 func Init() error {
 	var err error
 
-	TransactionTotal, err = meter.Int64Counter("blnk.transaction.total",
+	TransactionTotal, err = meter.Int64Counter("tract.transaction.total",
 		metric.WithDescription("Total number of transactions by status and currency"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -94,7 +94,7 @@ func Init() error {
 		return err
 	}
 
-	TransactionDuration, err = meter.Float64Histogram("blnk.transaction.duration",
+	TransactionDuration, err = meter.Float64Histogram("tract.transaction.duration",
 		metric.WithDescription("Duration of RecordTransaction processing"),
 		metric.WithUnit("s"),
 	)
@@ -102,7 +102,7 @@ func Init() error {
 		return err
 	}
 
-	TransactionRejectedTotal, err = meter.Int64Counter("blnk.transaction.rejected.total",
+	TransactionRejectedTotal, err = meter.Int64Counter("tract.transaction.rejected.total",
 		metric.WithDescription("Total number of rejected transactions by reason"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -110,7 +110,7 @@ func Init() error {
 		return err
 	}
 
-	QueueEnqueuedTotal, err = meter.Int64Counter("blnk.queue.enqueued.total",
+	QueueEnqueuedTotal, err = meter.Int64Counter("tract.queue.enqueued.total",
 		metric.WithDescription("Total number of transactions enqueued for processing"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -118,7 +118,7 @@ func Init() error {
 		return err
 	}
 
-	QueueBackpressureRejectedTotal, err = meter.Int64Counter("blnk.queue.backpressure.rejected.total",
+	QueueBackpressureRejectedTotal, err = meter.Int64Counter("tract.queue.backpressure.rejected.total",
 		metric.WithDescription("Total enqueue attempts rejected by queue backpressure"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -126,7 +126,7 @@ func Init() error {
 		return err
 	}
 
-	SearchBackpressureRetryTotal, err = meter.Int64Counter("blnk.search.backpressure.retry.total",
+	SearchBackpressureRetryTotal, err = meter.Int64Counter("tract.search.backpressure.retry.total",
 		metric.WithDescription("Total indexing retries caused by Typesense native memory backpressure"),
 		metric.WithUnit("{retry}"),
 	)
@@ -134,7 +134,7 @@ func Init() error {
 		return err
 	}
 
-	QueueProcessingDuration, err = meter.Float64Histogram("blnk.queue.processing.duration",
+	QueueProcessingDuration, err = meter.Float64Histogram("tract.queue.processing.duration",
 		metric.WithDescription("Duration of worker transaction processing"),
 		metric.WithUnit("s"),
 	)
@@ -142,7 +142,7 @@ func Init() error {
 		return err
 	}
 
-	BalanceCreatedTotal, err = meter.Int64Counter("blnk.balance.created.total",
+	BalanceCreatedTotal, err = meter.Int64Counter("tract.balance.created.total",
 		metric.WithDescription("Total number of balances created"),
 		metric.WithUnit("{balance}"),
 	)
@@ -150,7 +150,7 @@ func Init() error {
 		return err
 	}
 
-	InflightCommitTotal, err = meter.Int64Counter("blnk.inflight.commit.total",
+	InflightCommitTotal, err = meter.Int64Counter("tract.inflight.commit.total",
 		metric.WithDescription("Total number of inflight transactions committed"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -158,7 +158,7 @@ func Init() error {
 		return err
 	}
 
-	InflightVoidTotal, err = meter.Int64Counter("blnk.inflight.void.total",
+	InflightVoidTotal, err = meter.Int64Counter("tract.inflight.void.total",
 		metric.WithDescription("Total number of inflight transactions voided"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -166,7 +166,7 @@ func Init() error {
 		return err
 	}
 
-	TransactionBatchSize, err = meter.Int64Histogram("blnk.transaction.batch.size",
+	TransactionBatchSize, err = meter.Int64Histogram("tract.transaction.batch.size",
 		metric.WithDescription("Number of transactions in a coalesced batch"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -174,7 +174,7 @@ func Init() error {
 		return err
 	}
 
-	TransactionBatchTotal, err = meter.Int64Counter("blnk.transaction.batch.total",
+	TransactionBatchTotal, err = meter.Int64Counter("tract.transaction.batch.total",
 		metric.WithDescription("Total number of batch coalescing attempts by result"),
 		metric.WithUnit("{batch}"),
 	)
@@ -182,7 +182,7 @@ func Init() error {
 		return err
 	}
 
-	HotpairsContentionTotal, err = meter.Int64Counter("blnk.hotpairs.contention.total",
+	HotpairsContentionTotal, err = meter.Int64Counter("tract.hotpairs.contention.total",
 		metric.WithDescription("Total number of lock contention events"),
 		metric.WithUnit("{event}"),
 	)
@@ -190,7 +190,7 @@ func Init() error {
 		return err
 	}
 
-	HotpairsLaneRoutedTotal, err = meter.Int64Counter("blnk.hotpairs.lane.routed.total",
+	HotpairsLaneRoutedTotal, err = meter.Int64Counter("tract.hotpairs.lane.routed.total",
 		metric.WithDescription("Total number of transactions routed to queue lanes"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -198,7 +198,7 @@ func Init() error {
 		return err
 	}
 
-	WorkerRetriesTotal, err = meter.Int64Counter("blnk.worker.retries.total",
+	WorkerRetriesTotal, err = meter.Int64Counter("tract.worker.retries.total",
 		metric.WithDescription("Total number of worker retry events by reason"),
 		metric.WithUnit("{retry}"),
 	)
@@ -206,7 +206,7 @@ func Init() error {
 		return err
 	}
 
-	ChainBacklog, err = meter.Int64Gauge("blnk.chain.backlog",
+	ChainBacklog, err = meter.Int64Gauge("tract.chain.backlog",
 		metric.WithDescription("Number of transactions not yet sealed into the hash chain"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -214,7 +214,7 @@ func Init() error {
 		return err
 	}
 
-	ChainHeadSeq, err = meter.Int64Gauge("blnk.chain.head_seq",
+	ChainHeadSeq, err = meter.Int64Gauge("tract.chain.head_seq",
 		metric.WithDescription("Sequence number of the hash-chain head"),
 		metric.WithUnit("{transaction}"),
 	)
@@ -222,7 +222,7 @@ func Init() error {
 		return err
 	}
 
-	ChainLagSeconds, err = meter.Float64Gauge("blnk.chain.lag_seconds",
+	ChainLagSeconds, err = meter.Float64Gauge("tract.chain.lag_seconds",
 		metric.WithDescription("Seconds since the hash chain last advanced"),
 		metric.WithUnit("s"),
 	)

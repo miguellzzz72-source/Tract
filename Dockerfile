@@ -1,9 +1,9 @@
 FROM golang:1.25-alpine as build-env
-WORKDIR /go/src/blnk
+WORKDIR /go/src/tract
 
 COPY . .
 
-RUN go build -o /blnk ./cmd/*.go
+RUN go build -o /tract ./cmd/*.go
 
 FROM debian:bookworm-slim
 
@@ -15,10 +15,10 @@ RUN apt-get update && apt-get install -y wget gnupg2 lsb-release && \
     apt-get install -y postgresql-client-16 && \
     rm -rf /var/lib/apt/lists/*
 
-COPY --from=build-env /blnk /usr/local/bin/blnk
+COPY --from=build-env /tract /usr/local/bin/tract
 
-RUN chmod +x /usr/local/bin/blnk
+RUN chmod +x /usr/local/bin/tract
 
-CMD ["blnk", "start"]
+CMD ["tract", "start"]
 
 EXPOSE 8080

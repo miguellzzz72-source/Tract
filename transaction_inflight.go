@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/internal/metrics"
-	"github.com/blnkfinance/blnk/model"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/internal/metrics"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -52,7 +52,7 @@ const (
 // Returns:
 // - []*model.Transaction: A slice of pointers to the retrieved Transaction models.
 // - error: An error if the transactions could not be retrieved.
-func (l *Blnk) GetInflightTransactionsByParentID(ctx context.Context, parentTransactionID string, batchSize int, offset int64) ([]*model.Transaction, error) {
+func (l *Tract) GetInflightTransactionsByParentID(ctx context.Context, parentTransactionID string, batchSize int, offset int64) ([]*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "GetInflightTransactionsByParentID")
 	defer span.End()
 
@@ -103,7 +103,7 @@ func clearTerminalInflightMetadata(transaction *model.Transaction) {
 // - results chan<- BatchJobResult: A channel to which the results of the processing are sent.
 // - wg *sync.WaitGroup: A wait group to synchronize the completion of the worker.
 // - amount *big.Int: The amount to be processed in the transaction.
-func (l *Blnk) CommitWorker(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
+func (l *Tract) CommitWorker(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
 	l.InflightWorker(InflightActionCommit, "")(ctx, jobs, results, wg, amount)
 }
 
@@ -116,7 +116,7 @@ func (l *Blnk) CommitWorker(ctx context.Context, jobs <-chan *model.Transaction,
 // - results chan<- BatchJobResult: A channel to which the results of the processing are sent.
 // - wg *sync.WaitGroup: A wait group to synchronize the completion of the worker.
 // - amount *big.Int: The amount to be processed in the transaction.
-func (l *Blnk) VoidWorker(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
+func (l *Tract) VoidWorker(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
 	l.InflightWorker(InflightActionVoid, "")(ctx, jobs, results, wg, amount)
 }
 
@@ -124,7 +124,7 @@ func (l *Blnk) VoidWorker(ctx context.Context, jobs <-chan *model.Transaction, r
 // receives. A non-empty actionID gives each leg a deterministic reference, so
 // repeating the same action replays the original result instead of applying
 // it again.
-func (l *Blnk) InflightWorker(action, actionID string) transactionWorker {
+func (l *Tract) InflightWorker(action, actionID string) transactionWorker {
 	return func(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
 		ctx, span := tracer.Start(ctx, "InflightWorker")
 		defer span.End()
@@ -158,7 +158,7 @@ func (l *Blnk) InflightWorker(action, actionID string) transactionWorker {
 // Parameters:
 // - ctx context.Context: The context for the operation.
 // - locker *redlock.Locker: The Locker object representing the acquired lock.
-func (l *Blnk) releaseSingleLock(ctx context.Context, locker *redlock.Locker) {
+func (l *Tract) releaseSingleLock(ctx context.Context, locker *redlock.Locker) {
 	ctx, span := tracer.Start(ctx, "ReleaseSingleLock")
 	defer span.End()
 
@@ -180,7 +180,7 @@ func (l *Blnk) releaseSingleLock(ctx context.Context, locker *redlock.Locker) {
 // Returns:
 // - *model.Transaction: A pointer to the committed Transaction model.
 // - error: An error if the transaction could not be committed.
-func (l *Blnk) CommitInflightTransaction(ctx context.Context, transactionID string, amount *big.Int) (*model.Transaction, error) {
+func (l *Tract) CommitInflightTransaction(ctx context.Context, transactionID string, amount *big.Int) (*model.Transaction, error) {
 	return l.CommitInflightTransactionWithRef(ctx, transactionID, amount, "")
 }
 
@@ -189,7 +189,7 @@ func (l *Blnk) CommitInflightTransaction(ctx context.Context, transactionID stri
 // asynq retries idempotent: a retry that re-commits the same amount collides on
 // the unique reference index. An empty reference preserves the legacy behavior
 // of generating a random reference.
-func (l *Blnk) CommitInflightTransactionWithRef(ctx context.Context, transactionID string, amount *big.Int, reference string) (*model.Transaction, error) {
+func (l *Tract) CommitInflightTransactionWithRef(ctx context.Context, transactionID string, amount *big.Int, reference string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "CommitInflightTransaction")
 	defer span.End()
 
@@ -233,7 +233,7 @@ func (l *Blnk) CommitInflightTransactionWithRef(ctx context.Context, transaction
 	return committedTxn, nil
 }
 
-func (l *Blnk) CommitInflightTransactionWithQueue(ctx context.Context, transactionID string, amount *big.Int) (*model.Transaction, error) {
+func (l *Tract) CommitInflightTransactionWithQueue(ctx context.Context, transactionID string, amount *big.Int) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "CommitInflightTransactionWithQueue")
 	defer span.End()
 
@@ -282,7 +282,7 @@ func (l *Blnk) CommitInflightTransactionWithQueue(ctx context.Context, transacti
 //
 // Returns:
 // - error: An error if the amount validation or update fails.
-func (l *Blnk) validateAndUpdateAmount(ctx context.Context, transaction *model.Transaction, amount *big.Int) error {
+func (l *Tract) validateAndUpdateAmount(ctx context.Context, transaction *model.Transaction, amount *big.Int) error {
 	ctx, span := tracer.Start(ctx, "ValidateAndUpdateAmount")
 	defer span.End()
 
@@ -316,7 +316,7 @@ func (l *Blnk) validateAndUpdateAmount(ctx context.Context, transaction *model.T
 //
 // Returns:
 // - error: An error if the transaction is already fully committed.
-func (l *Blnk) checkTransactionCommitStatus(amountLeft *big.Int) error {
+func (l *Tract) checkTransactionCommitStatus(amountLeft *big.Int) error {
 	if amountLeft.Cmp(big.NewInt(0)) == 0 {
 		return errors.New("cannot commit. Transaction already committed")
 	}
@@ -332,7 +332,7 @@ func (l *Blnk) checkTransactionCommitStatus(amountLeft *big.Int) error {
 //
 // Returns:
 // - error: An error if the requested amount exceeds allowed limits.
-func (l *Blnk) validateRequestedAmount(transaction *model.Transaction, amount *big.Int, amountLeft *big.Int) error {
+func (l *Tract) validateRequestedAmount(transaction *model.Transaction, amount *big.Int, amountLeft *big.Int) error {
 	if amount.Sign() < 0 {
 		return fmt.Errorf("commit amount cannot be negative")
 	}
@@ -364,7 +364,7 @@ func (l *Blnk) validateRequestedAmount(transaction *model.Transaction, amount *b
 // - transaction *model.Transaction: The transaction to update.
 // - amount float64: The amount to commit (0 means commit the full remaining amount).
 // - amountLeft *big.Int: The remaining amount that can be committed.
-func (l *Blnk) updateTransactionAmount(transaction *model.Transaction, amount *big.Int, amountLeft *big.Int) {
+func (l *Tract) updateTransactionAmount(transaction *model.Transaction, amount *big.Int, amountLeft *big.Int) {
 	if amount.Cmp(big.NewInt(0)) != 0 {
 		transaction.PreciseAmount = amount
 	} else {
@@ -381,7 +381,7 @@ func (l *Blnk) updateTransactionAmount(transaction *model.Transaction, amount *b
 //
 // Returns:
 // - float64: The floating-point representation of the precise amount.
-func (l *Blnk) convertPreciseToFloat(preciseAmount *big.Int, precision float64) float64 {
+func (l *Tract) convertPreciseToFloat(preciseAmount *big.Int, precision float64) float64 {
 	precisionBigInt := new(big.Float).SetFloat64(precision)
 	amountFloat := new(big.Float).SetInt(preciseAmount)
 	result, _ := new(big.Float).Quo(amountFloat, precisionBigInt).Float64()
@@ -398,7 +398,7 @@ func (l *Blnk) convertPreciseToFloat(preciseAmount *big.Int, precision float64) 
 // Returns:
 // - *model.Transaction: A pointer to the finalized Transaction model.
 // - error: An error if the transaction could not be queued.
-func (l *Blnk) finalizeCommitment(ctx context.Context, transaction *model.Transaction, withQueue bool, reference string) (*model.Transaction, error) {
+func (l *Tract) finalizeCommitment(ctx context.Context, transaction *model.Transaction, withQueue bool, reference string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "FinalizeCommitment")
 	defer span.End()
 
@@ -449,14 +449,14 @@ func (l *Blnk) finalizeCommitment(ctx context.Context, transaction *model.Transa
 // Returns:
 // - *model.Transaction: A pointer to the voided Transaction model.
 // - error: An error if the transaction could not be voided.
-func (l *Blnk) VoidInflightTransaction(ctx context.Context, transactionID string) (*model.Transaction, error) {
+func (l *Tract) VoidInflightTransaction(ctx context.Context, transactionID string) (*model.Transaction, error) {
 	return l.VoidInflightTransactionWithRef(ctx, transactionID, "")
 }
 
 // VoidInflightTransactionWithRef voids an inflight transaction using a
 // caller-supplied reference for the voided child, making asynq retries
 // idempotent. An empty reference preserves the legacy random-reference behavior.
-func (l *Blnk) VoidInflightTransactionWithRef(ctx context.Context, transactionID string, reference string) (*model.Transaction, error) {
+func (l *Tract) VoidInflightTransactionWithRef(ctx context.Context, transactionID string, reference string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "VoidInflightTransaction")
 	defer span.End()
 
@@ -516,7 +516,7 @@ func (l *Blnk) VoidInflightTransactionWithRef(ctx context.Context, transactionID
 // Returns:
 // - *model.Transaction: A pointer to the validated Transaction model.
 // - error: An error if the transaction could not be fetched or validated.
-func (l *Blnk) fetchAndValidateInflightTransaction(ctx context.Context, transactionID string) (*model.Transaction, error) {
+func (l *Tract) fetchAndValidateInflightTransaction(ctx context.Context, transactionID string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "FetchAndValidateInflightTransaction")
 	defer span.End()
 
@@ -576,7 +576,7 @@ func (l *Blnk) fetchAndValidateInflightTransaction(ctx context.Context, transact
 // Returns:
 // - int64: The remaining amount for the transaction.
 // - error: An error if the committed amount could not be fetched.
-func (l *Blnk) calculateRemainingAmount(ctx context.Context, transaction *model.Transaction) (*big.Int, error) {
+func (l *Tract) calculateRemainingAmount(ctx context.Context, transaction *model.Transaction) (*big.Int, error) {
 	ctx, span := tracer.Start(ctx, "CalculateRemainingAmount")
 	defer span.End()
 
@@ -603,7 +603,7 @@ func (l *Blnk) calculateRemainingAmount(ctx context.Context, transaction *model.
 // Returns:
 // - *model.Transaction: A pointer to the voided Transaction model.
 // - error: An error if the transaction could not be queued.
-func (l *Blnk) finalizeVoidTransaction(ctx context.Context, transaction *model.Transaction, amountLeft *big.Int, reference string) (*model.Transaction, error) {
+func (l *Tract) finalizeVoidTransaction(ctx context.Context, transaction *model.Transaction, amountLeft *big.Int, reference string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "FinalizeVoidTransaction")
 	defer span.End()
 
@@ -648,7 +648,7 @@ func inflightActionReference(legTransactionID, action, actionID string) string {
 // isTerminalInflightError reports whether an inflight commit/void error is
 // terminal — the action cannot succeed on retry and the queued task should be
 // acked rather than retried.
-func (l *Blnk) isTerminalInflightError(err error) bool {
+func (l *Tract) isTerminalInflightError(err error) bool {
 	if IsDuplicateReferenceError(err) {
 		return true
 	}
@@ -664,7 +664,7 @@ func (l *Blnk) isTerminalInflightError(err error) bool {
 // (transaction_id == parent OR parent_transaction == parent). Committing a leg
 // creates a child row but leaves the leg's own row INFLIGHT, so snapshotting up
 // front avoids re-processing the same legs across pages.
-func (l *Blnk) collectInflightLegs(ctx context.Context, parentTransactionID string) ([]*model.Transaction, error) {
+func (l *Tract) collectInflightLegs(ctx context.Context, parentTransactionID string) ([]*model.Transaction, error) {
 	batchSize := l.Config().Transaction.BatchSize
 	if batchSize <= 0 {
 		batchSize = 100
@@ -688,7 +688,7 @@ func (l *Blnk) collectInflightLegs(ctx context.Context, parentTransactionID stri
 // Reusing the reference for another transaction, action or amount is a
 // duplicate-reference error. A zero or nil amount means "the full remaining
 // amount" and matches any earlier commit.
-func (l *Blnk) findInflightActionByRef(ctx context.Context, transactionID, action string, amount *big.Int, reference string) (*model.Transaction, error) {
+func (l *Tract) findInflightActionByRef(ctx context.Context, transactionID, action string, amount *big.Int, reference string) (*model.Transaction, error) {
 	if reference == "" {
 		return nil, nil
 	}
@@ -715,7 +715,7 @@ func (l *Blnk) findInflightActionByRef(ctx context.Context, transactionID, actio
 // applyInflightActionToLeg commits or voids a single inflight leg using the
 // deterministic reference derived from actionID, so repeating the same action
 // replays the leg's original child instead of applying it again.
-func (l *Blnk) applyInflightActionToLeg(ctx context.Context, leg *model.Transaction, action string, amount *big.Int, actionID string) (*model.Transaction, error) {
+func (l *Tract) applyInflightActionToLeg(ctx context.Context, leg *model.Transaction, action string, amount *big.Int, actionID string) (*model.Transaction, error) {
 	ref := inflightActionReference(leg.TransactionID, action, actionID)
 	if action == InflightActionVoid {
 		return l.VoidInflightTransactionWithRef(ctx, leg.TransactionID, ref)
@@ -726,7 +726,7 @@ func (l *Blnk) applyInflightActionToLeg(ctx context.Context, leg *model.Transact
 // replayInflightAction returns the first leg's child when an earlier action
 // with actionID already processed every leg under transactionID, and nil when
 // any leg is still pending.
-func (l *Blnk) replayInflightAction(ctx context.Context, transactionID, action string, amount *big.Int, actionID string) (*model.Transaction, error) {
+func (l *Tract) replayInflightAction(ctx context.Context, transactionID, action string, amount *big.Int, actionID string) (*model.Transaction, error) {
 	legs, err := l.collectInflightLegs(ctx, transactionID)
 	if err != nil {
 		return nil, err
@@ -752,7 +752,7 @@ func (l *Blnk) replayInflightAction(ctx context.Context, transactionID, action s
 // retryable is true when at least one leg failed with a transient error (lock
 // contention, fetch failure, not-yet-visible), so the asynq task should retry;
 // already-finalized legs are terminal, skipped, and never block the ack.
-func (l *Blnk) RunInflightActionByParent(ctx context.Context, parentTransactionID, action string, amount *big.Int, actionID string) (retryable bool, err error) {
+func (l *Tract) RunInflightActionByParent(ctx context.Context, parentTransactionID, action string, amount *big.Int, actionID string) (retryable bool, err error) {
 	ctx, span := tracer.Start(ctx, "RunInflightActionByParent")
 	defer span.End()
 
@@ -808,7 +808,7 @@ func (l *Blnk) RunInflightActionByParent(ctx context.Context, parentTransactionI
 // batch_id, there is often no INFLIGHT row for that id itself — only child legs.
 // Sync commit already expands via GetInflightTransactionsByParentID; this
 // pre-check does the same so queued commit does not 404 on a valid parent.
-func (l *Blnk) preValidateInflightAction(ctx context.Context, transactionID, action string, amount *big.Int) (*model.Transaction, error) {
+func (l *Tract) preValidateInflightAction(ctx context.Context, transactionID, action string, amount *big.Int) (*model.Transaction, error) {
 	transaction, err := l.fetchAndValidateInflightTransaction(ctx, transactionID)
 	if err == nil {
 		return l.validateInflightActionAmount(ctx, transaction, action, amount)
@@ -863,7 +863,7 @@ func shouldExpandInflightParent(err error) bool {
 
 // anyInflightLegRemaining reports whether at least one leg still has an
 // uncommitted amount left.
-func (l *Blnk) anyInflightLegRemaining(ctx context.Context, legs []*model.Transaction) (bool, error) {
+func (l *Tract) anyInflightLegRemaining(ctx context.Context, legs []*model.Transaction) (bool, error) {
 	for _, leg := range legs {
 		amountLeft, err := l.calculateRemainingAmount(ctx, leg)
 		if err != nil {
@@ -878,7 +878,7 @@ func (l *Blnk) anyInflightLegRemaining(ctx context.Context, legs []*model.Transa
 
 // validateInflightActionAmount runs the single-transaction amount checks used
 // when the commit/void target is itself an INFLIGHT row.
-func (l *Blnk) validateInflightActionAmount(ctx context.Context, transaction *model.Transaction, action string, amount *big.Int) (*model.Transaction, error) {
+func (l *Tract) validateInflightActionAmount(ctx context.Context, transaction *model.Transaction, action string, amount *big.Int) (*model.Transaction, error) {
 	amountLeft, err := l.calculateRemainingAmount(ctx, transaction)
 	if err != nil {
 		return nil, err
@@ -906,7 +906,7 @@ func (l *Blnk) validateInflightActionAmount(ctx context.Context, transaction *mo
 // with that reference already processed every leg, nothing is queued and the
 // original child is returned with queued unset; reusing it for a different
 // action or amount is a duplicate-reference error.
-func (l *Blnk) QueueInflightAction(ctx context.Context, transactionID string, amount *big.Int, action, reference string) (txn *model.Transaction, queued bool, err error) {
+func (l *Tract) QueueInflightAction(ctx context.Context, transactionID string, amount *big.Int, action, reference string) (txn *model.Transaction, queued bool, err error) {
 	ctx, span := tracer.Start(ctx, "QueueInflightAction")
 	defer span.End()
 
@@ -1027,7 +1027,7 @@ func classifyInflightError(err error) string {
 // retry semantics.
 //
 // Results are returned in the same order as the input.
-func (l *Blnk) BulkInflightUpdate(ctx context.Context, action BulkInflightAction, items []BulkInflightItem, maxWorkers int) ([]BulkInflightOutcome, error) {
+func (l *Tract) BulkInflightUpdate(ctx context.Context, action BulkInflightAction, items []BulkInflightItem, maxWorkers int) ([]BulkInflightOutcome, error) {
 	if len(items) == 0 {
 		return nil, errors.New("transaction_ids cannot be empty")
 	}

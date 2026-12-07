@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/metrics"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/metrics"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 )
 
@@ -35,7 +35,7 @@ const maxBatchesPerTick = 50
 // hot path. It polls for unchained rows and links them in a single DB
 // transaction per batch — modeled on LineageOutboxProcessor.
 type ChainProcessor struct {
-	blnk          *Blnk
+	tract          *Tract
 	pollInterval  time.Duration
 	batchSize     int
 	trailingDelay time.Duration
@@ -47,8 +47,8 @@ type ChainProcessor struct {
 
 // NewChainProcessor builds a ChainProcessor from the HashChain config (with safe
 // fallbacks).
-func NewChainProcessor(blnk *Blnk) *ChainProcessor {
-	hc := blnk.Config().Transaction.HashChain
+func NewChainProcessor(tract *Tract) *ChainProcessor {
+	hc := tract.Config().Transaction.HashChain
 	pollInterval := hc.PollInterval
 	if pollInterval <= 0 {
 		pollInterval = 5 * time.Second
@@ -62,7 +62,7 @@ func NewChainProcessor(blnk *Blnk) *ChainProcessor {
 		trailingDelay = 30 * time.Second
 	}
 	return &ChainProcessor{
-		blnk:          blnk,
+		tract:          tract,
 		pollInterval:  pollInterval,
 		batchSize:     batchSize,
 		trailingDelay: trailingDelay,
@@ -131,7 +131,7 @@ func (p *ChainProcessor) run(ctx context.Context) {
 func (p *ChainProcessor) processTick(ctx context.Context) {
 	cutoff := time.Now().UTC().Add(-p.trailingDelay)
 	for i := 0; i < maxBatchesPerTick; i++ {
-		n, err := p.blnk.datasource.ChainPendingTransactions(ctx, cutoff, p.batchSize)
+		n, err := p.tract.datasource.ChainPendingTransactions(ctx, cutoff, p.batchSize)
 		if err != nil {
 			logrus.WithError(err).Error("hash-chain: failed to seal batch")
 			break
@@ -144,11 +144,11 @@ func (p *ChainProcessor) processTick(ctx context.Context) {
 }
 
 func (p *ChainProcessor) recordMetrics(ctx context.Context, cutoff time.Time) {
-	if state, err := p.blnk.datasource.GetChainState(ctx); err == nil {
+	if state, err := p.tract.datasource.GetChainState(ctx); err == nil {
 		metrics.ChainHeadSeq.Record(ctx, state.LastSeq)
 		metrics.ChainLagSeconds.Record(ctx, time.Since(state.UpdatedAt).Seconds())
 	}
-	if backlog, err := p.blnk.datasource.CountUnchainedTransactions(ctx, cutoff); err == nil {
+	if backlog, err := p.tract.datasource.CountUnchainedTransactions(ctx, cutoff); err == nil {
 		metrics.ChainBacklog.Record(ctx, backlog)
 	}
 }
@@ -168,7 +168,7 @@ type ChainVerifyResult struct {
 // recomputed hash matches the stored chain_hash. It reports the first broken
 // link, or success with the final head. progress (optional) is called with each
 // verified seq.
-func (l *Blnk) VerifyChain(ctx context.Context, progress func(seq int64)) (ChainVerifyResult, error) {
+func (l *Tract) VerifyChain(ctx context.Context, progress func(seq int64)) (ChainVerifyResult, error) {
 	state, err := l.datasource.GetChainState(ctx)
 	if err != nil {
 		return ChainVerifyResult{}, err

@@ -20,9 +20,9 @@ import (
 	"net/http"
 	"strconv"
 
-	apimodel "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	apimodel "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -44,7 +44,7 @@ func (a Api) CreateIdentity(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.CreateIdentity(identity)
+	resp, err := a.tract.CreateIdentity(identity)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenConflict, apierror.ErrIdtValidation), withUpgrade(apierror.ErrGenBadRequest, apierror.ErrIdtValidation))
 		return
@@ -71,7 +71,7 @@ func (a Api) GetIdentity(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.GetIdentity(id)
+	resp, err := a.tract.GetIdentity(id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return
@@ -105,7 +105,7 @@ func (a Api) UpdateIdentity(c *gin.Context) {
 	}
 
 	identity.IdentityID = id
-	err := a.blnk.UpdateIdentity(&identity)
+	err := a.tract.UpdateIdentity(&identity)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return
@@ -131,7 +131,7 @@ func (a Api) DeleteIdentity(c *gin.Context) {
 		return
 	}
 
-	err := a.blnk.DeleteIdentity(id)
+	err := a.tract.DeleteIdentity(id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return
@@ -181,7 +181,7 @@ func (a Api) GetAllIdentities(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.blnk.GetAllIdentitiesWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		resp, err := a.tract.GetAllIdentitiesWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -192,7 +192,7 @@ func (a Api) GetAllIdentities(c *gin.Context) {
 	}
 
 	// Fall back to the legacy method when no filters are present
-	identities, err := a.blnk.GetAllIdentities()
+	identities, err := a.tract.GetAllIdentities()
 	if err != nil {
 		respondError(c, err)
 		return
@@ -228,7 +228,7 @@ func (a Api) FilterIdentities(c *gin.Context) {
 		return
 	}
 
-	resp, count, err := a.blnk.GetAllIdentitiesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
+	resp, count, err := a.tract.GetAllIdentitiesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -265,7 +265,7 @@ func (a Api) TokenizeIdentityField(c *gin.Context) {
 		return
 	}
 
-	err := a.blnk.TokenizeIdentityField(id, field)
+	err := a.tract.TokenizeIdentityField(id, field)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return
@@ -298,7 +298,7 @@ func (a Api) DetokenizeIdentityField(c *gin.Context) {
 		return
 	}
 
-	originalValue, err := a.blnk.DetokenizeIdentityField(id, field)
+	originalValue, err := a.tract.DetokenizeIdentityField(id, field)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return
@@ -335,7 +335,7 @@ func (a Api) TokenizeIdentity(c *gin.Context) {
 		return
 	}
 
-	err := a.blnk.TokenizeIdentity(id, request.Fields)
+	err := a.tract.TokenizeIdentity(id, request.Fields)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return
@@ -369,7 +369,7 @@ func (a Api) DetokenizeIdentity(c *gin.Context) {
 
 	// If no specific fields are provided, detokenize all tokenized fields
 	if len(request.Fields) == 0 {
-		detokenizedFields, err := a.blnk.DetokenizeIdentity(id)
+		detokenizedFields, err := a.tract.DetokenizeIdentity(id)
 		if err != nil {
 			respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 			return
@@ -382,7 +382,7 @@ func (a Api) DetokenizeIdentity(c *gin.Context) {
 	// Detokenize specific fields
 	result := make(map[string]string)
 	for _, field := range request.Fields {
-		value, err := a.blnk.DetokenizeIdentityField(id, field)
+		value, err := a.tract.DetokenizeIdentityField(id, field)
 		if err != nil {
 			respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 			return
@@ -408,7 +408,7 @@ func (a Api) GetTokenizedFields(c *gin.Context) {
 		return
 	}
 
-	identity, err := a.blnk.GetIdentity(id)
+	identity, err := a.tract.GetIdentity(id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
 		return

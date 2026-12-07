@@ -24,7 +24,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
 func legacyTestBalance(t *testing.T, ds Datasource) model.Balance {
@@ -46,7 +46,7 @@ func TestGetMonitors_ToleratesNullPrecision_RealDB(t *testing.T) {
 
 	legacyID := model.GenerateUUIDWithSuffix("mon")
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, description, call_back_url, created_at)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, description, call_back_url, created_at)
 		VALUES ($1, $2, 'balance', '<', 100, 'written before the precision migration', '', NOW())
 	`, legacyID, balance.BalanceID)
 	require.NoError(t, err)
@@ -76,7 +76,7 @@ func TestGetMonitors_ToleratesNullCallbackAndDescription_RealDB(t *testing.T) {
 
 	legacyID := model.GenerateUUIDWithSuffix("mon")
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, created_at)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, created_at)
 		VALUES ($1, $2, 'balance', '>', 500, NOW())
 	`, legacyID, balance.BalanceID)
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestUpdateMonitor_PreservesCallbackURL_RealDB(t *testing.T) {
 
 	var stored string
 	require.NoError(t, ds.Conn.QueryRow(
-		`SELECT call_back_url FROM blnk.balance_monitors WHERE monitor_id = $1`, created.MonitorID).Scan(&stored))
+		`SELECT call_back_url FROM tract.balance_monitors WHERE monitor_id = $1`, created.MonitorID).Scan(&stored))
 	assert.Equal(t, "https://example.com/hook", stored, "an update that cannot carry a callback URL must not clear it")
 }
 

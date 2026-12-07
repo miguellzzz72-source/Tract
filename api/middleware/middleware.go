@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/didip/tollbooth/v7"
 	"github.com/didip/tollbooth/v7/limiter"
 	"github.com/gin-gonic/gin"

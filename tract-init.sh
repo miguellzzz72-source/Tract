@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# Creates blnk.json with docker-compose defaults when missing. Edit blnk.json
+# Creates tract.json with docker-compose defaults when missing. Edit tract.json
 # directly for custom configuration.
 
 set -eu
@@ -22,7 +22,7 @@ set -eu
 export LC_ALL=C
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CONFIG_FILE="${ROOT_DIR}/blnk.json"
+CONFIG_FILE="${ROOT_DIR}/tract.json"
 
 if [ -f "${CONFIG_FILE}" ]; then
     exit 0
@@ -66,10 +66,10 @@ json_escape() {
 
 POSTGRES_USER=${POSTGRES_USER:-postgres}
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
-POSTGRES_DB=${POSTGRES_DB:-blnk}
+POSTGRES_DB=${POSTGRES_DB:-tract}
 
-if [ -n "${BLNK_DATA_SOURCE_DNS:-}" ]; then
-    DATA_SOURCE_DNS=${BLNK_DATA_SOURCE_DNS}
+if [ -n "${TRACT_DATA_SOURCE_DNS:-}" ]; then
+    DATA_SOURCE_DNS=${TRACT_DATA_SOURCE_DNS}
 else
     ENCODED_USER=$(url_encode "${POSTGRES_USER}")
     ENCODED_PASSWORD=$(url_encode "${POSTGRES_PASSWORD}")
@@ -77,7 +77,7 @@ else
     DATA_SOURCE_DNS="postgres://${ENCODED_USER}:${ENCODED_PASSWORD}@postgres:5432/${ENCODED_DB}?sslmode=disable"
 fi
 
-PROJECT_NAME=$(json_escape "${BLNK_PROJECT_NAME:-Blnk}")
+PROJECT_NAME=$(json_escape "${TRACT_PROJECT_NAME:-Tract}")
 DATA_SOURCE_DNS=$(json_escape "${DATA_SOURCE_DNS}")
 
 # The generated file contains the database password; keep it private from creation.
@@ -98,4 +98,4 @@ cat > "${CONFIG_FILE}" <<EOF
 EOF
 
 echo "Created ${CONFIG_FILE} from the compose environment."
-echo "Edit ${CONFIG_FILE} to customize your Blnk configuration."
+echo "Edit ${CONFIG_FILE} to customize your Tract configuration."

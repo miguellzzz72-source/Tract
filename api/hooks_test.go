@@ -22,11 +22,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/hooks"
-	"github.com/blnkfinance/blnk/internal/request"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/hooks"
+	"github.com/tractfinance/tract/internal/request"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
@@ -40,7 +40,7 @@ func setupHookRouter(t *testing.T, isMaster bool) *gin.Engine {
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {
@@ -52,12 +52,12 @@ func setupHookRouter(t *testing.T, isMaster bool) *gin.Engine {
 		t.Fatalf("Failed to setup router: %v", err)
 	}
 
-	newBlnk, err := blnk.NewBlnk(db)
+	newTract, err := tract.NewTract(db)
 	if err != nil {
 		t.Fatalf("Failed to setup router: %v", err)
 	}
 
-	apiInstance := NewAPI(newBlnk)
+	apiInstance := NewAPI(newTract)
 	apiInstance.router.Use(func(c *gin.Context) {
 		c.Set("isMasterKey", isMaster)
 		c.Next()

@@ -20,12 +20,12 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/internal/tokenization"
+	"github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/apierror"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/internal/tokenization"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 )
@@ -37,8 +37,8 @@ import (
 // renamed to error — at the next major release.
 //
 // The code catalog and its stability guarantee are published at
-// https://docs.blnkfinance.com/advanced/error-codes (source:
-// blnkfinance/blnk-docs, advanced/error-codes.mdx). error_detail.code is the
+// https://docs.tractfinance.com/advanced/error-codes (source:
+// tractfinance/tract-docs, advanced/error-codes.mdx). error_detail.code is the
 // stable field clients branch on; error, errors and error_detail.message are
 // for display and may change between releases.
 
@@ -49,7 +49,7 @@ const errorDetailKey = "error_detail"
 const sanitizedInternalMessage = "internal server error"
 
 // sanitizeBindError rewrites a request-decoding error into a message about
-// the request, rather than about Blnk's internals.
+// the request, rather than about Tract's internals.
 //
 // encoding/json and math/big report decode failures in terms of Go types.
 // A precise_amount sent as a JSON string, for example, surfaces verbatim as:
@@ -198,9 +198,9 @@ func classifySentinel(err error) (apierror.ErrorCode, bool) {
 		return apierror.ErrGenResourceLocked, true
 	case errors.Is(err, model2.ErrPrecisionMustBeInteger):
 		return apierror.ErrTxnPrecisionNotInteger, true
-	case errors.Is(err, blnk.ErrEntityNotFound):
+	case errors.Is(err, tract.ErrEntityNotFound):
 		return apierror.ErrMetaEntityNotFound, true
-	case errors.Is(err, blnk.ErrQueueBackpressure):
+	case errors.Is(err, tract.ErrQueueBackpressure):
 		return apierror.ErrQueueBackpressure, true
 	case errors.Is(err, sql.ErrNoRows):
 		return apierror.ErrGenNotFound, true

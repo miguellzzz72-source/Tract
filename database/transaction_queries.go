@@ -22,8 +22,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
@@ -39,7 +39,7 @@ func (d Datasource) GetTransaction(ctx context.Context, id string) (*model.Trans
 	// Execute the SQL query to retrieve the transaction by its ID
 	row := d.Conn.QueryRowContext(ctx, `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, created_at, meta_data, parent_transaction, hash, effective_date
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE transaction_id = $1
 	`, id)
 
@@ -102,7 +102,7 @@ func (d Datasource) IsParentTransactionVoid(ctx context.Context, parentID string
 	err := d.Conn.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1
-			FROM blnk.transactions
+			FROM tract.transactions
 			WHERE parent_transaction = $1
 			AND status = 'VOID'
 		)
@@ -139,7 +139,7 @@ func (d Datasource) TransactionExistsByRef(ctx context.Context, reference string
 
 	// Execute the SQL query to check if the transaction exists by reference
 	err := d.Conn.QueryRowContext(ctx, `
-		SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)
+		SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)
 	`, reference).Scan(&exists)
 	// Handle errors from the query
 	if err != nil {
@@ -169,7 +169,7 @@ func (d Datasource) GetExistingTransactionReferences(ctx context.Context, refere
 
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT reference
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE reference = ANY($1)
 	`, pq.Array(references))
 	if err != nil {
@@ -219,7 +219,7 @@ func (d Datasource) GetTransactionByRef(ctx context.Context, reference string) (
 	// Query the transaction by reference
 	row := d.Conn.QueryRowContext(ctx, `
 		SELECT transaction_id, source, reference, amount, precise_amount, currency, destination, description, status, created_at, meta_data, parent_transaction, effective_date
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE reference = $1
 	`, reference)
 
@@ -275,7 +275,7 @@ func (d Datasource) GetAllTransactions(ctx context.Context, limit, offset int) (
 	// Execute the query to retrieve all transactions
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, parent_transaction
-		FROM blnk.transactions
+		FROM tract.transactions
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`, limit, offset)

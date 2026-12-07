@@ -23,7 +23,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract/internal/apierror"
 )
 
 // TestErrorDetailPayloads exercises the standard dual error payload across

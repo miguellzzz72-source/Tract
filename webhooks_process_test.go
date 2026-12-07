@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -33,7 +33,7 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -109,7 +109,7 @@ func TestProcessWebhook_DeliversSignedPayload(t *testing.T) {
 		"X-Custom-Tenant": "tenant-42",
 	})
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -149,8 +149,8 @@ func TestProcessWebhook_DeliversSignedPayload(t *testing.T) {
 	assert.Equal(t, 150.25, data["amount"])
 
 	// Timestamp header must be a unix timestamp from the delivery window.
-	tsHeader := req.headers.Get("X-Blnk-Timestamp")
-	require.NotEmpty(t, tsHeader, "X-Blnk-Timestamp must be set")
+	tsHeader := req.headers.Get("X-Tract-Timestamp")
+	require.NotEmpty(t, tsHeader, "X-Tract-Timestamp must be set")
 	ts, err := strconv.ParseInt(tsHeader, 10, 64)
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, ts, before)
@@ -158,8 +158,8 @@ func TestProcessWebhook_DeliversSignedPayload(t *testing.T) {
 
 	// Signature must be HMAC-SHA256(secret, timestamp + "." + body) hex-encoded,
 	// recomputable by the receiver from what it was given.
-	sigHeader := req.headers.Get("X-Blnk-Signature")
-	require.NotEmpty(t, sigHeader, "X-Blnk-Signature must be set")
+	sigHeader := req.headers.Get("X-Tract-Signature")
+	require.NotEmpty(t, sigHeader, "X-Tract-Signature must be set")
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(tsHeader + "." + string(req.body)))
 	expectedSig := hex.EncodeToString(mac.Sum(nil))
@@ -171,7 +171,7 @@ func TestProcessWebhook_MalformedTaskPayloadReturnsError(t *testing.T) {
 	defer server.Close()
 	storeWebhookTestConfig(server.URL, "secret", nil)
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -183,7 +183,7 @@ func TestProcessWebhook_MalformedTaskPayloadReturnsError(t *testing.T) {
 func TestProcessWebhook_NoURLConfiguredIsNoOp(t *testing.T) {
 	storeWebhookTestConfig("", "secret", nil)
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -201,7 +201,7 @@ func TestProcessWebhook_ConnectionRefusedReturnsError(t *testing.T) {
 
 	storeWebhookTestConfig(deadURL, "secret", nil)
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -221,7 +221,7 @@ func TestProcessWebhook_Non2xxTriggersRetry(t *testing.T) {
 	defer server.Close()
 	storeWebhookTestConfig(server.URL, "secret", nil)
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -242,7 +242,7 @@ func TestSendWebhook_EnqueuesTaskWithPayloadOnConfiguredQueue(t *testing.T) {
 		_ = inspector.DeleteQueue(queueName, true)
 	})
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -279,7 +279,7 @@ func TestSendWebhook_NoURLConfiguredSkipsEnqueue(t *testing.T) {
 		_ = inspector.DeleteQueue(queueName, true)
 	})
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -300,7 +300,7 @@ func TestSendWebhook_UnmarshalablePayloadReturnsError(t *testing.T) {
 		_ = inspector.DeleteQueue(queueName, true)
 	})
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -323,7 +323,7 @@ func TestProcessWebhook_NoSignatureHeadersWithEmptySecret(t *testing.T) {
 	defer server.Close()
 	storeWebhookTestConfig(server.URL, "", nil)
 
-	b, err := NewBlnk(nil)
+	b, err := NewTract(nil)
 	require.NoError(t, err)
 	defer func() { _ = b.Close() }()
 
@@ -333,6 +333,6 @@ func TestProcessWebhook_NoSignatureHeadersWithEmptySecret(t *testing.T) {
 
 	reqs := received()
 	require.Len(t, reqs, 1)
-	assert.Empty(t, reqs[0].headers.Get("X-Blnk-Signature"), "no signature header may be sent without a configured secret")
-	assert.Empty(t, reqs[0].headers.Get("X-Blnk-Timestamp"), "no timestamp header may be sent without a configured secret")
+	assert.Empty(t, reqs[0].headers.Get("X-Tract-Signature"), "no signature header may be sent without a configured secret")
+	assert.Empty(t, reqs[0].headers.Get("X-Tract-Timestamp"), "no timestamp header may be sent without a configured secret")
 }

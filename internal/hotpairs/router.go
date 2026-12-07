@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/model"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 )
 

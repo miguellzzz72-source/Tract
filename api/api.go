@@ -23,17 +23,17 @@ import (
 	"github.com/typesense/typesense-go/typesense/api"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/api/middleware"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/api/middleware"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 )
 
 // Api represents the API structure for handling requests.
 type Api struct {
-	blnk   *blnk.Blnk
+	tract   *tract.Tract
 	router *gin.Engine
 	auth   *middleware.AuthMiddleware
 }
@@ -150,14 +150,14 @@ func (a Api) Router() *gin.Engine {
 	return a.router
 }
 
-// NewAPI creates a new Api instance with the provided Blnk service and sets up the router.
+// NewAPI creates a new Api instance with the provided Tract service and sets up the router.
 //
 // Parameters:
-// - b: The Blnk service used to interact with business logic.
+// - b: The Tract service used to interact with business logic.
 //
 // Returns:
 // - *Api: A new instance of the Api with the configured router.
-func NewAPI(b *blnk.Blnk) *Api {
+func NewAPI(b *tract.Tract) *Api {
 	gin.SetMode(gin.ReleaseMode)
 	conf, err := config.Fetch()
 	if err != nil {
@@ -172,7 +172,7 @@ func NewAPI(b *blnk.Blnk) *Api {
 	auth := middleware.NewAuthMiddleware(b)
 	r.Use(middleware.RateLimitMiddleware(conf))
 	r.Use(middleware.SecurityHeaders())
-	r.Use(otelgin.Middleware("BLNK",
+	r.Use(otelgin.Middleware("TRACT",
 		otelgin.WithFilter(func(r *http.Request) bool {
 			// Exclude high-frequency operational endpoints from tracing
 			// to avoid polluting the trace feed with noise.
@@ -184,7 +184,7 @@ func NewAPI(b *blnk.Blnk) *Api {
 		c.JSON(200, "server running...")
 	})
 
-	return &Api{blnk: b, router: r, auth: auth}
+	return &Api{tract: b, router: r, auth: auth}
 }
 
 func logrusAccessLogger() gin.HandlerFunc {
@@ -244,7 +244,7 @@ func (a Api) Search(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.Search(collection, &query)
+	resp, err := a.tract.Search(collection, &query)
 	if err != nil {
 		respondError(c, err, withDefault(apierror.ErrSrchQueryInvalid))
 		return
@@ -270,7 +270,7 @@ func (a Api) MultiSearch(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.MultiSearch(&searchRequests)
+	resp, err := a.tract.MultiSearch(&searchRequests)
 	if err != nil {
 		respondError(c, err, withDefault(apierror.ErrSrchQueryInvalid))
 		return

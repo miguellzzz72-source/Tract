@@ -24,14 +24,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/filter"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/filter"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const defaultRealTestDSN = "postgres://postgres:@localhost:5432/blnk?sslmode=disable"
+const defaultRealTestDSN = "postgres://postgres:@localhost:5432/tract?sslmode=disable"
 
 // openRealTestDB opens a direct connection to the shared test Postgres
 // instance and wraps it in a Datasource. It bypasses the package singleton in
@@ -162,7 +162,7 @@ func TestGetAllLedgersWithFilterAndOptions_RealDB(t *testing.T) {
 		probes := []string{
 			"' OR '1'='1",
 			nameA + "' OR '1'='1",
-			"'; DROP TABLE blnk.ledgers; --",
+			"'; DROP TABLE tract.ledgers; --",
 		}
 		for _, probe := range probes {
 			ledgers, _, err := ds.GetAllLedgersWithFilterAndOptions(ctx, eqFilter("name", probe), nil, 100, 0)
@@ -171,19 +171,19 @@ func TestGetAllLedgersWithFilterAndOptions_RealDB(t *testing.T) {
 		}
 		// The table must still exist after the probes.
 		var n int
-		require.NoError(t, ds.Conn.QueryRow("SELECT COUNT(*) FROM blnk.ledgers WHERE name = $1", nameA).Scan(&n))
+		require.NoError(t, ds.Conn.QueryRow("SELECT COUNT(*) FROM tract.ledgers WHERE name = $1", nameA).Scan(&n))
 		assert.Equal(t, 1, n)
 	})
 
 	t.Run("hostile filter field is rejected with bad request", func(t *testing.T) {
-		_, _, err := ds.GetAllLedgersWithFilterAndOptions(ctx, eqFilter("name; DROP TABLE blnk.ledgers", "x"), nil, 100, 0)
+		_, _, err := ds.GetAllLedgersWithFilterAndOptions(ctx, eqFilter("name; DROP TABLE tract.ledgers", "x"), nil, 100, 0)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "Invalid filter")
 	})
 
 	t.Run("hostile sort_by is rejected with bad request", func(t *testing.T) {
 		_, _, err := ds.GetAllLedgersWithFilterAndOptions(ctx, likeMarker,
-			&filter.QueryOptions{SortBy: "name; DROP TABLE blnk.ledgers--"}, 100, 0)
+			&filter.QueryOptions{SortBy: "name; DROP TABLE tract.ledgers--"}, 100, 0)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "Invalid sort_by")
 	})
@@ -440,7 +440,7 @@ func TestGetAllAccountsWithFilterAndOptions_RealDB(t *testing.T) {
 
 	t.Run("hostile sort_by rejected", func(t *testing.T) {
 		_, _, err := ds.GetAllAccountsWithFilterAndOptions(ctx, likeMarker,
-			&filter.QueryOptions{SortBy: "name'; DROP TABLE blnk.accounts; --"}, 100, 0)
+			&filter.QueryOptions{SortBy: "name'; DROP TABLE tract.accounts; --"}, 100, 0)
 		require.Error(t, err)
 	})
 
@@ -564,7 +564,7 @@ func TestGetAllIdentitiesWithFilterAndOptions_RealDB(t *testing.T) {
 
 	t.Run("hostile field rejected", func(t *testing.T) {
 		_, _, err := ds.GetAllIdentitiesWithFilterAndOptions(ctx,
-			eqFilter("first_name; DROP TABLE blnk.identity", "x"), nil, 100, 0)
+			eqFilter("first_name; DROP TABLE tract.identity", "x"), nil, 100, 0)
 		require.Error(t, err)
 	})
 
@@ -634,7 +634,7 @@ func insertTestTransaction(t *testing.T, ds Datasource, txnID, source, destinati
 	amount float64, preciseAmount int64, currency, status string, createdAt time.Time, metaJSON string) {
 	t.Helper()
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.transactions
+		INSERT INTO tract.transactions
 			(transaction_id, source, destination, reference, amount, precise_amount, precision, currency, status, description, hash, created_at, meta_data)
 		VALUES ($1, $2, $3, $4, $5, $6, 100, $7, $8, 'coverage fixture', 'cov-hash', $9, $10::jsonb)
 	`, txnID, source, destination, reference, amount, preciseAmount, currency, status, createdAt.UTC(), metaJSON)
@@ -797,13 +797,13 @@ func TestGetAllTransactionsWithFilterAndOptions_RealDB(t *testing.T) {
 
 	t.Run("injection probe via reference is parameterized and harmless", func(t *testing.T) {
 		txns, _, err := ds.GetAllTransactionsWithFilterAndOptions(ctx,
-			eqFilter("reference", "'; DROP TABLE blnk.transactions; --"), nil, 100, 0)
+			eqFilter("reference", "'; DROP TABLE tract.transactions; --"), nil, 100, 0)
 		require.NoError(t, err)
 		assert.Empty(t, txns)
 
 		var n int
 		require.NoError(t, ds.Conn.QueryRow(
-			"SELECT COUNT(*) FROM blnk.transactions WHERE transaction_id = $1", tx1).Scan(&n))
+			"SELECT COUNT(*) FROM tract.transactions WHERE transaction_id = $1", tx1).Scan(&n))
 		assert.Equal(t, 1, n, "transactions table must survive the injection probe")
 	})
 

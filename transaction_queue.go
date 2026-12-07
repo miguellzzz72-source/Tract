@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,15 +22,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/internal/notification"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/internal/notification"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func (l *Blnk) prepareTransactionForQueue(ctx context.Context, transaction *model.Transaction) (*model.Transaction, error) {
+func (l *Tract) prepareTransactionForQueue(ctx context.Context, transaction *model.Transaction) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "PrepareTransactionForQueue")
 	defer span.End()
 
@@ -66,7 +66,7 @@ func (l *Blnk) prepareTransactionForQueue(ctx context.Context, transaction *mode
 // Returns:
 // - *model.Transaction: A pointer to the queued Transaction model.
 // - error: An error if the transaction could not be queued.
-func (l *Blnk) QueueTransaction(ctx context.Context, transaction *model.Transaction) (*model.Transaction, error) {
+func (l *Tract) QueueTransaction(ctx context.Context, transaction *model.Transaction) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "QueueTransaction")
 	defer span.End()
 
@@ -159,7 +159,7 @@ func (l *Blnk) QueueTransaction(ctx context.Context, transaction *model.Transact
 // persistAndEnqueue saves a queued transaction (or its split legs) as QUEUED,
 // then enqueues it. It returns only after the save, so if the process dies or
 // the enqueue fails, queue recovery still finds the row.
-func (l *Blnk) persistAndEnqueue(ctx context.Context, transaction *model.Transaction, splitTxns []*model.Transaction, originalTxnID, originalRef string) error {
+func (l *Tract) persistAndEnqueue(ctx context.Context, transaction *model.Transaction, splitTxns []*model.Transaction, originalTxnID, originalRef string) error {
 	ctx, span := tracer.Start(ctx, "PersistAndEnqueueTransaction")
 	defer span.End()
 
@@ -242,7 +242,7 @@ func cloneTransactions(txns []*model.Transaction) []*model.Transaction {
 // Returns:
 // - []*model.Transaction: A slice of split transactions, or empty if no split is needed.
 // - error: An error if the transaction splitting fails.
-func (l *Blnk) handleSplitTransactions(ctx context.Context, transaction *model.Transaction) ([]*model.Transaction, error) {
+func (l *Tract) handleSplitTransactions(ctx context.Context, transaction *model.Transaction) ([]*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "HandleSplitTransactions")
 	defer span.End()
 
@@ -266,7 +266,7 @@ func (l *Blnk) handleSplitTransactions(ctx context.Context, transaction *model.T
 // Returns:
 // - []*model.Transaction: A slice of processed transactions ready for queueing.
 // - error: An error if the processing fails.
-func (l *Blnk) processTxns(ctx context.Context, originalTxn *model.Transaction, splitTxns []*model.Transaction, originalTxnID, originalRef string) ([]*model.Transaction, error) {
+func (l *Tract) processTxns(ctx context.Context, originalTxn *model.Transaction, splitTxns []*model.Transaction, originalTxnID, originalRef string) ([]*model.Transaction, error) {
 	if originalTxn.SkipQueue {
 		if len(splitTxns) == 0 {
 			recorded, err := l.RecordTransaction(ctx, originalTxn)
@@ -306,7 +306,7 @@ func (l *Blnk) processTxns(ctx context.Context, originalTxn *model.Transaction, 
 // Returns:
 // - []*model.Transaction: A slice containing the processed transaction ready for queueing.
 // - error: An error if the transaction processing fails.
-func (l *Blnk) processSingleTransaction(ctx context.Context, transaction *model.Transaction, originalRef string) ([]*model.Transaction, error) {
+func (l *Tract) processSingleTransaction(ctx context.Context, transaction *model.Transaction, originalRef string) ([]*model.Transaction, error) {
 	if len(transaction.Sources) == 0 && len(transaction.Destinations) == 0 {
 		preparedTxn, err := l.prepareTransactionForQueue(ctx, transaction)
 		if err != nil {
@@ -336,7 +336,7 @@ func (l *Blnk) processSingleTransaction(ctx context.Context, transaction *model.
 // Returns:
 // - []*model.Transaction: A slice of processed transactions ready for queueing.
 // - error: An error if any transaction processing fails.
-func (l *Blnk) processSplitTransactions(ctx context.Context, transactions []*model.Transaction, originalTxnID, originalRef string) ([]*model.Transaction, error) {
+func (l *Tract) processSplitTransactions(ctx context.Context, transactions []*model.Transaction, originalTxnID, originalRef string) ([]*model.Transaction, error) {
 	queueTransactions := make([]*model.Transaction, len(transactions))
 	updateSplitTransactions(transactions, originalTxnID, originalRef)
 

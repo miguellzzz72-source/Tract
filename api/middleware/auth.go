@@ -24,15 +24,15 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/apierror"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 )
 
 const (
-	KeyHeader = "X-Blnk-Key"
+	KeyHeader = "X-Tract-Key"
 )
 
 // abortWithCode writes the standard dual error payload (legacy flat "error"
@@ -82,20 +82,20 @@ func isReadQueryPath(path string) bool {
 }
 
 // AuthMiddleware handles authentication and authorization for API routes.
-// It supports both master key and API key authentication using the X-Blnk-Key header.
+// It supports both master key and API key authentication using the X-Tract-Key header.
 type AuthMiddleware struct {
-	service *blnk.Blnk
+	service *tract.Tract
 }
 
 // NewAuthMiddleware creates a new instance of AuthMiddleware.
 //
 // Parameters:
-// - blnk: The Blnk service used to validate API keys.
+// - tract: The Tract service used to validate API keys.
 //
 // Returns:
 // - *AuthMiddleware: A new instance of the authentication middleware.
-func NewAuthMiddleware(blnk *blnk.Blnk) *AuthMiddleware {
-	return &AuthMiddleware{service: blnk}
+func NewAuthMiddleware(tract *tract.Tract) *AuthMiddleware {
+	return &AuthMiddleware{service: tract}
 }
 
 // getResourceFromPath determines the resource type from the URL path.
@@ -183,7 +183,7 @@ func injectAPIKeyToMetadata(c *gin.Context, apiKeyID string) error {
 	}
 
 	// Add the API key ID to meta_data
-	metaData["BLNK_GENERATED_BY"] = apiKeyID
+	metaData["TRACT_GENERATED_BY"] = apiKeyID
 
 	// Update the meta_data in the body
 	bodyMap["meta_data"] = metaData
@@ -204,7 +204,7 @@ func injectAPIKeyToMetadata(c *gin.Context, apiKeyID string) error {
 }
 
 // Authenticate returns a middleware function that handles authentication and authorization for all routes.
-// It checks for the X-Blnk-Key header and validates it against either the master key or API keys.
+// It checks for the X-Tract-Key header and validates it against either the master key or API keys.
 // For API keys, it verifies the key's validity and checks permissions based on the resource and HTTP method.
 // For POST requests with API keys, it injects the API key ID into the metadata of the request body.
 //
@@ -229,7 +229,7 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 			return
 		}
 
-		// Skip X-Blnk-Key auth for metrics endpoint, it uses its own bearer token auth
+		// Skip X-Tract-Key auth for metrics endpoint, it uses its own bearer token auth
 		if c.Request != nil && c.Request.URL != nil && c.Request.URL.Path == "/metrics" {
 			c.Next()
 			return
@@ -245,7 +245,7 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 
 		key := extractKey(c)
 		if key == "" {
-			abortWithCode(c, apierror.ErrAuthMissingAPIKey, "Authentication required. Use X-Blnk-Key header")
+			abortWithCode(c, apierror.ErrAuthMissingAPIKey, "Authentication required. Use X-Tract-Key header")
 			return
 		}
 
@@ -311,7 +311,7 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 	}
 }
 
-// extractKey retrieves the authentication key from the X-Blnk-Key header.
+// extractKey retrieves the authentication key from the X-Tract-Key header.
 //
 // Parameters:
 // - c: The Gin context containing the request headers.

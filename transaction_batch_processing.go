@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,12 +22,12 @@ import (
 	"math/big"
 	"sync"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 )
 
-func (l *Blnk) GetRefundableTransactionsByParentID(ctx context.Context, parentTransactionID string, batchSize int, offset int64) ([]*model.Transaction, error) {
+func (l *Tract) GetRefundableTransactionsByParentID(ctx context.Context, parentTransactionID string, batchSize int, offset int64) ([]*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "GetRefundableTransactionsByParentID")
 	defer span.End()
 
@@ -56,7 +56,7 @@ func (l *Blnk) GetRefundableTransactionsByParentID(ctx context.Context, parentTr
 // Returns:
 // - []*model.Transaction: A slice of pointers to the processed Transaction models.
 // - error: An error if the transactions could not be processed.
-func (l *Blnk) ProcessTransactionInBatches(ctx context.Context, parentTransactionID string, amount *big.Int, maxWorkers int, streamMode bool, gt getTxns, tw transactionWorker) ([]*model.Transaction, error) {
+func (l *Tract) ProcessTransactionInBatches(ctx context.Context, parentTransactionID string, amount *big.Int, maxWorkers int, streamMode bool, gt getTxns, tw transactionWorker) ([]*model.Transaction, error) {
 	// Start a tracing span
 	ctx, span := tracer.Start(ctx, "ProcessTransactionInBatches")
 	defer span.End()

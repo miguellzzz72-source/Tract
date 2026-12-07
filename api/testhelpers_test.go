@@ -26,11 +26,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -38,8 +38,8 @@ import (
 
 // setupRouterWithConfig builds a router like setupRouter but lets the caller
 // adjust the mock configuration (e.g. TokenizationSecret, BackupDir, TypeSense)
-// before the Blnk instance is created.
-func setupRouterWithConfig(t *testing.T, mutate func(*config.Configuration)) (*gin.Engine, *blnk.Blnk, *config.Configuration) {
+// before the Tract instance is created.
+func setupRouterWithConfig(t *testing.T, mutate func(*config.Configuration)) (*gin.Engine, *tract.Tract, *config.Configuration) {
 	t.Helper()
 
 	cfg := &config.Configuration{
@@ -48,7 +48,7 @@ func setupRouterWithConfig(t *testing.T, mutate func(*config.Configuration)) (*g
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 	}
 	if mutate != nil {
 		mutate(cfg)
@@ -61,15 +61,15 @@ func setupRouterWithConfig(t *testing.T, mutate func(*config.Configuration)) (*g
 	db, err := database.NewDataSource(cnf)
 	require.NoError(t, err, "failed to create datasource")
 
-	newBlnk, err := blnk.NewBlnk(db)
-	require.NoError(t, err, "failed to create blnk instance")
+	newTract, err := tract.NewTract(db)
+	require.NoError(t, err, "failed to create tract instance")
 
-	return NewAPI(newBlnk).Router(), newBlnk, cnf
+	return NewAPI(newTract).Router(), newTract, cnf
 }
 
 // setupAuthedRouter builds a router whose requests carry the given API-key
 // principal context, mirroring what the auth middleware sets in secure mode.
-func setupAuthedRouter(t *testing.T, isMaster bool, principal *model.APIKey) (*gin.Engine, *blnk.Blnk) {
+func setupAuthedRouter(t *testing.T, isMaster bool, principal *model.APIKey) (*gin.Engine, *tract.Tract) {
 	t.Helper()
 
 	config.MockConfig(&config.Configuration{
@@ -78,7 +78,7 @@ func setupAuthedRouter(t *testing.T, isMaster bool, principal *model.APIKey) (*g
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 	})
 	cnf, err := config.Fetch()
 	require.NoError(t, err)
@@ -86,10 +86,10 @@ func setupAuthedRouter(t *testing.T, isMaster bool, principal *model.APIKey) (*g
 	db, err := database.NewDataSource(cnf)
 	require.NoError(t, err)
 
-	newBlnk, err := blnk.NewBlnk(db)
+	newTract, err := tract.NewTract(db)
 	require.NoError(t, err)
 
-	apiInstance := NewAPI(newBlnk)
+	apiInstance := NewAPI(newTract)
 	apiInstance.router.Use(func(c *gin.Context) {
 		c.Set("isMasterKey", isMaster)
 		if principal != nil {
@@ -98,7 +98,7 @@ func setupAuthedRouter(t *testing.T, isMaster bool, principal *model.APIKey) (*g
 		c.Next()
 	})
 
-	return apiInstance.Router(), newBlnk
+	return apiInstance.Router(), newTract
 }
 
 type balanceFixtureOpts struct {
@@ -109,7 +109,7 @@ type balanceFixtureOpts struct {
 // createTestBalanceWithLedger creates a ledger and a balance through the
 // service layer. Indicator and lineage tracking are only settable here, not
 // via the public create-balance API model.
-func createTestBalanceWithLedger(t *testing.T, b *blnk.Blnk, currency string, opts *balanceFixtureOpts) *model.Balance {
+func createTestBalanceWithLedger(t *testing.T, b *tract.Tract, currency string, opts *balanceFixtureOpts) *model.Balance {
 	t.Helper()
 
 	ledger, err := b.CreateLedger(model.Ledger{Name: gofakeit.Name()})
@@ -138,7 +138,7 @@ func createTestBalanceWithLedger(t *testing.T, b *blnk.Blnk, currency string, op
 
 // createTestIdentity creates an identity through the service layer with
 // realistic tokenizable fields.
-func createTestIdentity(t *testing.T, b *blnk.Blnk) *model.Identity {
+func createTestIdentity(t *testing.T, b *tract.Tract) *model.Identity {
 	t.Helper()
 
 	identity, err := b.CreateIdentity(model.Identity{
@@ -177,7 +177,7 @@ func backdateTransaction(t *testing.T, cnf *config.Configuration, transactionID 
 	// (GetStuckQueuedTransactions uses time.Now().UTC()), so anchor the
 	// backdated value to UTC regardless of the server timezone.
 	_, err = conn.ExecContext(ctx,
-		"UPDATE blnk.transactions SET created_at = (NOW() AT TIME ZONE 'UTC') - $1::interval WHERE transaction_id = $2",
+		"UPDATE tract.transactions SET created_at = (NOW() AT TIME ZONE 'UTC') - $1::interval WHERE transaction_id = $2",
 		age.String(), transactionID,
 	)
 
@@ -190,9 +190,9 @@ func backdateTransaction(t *testing.T, cnf *config.Configuration, transactionID 
 func skipWithoutTypesense(t *testing.T) string {
 	t.Helper()
 
-	dns := os.Getenv("BLNK_TYPESENSE_DNS")
+	dns := os.Getenv("TRACT_TYPESENSE_DNS")
 	if dns == "" {
-		t.Skip("BLNK_TYPESENSE_DNS not set; skipping Typesense-dependent test")
+		t.Skip("TRACT_TYPESENSE_DNS not set; skipping Typesense-dependent test")
 	}
 	return dns
 }

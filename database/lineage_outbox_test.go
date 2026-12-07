@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,7 +39,7 @@ import (
 func quiesceOutbox(t *testing.T, ds Datasource, markerPrefix string) {
 	t.Helper()
 	_, err := ds.Conn.Exec(`
-		UPDATE blnk.lineage_outbox
+		UPDATE tract.lineage_outbox
 		SET locked_until = NOW() + interval '1 hour'
 		WHERE status = 'pending'
 		  AND (locked_until IS NULL OR locked_until < NOW())
@@ -49,7 +49,7 @@ func quiesceOutbox(t *testing.T, ds Datasource, markerPrefix string) {
 
 	t.Cleanup(func() {
 		_, err := ds.Conn.Exec(`
-			UPDATE blnk.lineage_outbox
+			UPDATE tract.lineage_outbox
 			SET status = 'completed', processed_at = NOW()
 			WHERE transaction_id LIKE $1
 			  AND status IN ('pending', 'processing')
@@ -278,7 +278,7 @@ func TestClaimPendingOutboxEntries_RealDB(t *testing.T) {
 			// unreliable across timezones.
 			var lockInFuture bool
 			require.NoError(t, ds.Conn.QueryRow(
-				"SELECT locked_until > NOW() FROM blnk.lineage_outbox WHERE id = $1", e.ID).Scan(&lockInFuture))
+				"SELECT locked_until > NOW() FROM tract.lineage_outbox WHERE id = $1", e.ID).Scan(&lockInFuture))
 			assert.True(t, lockInFuture, "locked_until must be in the future for %s", e.TransactionID)
 		}
 	})
@@ -336,7 +336,7 @@ func TestClaimPendingOutboxEntries_RealDB(t *testing.T) {
 		entry := newOutboxEntry(markerPrefix)
 		entry.MaxAttempts = 2
 		require.NoError(t, ds.InsertLineageOutbox(ctx, entry))
-		_, err := ds.Conn.Exec("UPDATE blnk.lineage_outbox SET attempts = max_attempts WHERE id = $1", entry.ID)
+		_, err := ds.Conn.Exec("UPDATE tract.lineage_outbox SET attempts = max_attempts WHERE id = $1", entry.ID)
 		require.NoError(t, err)
 
 		claimed, err := ds.ClaimPendingOutboxEntries(ctx, 500, 5*time.Minute)
@@ -380,7 +380,7 @@ func TestClaimPendingOutboxEntries_RealDB(t *testing.T) {
 		// database clock to avoid timezone skew) but the status stays
 		// 'processing' because MarkOutboxFailed/Completed never ran.
 		_, err = ds.Conn.Exec(
-			"UPDATE blnk.lineage_outbox SET locked_until = NOW() - interval '1 minute' WHERE id = $1", entry.ID)
+			"UPDATE tract.lineage_outbox SET locked_until = NOW() - interval '1 minute' WHERE id = $1", entry.ID)
 		require.NoError(t, err)
 
 		got, err := ds.GetOutboxByTransactionID(ctx, entry.TransactionID)
@@ -388,7 +388,7 @@ func TestClaimPendingOutboxEntries_RealDB(t *testing.T) {
 		require.Equal(t, model.OutboxStatusProcessing, got.Status)
 		var lockExpired bool
 		require.NoError(t, ds.Conn.QueryRow(
-			"SELECT locked_until < NOW() FROM blnk.lineage_outbox WHERE id = $1", entry.ID).Scan(&lockExpired))
+			"SELECT locked_until < NOW() FROM tract.lineage_outbox WHERE id = $1", entry.ID).Scan(&lockExpired))
 		require.True(t, lockExpired, "lock must already be expired on the database clock")
 
 		reclaimed, err := ds.ClaimPendingOutboxEntries(ctx, 500, 5*time.Minute)

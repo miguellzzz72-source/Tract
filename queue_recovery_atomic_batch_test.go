@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
@@ -47,7 +47,7 @@ type lostAtomicBulk struct {
 // queueLostAtomicBulk queues an atomic bulk request paying the amounts from a
 // source that holds 100, then drops the items' tasks. Tasks and rows are in
 // request order.
-func queueLostAtomicBulk(t *testing.T, b *Blnk, ds database.IDataSource, runAsync bool, amounts ...float64) *lostAtomicBulk {
+func queueLostAtomicBulk(t *testing.T, b *Tract, ds database.IDataSource, runAsync bool, amounts ...float64) *lostAtomicBulk {
 	t.Helper()
 	ctx := context.Background()
 
@@ -137,7 +137,7 @@ func balanceOf(t *testing.T, ds database.IDataSource, id string) string {
 // A stuck item of an atomic batch that has already failed is rejected by
 // recovery, not applied after the batch was rolled back and reported.
 func TestRecovery_StuckItemOfFailedAtomicBatchIsRejected(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	ctx := context.Background()
 	bulk := queueLostAtomicBulk(t, b, ds, false, 50, 500)
 
@@ -159,7 +159,7 @@ func TestRecovery_StuckItemOfFailedAtomicBatchIsRejected(t *testing.T) {
 // When recovery lands the last item of an async atomic batch, the batch is
 // reported applied, as when the worker lands it.
 func TestRecovery_LastItemOfAsyncAtomicBatchReportsTheBatch(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	ctx := context.Background()
 	bulk := queueLostAtomicBulk(t, b, ds, true, 50, 10)
 

@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 )
 
 // UpdateLedgerMetadata merges the provided metadata into the ledger's existing
@@ -40,7 +40,7 @@ func (d *Datasource) UpdateLedgerMetadata(id string, metadata map[string]interfa
 	// RETURNING is the note this statement saved, not the copy read beforehand.
 	var raw []byte
 	err = d.Conn.QueryRowContext(context.Background(), `
-		UPDATE blnk.ledgers
+		UPDATE tract.ledgers
 		SET meta_data = (CASE WHEN jsonb_typeof(meta_data) = 'object' THEN meta_data ELSE '{}'::jsonb END)
 			|| (CASE WHEN jsonb_typeof($1::jsonb) = 'object' THEN $1::jsonb ELSE '{}'::jsonb END)
 		WHERE ledger_id = $2
@@ -80,7 +80,7 @@ func (d *Datasource) UpdateTransactionMetadata(ctx context.Context, id string, m
 	// are removed from the patch only after that, so a null patch cannot fail
 	// the delete.
 	_, err = d.Conn.ExecContext(ctx, `
-		UPDATE blnk.transactions
+		UPDATE tract.transactions
 		SET meta_data = (CASE WHEN jsonb_typeof(meta_data) = 'object' THEN meta_data ELSE '{}'::jsonb END)
 			|| ((CASE WHEN jsonb_typeof($1::jsonb) = 'object' THEN $1::jsonb ELSE '{}'::jsonb END) - 'allow_overdraft' - 'overdraft_limit' - 'inflight' - 'atomic')
 		WHERE transaction_id = $2 OR parent_transaction = $2
@@ -101,7 +101,7 @@ func (d *Datasource) ListTransactionsByMetadataScope(ctx context.Context, scopeI
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision,
 			   currency, destination, description, status, created_at, effective_date, meta_data, scheduled_for, hash
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE transaction_id = $1 OR parent_transaction = $1
 		ORDER BY transaction_id
 		LIMIT $2 OFFSET $3
@@ -189,7 +189,7 @@ func (d *Datasource) UpdateBalanceMetadata(ctx context.Context, id string, metad
 	// The left operand is coerced to an object first: jsonb concatenation of a
 	// non-object (a JSON null or a scalar) with an object yields an array.
 	_, err = d.Conn.ExecContext(ctx, `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET meta_data = (CASE WHEN jsonb_typeof(meta_data) = 'object' THEN meta_data ELSE '{}'::jsonb END) || $1::jsonb
 		WHERE balance_id = $2
 	`, metadataJSON, id)
@@ -227,7 +227,7 @@ func (d *Datasource) UpdateIdentityMetadata(id string, metadata map[string]inter
 	// RETURNING is the note this statement saved, not the copy read beforehand.
 	var raw []byte
 	err = d.Conn.QueryRowContext(context.Background(), `
-		UPDATE blnk.identity
+		UPDATE tract.identity
 		SET meta_data = (CASE WHEN jsonb_typeof(meta_data) = 'object' THEN meta_data ELSE '{}'::jsonb END)
 			|| ((CASE WHEN jsonb_typeof($1::jsonb) = 'object' THEN $1::jsonb ELSE '{}'::jsonb END) - 'tokenized_fields')
 		WHERE identity_id = $2

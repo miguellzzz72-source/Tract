@@ -19,8 +19,8 @@ import (
 	"net/http"
 	"strconv"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/apierror"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/apierror"
 
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
@@ -50,7 +50,7 @@ func (a Api) CreateAccount(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.CreateAccount(newAccount.ToAccount())
+	resp, err := a.tract.CreateAccount(newAccount.ToAccount())
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenConflict, apierror.ErrAccDuplicate))
 		return
@@ -74,7 +74,7 @@ func (a Api) GetAccount(c *gin.Context) {
 
 	includes := c.QueryArray("include")
 
-	account, err := a.blnk.GetAccount(id, includes)
+	account, err := a.tract.GetAccount(id, includes)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrAccNotFound))
 		return
@@ -121,7 +121,7 @@ func (a Api) GetAllAccounts(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.blnk.GetAllAccountsWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		resp, err := a.tract.GetAllAccountsWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -132,7 +132,7 @@ func (a Api) GetAllAccounts(c *gin.Context) {
 	}
 
 	// Fall back to the legacy method when no filters are present
-	accounts, err := a.blnk.GetAllAccounts()
+	accounts, err := a.tract.GetAllAccounts()
 	if err != nil {
 		respondError(c, err)
 		return
@@ -167,7 +167,7 @@ func (a Api) FilterAccounts(c *gin.Context) {
 		return
 	}
 
-	resp, count, err := a.blnk.GetAllAccountsWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
+	resp, count, err := a.tract.GetAllAccountsWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -190,7 +190,7 @@ func (a Api) FilterAccounts(c *gin.Context) {
 // - 200 OK: Returns a mock account with bank name and account number.
 func (a Api) generateMockAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"bank_name":      "Blnk Bank",
+		"bank_name":      "Tract Bank",
 		"account_number": gofakeit.AchAccount(),
 	})
 }

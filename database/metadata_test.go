@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +30,7 @@ func TestUpdateLedgerMetadata(t *testing.T) {
 	metadataJSON, _ := json.Marshal(metadata)
 	// The merge happens in the statement, so a concurrent update to another key
 	// cannot be lost to a read-modify-write.
-	mock.ExpectQuery(`UPDATE blnk\.ledgers\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\)\s+\|\| \(CASE WHEN jsonb_typeof\(\$1::jsonb\) = 'object' THEN \$1::jsonb ELSE '\{\}'::jsonb END\)\s+WHERE ledger_id = \$2\s+RETURNING meta_data`).
+	mock.ExpectQuery(`UPDATE tract\.ledgers\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\)\s+\|\| \(CASE WHEN jsonb_typeof\(\$1::jsonb\) = 'object' THEN \$1::jsonb ELSE '\{\}'::jsonb END\)\s+WHERE ledger_id = \$2\s+RETURNING meta_data`).
 		WithArgs(metadataJSON, "ldg_123").
 		WillReturnRows(sqlmock.NewRows([]string{"meta_data"}).AddRow(metadataJSON))
 
@@ -56,7 +56,7 @@ func TestUpdateTransactionMetadata(t *testing.T) {
 	// Verify the SQL coerces the existing metadata to an object before the jsonb
 	// merge, strips execution flags from the patch, and updates both direct and
 	// parent matches.
-	mock.ExpectExec(`UPDATE blnk\.transactions\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\)\s+\|\| \(\(CASE WHEN jsonb_typeof\(\$1::jsonb\) = 'object' THEN \$1::jsonb ELSE '\{\}'::jsonb END\) - 'allow_overdraft' - 'overdraft_limit' - 'inflight' - 'atomic'\)\s+WHERE transaction_id = \$2 OR parent_transaction = \$2`).
+	mock.ExpectExec(`UPDATE tract\.transactions\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\)\s+\|\| \(\(CASE WHEN jsonb_typeof\(\$1::jsonb\) = 'object' THEN \$1::jsonb ELSE '\{\}'::jsonb END\) - 'allow_overdraft' - 'overdraft_limit' - 'inflight' - 'atomic'\)\s+WHERE transaction_id = \$2 OR parent_transaction = \$2`).
 		WithArgs(metadataJSON, "txn_123").
 		WillReturnResult(sqlmock.NewResult(1, 2)) // 2 rows affected (1 direct + 1 parent match)
 
@@ -80,7 +80,7 @@ func TestUpdateBalanceMetadata(t *testing.T) {
 	metadataJSON, _ := json.Marshal(metadata)
 	// The merge happens in the statement, so a concurrent update to another key
 	// cannot be lost to a read-modify-write.
-	mock.ExpectExec(`UPDATE blnk\.balances\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\) \|\| \$1::jsonb\s+WHERE balance_id = \$2`).
+	mock.ExpectExec(`UPDATE tract\.balances\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\) \|\| \$1::jsonb\s+WHERE balance_id = \$2`).
 		WithArgs(metadataJSON, "bal_123").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -103,7 +103,7 @@ func TestUpdateIdentityMetadata(t *testing.T) {
 	metadataJSON, _ := json.Marshal(metadata)
 	// The merge happens in the statement. tokenized_fields is stripped from the
 	// patch so this write cannot replace the tokenization record.
-	mock.ExpectQuery(`UPDATE blnk\.identity\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\)\s+\|\| \(\(CASE WHEN jsonb_typeof\(\$1::jsonb\) = 'object' THEN \$1::jsonb ELSE '\{\}'::jsonb END\) - 'tokenized_fields'\)\s+WHERE identity_id = \$2\s+RETURNING meta_data`).
+	mock.ExpectQuery(`UPDATE tract\.identity\s+SET meta_data = \(CASE WHEN jsonb_typeof\(meta_data\) = 'object' THEN meta_data ELSE '\{\}'::jsonb END\)\s+\|\| \(\(CASE WHEN jsonb_typeof\(\$1::jsonb\) = 'object' THEN \$1::jsonb ELSE '\{\}'::jsonb END\) - 'tokenized_fields'\)\s+WHERE identity_id = \$2\s+RETURNING meta_data`).
 		WithArgs(metadataJSON, "idt_123").
 		WillReturnRows(sqlmock.NewRows([]string{"meta_data"}).AddRow(metadataJSON))
 
@@ -129,7 +129,7 @@ func TestUpdateMetadata_Error(t *testing.T) {
 	// Test for database error
 	validMetadata := map[string]interface{}{"key": "value"}
 	metadataJSON, _ := json.Marshal(validMetadata)
-	mock.ExpectQuery("UPDATE blnk.ledgers").
+	mock.ExpectQuery("UPDATE tract.ledgers").
 		WithArgs(metadataJSON, "ldg_123").
 		WillReturnError(sqlmock.ErrCancelled)
 
@@ -162,7 +162,7 @@ func TestListTransactionsByMetadataScope(t *testing.T) {
 
 	mock.ExpectQuery(`SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision,
 			   currency, destination, description, status, created_at, effective_date, meta_data, scheduled_for, hash
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE transaction_id = \$1 OR parent_transaction = \$1
 		ORDER BY transaction_id
 		LIMIT \$2 OFFSET \$3`).
@@ -203,7 +203,7 @@ func TestListTransactionsByMetadataScope_NullParentAndScheduledFor(t *testing.T)
 
 	mock.ExpectQuery(`SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision,
 			   currency, destination, description, status, created_at, effective_date, meta_data, scheduled_for, hash
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE transaction_id = \$1 OR parent_transaction = \$1
 		ORDER BY transaction_id
 		LIMIT \$2 OFFSET \$3`).
@@ -242,7 +242,7 @@ func TestListTransactionsByMetadataScope_EffectiveDate(t *testing.T) {
 
 	mock.ExpectQuery(`SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision,
 			   currency, destination, description, status, created_at, effective_date, meta_data, scheduled_for, hash
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE transaction_id = \$1 OR parent_transaction = \$1
 		ORDER BY transaction_id
 		LIMIT \$2 OFFSET \$3`).
@@ -323,7 +323,7 @@ func TestUpdateTransactionMetadata_ExecutionFlagsStay_RealDB(t *testing.T) {
 		metaJSON, err := json.Marshal(meta)
 		require.NoError(t, err)
 		_, err = ds.Conn.ExecContext(ctx, `
-			INSERT INTO blnk.transactions
+			INSERT INTO tract.transactions
 				(transaction_id, source, destination, reference, amount, precise_amount, precision,
 				 currency, status, description, hash, created_at, meta_data)
 			VALUES ($1, $2, $3, $4, 10, 10, 100, 'USD', 'QUEUED', 'flag metadata', $5, $6, $7::jsonb)
@@ -398,7 +398,7 @@ func TestListTransactionsByMetadataScope_RootTransactionNullParent_RealDB(t *tes
 	// RecordTransaction writes "" / zero-time, and a later UPDATE is rejected
 	// by the immutability trigger.
 	_, err = ds.Conn.ExecContext(ctx, `
-		INSERT INTO blnk.transactions
+		INSERT INTO tract.transactions
 			(transaction_id, source, destination, reference, amount, precise_amount, precision,
 			 currency, status, description, hash, created_at, meta_data)
 		VALUES ($1, $2, $3, $4, 10, 10, 100, 'USD', 'APPLIED', 'root metadata scope', $5, $6, $7::jsonb)
@@ -439,7 +439,7 @@ func TestUpdateLedgerMetadata_ConcurrentKeys_RealDB(t *testing.T) {
 		return err
 	}))
 
-	meta := readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.ledgers WHERE ledger_id = $1`, ledger.LedgerID)
+	meta := readStoredMetaData(t, ds, `SELECT meta_data FROM tract.ledgers WHERE ledger_id = $1`, ledger.LedgerID)
 	assert.Equal(t, "open", meta["status"])
 	for i := 0; i < racers; i++ {
 		assert.Contains(t, meta, fmt.Sprintf("k%02d", i))
@@ -449,7 +449,7 @@ func TestUpdateLedgerMetadata_ConcurrentKeys_RealDB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "open", returned["status"], "the reply is the note this statement saved")
 	assert.Contains(t, returned, "k00")
-	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.ledgers WHERE ledger_id = $1`, ledger.LedgerID)
+	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM tract.ledgers WHERE ledger_id = $1`, ledger.LedgerID)
 	assert.Equal(t, "open", meta["status"], "a nil patch must leave the saved note unchanged")
 	assert.Contains(t, meta, "k00")
 
@@ -459,7 +459,7 @@ func TestUpdateLedgerMetadata_ConcurrentKeys_RealDB(t *testing.T) {
 	assert.Nil(t, returned["holder"], "a key set to JSON null stays present")
 	assert.Equal(t, "open", returned["status"])
 	assert.Contains(t, returned, "k00", "the reply includes a key saved by an earlier update")
-	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.ledgers WHERE ledger_id = $1`, ledger.LedgerID)
+	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM tract.ledgers WHERE ledger_id = $1`, ledger.LedgerID)
 	assert.Contains(t, meta, "holder")
 	assert.Nil(t, meta["holder"], "a key set to JSON null stays present")
 	assert.Equal(t, "open", meta["status"])
@@ -493,7 +493,7 @@ func TestUpdateIdentityMetadata_ConcurrentKeys_RealDB(t *testing.T) {
 		return err
 	}))
 
-	meta := readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.identity WHERE identity_id = $1`, identity.IdentityID)
+	meta := readStoredMetaData(t, ds, `SELECT meta_data FROM tract.identity WHERE identity_id = $1`, identity.IdentityID)
 	assert.Equal(t, "open", meta["status"])
 	assert.Equal(t, map[string]interface{}{"email_address": true}, meta["tokenized_fields"])
 	for i := 0; i < racers; i++ {
@@ -505,7 +505,7 @@ func TestUpdateIdentityMetadata_ConcurrentKeys_RealDB(t *testing.T) {
 	assert.Equal(t, "open", returned["status"], "the reply is the note this statement saved")
 	assert.Contains(t, returned, "k00")
 	assert.Equal(t, map[string]interface{}{"email_address": true}, returned["tokenized_fields"])
-	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.identity WHERE identity_id = $1`, identity.IdentityID)
+	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM tract.identity WHERE identity_id = $1`, identity.IdentityID)
 	assert.Equal(t, "open", meta["status"], "a nil patch must leave the saved note unchanged")
 	assert.Equal(t, map[string]interface{}{"email_address": true}, meta["tokenized_fields"])
 	assert.Contains(t, meta, "k00")
@@ -538,7 +538,7 @@ func TestUpdateIdentity_ConcurrentMetadata_RealDB(t *testing.T) {
 		})
 	}))
 
-	meta := readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.identity WHERE identity_id = $1`, identity.IdentityID)
+	meta := readStoredMetaData(t, ds, `SELECT meta_data FROM tract.identity WHERE identity_id = $1`, identity.IdentityID)
 	assert.Equal(t, "open", meta["status"])
 	assert.Equal(t, "gold", meta["label"])
 	assert.Equal(t, map[string]interface{}{"email_address": true}, meta["tokenized_fields"])
@@ -556,7 +556,7 @@ func TestUpdateIdentity_ConcurrentMetadata_RealDB(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM blnk.identity WHERE identity_id = $1`, identity.IdentityID)
+	meta = readStoredMetaData(t, ds, `SELECT meta_data FROM tract.identity WHERE identity_id = $1`, identity.IdentityID)
 	assert.Equal(t, "open", meta["status"])
 	assert.Equal(t, "gold", meta["label"])
 	assert.Equal(t, "gold", meta["tier"])

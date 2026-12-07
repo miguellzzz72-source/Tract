@@ -14,17 +14,17 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 	"math/big"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
-func (l *Blnk) GetBalanceLineage(ctx context.Context, balanceID string) (*BalanceLineage, error) {
+func (l *Tract) GetBalanceLineage(ctx context.Context, balanceID string) (*BalanceLineage, error) {
 	ctx, span := tracer.Start(ctx, "GetBalanceLineage")
 	defer span.End()
 
@@ -58,7 +58,7 @@ func (l *Blnk) GetBalanceLineage(ctx context.Context, balanceID string) (*Balanc
 // Parameters:
 // - lineage *BalanceLineage: The lineage to populate.
 // - mappings []model.LineageMapping: The lineage mappings.
-func (l *Blnk) populateLineageProviders(lineage *BalanceLineage, mappings []model.LineageMapping) {
+func (l *Tract) populateLineageProviders(lineage *BalanceLineage, mappings []model.LineageMapping) {
 	for _, mapping := range mappings {
 		breakdown, err := l.calculateProviderBreakdown(mapping)
 		if err != nil {
@@ -82,7 +82,7 @@ func (l *Blnk) populateLineageProviders(lineage *BalanceLineage, mappings []mode
 // Returns:
 // - *ProviderBreakdown: The calculated breakdown.
 // - error: An error if the breakdown could not be calculated.
-func (l *Blnk) calculateProviderBreakdown(mapping model.LineageMapping) (*ProviderBreakdown, error) {
+func (l *Tract) calculateProviderBreakdown(mapping model.LineageMapping) (*ProviderBreakdown, error) {
 	shadowBalance, err := l.datasource.GetBalanceByIDLite(mapping.ShadowBalanceID)
 	if err != nil {
 		return nil, err
@@ -131,7 +131,7 @@ type TransactionLineage struct {
 // Returns:
 // - *TransactionLineage: The lineage information for the transaction.
 // - error: An error if the lineage could not be retrieved.
-func (l *Blnk) GetTransactionLineage(ctx context.Context, transactionID string) (*TransactionLineage, error) {
+func (l *Tract) GetTransactionLineage(ctx context.Context, transactionID string) (*TransactionLineage, error) {
 	ctx, span := tracer.Start(ctx, "GetTransactionLineage")
 	defer span.End()
 
@@ -161,7 +161,7 @@ func (l *Blnk) GetTransactionLineage(ctx context.Context, transactionID string) 
 //
 // Returns:
 // - []map[string]interface{}: The fund allocation data, or nil if not present.
-func (l *Blnk) extractFundAllocation(metadata map[string]interface{}) []map[string]interface{} {
+func (l *Tract) extractFundAllocation(metadata map[string]interface{}) []map[string]interface{} {
 	if metadata == nil {
 		return nil
 	}

@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/model"
 	"github.com/go-redis/redismock/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,13 +20,13 @@ const (
 	previewDestinationID = "bln_preview_destination"
 )
 
-// newPreviewTestBlnk builds a Blnk whose datasource and redis are both mocks.
+// newPreviewTestTract builds a Tract whose datasource and redis are both mocks.
 //
 // This is what makes the "changes no ledger state" assertions mechanical rather
 // than aspirational: sqlmock fails on any query that was not explicitly
 // expected, so an INSERT or UPDATE reaching the datasource fails the test by
 // itself, without anyone having to assert its absence.
-func newPreviewTestBlnk(t *testing.T, enableQueuedChecks bool) (*Blnk, sqlmock.Sqlmock, redismock.ClientMock) {
+func newPreviewTestTract(t *testing.T, enableQueuedChecks bool) (*Tract, sqlmock.Sqlmock, redismock.ClientMock) {
 	t.Helper()
 
 	cnf := &config.Configuration{
@@ -51,14 +51,14 @@ func newPreviewTestBlnk(t *testing.T, enableQueuedChecks bool) (*Blnk, sqlmock.S
 	require.NoError(t, err)
 	dbMock.MatchExpectationsInOrder(false)
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	require.NoError(t, err)
 
 	redisClient, redisMock := redismock.NewClientMock()
-	blnk.redis = redisClient
-	blnk.config = cnf
+	tract.redis = redisClient
+	tract.config = cnf
 
-	return blnk, dbMock, redisMock
+	return tract, dbMock, redisMock
 }
 
 // expectBalanceLite queues the read getSourceAndDestination performs when
@@ -106,16 +106,16 @@ func previewTransaction(amount float64) *model.Transaction {
 // successful projection reports the resulting balances and issues no write.
 // Any INSERT or UPDATE would surface as an unexpected sqlmock query.
 func TestPreviewTransactionProjectsWithoutWriting(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	expectBalanceLite(dbMock, previewSourceID, "USD", 50000, 50000, 0, 0)
 	expectBalanceLite(dbMock, previewDestinationID, "USD", 0, 0, 0, 0)
 	allowLockRoundTrip(redisMock)
 
-	preview, err := blnk.PreviewTransaction(context.Background(), previewTransaction(100))
+	preview, err := tract.PreviewTransaction(context.Background(), previewTransaction(100))
 	require.NoError(t, err)
 
 	assert.True(t, preview.DryRun)
@@ -141,9 +141,9 @@ func TestPreviewTransactionProjectsWithoutWriting(t *testing.T) {
 // TestPreviewTransactionDoesNotMutateCallerTransaction guards the clone: the
 // apply path writes PreciseAmount onto whatever transaction it is handed.
 func TestPreviewTransactionDoesNotMutateCallerTransaction(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	expectBalanceLite(dbMock, previewSourceID, "USD", 50000, 50000, 0, 0)
@@ -151,7 +151,7 @@ func TestPreviewTransactionDoesNotMutateCallerTransaction(t *testing.T) {
 	allowLockRoundTrip(redisMock)
 
 	transaction := previewTransaction(100)
-	_, err := blnk.PreviewTransaction(context.Background(), transaction)
+	_, err := tract.PreviewTransaction(context.Background(), transaction)
 	require.NoError(t, err)
 
 	assert.Nil(t, transaction.PreciseAmount, "preview must not write PreciseAmount onto the caller's transaction")
@@ -161,16 +161,16 @@ func TestPreviewTransactionDoesNotMutateCallerTransaction(t *testing.T) {
 // TestPreviewTransactionRejectsInsufficientFunds checks the projection reports
 // the rejection using the same reason a real rejection is recorded under.
 func TestPreviewTransactionRejectsInsufficientFunds(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	expectBalanceLite(dbMock, previewSourceID, "USD", 25000, 25000, 0, 0)
 	expectBalanceLite(dbMock, previewDestinationID, "USD", 0, 0, 0, 0)
 	allowLockRoundTrip(redisMock)
 
-	preview, err := blnk.PreviewTransaction(context.Background(), previewTransaction(999))
+	preview, err := tract.PreviewTransaction(context.Background(), previewTransaction(999))
 	require.NoError(t, err)
 
 	assert.False(t, preview.WouldApply)
@@ -189,16 +189,16 @@ func TestPreviewTransactionRejectsInsufficientFunds(t *testing.T) {
 // rejection, not a silent no-op: validate() runs inside UpdateBalances and
 // errors before the zero-amount discard further down the real path is reached.
 func TestPreviewTransactionZeroAmountIsRejected(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	expectBalanceLite(dbMock, previewSourceID, "USD", 50000, 50000, 0, 0)
 	expectBalanceLite(dbMock, previewDestinationID, "USD", 0, 0, 0, 0)
 	allowLockRoundTrip(redisMock)
 
-	preview, err := blnk.PreviewTransaction(context.Background(), previewTransaction(0))
+	preview, err := tract.PreviewTransaction(context.Background(), previewTransaction(0))
 	require.NoError(t, err)
 
 	assert.False(t, preview.WouldApply)
@@ -210,9 +210,9 @@ func TestPreviewTransactionZeroAmountIsRejected(t *testing.T) {
 // is computed the way canProcessTransaction computes it, so the preview agrees
 // with what enforcement will do.
 func TestPreviewTransactionAvailabilityHonoursInflight(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	// 500.00 on the balance, but 400.00 of it is held inflight.
@@ -221,7 +221,7 @@ func TestPreviewTransactionAvailabilityHonoursInflight(t *testing.T) {
 	allowLockRoundTrip(redisMock)
 
 	// 200.00 is below the raw balance but above what is actually available.
-	preview, err := blnk.PreviewTransaction(context.Background(), previewTransaction(200))
+	preview, err := tract.PreviewTransaction(context.Background(), previewTransaction(200))
 	require.NoError(t, err)
 
 	assert.Equal(t, "10000", preview.Balances[0].CurrentAvailable)
@@ -234,9 +234,9 @@ func TestPreviewTransactionAvailabilityHonoursInflight(t *testing.T) {
 // preview never creates an @indicator balance: the lookup misses, and the
 // projection runs against a zeroed stand-in instead of an INSERT.
 func TestPreviewTransactionVirtualIndicatorIsNotCreated(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version`)).
@@ -249,7 +249,7 @@ func TestPreviewTransactionVirtualIndicatorIsNotCreated(t *testing.T) {
 	transaction.Source = "@NewRevenue"
 	transaction.AllowOverdraft = true
 
-	preview, err := blnk.PreviewTransaction(context.Background(), transaction)
+	preview, err := tract.PreviewTransaction(context.Background(), transaction)
 	require.NoError(t, err)
 
 	require.Len(t, preview.Balances, 2)
@@ -267,16 +267,16 @@ func TestPreviewTransactionVirtualIndicatorIsNotCreated(t *testing.T) {
 // preview that said would_apply: true here would be lying about the one
 // outcome it exists to predict.
 func TestPreviewTransactionRejectsReferenceInUse(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 	expectBalanceLite(dbMock, previewSourceID, "USD", 50000, 50000, 0, 0)
 	expectBalanceLite(dbMock, previewDestinationID, "USD", 0, 0, 0, 0)
 	allowLockRoundTrip(redisMock)
 
-	preview, err := blnk.PreviewTransaction(context.Background(), previewTransaction(100))
+	preview, err := tract.PreviewTransaction(context.Background(), previewTransaction(100))
 	require.NoError(t, err)
 
 	assert.False(t, preview.WouldApply)
@@ -288,16 +288,16 @@ func TestPreviewTransactionRejectsReferenceInUse(t *testing.T) {
 // ledger rather than being stricter than it: the apply path performs no
 // currency check, so a mismatch is projected with a warning, not rejected.
 func TestPreviewTransactionNotesCurrencyMismatch(t *testing.T) {
-	blnk, dbMock, redisMock := newPreviewTestBlnk(t, false)
+	tract, dbMock, redisMock := newPreviewTestTract(t, false)
 
-	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM blnk.transactions WHERE reference = $1)`)).
+	dbMock.ExpectQuery(regexp.QuoteMeta(`SELECT EXISTS(SELECT 1 FROM tract.transactions WHERE reference = $1)`)).
 		WithArgs("preview_ref_1").
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 	expectBalanceLite(dbMock, previewSourceID, "EUR", 50000, 50000, 0, 0)
 	expectBalanceLite(dbMock, previewDestinationID, "USD", 0, 0, 0, 0)
 	allowLockRoundTrip(redisMock)
 
-	preview, err := blnk.PreviewTransaction(context.Background(), previewTransaction(100))
+	preview, err := tract.PreviewTransaction(context.Background(), previewTransaction(100))
 	require.NoError(t, err)
 
 	assert.True(t, preview.WouldApply, "the ledger applies mismatched currencies, so the preview must too")
@@ -329,9 +329,9 @@ func TestNormalizePreviewStatus(t *testing.T) {
 }
 
 func TestPreviewTransactionRequiresTransaction(t *testing.T) {
-	blnk, _, _ := newPreviewTestBlnk(t, false)
+	tract, _, _ := newPreviewTestTract(t, false)
 
-	_, err := blnk.PreviewTransaction(context.Background(), nil)
+	_, err := tract.PreviewTransaction(context.Background(), nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "transaction is required")
 }

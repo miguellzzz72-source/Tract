@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	redis_db "github.com/blnkfinance/blnk/internal/redis-db"
+	"github.com/tractfinance/tract/config"
+	redis_db "github.com/tractfinance/tract/internal/redis-db"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 )

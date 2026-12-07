@@ -34,7 +34,7 @@ jobs:
       postgres:
         image: postgres:latest
         env:
-          POSTGRES_DB: blnk
+          POSTGRES_DB: tract
           POSTGRES_USER: postgres
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
@@ -58,7 +58,7 @@ jobs:
       typesense:
         image: typesense/typesense:29.0
         env:
-          TYPESENSE_API_KEY: blnk-api-key
+          TYPESENSE_API_KEY: tract-api-key
           TYPESENSE_DATA_DIR: /tmp
         ports:
           - 8108:8108
@@ -82,13 +82,13 @@ jobs:
       - name: Migrate Database
         run: go run ./cmd migrate up
         env:
-          BLNK_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/blnk?sslmode=disable
-          BLNK_REDIS_DNS: localhost:6379
+          TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract?sslmode=disable
+          TRACT_REDIS_DNS: localhost:6379
 
       - name: Test
         run: go test -v -p 1 ./...
         env:
-          BLNK_TYPESENSE_DNS: http://localhost:8108
+          TRACT_TYPESENSE_DNS: http://localhost:8108
 
   race:
     runs-on: ubuntu-latest
@@ -97,7 +97,7 @@ jobs:
       postgres:
         image: postgres:latest
         env:
-          POSTGRES_DB: blnk
+          POSTGRES_DB: tract
           POSTGRES_USER: postgres
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
@@ -121,7 +121,7 @@ jobs:
       typesense:
         image: typesense/typesense:29.0
         env:
-          TYPESENSE_API_KEY: blnk-api-key
+          TYPESENSE_API_KEY: tract-api-key
           TYPESENSE_DATA_DIR: /tmp
         ports:
           - 8108:8108
@@ -145,10 +145,10 @@ jobs:
       - name: Migrate Database
         run: go run ./cmd migrate up
         env:
-          BLNK_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/blnk?sslmode=disable
-          BLNK_REDIS_DNS: localhost:6379
+          TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract?sslmode=disable
+          TRACT_REDIS_DNS: localhost:6379
 
       - name: Test (race detector)
         run: go test -race -p 1 ./...
         env:
-          BLNK_TYPESENSE_DNS: http://localhost:8108
+          TRACT_TYPESENSE_DNS: http://localhost:8108

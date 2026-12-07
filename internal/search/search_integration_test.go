@@ -30,10 +30,10 @@ import (
 
 // Typesense is a hard test dependency, like Postgres and Redis: these tests
 // FAIL (not skip) when it is unreachable. Start it with `docker compose up -d
-// typesense` (port 8108 published, API key "blnk-api-key").
+// typesense` (port 8108 published, API key "tract-api-key").
 const (
 	testTypesenseHost = "http://localhost:8108"
-	testTypesenseKey  = "blnk-api-key"
+	testTypesenseKey  = "tract-api-key"
 )
 
 func newTestTypesenseClient(t *testing.T) *TypesenseClient {
@@ -236,7 +236,7 @@ func TestMigrateTypeSenseSchema_AddsMissingFields(t *testing.T) {
 	require.NoError(t, client.DropAllCollections(ctx))
 
 	// Create the ledgers collection from a reduced schema missing "name" and
-	// "meta_data" — simulating a collection created by an older Blnk version.
+	// "meta_data" — simulating a collection created by an older Tract version.
 	// EnableNestedFields must be set at creation time: Typesense rejects
 	// adding object-typed fields (meta_data) to collections without it.
 	facet := true

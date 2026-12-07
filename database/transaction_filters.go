@@ -22,9 +22,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/internal/filter"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/internal/filter"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -79,7 +79,7 @@ func (d Datasource) GetAllTransactionsWithFilterAndOptions(ctx context.Context, 
 	// Build base query
 	baseQuery := fmt.Sprintf(`
 		SELECT %s
-		FROM blnk.transactions
+		FROM tract.transactions
 	`, selectFields)
 
 	var args []interface{}

@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -33,7 +33,7 @@ import (
 )
 
 // Tests in this file that don't require Typesense exercise the
-// validation/error branches; happy paths are gated on BLNK_TYPESENSE_DNS.
+// validation/error branches; happy paths are gated on TRACT_TYPESENSE_DNS.
 
 func TestSearchValidation(t *testing.T) {
 	router, _, err := setupRouter()
@@ -106,7 +106,7 @@ func TestReindexProgressLifecycle(t *testing.T) {
 	})
 }
 
-func setupTypesenseRouter(t *testing.T, dns string) (*gin.Engine, *blnk.Blnk) {
+func setupTypesenseRouter(t *testing.T, dns string) (*gin.Engine, *tract.Tract) {
 	t.Helper()
 	router, b, _ := setupRouterWithConfig(t, func(cfg *config.Configuration) {
 		cfg.TypeSense = config.TypeSenseConfig{Dns: dns}

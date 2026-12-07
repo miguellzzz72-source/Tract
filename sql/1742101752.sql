@@ -15,7 +15,7 @@
 -- +migrate Up
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.reconcile_balance_from_transactions()
+CREATE OR REPLACE FUNCTION tract.reconcile_balance_from_transactions()
 RETURNS TRIGGER AS $$
 DECLARE
     v_debit_balance NUMERIC := 0;
@@ -26,20 +26,20 @@ BEGIN
     -- Check if the reconciliation flag is set in the metadata
     IF NEW.meta_data IS NOT NULL AND 
        jsonb_typeof(NEW.meta_data) = 'object' AND
-       NEW.meta_data ? 'BLNK_RUN_RECONCILIATION' AND 
-       NEW.meta_data->>'BLNK_RUN_RECONCILIATION' = 'SOURCE' THEN
+       NEW.meta_data ? 'TRACT_RUN_RECONCILIATION' AND 
+       NEW.meta_data->>'TRACT_RUN_RECONCILIATION' = 'SOURCE' THEN
         
         -- Calculate debit balance (where this balance is the source)
         SELECT COALESCE(SUM(CASE WHEN precise_amount IS NULL THEN amount ELSE precise_amount END), 0)
         INTO v_debit_balance
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE source = NEW.balance_id
         AND status = 'APPLIED';
 
         -- Calculate credit balance (where this balance is the destination)
         SELECT COALESCE(SUM(CASE WHEN precise_amount IS NULL THEN amount ELSE precise_amount END), 0)
         INTO v_credit_balance
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE destination = NEW.balance_id
         AND status = 'APPLIED';
 
@@ -64,10 +64,10 @@ BEGIN
         );
         
         -- Remove the reconciliation flag from metadata
-        NEW.meta_data := NEW.meta_data - 'BLNK_RUN_RECONCILIATION';
+        NEW.meta_data := NEW.meta_data - 'TRACT_RUN_RECONCILIATION';
         
         -- Add reconciliation result to metadata
-        NEW.meta_data := jsonb_set(NEW.meta_data, '{BLNK_RECONCILIATION_RESULT}', v_debug_info);
+        NEW.meta_data := jsonb_set(NEW.meta_data, '{TRACT_RECONCILIATION_RESULT}', v_debug_info);
     END IF;
     
     RETURN NEW;
@@ -76,16 +76,16 @@ $$ LANGUAGE plpgsql;
 -- +migrate StatementEnd
 
 -- +migrate StatementBegin
-DROP TRIGGER IF EXISTS reconcile_balance_trigger ON blnk.balances;
+DROP TRIGGER IF EXISTS reconcile_balance_trigger ON tract.balances;
 
 CREATE TRIGGER reconcile_balance_trigger
-BEFORE UPDATE ON blnk.balances
-FOR EACH ROW EXECUTE FUNCTION blnk.reconcile_balance_from_transactions();
+BEFORE UPDATE ON tract.balances
+FOR EACH ROW EXECUTE FUNCTION tract.reconcile_balance_from_transactions();
 -- +migrate StatementEnd
 
 -- +migrate Down
 
 -- +migrate StatementBegin
-DROP TRIGGER IF EXISTS reconcile_balance_trigger ON blnk.balances;
-DROP FUNCTION IF EXISTS blnk.reconcile_balance_from_transactions();
+DROP TRIGGER IF EXISTS reconcile_balance_trigger ON tract.balances;
+DROP FUNCTION IF EXISTS tract.reconcile_balance_from_transactions();
 -- +migrate StatementEnd

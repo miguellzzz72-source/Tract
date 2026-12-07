@@ -21,7 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
+	model2 "github.com/tractfinance/tract/api/model"
 )
 
 // newBulkTestRouter builds a minimal gin engine wired to the bulk inflight
@@ -31,7 +31,7 @@ import (
 func newBulkTestRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	a := Api{} // blnk service intentionally nil; validation paths must not touch it.
+	a := Api{} // tract service intentionally nil; validation paths must not touch it.
 	r.POST("/transactions/bulk", a.CreateBulkTransactions)
 	r.POST("/transactions/inflight/bulk/void", a.BulkVoidInflight)
 	r.POST("/transactions/inflight/bulk/commit", a.BulkCommitInflight)

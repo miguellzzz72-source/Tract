@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +16,7 @@ func TestRecoverZeroAmountQueuedTransactionWritesRejectedChild(t *testing.T) {
 		t.Skip("Skipping zero-amount recovery integration test in short mode")
 	}
 
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	ctx := context.Background()
 

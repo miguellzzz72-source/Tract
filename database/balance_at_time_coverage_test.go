@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,12 +35,12 @@ import (
 func insertSnapshot(t *testing.T, ds Datasource, balanceID, ledgerID string, balance, credit, debit int64, snapshotTime time.Time) {
 	t.Helper()
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.balance_snapshots
+		INSERT INTO tract.balance_snapshots
 			(balance_id, ledger_id, balance, credit_balance, debit_balance,
 			 inflight_balance, inflight_credit_balance, inflight_debit_balance,
 			 currency, snapshot_time, created_at, last_tx_seq)
 		VALUES ($1, $2, $3, $4, $5, 0, 0, 0, 'USD', $6, $7, (
-			SELECT COALESCE(MAX(id), 0) FROM blnk.transactions
+			SELECT COALESCE(MAX(id), 0) FROM tract.transactions
 			WHERE (source = $1 OR destination = $1) AND status = 'APPLIED' AND created_at <= $7
 		))
 	`, balanceID, ledgerID, balance, credit, debit, snapshotTime.UTC(), snapshotTime.UTC())
@@ -193,7 +193,7 @@ func TestGetBalanceAtTime_EffectiveDateOverridesCreatedAt_RealDB(t *testing.T) {
 	// Inserted "now" but effective five hours ago (a backdated transaction).
 	txnID := model.GenerateUUIDWithSuffix("txn")
 	_, err = ds.Conn.Exec(`
-		INSERT INTO blnk.transactions
+		INSERT INTO tract.transactions
 			(transaction_id, source, destination, reference, amount, precise_amount, precision, currency, status, description, hash, created_at, effective_date, meta_data)
 		VALUES ($1, $2, $3, $4, 5, 500, 100, 'USD', 'APPLIED', 'backdated fixture', 'cov-hash', $5, $6, '{}'::jsonb)
 	`, txnID, src.BalanceID, dst.BalanceID, "cov-bat-eff-"+marker, now.UTC(), now.Add(-5*time.Hour).UTC())
@@ -231,13 +231,13 @@ func TestGetSourceDestination_RealDB(t *testing.T) {
 	t.Run("returns both source and destination balances", func(t *testing.T) {
 		balances, err := ds.GetSourceDestination(src.BalanceID, dst.BalanceID)
 		if err != nil {
-			// The implementation runs `SELECT blnk.get_balances_by_id($1,$2)`,
+			// The implementation runs `SELECT tract.get_balances_by_id($1,$2)`,
 			// which yields a single composite-typed column, then attempts to
 			// rows.Scan into 9 separate destinations (and expects a meta_data
 			// column the SQL function does not return at all). Any call with
 			// existing balance ids therefore fails at Scan time.
 			t.Skipf("SUSPECTED BUG: GetSourceDestination (database/balance.go:737-760) scans 9 fields "+
-				"from a query that returns one composite column (blnk.get_balances_by_id returns a "+
+				"from a query that returns one composite column (tract.get_balances_by_id returns a "+
 				"12-column TABLE without meta_data; the Go code must SELECT * FROM the function and "+
 				"scan matching columns). Error: %v", err)
 		}

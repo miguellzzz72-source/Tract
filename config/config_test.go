@@ -187,7 +187,7 @@ func TestValidateAndAddDefaults_TransactionLockWaitTimeoutAlreadyDuration(t *tes
 
 func TestLoadConfigFromFile(t *testing.T) {
 	// Create a temporary file
-	tmpFile, err := os.CreateTemp("", "blnk.json")
+	tmpFile, err := os.CreateTemp("", "tract.json")
 	if err != nil {
 		t.Fatalf("Unable to create temporary file: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestLoadConfigFromFile(t *testing.T) {
 
 	// Set an environment variable to override the project name. t.Setenv
 	// restores the previous value when the test ends.
-	t.Setenv("BLNK_PROJECT_NAME", "Env Project")
+	t.Setenv("TRACT_PROJECT_NAME", "Env Project")
 
 	// Load the configuration from the file
 	if err := loadConfigFromFile(tmpFile.Name()); err != nil {
@@ -243,7 +243,7 @@ func TestLoadConfigFromFile(t *testing.T) {
 }
 
 func TestLoadConfigFromFileMonitoringDSN(t *testing.T) {
-	tmpFile, err := os.CreateTemp("", "blnk.json")
+	tmpFile, err := os.CreateTemp("", "tract.json")
 	if err != nil {
 		t.Fatalf("Unable to create temporary file: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestLoadConfigFromFileMonitoringDSN(t *testing.T) {
 
 	sampleConfig := Configuration{
 		ProjectName:         "Monitoring DSN Test",
-		MonitoringDSN:       "https://blnk_obs_test@observe.blnk.cloud/monproj_test",
+		MonitoringDSN:       "https://tract_obs_test@observe.tract.cloud/monproj_test",
 		EnableObservability: true,
 		DataSource: DataSourceConfig{
 			Dns: "temp-dns",
@@ -275,17 +275,17 @@ func TestLoadConfigFromFileMonitoringDSN(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Fetch failed: %v", err)
 	}
-	if loadedConfig.MonitoringDSN != "https://blnk_obs_test@observe.blnk.cloud/monproj_test" {
+	if loadedConfig.MonitoringDSN != "https://tract_obs_test@observe.tract.cloud/monproj_test" {
 		t.Fatalf("Expected MonitoringDSN from config file, got %q", loadedConfig.MonitoringDSN)
 	}
-	if loadedConfig.RemoteMonitoringDSN() != "https://blnk_obs_test@observe.blnk.cloud/monproj_test" {
+	if loadedConfig.RemoteMonitoringDSN() != "https://tract_obs_test@observe.tract.cloud/monproj_test" {
 		t.Fatalf("Expected remote monitoring DSN from config file, got %q", loadedConfig.RemoteMonitoringDSN())
 	}
 }
 
 func TestInitConfig(t *testing.T) {
 	// Create a temporary file
-	tmpFile, err := os.CreateTemp("", "blnk.json")
+	tmpFile, err := os.CreateTemp("", "tract.json")
 	if err != nil {
 		t.Fatalf("Unable to create temporary file: %v", err)
 	}

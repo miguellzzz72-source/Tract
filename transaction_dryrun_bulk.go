@@ -14,13 +14,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -40,7 +40,7 @@ import (
 //
 // The mode is reported as `cumulative` so a caller can tell which answer they
 // were given.
-func (l *Blnk) PreviewBulkTransactions(ctx context.Context, request *model.BulkTransactionRequest) (*model.BulkTransactionPreview, error) {
+func (l *Tract) PreviewBulkTransactions(ctx context.Context, request *model.BulkTransactionRequest) (*model.BulkTransactionPreview, error) {
 	ctx, span := tracer.Start(ctx, "PreviewBulkTransactions")
 	defer span.End()
 
@@ -127,7 +127,7 @@ func (l *Blnk) PreviewBulkTransactions(ctx context.Context, request *model.BulkT
 //
 // Returns a non-nil preview only when item.Reference collides; nil, nil
 // means the caller should preview the item normally.
-func (l *Blnk) bulkItemDuplicateReference(ctx context.Context, item *model.Transaction, seenRefs map[string]bool) (*model.TransactionPreview, error) {
+func (l *Tract) bulkItemDuplicateReference(ctx context.Context, item *model.Transaction, seenRefs map[string]bool) (*model.TransactionPreview, error) {
 	if item.Reference == "" {
 		return nil, nil
 	}
@@ -163,7 +163,7 @@ func (l *Blnk) bulkItemDuplicateReference(ctx context.Context, item *model.Trans
 // In cumulative mode the item is applied to the shared working balances so the
 // next item sees it. Otherwise the item is projected on its own, which is what
 // a concurrently dispatched item would actually see.
-func (l *Blnk) previewBulkItem(ctx context.Context, item *model.Transaction, working *previewBalanceSet, cumulative bool) (*model.TransactionPreview, error) {
+func (l *Tract) previewBulkItem(ctx context.Context, item *model.Transaction, working *previewBalanceSet, cumulative bool) (*model.TransactionPreview, error) {
 	if !cumulative {
 		return l.PreviewTransaction(ctx, item)
 	}

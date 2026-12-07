@@ -26,13 +26,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/api"
-	"github.com/blnkfinance/blnk/api/middleware"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/search"
-	trace "github.com/blnkfinance/blnk/internal/traces"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/api"
+	"github.com/tractfinance/tract/api/middleware"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/search"
+	trace "github.com/tractfinance/tract/internal/traces"
 	"github.com/caddyserver/certmagic"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -46,7 +46,7 @@ import (
 // falling back to the default location when unset.
 func resolveCertStoragePath(conf config.ServerConfig) string {
 	if conf.CertStoragePath == "" {
-		return "/var/lib/blnk/certs"
+		return "/var/lib/tract/certs"
 	}
 	return conf.CertStoragePath
 }
@@ -201,8 +201,8 @@ func healthCheckHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "UP"})
 }
 
-func initializeRouter(b *blnkInstance) *gin.Engine {
-	router := api.NewAPI(b.blnk).Router()
+func initializeRouter(b *tractInstance) *gin.Engine {
+	router := api.NewAPI(b.tract).Router()
 	router.GET("/health", healthCheckHandler)
 	if h := trace.MetricsHandler(); h != nil {
 		cfg, _ := config.Fetch()
@@ -218,7 +218,7 @@ func initializeRouter(b *blnkInstance) *gin.Engine {
 }
 
 func initializeOpenTelemetry(ctx context.Context, monitoringDSN string) (func(context.Context) error, error) {
-	shutdown, err := trace.SetupOTelSDK(ctx, "BLNK", monitoringDSN)
+	shutdown, err := trace.SetupOTelSDK(ctx, "TRACT", monitoringDSN)
 	if err != nil {
 		return nil, fmt.Errorf("error setting up OTel SDK: %w", err)
 	}
@@ -359,14 +359,14 @@ func initializeTelemetryAndObservability(ctx context.Context, cfg *config.Config
 }
 
 /*
-serverCommands returns the Cobra command responsible for starting the Blnk server.
+serverCommands returns the Cobra command responsible for starting the Tract server.
 It sets up the API routes, traces, and TypeSense client before launching the server.
 */
-func serverCommands(b *blnkInstance) *cobra.Command {
+func serverCommands(b *tractInstance) *cobra.Command {
 	// Define the `start` command for starting the server
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "start blnk server", // Short description of the command
+		Short: "start tract server", // Short description of the command
 		Run: func(cmd *cobra.Command, args []string) {
 			ctx := context.Background()
 
@@ -405,7 +405,7 @@ func serverCommands(b *blnkInstance) *cobra.Command {
 			if err != nil {
 				logrus.Errorf("TypeSense initialization error: %v", err)
 			} else if tsClient != nil {
-				search.TryReindexIfNeeded(ctx, tsClient, b.blnk.GetDataSource())
+				search.TryReindexIfNeeded(ctx, tsClient, b.tract.GetDataSource())
 			}
 
 			// Close database connection pool on shutdown
@@ -421,14 +421,14 @@ func serverCommands(b *blnkInstance) *cobra.Command {
 
 			// Start lineage outbox processor
 			// This worker processes pending lineage entries that were captured atomically with transactions
-			lineageProcessor := blnk.NewLineageOutboxProcessor(b.blnk)
+			lineageProcessor := tract.NewLineageOutboxProcessor(b.tract)
 			lineageProcessor.Start(ctx)
 			defer lineageProcessor.Stop()
 
 			// Start the hash-chain processor when enabled. It seals transactions
 			// into a tamper-evident chain off the hot path.
 			if cfg.Transaction.HashChain.Enabled {
-				chainProcessor := blnk.NewChainProcessor(b.blnk)
+				chainProcessor := tract.NewChainProcessor(b.tract)
 				chainProcessor.Start(ctx)
 				defer chainProcessor.Stop()
 			}

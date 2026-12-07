@@ -14,14 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"testing"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,7 +35,7 @@ func TestCreateBulkTransactions_SemaphoreSaturated(t *testing.T) {
 	require.NoError(t, asyncBulkSemaphore.Acquire(context.Background(), 100))
 	defer asyncBulkSemaphore.Release(100)
 
-	l := &Blnk{}
+	l := &Tract{}
 	result, err := l.CreateBulkTransactions(context.Background(), &model.BulkTransactionRequest{
 		RunAsync:     true,
 		Transactions: []*model.Transaction{{Reference: "ref_saturated"}},

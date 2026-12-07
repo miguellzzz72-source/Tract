@@ -27,11 +27,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 // execSQL runs a statement directly against the test database, for setting up
@@ -59,7 +59,7 @@ func TestBalanceMonitor_LegacyRowDoesNotSilenceItsSiblings(t *testing.T) {
 	// has today: both columns NULL.
 	legacyID := model.GenerateUUIDWithSuffix("mon")
 	execSQL(t, e.cnf, `
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, description, call_back_url, created_at)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, description, call_back_url, created_at)
 		VALUES ($1, $2, 'balance', '>', 500, 'legacy', '', NOW())
 	`, legacyID, wallet.BalanceID)
 
@@ -79,7 +79,7 @@ func TestBalanceMonitor_LegacyRowKeepsItsThreshold(t *testing.T) {
 	funding, wallet := e.newBalance(t), e.newBalance(t)
 
 	execSQL(t, e.cnf, `
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, description, call_back_url, created_at)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, description, call_back_url, created_at)
 		VALUES ($1, $2, 'balance', '>', 500, 'legacy', '', NOW())
 	`, model.GenerateUUIDWithSuffix("mon"), wallet.BalanceID)
 
@@ -270,7 +270,7 @@ func TestBalanceMonitor_NullCallbackDoesNotSilenceSiblings(t *testing.T) {
 	healthy := e.createMonitorOn(t, wallet.BalanceID, model.TriggerEdge, "balance", ">", 1)
 
 	execSQL(t, e.cnf, `
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, created_at)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, created_at)
 		VALUES ($1, $2, 'balance', '>', 500, NOW())
 	`, model.GenerateUUIDWithSuffix("mon"), wallet.BalanceID)
 

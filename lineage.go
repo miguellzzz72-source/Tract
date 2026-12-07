@@ -14,20 +14,20 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"math/big"
 	"time"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
 // LineageProviderKey is the metadata key used to identify the provider of funds in a transaction.
-const LineageProviderKey = "BLNK_LINEAGE_PROVIDER"
+const LineageProviderKey = "TRACT_LINEAGE_PROVIDER"
 
 // LineageFundAllocation is the metadata key used to store fund allocation details in a transaction.
-const LineageFundAllocation = "BLNK_FUND_ALLOCATION"
+const LineageFundAllocation = "TRACT_FUND_ALLOCATION"
 
 // Allocation strategies for fund lineage debit processing.
 const (

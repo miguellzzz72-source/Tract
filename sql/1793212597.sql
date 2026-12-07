@@ -14,17 +14,17 @@
 
 -- Record which transactions a balance snapshot contains (#398).
 --
--- last_tx_seq is the highest APPLIED blnk.transactions.id on the balance when
+-- last_tx_seq is the highest APPLIED tract.transactions.id on the balance when
 -- the snapshot was taken. Transactions are inserted after the balance update in
 -- the same database transaction, so per balance their ids follow commit order
 -- and id <= last_tx_seq means "already in the snapshot", whatever the
 -- effective_date. Older snapshots keep it NULL.
 
 -- +migrate Up
-ALTER TABLE blnk.balance_snapshots ADD COLUMN IF NOT EXISTS last_tx_seq BIGINT;
+ALTER TABLE tract.balance_snapshots ADD COLUMN IF NOT EXISTS last_tx_seq BIGINT;
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.take_daily_balance_snapshots_batched(batch_size INTEGER DEFAULT 1000)
+CREATE OR REPLACE FUNCTION tract.take_daily_balance_snapshots_batched(batch_size INTEGER DEFAULT 1000)
     RETURNS INTEGER
     LANGUAGE plpgsql
     STRICT
@@ -40,7 +40,7 @@ BEGIN
     v_current_time := NOW();
 
     -- Get the maximum ID first to know when to stop
-    SELECT MAX(id) INTO v_max_id FROM blnk.balances;
+    SELECT MAX(id) INTO v_max_id FROM tract.balances;
 
     LOOP
         -- One statement, so the balance row and last_tx_seq come from the same
@@ -59,11 +59,11 @@ BEGIN
                 b.currency,
                 b.created_at,
                 b.meta_data
-            FROM blnk.balances b
+            FROM tract.balances b
             WHERE b.id > v_last_processed_id
             AND NOT EXISTS (
                 SELECT 1
-                FROM blnk.balance_snapshots bs
+                FROM tract.balance_snapshots bs
                 WHERE bs.balance_id = b.balance_id
                 AND DATE_TRUNC('day', bs.snapshot_time) = DATE_TRUNC('day', v_current_time)
                 -- A snapshot without last_tx_seq is unusable, so it does not
@@ -73,7 +73,7 @@ BEGIN
             ORDER BY b.id
             LIMIT batch_size
         )
-        INSERT INTO blnk.balance_snapshots (
+        INSERT INTO tract.balance_snapshots (
             balance_id,
             ledger_id,
             balance,
@@ -103,14 +103,14 @@ BEGIN
             v_current_time,
             (
                 SELECT t.transaction_id
-                FROM blnk.transactions t
+                FROM tract.transactions t
                 WHERE t.source = b.balance_id OR t.destination = b.balance_id
                 ORDER BY t.created_at DESC
                 LIMIT 1
             ),
             COALESCE((
                 SELECT MAX(t.id)
-                FROM blnk.transactions t
+                FROM tract.transactions t
                 WHERE (t.source = b.balance_id OR t.destination = b.balance_id)
                 AND t.status = 'APPLIED'
             ), 0),
@@ -124,7 +124,7 @@ BEGIN
         SELECT MAX(id) INTO v_last_processed_id
         FROM (
             SELECT id
-            FROM blnk.balances
+            FROM tract.balances
             WHERE id > v_last_processed_id
             ORDER BY id
             LIMIT batch_size
@@ -140,7 +140,7 @@ $$;
 -- +migrate StatementEnd
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.prevent_snapshot_update()
+CREATE OR REPLACE FUNCTION tract.prevent_snapshot_update()
    RETURNS TRIGGER
    LANGUAGE plpgsql
 AS $$
@@ -172,7 +172,7 @@ $$;
 -- +migrate Down
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.prevent_snapshot_update()
+CREATE OR REPLACE FUNCTION tract.prevent_snapshot_update()
    RETURNS TRIGGER
    LANGUAGE plpgsql
 AS $$
@@ -201,7 +201,7 @@ $$;
 -- +migrate StatementEnd
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.take_daily_balance_snapshots_batched(batch_size INTEGER DEFAULT 1000)
+CREATE OR REPLACE FUNCTION tract.take_daily_balance_snapshots_batched(batch_size INTEGER DEFAULT 1000)
     RETURNS INTEGER
     LANGUAGE plpgsql
     STRICT
@@ -215,7 +215,7 @@ DECLARE
 BEGIN
     v_current_time := NOW();
 
-    SELECT MAX(id) INTO v_max_id FROM blnk.balances;
+    SELECT MAX(id) INTO v_max_id FROM tract.balances;
 
     LOOP
         WITH batch AS (
@@ -232,18 +232,18 @@ BEGIN
                 b.currency,
                 b.created_at,
                 b.meta_data
-            FROM blnk.balances b
+            FROM tract.balances b
             WHERE b.id > v_last_processed_id
             AND NOT EXISTS (
                 SELECT 1
-                FROM blnk.balance_snapshots bs
+                FROM tract.balance_snapshots bs
                 WHERE bs.balance_id = b.balance_id
                 AND DATE_TRUNC('day', bs.snapshot_time) = DATE_TRUNC('day', v_current_time)
             )
             ORDER BY b.id
             LIMIT batch_size
         )
-        INSERT INTO blnk.balance_snapshots (
+        INSERT INTO tract.balance_snapshots (
             balance_id,
             ledger_id,
             balance,
@@ -272,7 +272,7 @@ BEGIN
             v_current_time,
             (
                 SELECT t.transaction_id
-                FROM blnk.transactions t
+                FROM tract.transactions t
                 WHERE t.source = b.balance_id OR t.destination = b.balance_id
                 ORDER BY t.created_at DESC
                 LIMIT 1
@@ -286,7 +286,7 @@ BEGIN
         SELECT MAX(id) INTO v_last_processed_id
         FROM (
             SELECT id
-            FROM blnk.balances
+            FROM tract.balances
             WHERE id > v_last_processed_id
             ORDER BY id
             LIMIT batch_size
@@ -300,4 +300,4 @@ END;
 $$;
 -- +migrate StatementEnd
 
-ALTER TABLE blnk.balance_snapshots DROP COLUMN IF EXISTS last_tx_seq;
+ALTER TABLE tract.balance_snapshots DROP COLUMN IF EXISTS last_tx_seq;

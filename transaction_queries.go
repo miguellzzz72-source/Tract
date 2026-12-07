@@ -14,18 +14,18 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 
-	"github.com/blnkfinance/blnk/internal/filter"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/filter"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func (l *Blnk) GetTransaction(ctx context.Context, TransactionID string) (*model.Transaction, error) {
+func (l *Tract) GetTransaction(ctx context.Context, TransactionID string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "GetTransaction")
 	defer span.End()
 
@@ -46,7 +46,7 @@ func (l *Blnk) GetTransaction(ctx context.Context, TransactionID string) (*model
 // Returns:
 // - []model.Transaction: A slice of all retrieved Transaction models.
 // - error: An error if the transactions could not be retrieved.
-func (l *Blnk) GetAllTransactions(limit, offset int) ([]model.Transaction, error) {
+func (l *Tract) GetAllTransactions(limit, offset int) ([]model.Transaction, error) {
 	ctx, span := tracer.Start(context.Background(), "GetAllTransactions")
 	defer span.End()
 
@@ -73,7 +73,7 @@ func (l *Blnk) GetAllTransactions(limit, offset int) ([]model.Transaction, error
 // Returns:
 // - []model.Transaction: A slice of Transaction models matching the filter criteria.
 // - error: An error if the transactions could not be retrieved.
-func (l *Blnk) GetAllTransactionsWithFilter(ctx context.Context, filters *filter.QueryFilterSet, limit, offset int) ([]model.Transaction, error) {
+func (l *Tract) GetAllTransactionsWithFilter(ctx context.Context, filters *filter.QueryFilterSet, limit, offset int) ([]model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "GetAllTransactionsWithFilter")
 	defer span.End()
 
@@ -88,7 +88,7 @@ func (l *Blnk) GetAllTransactionsWithFilter(ctx context.Context, filters *filter
 }
 
 // GetAllTransactionsWithFilterAndOptions retrieves transactions with advanced filters, sorting, and optional count.
-func (l *Blnk) GetAllTransactionsWithFilterAndOptions(ctx context.Context, filters *filter.QueryFilterSet, opts *filter.QueryOptions, limit, offset int) ([]model.Transaction, *int64, error) {
+func (l *Tract) GetAllTransactionsWithFilterAndOptions(ctx context.Context, filters *filter.QueryFilterSet, opts *filter.QueryOptions, limit, offset int) ([]model.Transaction, *int64, error) {
 	ctx, span := tracer.Start(ctx, "GetAllTransactionsWithFilterAndOptions")
 	defer span.End()
 
@@ -112,7 +112,7 @@ func (l *Blnk) GetAllTransactionsWithFilterAndOptions(ctx context.Context, filte
 // Returns:
 // - model.Transaction: The retrieved Transaction model.
 // - error: An error if the transaction could not be retrieved.
-func (l *Blnk) GetTransactionByRef(ctx context.Context, reference string) (model.Transaction, error) {
+func (l *Tract) GetTransactionByRef(ctx context.Context, reference string) (model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "GetTransactionByRef")
 	defer span.End()
 

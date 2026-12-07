@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -42,7 +42,7 @@ import (
 //
 // It returns the amount committed to each shadow by this commit (nil for a full
 // commit). A retry passes these amounts to commitShadowAmounts.
-func (l *Blnk) commitShadowTransactions(ctx context.Context, parentTransactionID, commitID string, amount *big.Int) (map[string]*big.Int, error) {
+func (l *Tract) commitShadowTransactions(ctx context.Context, parentTransactionID, commitID string, amount *big.Int) (map[string]*big.Int, error) {
 	ctx, span := tracer.Start(ctx, "CommitShadowTransactions")
 	defer span.End()
 
@@ -73,7 +73,7 @@ func shadowCommitReference(commitID, shadowID string) string {
 // amount are left alone. A nil amounts map commits every shadow in full. A shadow
 // whose commit reference was already used was committed by an earlier attempt of
 // the same commit and is skipped.
-func (l *Blnk) commitShadowAmounts(ctx context.Context, parentTransactionID, commitID string, shadowTxns []model.Transaction, amounts map[string]*big.Int) error {
+func (l *Tract) commitShadowAmounts(ctx context.Context, parentTransactionID, commitID string, shadowTxns []model.Transaction, amounts map[string]*big.Int) error {
 	ctx, span := tracer.Start(ctx, "CommitShadowAmounts")
 	defer span.End()
 
@@ -124,7 +124,7 @@ func (l *Blnk) commitShadowAmounts(ctx context.Context, parentTransactionID, com
 // outbox entry is not counted against itself. It returns nil when every shadow
 // should be committed in full: no amount was given, or a shadow has no precise
 // amount to split.
-func (l *Blnk) shadowCommitAmounts(ctx context.Context, parentTransactionID, commitID string, shadows []model.Transaction, amount *big.Int) (map[string]*big.Int, error) {
+func (l *Tract) shadowCommitAmounts(ctx context.Context, parentTransactionID, commitID string, shadows []model.Transaction, amount *big.Int) (map[string]*big.Int, error) {
 	if amount == nil || amount.Sign() <= 0 {
 		return nil, nil
 	}
@@ -174,7 +174,7 @@ func (l *Blnk) shadowCommitAmounts(ctx context.Context, parentTransactionID, com
 // not take that part of the shadow. Claims whose commit reference already exists
 // have landed and show up in the committed total instead. The entry of commitID
 // itself is skipped, because its retry is the one spending that claim.
-func (l *Blnk) owedShadowCommits(ctx context.Context, parentTransactionID, commitID string) (map[string]*big.Int, error) {
+func (l *Tract) owedShadowCommits(ctx context.Context, parentTransactionID, commitID string) (map[string]*big.Int, error) {
 	entries, err := l.datasource.GetPendingShadowCommitOutbox(ctx, parentTransactionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get queued shadow commits for %s: %w", parentTransactionID, err)
@@ -310,7 +310,7 @@ func splitShadowCommit(shadows []model.Transaction, remaining []*big.Int, amount
 //
 // Returns:
 // - error: An error if any shadow transaction failed to void (excluding already-processed).
-func (l *Blnk) voidShadowTransactions(ctx context.Context, parentTransactionID string) error {
+func (l *Tract) voidShadowTransactions(ctx context.Context, parentTransactionID string) error {
 	ctx, span := tracer.Start(ctx, "VoidShadowTransactions")
 	defer span.End()
 
@@ -355,7 +355,7 @@ func (l *Blnk) voidShadowTransactions(ctx context.Context, parentTransactionID s
 // A balance lookup failure is treated as unknown eligibility: the error is recorded on
 // the span and the function returns true so callers process shadows conservatively
 // instead of skipping and stranding inflight companions.
-func (l *Blnk) inflightTransactionNeedsShadowWork(ctx context.Context, txn *model.Transaction) bool {
+func (l *Tract) inflightTransactionNeedsShadowWork(ctx context.Context, txn *model.Transaction) bool {
 	_, span := tracer.Start(ctx, "InflightTransactionNeedsShadowWork")
 	defer span.End()
 
@@ -423,7 +423,7 @@ type shadowWorkPayload struct {
 //
 // Returns:
 // - error: An error if all processing attempts failed.
-func (l *Blnk) queueShadowWork(ctx context.Context, parentTransactionID string, txn *model.Transaction, lineageType string) error {
+func (l *Tract) queueShadowWork(ctx context.Context, parentTransactionID string, txn *model.Transaction, lineageType string) error {
 	if !l.inflightTransactionNeedsShadowWork(ctx, txn) {
 		return nil
 	}

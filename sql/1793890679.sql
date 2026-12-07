@@ -21,17 +21,17 @@
 
 -- +migrate Up
 SET LOCAL lock_timeout = '3s';
-DROP TRIGGER IF EXISTS balance_after_update ON blnk.balances;
-DROP TRIGGER IF EXISTS balance_after_insert ON blnk.balances;
-DROP TRIGGER IF EXISTS ledger_after_insert ON blnk.ledgers;
-DROP TRIGGER IF EXISTS transaction_after_insert ON blnk.transactions;
-DROP FUNCTION IF EXISTS blnk.capture_changes();
+DROP TRIGGER IF EXISTS balance_after_update ON tract.balances;
+DROP TRIGGER IF EXISTS balance_after_insert ON tract.balances;
+DROP TRIGGER IF EXISTS ledger_after_insert ON tract.ledgers;
+DROP TRIGGER IF EXISTS transaction_after_insert ON tract.transactions;
+DROP FUNCTION IF EXISTS tract.capture_changes();
 
 -- +migrate Down
 SET LOCAL lock_timeout = '3s';
 
 -- +migrate StatementBegin
-CREATE OR REPLACE FUNCTION blnk.capture_changes()
+CREATE OR REPLACE FUNCTION tract.capture_changes()
     RETURNS TRIGGER
 AS
 $$
@@ -49,7 +49,7 @@ $$
 LANGUAGE plpgsql;
 -- +migrate StatementEnd
 
-CREATE TRIGGER balance_after_update AFTER UPDATE ON blnk.balances FOR EACH ROW EXECUTE FUNCTION blnk.capture_changes();
-CREATE TRIGGER balance_after_insert AFTER INSERT ON blnk.balances FOR EACH ROW EXECUTE FUNCTION blnk.capture_changes();
-CREATE TRIGGER ledger_after_insert AFTER INSERT ON blnk.ledgers FOR EACH ROW EXECUTE FUNCTION blnk.capture_changes();
-CREATE TRIGGER transaction_after_insert AFTER INSERT ON blnk.transactions FOR EACH ROW EXECUTE FUNCTION blnk.capture_changes();
+CREATE TRIGGER balance_after_update AFTER UPDATE ON tract.balances FOR EACH ROW EXECUTE FUNCTION tract.capture_changes();
+CREATE TRIGGER balance_after_insert AFTER INSERT ON tract.balances FOR EACH ROW EXECUTE FUNCTION tract.capture_changes();
+CREATE TRIGGER ledger_after_insert AFTER INSERT ON tract.ledgers FOR EACH ROW EXECUTE FUNCTION tract.capture_changes();
+CREATE TRIGGER transaction_after_insert AFTER INSERT ON tract.transactions FOR EACH ROW EXECUTE FUNCTION tract.capture_changes();

@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -25,13 +25,13 @@ import (
 	"strings"
 	"sync"
 
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/model"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func (l *Blnk) RefundWorker(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
+func (l *Tract) RefundWorker(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
 	ctx, span := tracer.Start(ctx, "RefundWorker")
 	defer span.End()
 
@@ -67,7 +67,7 @@ func (l *Blnk) RefundWorker(ctx context.Context, jobs <-chan *model.Transaction,
 // description and metadata as well as its queueing.
 //
 // RefundWorkerWithOptions is the same worker with only SkipQueue set.
-func (l *Blnk) RefundWorkerWithRefundOptions(opts RefundOptions) transactionWorker {
+func (l *Tract) RefundWorkerWithRefundOptions(opts RefundOptions) transactionWorker {
 	return func(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
 		ctx, span := tracer.Start(ctx, "RefundWorkerWithRefundOptions")
 		defer span.End()
@@ -86,7 +86,7 @@ func (l *Blnk) RefundWorkerWithRefundOptions(opts RefundOptions) transactionWork
 	}
 }
 
-func (l *Blnk) RefundWorkerWithOptions(skipQueue bool) transactionWorker {
+func (l *Tract) RefundWorkerWithOptions(skipQueue bool) transactionWorker {
 	return func(ctx context.Context, jobs <-chan *model.Transaction, results chan<- BatchJobResult, wg *sync.WaitGroup, amount *big.Int) {
 		ctx, span := tracer.Start(ctx, "RefundWorkerWithOptions")
 		defer span.End()
@@ -109,7 +109,7 @@ func (l *Blnk) RefundWorkerWithOptions(skipQueue bool) transactionWorker {
 // ProcessQueuedTransaction preserves the existing queued-worker behavior while routing the
 // decision through the shared internal transaction executor.
 
-func (l *Blnk) getOriginalTransactionForRefund(ctx context.Context, transactionID string) (*model.Transaction, error) {
+func (l *Tract) getOriginalTransactionForRefund(ctx context.Context, transactionID string) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "getOriginalTransactionForRefund")
 	defer span.End()
 
@@ -141,7 +141,7 @@ func (l *Blnk) getOriginalTransactionForRefund(ctx context.Context, transactionI
 }
 
 // validateTransactionForRefund checks if the given transaction is eligible for a refund.
-func (l *Blnk) validateTransactionForRefund(ctx context.Context, originalTxn *model.Transaction) error {
+func (l *Tract) validateTransactionForRefund(ctx context.Context, originalTxn *model.Transaction) error {
 	ctx, span := tracer.Start(ctx, "validateTransactionForRefund")
 	defer span.End()
 
@@ -248,7 +248,7 @@ func prepareRefundTransaction(originalTxn *model.Transaction, opts RefundOptions
 // Returns:
 // - *model.Transaction: A pointer to the refunded Transaction model.
 // - error: An error if the transaction could not be refunded.
-func (l *Blnk) RefundTransaction(ctx context.Context, transactionID string, skipQueue bool) (*model.Transaction, error) {
+func (l *Tract) RefundTransaction(ctx context.Context, transactionID string, skipQueue bool) (*model.Transaction, error) {
 	return l.RefundTransactionWithOptions(ctx, transactionID, RefundOptions{SkipQueue: skipQueue})
 }
 
@@ -257,7 +257,7 @@ func (l *Blnk) RefundTransaction(ctx context.Context, transactionID string, skip
 // original's.
 //
 // RefundTransaction is the same call with only SkipQueue set.
-func (l *Blnk) RefundTransactionWithOptions(ctx context.Context, transactionID string, opts RefundOptions) (*model.Transaction, error) {
+func (l *Tract) RefundTransactionWithOptions(ctx context.Context, transactionID string, opts RefundOptions) (*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "RefundTransaction")
 	defer span.End()
 
@@ -392,7 +392,7 @@ func reconcileRefundBatchResults(applied []*model.Transaction, err error) ([]*mo
 // parentTransactionID. Legs that were already reversed are skipped; the call
 // succeeds when at least one leg is refunded and fails with conflict only when
 // nothing was left to refund.
-func (l *Blnk) ProcessRefundsInBatches(ctx context.Context, parentTransactionID string, opts RefundOptions) ([]*model.Transaction, error) {
+func (l *Tract) ProcessRefundsInBatches(ctx context.Context, parentTransactionID string, opts RefundOptions) ([]*model.Transaction, error) {
 	ctx, span := tracer.Start(ctx, "ProcessRefundsInBatches")
 	defer span.End()
 

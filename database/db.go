@@ -22,9 +22,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/cache"
-	pgconn "github.com/blnkfinance/blnk/internal/pg-conn"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/cache"
+	pgconn "github.com/tractfinance/tract/internal/pg-conn"
 	"github.com/sirupsen/logrus"
 )
 
@@ -68,7 +68,7 @@ func NewDataSource(configuration *config.Configuration) (IDataSource, error) {
 	}
 
 	// Set the default schema for this connection.
-	if _, err := con.Conn.ExecContext(context.Background(), "SET search_path TO blnk"); err != nil {
+	if _, err := con.Conn.ExecContext(context.Background(), "SET search_path TO tract"); err != nil {
 		return nil, err
 	}
 	return con, nil

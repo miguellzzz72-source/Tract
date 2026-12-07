@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/notification"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/notification"
+	"github.com/tractfinance/tract/model"
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 )
@@ -144,7 +144,7 @@ func cloneMetadata(src map[string]interface{}) map[string]interface{} {
 // No-ops when asynq is unset or no webhook URL is configured. Called from
 // UpdateMetadata and from UpdateIdentity after a public meta_data replace.
 // Internal writers, including field tokenization, stay silent.
-func (l *Blnk) enqueueMetadataUpdatedWebhook(entityType string, entitySnapshot interface{}) {
+func (l *Tract) enqueueMetadataUpdatedWebhook(entityType string, entitySnapshot interface{}) {
 	if l.asynqClient == nil {
 		return
 	}
@@ -171,7 +171,7 @@ func (l *Blnk) enqueueMetadataUpdatedWebhook(entityType string, entitySnapshot i
 // queueMetadataIndexRefresh enqueues a worker-side refresh for one entity.
 // The index worker re-reads Postgres before upserting so queue ordering cannot
 // publish an older metadata snapshot after a newer commit.
-func (l *Blnk) queueMetadataIndexRefresh(collection, entityID string) {
+func (l *Tract) queueMetadataIndexRefresh(collection, entityID string) {
 	if l.queue == nil {
 		return
 	}
@@ -184,7 +184,7 @@ func (l *Blnk) queueMetadataIndexRefresh(collection, entityID string) {
 
 // queueTransactionMetadataIndexRefresh enqueues a worker-side refresh for every
 // transaction row touched by a metadata scope (txn_ or bulk_ ID).
-func (l *Blnk) queueTransactionMetadataIndexRefresh(scopeID string) {
+func (l *Tract) queueTransactionMetadataIndexRefresh(scopeID string) {
 	if l.queue == nil {
 		return
 	}
@@ -263,7 +263,7 @@ func transactionMetadataSnapshot(entityID string, patch map[string]interface{}) 
 // Returns:
 // - map[string]interface{}: The merged metadata after the update.
 // - error: An error if the entity cannot be found or the merge cannot be persisted.
-func (l *Blnk) UpdateMetadata(ctx context.Context, entityID string, newMetadata map[string]interface{}) (map[string]interface{}, error) {
+func (l *Tract) UpdateMetadata(ctx context.Context, entityID string, newMetadata map[string]interface{}) (map[string]interface{}, error) {
 	entityType, err := getEntityTypeFromID(entityID)
 	if err != nil {
 		return nil, err
@@ -388,7 +388,7 @@ func mergeMetadata(current, new map[string]interface{}) map[string]interface{} {
 //
 // Returns:
 // - error: An error if the update operation fails.
-func (l *Blnk) updateEntityMetadata(ctx context.Context, entityType, entityID string, metadata map[string]interface{}) error {
+func (l *Tract) updateEntityMetadata(ctx context.Context, entityType, entityID string, metadata map[string]interface{}) error {
 	switch entityType {
 	case "ledgers":
 		_, err := l.datasource.UpdateLedgerMetadata(entityID, metadata)

@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"

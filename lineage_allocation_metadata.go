@@ -14,18 +14,18 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 	"strings"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 )
 
-func (l *Blnk) updateFundAllocationMetadata(ctx context.Context, txn *model.Transaction, allocations []Allocation, mappings []model.LineageMapping) {
+func (l *Tract) updateFundAllocationMetadata(ctx context.Context, txn *model.Transaction, allocations []Allocation, mappings []model.LineageMapping) {
 	if len(allocations) == 0 {
 		return
 	}
@@ -52,7 +52,7 @@ func (l *Blnk) updateFundAllocationMetadata(ctx context.Context, txn *model.Tran
 //
 // Returns:
 // - []map[string]interface{}: The fund allocation list for metadata.
-func (l *Blnk) buildFundAllocationList(allocations []Allocation, mappings []model.LineageMapping, precision float64) []map[string]interface{} {
+func (l *Tract) buildFundAllocationList(allocations []Allocation, mappings []model.LineageMapping, precision float64) []map[string]interface{} {
 	fundAllocation := make([]map[string]interface{}, 0, len(allocations))
 
 	for _, alloc := range allocations {
@@ -78,7 +78,7 @@ func (l *Blnk) buildFundAllocationList(allocations []Allocation, mappings []mode
 //
 // Returns:
 // - string: The generated identifier.
-func (l *Blnk) getIdentityIdentifier(identity *model.Identity) string {
+func (l *Tract) getIdentityIdentifier(identity *model.Identity) string {
 	var namePart string
 
 	if identity.FirstName != "" && identity.LastName != "" {

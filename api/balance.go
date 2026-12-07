@@ -20,10 +20,10 @@ import (
 	"strconv"
 	"time"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/internal/apierror"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/apierror"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/gin-gonic/gin"
 )
 
@@ -51,7 +51,7 @@ func (a Api) CreateBalance(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.CreateBalance(c.Request.Context(), newBalance.ToBalance())
+	resp, err := a.tract.CreateBalance(c.Request.Context(), newBalance.ToBalance())
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenValidation, apierror.ErrBalValidation))
 		return
@@ -84,7 +84,7 @@ func (a Api) GetBalance(c *gin.Context) {
 	// Extract 'with_queued' parameter from the query, default to false
 	withQueued := c.DefaultQuery("with_queued", "false") == "true"
 
-	resp, err := a.blnk.GetBalanceByID(c.Request.Context(), id, includes, withQueued)
+	resp, err := a.tract.GetBalanceByID(c.Request.Context(), id, includes, withQueued)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return
@@ -132,7 +132,7 @@ func (a Api) GetBalances(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.blnk.GetAllBalancesWithFilter(c.Request.Context(), filters, limit, offset)
+		resp, err := a.tract.GetAllBalancesWithFilter(c.Request.Context(), filters, limit, offset)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -143,7 +143,7 @@ func (a Api) GetBalances(c *gin.Context) {
 	}
 
 	// Fetch balances with pagination
-	resp, err := a.blnk.GetAllBalances(c.Request.Context(), limit, offset)
+	resp, err := a.tract.GetAllBalances(c.Request.Context(), limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -179,7 +179,7 @@ func (a Api) FilterBalances(c *gin.Context) {
 		return
 	}
 
-	resp, count, err := a.blnk.GetAllBalancesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
+	resp, count, err := a.tract.GetAllBalancesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -216,7 +216,7 @@ func (a Api) CreateBalanceMonitor(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.CreateMonitor(c.Request.Context(), newMonitor.ToBalanceMonitor())
+	resp, err := a.tract.CreateMonitor(c.Request.Context(), newMonitor.ToBalanceMonitor())
 	if err != nil {
 		respondError(c, err)
 		return
@@ -242,7 +242,7 @@ func (a Api) GetBalanceMonitor(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.GetMonitorByID(c.Request.Context(), id)
+	resp, err := a.tract.GetMonitorByID(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalMonitorNotFound))
 		return
@@ -262,7 +262,7 @@ func (a Api) GetBalanceMonitor(c *gin.Context) {
 // - 400 Bad Request: If there's an error retrieving the balance monitors.
 // - 200 OK: If the balance monitors are successfully retrieved.
 func (a Api) GetAllBalanceMonitors(c *gin.Context) {
-	monitors, err := a.blnk.GetAllMonitors(c.Request.Context())
+	monitors, err := a.tract.GetAllMonitors(c.Request.Context())
 	if err != nil {
 		respondError(c, err)
 		return
@@ -288,7 +288,7 @@ func (a Api) GetBalanceMonitorsByBalanceID(c *gin.Context) {
 		return
 	}
 
-	monitors, err := a.blnk.GetBalanceMonitors(c.Request.Context(), balanceID)
+	monitors, err := a.tract.GetBalanceMonitors(c.Request.Context(), balanceID)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -334,7 +334,7 @@ func (a Api) UpdateBalanceMonitor(c *gin.Context) {
 	}
 
 	monitor.MonitorID = id
-	err := a.blnk.UpdateMonitor(c.Request.Context(), &monitor)
+	err := a.tract.UpdateMonitor(c.Request.Context(), &monitor)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalMonitorNotFound))
 		return
@@ -366,7 +366,7 @@ func (a Api) DeleteBalanceMonitor(c *gin.Context) {
 		return
 	}
 
-	err := a.blnk.DeleteMonitor(c.Request.Context(), id)
+	err := a.tract.DeleteMonitor(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalMonitorNotFound))
 		return
@@ -393,7 +393,7 @@ func (a Api) TakeBalanceSnapshots(c *gin.Context) {
 	}
 
 	// Call the service to take snapshots
-	a.blnk.TakeBalanceSnapshots(c.Request.Context(), batchSize)
+	a.tract.TakeBalanceSnapshots(c.Request.Context(), batchSize)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Snapshotting in progress. should be completed shortly",
@@ -436,7 +436,7 @@ func (a Api) GetBalanceAtTime(c *gin.Context) {
 	fromSourceStr := c.Query("from_source")
 	fromSource := fromSourceStr == "true" || fromSourceStr == "1"
 
-	balance, err := a.blnk.GetBalanceAtTime(c.Request.Context(), balanceID, timestamp, fromSource)
+	balance, err := a.tract.GetBalanceAtTime(c.Request.Context(), balanceID, timestamp, fromSource)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return
@@ -481,7 +481,7 @@ func (a Api) GetBalanceByIndicator(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.blnk.GetBalanceByIndicator(c.Request.Context(), indicator, currency)
+	resp, err := a.tract.GetBalanceByIndicator(c.Request.Context(), indicator, currency)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return
@@ -510,7 +510,7 @@ func (a Api) UpdateBalanceIdentity(c *gin.Context) {
 		return
 	}
 
-	if err := a.blnk.UpdateBalanceIdentity(balanceID, request.IdentityId); err != nil {
+	if err := a.tract.UpdateBalanceIdentity(balanceID, request.IdentityId); err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return
 	}
@@ -525,7 +525,7 @@ func (a Api) GetBalanceLineage(c *gin.Context) {
 		return
 	}
 
-	lineage, err := a.blnk.GetBalanceLineage(c.Request.Context(), id)
+	lineage, err := a.tract.GetBalanceLineage(c.Request.Context(), id)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return

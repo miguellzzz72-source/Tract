@@ -1,4 +1,4 @@
-package blnk
+package tract
 
 import (
 	"context"
@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/internal/search"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/internal/search"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -19,7 +19,7 @@ import (
 
 func TestProcessIndexRefresh_LedgerUsesLatestDatabaseStateRegardlessOfTaskOrder(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
-	b := &Blnk{datasource: mockDS}
+	b := &Tract{datasource: mockDS}
 	ctx := context.Background()
 
 	stateA := &model.Ledger{
@@ -58,7 +58,7 @@ func TestProcessIndexRefresh_LedgerUsesLatestDatabaseStateRegardlessOfTaskOrder(
 
 func TestProcessIndexRefresh_TransactionScopeHydratesFlags(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
-	b := &Blnk{datasource: mockDS}
+	b := &Tract{datasource: mockDS}
 	ctx := context.Background()
 
 	effectiveDate := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
@@ -99,7 +99,7 @@ func TestProcessIndexRefresh_TransactionScopeHydratesFlags(t *testing.T) {
 
 func TestProcessIndexBatch_PrimaryTransactionRereadsPostgres(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
-	b := &Blnk{datasource: mockDS}
+	b := &Tract{datasource: mockDS}
 	ctx := context.Background()
 
 	stale := map[string]interface{}{
@@ -141,7 +141,7 @@ func TestProcessIndexBatch_PrimaryTransactionRereadsPostgres(t *testing.T) {
 
 func TestProcessIndexBatch_CustomIndexQueuePrefixStillRereadsTransaction(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
-	b := &Blnk{datasource: mockDS, config: &config.Configuration{
+	b := &Tract{datasource: mockDS, config: &config.Configuration{
 		Transaction: config.TransactionConfig{IndexQueuePrefix: "test_index"},
 	}}
 
@@ -172,7 +172,7 @@ func TestProcessIndexBatch_CustomIndexQueuePrefixStillRereadsTransaction(t *test
 
 func TestProcessIndexBatch_FetchErrorDoesNotUpsertStalePrimary(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
-	b := &Blnk{datasource: mockDS}
+	b := &Tract{datasource: mockDS}
 	mockDS.On("GetTransaction", mock.Anything, "txn_missing").Return((*model.Transaction)(nil), fmt.Errorf("not found")).Once()
 
 	batch := search.NewIndexBatch("txn_missing")
@@ -193,7 +193,7 @@ func TestProcessIndexBatch_FetchErrorDoesNotUpsertStalePrimary(t *testing.T) {
 }
 
 func TestProcessIndexBatch_UnknownCollectionKeepsSnapshot(t *testing.T) {
-	b := &Blnk{}
+	b := &Tract{}
 	stale := map[string]interface{}{"id": "x", "meta_data": map[string]interface{}{}}
 	batch := search.NewIndexBatch("unknown")
 	batch.SetPrimary("not_a_collection", "x", stale)
@@ -208,7 +208,7 @@ func TestProcessIndexBatch_UnknownCollectionKeepsSnapshot(t *testing.T) {
 }
 
 func TestProcessIndexTask_LegacySnapshotPathUnchanged(t *testing.T) {
-	b := &Blnk{}
+	b := &Tract{}
 	called := false
 	err := b.ProcessIndexTask(context.Background(), IndexTask{
 		Collection: "ledgers",
@@ -227,7 +227,7 @@ func TestProcessIndexTask_LegacySnapshotPathUnchanged(t *testing.T) {
 
 func TestProcessIndexRefresh_BalanceUsesWorkerTimeRead(t *testing.T) {
 	mockDS := new(mocks.MockDataSource)
-	b := &Blnk{datasource: mockDS}
+	b := &Tract{datasource: mockDS}
 
 	postUpdate := &model.Balance{
 		BalanceID:     "bln_idx_worker",

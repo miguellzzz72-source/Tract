@@ -24,8 +24,8 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 )
@@ -62,7 +62,7 @@ func TestCreateIdentity_Success(t *testing.T) {
 	metaDataJSON, err := json.Marshal(identity.MetaData)
 	assert.NoError(t, err)
 
-	mock.ExpectExec("INSERT INTO blnk.identity").
+	mock.ExpectExec("INSERT INTO tract.identity").
 		WithArgs(sqlmock.AnyArg(), identity.IdentityType, identity.FirstName, identity.LastName, identity.OtherNames, identity.Gender, identity.DOB, identity.EmailAddress, identity.PhoneNumber, identity.Nationality, identity.OrganizationName, identity.Category, identity.Street, identity.Country, identity.State, identity.PostCode, identity.City, sqlmock.AnyArg(), metaDataJSON).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -85,7 +85,7 @@ func TestCreateIdentity_Fail(t *testing.T) {
 		LastName:     "Doe",
 	}
 
-	mock.ExpectExec("INSERT INTO blnk.identity").
+	mock.ExpectExec("INSERT INTO tract.identity").
 		WithArgs(sqlmock.AnyArg(), identity.IdentityType, identity.FirstName, identity.LastName, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnError(fmt.Errorf("failed to insert"))
 
@@ -109,7 +109,7 @@ func TestCreateIdentity_CallerSuppliedID_Preserved(t *testing.T) {
 		LastName:     "Doe",
 	}
 
-	mock.ExpectExec("INSERT INTO blnk.identity").
+	mock.ExpectExec("INSERT INTO tract.identity").
 		WithArgs(callerID, identity.IdentityType, identity.FirstName, identity.LastName, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -184,7 +184,7 @@ func TestCreateIdentity_CallerSuppliedID_DuplicateConflict(t *testing.T) {
 		LastName:     "Doe",
 	}
 
-	mock.ExpectExec("INSERT INTO blnk.identity").
+	mock.ExpectExec("INSERT INTO tract.identity").
 		WithArgs(callerID, identity.IdentityType, identity.FirstName, identity.LastName, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 		WillReturnError(&pq.Error{Code: "23505", Message: "unique_violation"})
 
@@ -355,7 +355,7 @@ func TestUpdateIdentity_Success(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Match the exact column names and include meta_data
-	mock.ExpectQuery("UPDATE blnk\\.identity SET").
+	mock.ExpectQuery("UPDATE tract\\.identity SET").
 		WithArgs(identity.FirstName, identity.LastName, identity.EmailAddress, metaDataJSON, identity.IdentityID).
 		WillReturnRows(sqlmock.NewRows([]string{"meta_data"}).AddRow(metaDataJSON))
 
@@ -400,7 +400,7 @@ func TestUpdateIdentity_PartialUpdate(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Use a more flexible pattern but account for meta_data
-	mock.ExpectQuery("UPDATE blnk\\.identity SET").
+	mock.ExpectQuery("UPDATE tract\\.identity SET").
 		WithArgs(identity.EmailAddress, identity.PhoneNumber, metaDataJSON, identity.IdentityID).
 		WillReturnRows(sqlmock.NewRows([]string{"meta_data"}).AddRow(metaDataJSON))
 
@@ -415,7 +415,7 @@ func TestDeleteIdentity_Success(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectExec("DELETE FROM blnk.identity").
+	mock.ExpectExec("DELETE FROM tract.identity").
 		WithArgs("idt123").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -430,7 +430,7 @@ func TestDeleteIdentity_NotFound(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectExec("DELETE FROM blnk.identity").
+	mock.ExpectExec("DELETE FROM tract.identity").
 		WithArgs("idt123").
 		WillReturnResult(sqlmock.NewResult(1, 0))
 
@@ -508,7 +508,7 @@ func TestUpdateIdentity_QueryError(t *testing.T) {
 
 	metaDataJSON, _ := json.Marshal(identity.MetaData)
 
-	mock.ExpectQuery("UPDATE blnk\\.identity SET").
+	mock.ExpectQuery("UPDATE tract\\.identity SET").
 		WithArgs(identity.FirstName, identity.EmailAddress, metaDataJSON, identity.IdentityID).
 		WillReturnError(fmt.Errorf("database error"))
 
@@ -524,7 +524,7 @@ func TestDeleteIdentity_QueryError(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectExec("DELETE FROM blnk.identity").
+	mock.ExpectExec("DELETE FROM tract.identity").
 		WithArgs("idt123").
 		WillReturnError(fmt.Errorf("database error"))
 

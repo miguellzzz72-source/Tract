@@ -454,7 +454,7 @@ func (t *TypesenseClient) upsertDocument(ctx context.Context, table string, data
 	return nil
 }
 
-// MigrateTypeSenseSchema applies known Blnk schema changes to an existing collection.
+// MigrateTypeSenseSchema applies known Tract schema changes to an existing collection.
 func (t *TypesenseClient) MigrateTypeSenseSchema(ctx context.Context, collectionName string) error {
 	config, ok := collectionConfigs[collectionName]
 	if !ok {

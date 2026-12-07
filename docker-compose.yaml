@@ -19,23 +19,23 @@ services:
     container_name: init
     working_dir: /workspace
     environment:
-      BLNK_PROJECT_NAME: ${BLNK_PROJECT_NAME:-Blnk}
-      BLNK_DATA_SOURCE_DNS: ${BLNK_DATA_SOURCE_DNS:-}
+      TRACT_PROJECT_NAME: ${TRACT_PROJECT_NAME:-Tract}
+      TRACT_DATA_SOURCE_DNS: ${TRACT_DATA_SOURCE_DNS:-}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DB:-blnk}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
     volumes:
       - .:/workspace
-    entrypoint: ["/bin/sh", "/workspace/blnk-init.sh"]
+    entrypoint: ["/bin/sh", "/workspace/tract-init.sh"]
     restart: "no"
 
   server:
-    image: ${BLNK_IMAGE:-ghcr.io/blnkfinance/blnk:0.15.7}
+    image: ${TRACT_IMAGE:-ghcr.io/tractfinance/tract:0.15.7}
     container_name: server
     restart: on-failure
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - "blnk migrate up && exec blnk start"
+      - "tract migrate up && exec tract start"
     environment:
       TZ: ${TZ:-Etc/UTC}
     ports:
@@ -45,13 +45,13 @@ services:
       - redis
       - postgres
     volumes:
-      - ./blnk.json:/blnk.json
+      - ./tract.json:/tract.json
 
   worker:
-    image: ${BLNK_IMAGE:-ghcr.io/blnkfinance/blnk:0.15.7}
+    image: ${TRACT_IMAGE:-ghcr.io/tractfinance/tract:0.15.7}
     container_name: worker
     restart: on-failure
-    entrypoint: ["blnk", "workers"]
+    entrypoint: ["tract", "workers"]
     ports:
       - "5004:5004"
     depends_on:
@@ -59,7 +59,7 @@ services:
       - redis
       - postgres
     volumes:
-      - ./blnk.json:/blnk.json
+      - ./tract.json:/tract.json
 
   redis:
     image: redis:7.2.4
@@ -76,7 +76,7 @@ services:
       TZ: ${TZ:-Etc/UTC}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
-      POSTGRES_DB: ${POSTGRES_DB:-blnk}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -91,7 +91,7 @@ services:
     profiles:
       - search
     command:
-      ["--data-dir", "/data", "--api-key=blnk-api-key", "--listen-port", "8108"]
+      ["--data-dir", "/data", "--api-key=tract-api-key", "--listen-port", "8108"]
     environment:
       TYPESENSE_MEMORY_USED_MAX_PERCENTAGE: "${TYPESENSE_MEMORY_USED_MAX_PERCENTAGE:-85}"
     ports:

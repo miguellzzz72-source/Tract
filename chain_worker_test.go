@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -61,7 +61,7 @@ func assertSealed(t *testing.T, ds database.IDataSource, txnID string) {
 		       COALESCE(amount::text, ''), COALESCE(precise_amount::text, ''),
 		       COALESCE(currency, ''), COALESCE(status, ''), COALESCE(reference, ''),
 		       created_at
-		FROM blnk.transactions WHERE transaction_id = $1`, txnID).
+		FROM tract.transactions WHERE transaction_id = $1`, txnID).
 		Scan(&seq, &prev, &stored, &r.TransactionID, &r.Source, &r.Destination,
 			&r.Amount, &r.PreciseAmount, &r.Currency, &r.Status, &r.Reference, &r.CreatedAt)
 	require.NoError(t, err)
@@ -71,7 +71,7 @@ func assertSealed(t *testing.T, ds database.IDataSource, txnID string) {
 }
 
 func TestChain_SealsTransactions(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	var ids []string
@@ -91,7 +91,7 @@ func TestChain_SealsTransactions(t *testing.T) {
 }
 
 func TestChainProcessor_ChainsAcrossTicks(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	id := recordAppliedTxn(t, b, src.BalanceID, dst.BalanceID, 7).TransactionID
 
@@ -126,7 +126,7 @@ func TestChainProcessor_ChainsAcrossTicks(t *testing.T) {
 	require.Eventually(t, func() bool {
 		var seq sql.NullInt64
 		err := conn.QueryRowContext(ctx,
-			`SELECT chain_seq FROM blnk.transactions WHERE transaction_id = $1`, id).Scan(&seq)
+			`SELECT chain_seq FROM tract.transactions WHERE transaction_id = $1`, id).Scan(&seq)
 		return err == nil && seq.Valid
 	}, 15*time.Second, 200*time.Millisecond, "processor should chain the transaction across poll ticks")
 
@@ -138,7 +138,7 @@ func TestChainProcessor_ChainsAcrossTicks(t *testing.T) {
 // chain_seq index forbids duplicate positions; every transaction is sealed
 // correctly exactly once. Run under -race.
 func TestChain_ConcurrentChainersSerialize(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	var ids []string
@@ -191,14 +191,14 @@ func TestVerifyChain(t *testing.T) {
 		head = h
 	}
 
-	newMock := func(rows []model.ChainedTransaction) *Blnk {
+	newMock := func(rows []model.ChainedTransaction) *Tract {
 		ds := new(mocks.MockDataSource)
 		ds.On("GetChainState", mock.Anything).Return(
 			&model.ChainState{ChainKey: "global", GenesisHash: genesis, HeadHash: head, LastSeq: int64(len(rows))}, nil)
 		ds.On("GetChainedTransactionsAfter", mock.Anything, int64(0), mock.Anything).Return(rows, nil)
 		ds.On("GetChainedTransactionsAfter", mock.Anything, int64(len(rows)), mock.Anything).
 			Return([]model.ChainedTransaction{}, nil)
-		return &Blnk{datasource: ds}
+		return &Tract{datasource: ds}
 	}
 
 	t.Run("intact chain verifies", func(t *testing.T) {

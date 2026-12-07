@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +34,7 @@ import (
 func realInfraConfig(t *testing.T) *config.Configuration {
 	t.Helper()
 	cfg := &config.Configuration{
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
 		Queue: config.QueueConfig{
 			TransactionQueue:    "transaction_queue_cmd_test",
@@ -60,22 +60,22 @@ func realInfraConfig(t *testing.T) *config.Configuration {
 	return fetched
 }
 
-// newCmdTestInstance builds a blnkInstance backed by the real local Postgres
+// newCmdTestInstance builds a tractInstance backed by the real local Postgres
 // and Redis, mirroring how preRun wires the production instance.
-func newCmdTestInstance(t *testing.T) *blnkInstance {
+func newCmdTestInstance(t *testing.T) *tractInstance {
 	t.Helper()
 	cfg := realInfraConfig(t)
 
-	newBlnk, err := setupBlnk(cfg)
+	newTract, err := setupTract(cfg)
 	require.NoError(t, err, "Postgres and Redis must be running for the cmd test suite")
 
-	return &blnkInstance{blnk: newBlnk, cnf: cfg}
+	return &tractInstance{tract: newTract, cnf: cfg}
 }
 
 // createBalancePair creates two USD balances in the general ledger.
-func createBalancePair(t *testing.T, b *blnkInstance) (*model.Balance, *model.Balance) {
+func createBalancePair(t *testing.T, b *tractInstance) (*model.Balance, *model.Balance) {
 	t.Helper()
-	ds := b.blnk.GetDataSource()
+	ds := b.tract.GetDataSource()
 	src, err := ds.CreateBalance(model.Balance{Currency: "USD", LedgerID: "general_ledger_id"})
 	require.NoError(t, err)
 	dst, err := ds.CreateBalance(model.Balance{Currency: "USD", LedgerID: "general_ledger_id"})

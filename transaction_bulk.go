@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -48,7 +48,7 @@ func (e *BulkTransactionError) Error() string { return e.Message }
 
 func (e *BulkTransactionError) Unwrap() error { return e.cause }
 
-func (l *Blnk) processBulkTransactions(ctx context.Context, transactions []*model.Transaction, batchID string, inflight bool, skipQueue bool) error {
+func (l *Tract) processBulkTransactions(ctx context.Context, transactions []*model.Transaction, batchID string, inflight bool, skipQueue bool) error {
 	for i, txn := range transactions {
 		// Set transaction properties
 		txn.Inflight = inflight
@@ -79,7 +79,7 @@ func (l *Blnk) processBulkTransactions(ctx context.Context, transactions []*mode
 // Voids and refunds are applied before it returns. It returns the action
 // performed (voided/refunded), how many transactions it rolled back, and any
 // error that occurred.
-func (l *Blnk) rollbackBatchTransactions(ctx context.Context, batchID string, isInflight bool) (string, int, error) {
+func (l *Tract) rollbackBatchTransactions(ctx context.Context, batchID string, isInflight bool) (string, int, error) {
 	action := "refunded"
 	var count int
 	var rollbackErr error
@@ -97,7 +97,7 @@ func (l *Blnk) rollbackBatchTransactions(ctx context.Context, batchID string, is
 
 // voidInflightBatchTransactions voids all inflight transactions in a batch
 // and returns how many it voided.
-func (l *Blnk) voidInflightBatchTransactions(ctx context.Context, batchID string) (int, error) {
+func (l *Tract) voidInflightBatchTransactions(ctx context.Context, batchID string) (int, error) {
 	voided, err := l.ProcessTransactionInBatches(
 		ctx,
 		batchID,
@@ -117,7 +117,7 @@ func (l *Blnk) voidInflightBatchTransactions(ctx context.Context, batchID string
 // listed under the batch with it. The lookup leaves the refunds out, and a
 // transaction refunded by an earlier, incomplete pass counts as refunded and
 // is not refunded again, so running it twice changes nothing.
-func (l *Blnk) refundBatchTransactions(ctx context.Context, batchID string) (int, error) {
+func (l *Tract) refundBatchTransactions(ctx context.Context, batchID string) (int, error) {
 	// Collect the applied transactions before refunding any, so the pages do
 	// not shift while the refunds are written.
 	batchSize := l.Config().Transaction.BatchSize
@@ -168,7 +168,7 @@ func batchFailureMessage(err error, isInflight bool, count int, rollbackErr erro
 }
 
 // logRollbackResult logs the outcome of a rollback operation
-func (l *Blnk) logRollbackResult(batchID string, action string, err error) {
+func (l *Tract) logRollbackResult(batchID string, action string, err error) {
 	if err != nil {
 		logrus.WithError(err).WithField("batch_id", batchID).Error("failed to rollback batch transactions")
 	} else {
@@ -180,7 +180,7 @@ func (l *Blnk) logRollbackResult(batchID string, action string, err error) {
 }
 
 // sendBulkTransactionWebhook sends a webhook notification for a bulk transaction result
-func (l *Blnk) sendBulkTransactionWebhook(batchID, status, errorMsg string, transactionCount int) {
+func (l *Tract) sendBulkTransactionWebhook(batchID, status, errorMsg string, transactionCount int) {
 	err := l.SendWebhook(bulkTransactionWebhook(batchID, status, errorMsg, transactionCount))
 	if err != nil {
 		logrus.WithError(err).WithField("batch_id", batchID).Error("failed to send webhook notification")
@@ -214,7 +214,7 @@ func bulkTransactionWebhook(batchID, status, errorMsg string, transactionCount i
 
 // handleAsyncBulkTransactionFailure handles failures in asynchronous processing
 // and builds a detailed error message including rollback status
-func (l *Blnk) handleAsyncBulkTransactionFailure(ctx context.Context, err error, batchID string, isAtomic bool, isInflight bool) {
+func (l *Tract) handleAsyncBulkTransactionFailure(ctx context.Context, err error, batchID string, isAtomic bool, isInflight bool) {
 	logrus.WithError(err).WithField("batch_id", batchID).Error("async bulk transaction error")
 
 	var errorMessage string
@@ -268,7 +268,7 @@ func queuedAtomicBatchID(txn *model.Transaction) (string, bool) {
 // is applied after it. When the item has landed, it reports the batch if that
 // was the last item an async request was waiting for. Any other transaction
 // runs process directly.
-func (l *Blnk) WithQueuedAtomicBatch(ctx context.Context, txn *model.Transaction, process func(batchFailed bool) error) error {
+func (l *Tract) WithQueuedAtomicBatch(ctx context.Context, txn *model.Transaction, process func(batchFailed bool) error) error {
 	batchID, ok := queuedAtomicBatchID(txn)
 	if !ok {
 		return process(false)
@@ -300,7 +300,7 @@ func (l *Blnk) WithQueuedAtomicBatch(ctx context.Context, txn *model.Transaction
 // trackQueuedAtomicBatch records the size of an async atomic batch before its
 // items are queued. The worker reports such a batch itself, once all of its
 // items have landed.
-func (l *Blnk) trackQueuedAtomicBatch(ctx context.Context, batchID string, size int) error {
+func (l *Tract) trackQueuedAtomicBatch(ctx context.Context, batchID string, size int) error {
 	key := atomicBatchProgressKey(batchID)
 	pipe := l.redis.TxPipeline()
 	pipe.HSet(ctx, key, "size", size)
@@ -315,7 +315,7 @@ func (l *Blnk) trackQueuedAtomicBatch(ctx context.Context, batchID string, size 
 // is about to enqueue: the item itself, or one per split leg. It runs before
 // they are enqueued, so no task lands before the batch knows of it, and it
 // adds the tasks before it counts the item as queued.
-func (l *Blnk) registerQueuedAtomicBatchItem(ctx context.Context, item *model.Transaction, tasks []*model.Transaction) error {
+func (l *Tract) registerQueuedAtomicBatchItem(ctx context.Context, item *model.Transaction, tasks []*model.Transaction) error {
 	batchID, ok := queuedAtomicBatchID(item)
 	if !ok {
 		return nil
@@ -356,7 +356,7 @@ func (l *Blnk) registerQueuedAtomicBatchItem(ctx context.Context, item *model.Tr
 // the set it reads. An item rejected in process failed the batch instead,
 // and the rollback reports that. Both reports take the same mark, so a batch
 // gets one of them, once.
-func (l *Blnk) reportLandedQueuedAtomicBatch(ctx context.Context, batchID string, txn *model.Transaction) error {
+func (l *Tract) reportLandedQueuedAtomicBatch(ctx context.Context, batchID string, txn *model.Transaction) error {
 	failed, err := l.redis.Exists(ctx, atomicBatchFailedKey(batchID)).Result()
 	if err != nil {
 		return fmt.Errorf("failed to check atomic batch %s: %w", batchID, err)
@@ -415,7 +415,7 @@ func (l *Blnk) reportLandedQueuedAtomicBatch(ctx context.Context, batchID string
 // markQueuedAtomicBatchFailed marks a queued atomic batch as failed, so the
 // worker rejects its remaining items instead of applying them. Marking a batch
 // that is already marked is not an error.
-func (l *Blnk) markQueuedAtomicBatchFailed(ctx context.Context, batchID string) error {
+func (l *Tract) markQueuedAtomicBatchFailed(ctx context.Context, batchID string) error {
 	err := l.redis.SetNX(ctx, atomicBatchFailedKey(batchID), time.Now().UTC().Format(time.RFC3339), atomicBatchMarkTTL).Err()
 	if err != nil {
 		return fmt.Errorf("failed to mark atomic batch %s as failed: %w", batchID, err)
@@ -430,7 +430,7 @@ func (l *Blnk) markQueuedAtomicBatchFailed(ctx context.Context, batchID string) 
 // rollback (a retry, or the next item of the batch) finishes it. A rollback
 // error is returned, so the worker retries the item. The webhook goes out once
 // per batch, after the rollback is complete.
-func (l *Blnk) failQueuedAtomicBatch(ctx context.Context, err error, batchID string, isInflight bool) error {
+func (l *Tract) failQueuedAtomicBatch(ctx context.Context, err error, batchID string, isInflight bool) error {
 	// A batch is reported only once its rollback is complete, and no item is
 	// applied after the batch is marked, so a reported batch has nothing left
 	// to roll back.
@@ -477,7 +477,7 @@ func (l *Blnk) failQueuedAtomicBatch(ctx context.Context, err error, batchID str
 // applied here rather than queued, so the balances are back when it returns.
 // It can run more than once: what an earlier pass reversed is counted, not
 // reversed again.
-func (l *Blnk) rollBackQueuedAtomicBatch(ctx context.Context, batchID string, isInflight bool) (int, error) {
+func (l *Tract) rollBackQueuedAtomicBatch(ctx context.Context, batchID string, isInflight bool) (int, error) {
 	if !isInflight {
 		return l.refundBatchTransactions(ctx, batchID)
 	}
@@ -502,8 +502,8 @@ func (l *Blnk) rollBackQueuedAtomicBatch(ctx context.Context, batchID string, is
 // If atomic is true: Any failure will cause all transactions to be rolled back (or voided if inflight).
 // If atomic is false: Failures will stop processing but previous transactions remain unaffected.
 // If run_async is true: Processing happens in background with webhook notifications.
-func (l *Blnk) CreateBulkTransactions(ctx context.Context, req *model.BulkTransactionRequest) (*model.BulkTransactionResult, error) {
-	ctx, span := tracer.Start(ctx, "Blnk.CreateBulkTransactions")
+func (l *Tract) CreateBulkTransactions(ctx context.Context, req *model.BulkTransactionRequest) (*model.BulkTransactionResult, error) {
+	ctx, span := tracer.Start(ctx, "Tract.CreateBulkTransactions")
 	defer span.End()
 
 	// Generate batch ID (parent transaction ID)

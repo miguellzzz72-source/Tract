@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: blnk-config
-  namespace: blnk
+  name: tract-config
+  namespace: tract
 data:
-  blnk.json: |
+  tract.json: |
     {
-      "project_name": "Blnk",
+      "project_name": "Tract",
       "data_source": {
-        "dns": "postgres://postgres:password@postgres:5432/blnk?sslmode=disable"
+        "dns": "postgres://postgres:password@postgres:5432/tract?sslmode=disable"
       },
       "redis": {
         "dns": "redis:6379"

@@ -25,16 +25,16 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/blnkfinance/blnk/internal/request"
+	"github.com/tractfinance/tract/internal/request"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
+	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/model"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/database"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/database"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -66,14 +66,14 @@ func SetUpTestRequest(s TestRequest) (*httptest.ResponseRecorder, error) {
 	return resp, nil
 }
 
-func setupRouter() (*gin.Engine, *blnk.Blnk, error) {
+func setupRouter() (*gin.Engine, *tract.Tract, error) {
 	config.MockConfig(&config.Configuration{
 		Queue: config.QueueConfig{
 			TransactionQueue: "transaction_queue_test_api_md_async",
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {
@@ -83,17 +83,17 @@ func setupRouter() (*gin.Engine, *blnk.Blnk, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	newBlnk, err := blnk.NewBlnk(db)
+	newTract, err := tract.NewTract(db)
 	if err != nil {
 		return nil, nil, err
 	}
-	router := NewAPI(newBlnk).Router()
+	router := NewAPI(newTract).Router()
 
-	return router, newBlnk, nil
+	return router, newTract, nil
 }
 
 func TestCreateLedger(t *testing.T) {
-	router, blnk, err := setupRouter()
+	router, tract, err := setupRouter()
 	if err != nil {
 		t.Fatalf("Failed to setup router: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestCreateLedger(t *testing.T) {
 
 			if tt.expectedCode == http.StatusCreated {
 				// Verify that the ledger is actually created in the database
-				ledgerFromDB, err := blnk.GetLedgerByID(response.LedgerID)
+				ledgerFromDB, err := tract.GetLedgerByID(response.LedgerID)
 				if err != nil {
 					t.Errorf("Failed to retrieve ledger by ID: %v", err)
 					return

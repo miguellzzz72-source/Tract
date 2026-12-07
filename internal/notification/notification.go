@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/request"
+	"github.com/tractfinance/tract/internal/request"
 
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/sirupsen/logrus"
 )
 
@@ -57,7 +57,7 @@ func SlackNotification(err error) {
 		Blocks: []slackBlock{
 			{
 				Type: "header",
-				Text: &slackText{Type: "plain_text", Text: "Error From Blnk 🐞", Emoji: true},
+				Text: &slackText{Type: "plain_text", Text: "Error From Tract 🐞", Emoji: true},
 			},
 			{
 				Type:   "section",

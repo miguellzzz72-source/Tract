@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -27,24 +27,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// newCoreTestBlnk builds a Blnk instance against the real local Postgres and
+// newCoreTestTract builds a Tract instance against the real local Postgres and
 // Redis, mirroring the integration setup used in transaction_test.go.
-func newCoreTestBlnk(t *testing.T) (*Blnk, database.IDataSource) {
+func newCoreTestTract(t *testing.T) (*Tract, database.IDataSource) {
 	t.Helper()
 
 	cnf := &config.Configuration{
 		Redis: config.RedisConfig{Dns: "localhost:6379"},
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable",
+			Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable",
 		},
 		Queue: config.QueueConfig{
 			WebhookQueue:     "webhook_queue_core_cov",
@@ -63,8 +63,8 @@ func newCoreTestBlnk(t *testing.T) (*Blnk, database.IDataSource) {
 
 	ds, err := database.NewDataSource(cnf)
 	require.NoError(t, err, "failed to create datasource")
-	b, err := NewBlnk(ds)
-	require.NoError(t, err, "failed to create blnk instance")
+	b, err := NewTract(ds)
+	require.NoError(t, err, "failed to create tract instance")
 	return b, ds
 }
 
@@ -79,7 +79,7 @@ func newBalancePair(t *testing.T, ds database.IDataSource) (*model.Balance, *mod
 	return &src, &dst
 }
 
-func recordAppliedTxn(t *testing.T, b *Blnk, src, dst string, amount float64) *model.Transaction {
+func recordAppliedTxn(t *testing.T, b *Tract, src, dst string, amount float64) *model.Transaction {
 	t.Helper()
 	draft := &model.Transaction{
 		TransactionID:  model.GenerateUUIDWithSuffix("txn"),
@@ -106,7 +106,7 @@ func recordAppliedTxn(t *testing.T, b *Blnk, src, dst string, amount float64) *m
 // --- refunds -----------------------------------------------------------------
 
 func TestRefundTransaction_RestoresSourceBalance(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	txn := recordAppliedTxn(t, b, src.BalanceID, dst.BalanceID, 100)
@@ -127,14 +127,14 @@ func TestRefundTransaction_RestoresSourceBalance(t *testing.T) {
 }
 
 func TestRefundTransaction_NonexistentFails(t *testing.T) {
-	b, _ := newCoreTestBlnk(t)
+	b, _ := newCoreTestTract(t)
 	_, err := b.RefundTransaction(context.Background(), "txn_does_not_exist_"+gofakeit.UUID(), true)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 }
 
 func TestRefundTransaction_DoubleRefund(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	txn := recordAppliedTxn(t, b, src.BalanceID, dst.BalanceID, 50)
 
@@ -152,7 +152,7 @@ func TestRefundTransaction_DoubleRefund(t *testing.T) {
 }
 
 func TestRefundTransaction_RejectedTransactionFails(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	rejected, err := b.RecordTransaction(context.Background(), &model.Transaction{
@@ -194,7 +194,7 @@ func TestRefundTransaction_RejectedTransactionFails(t *testing.T) {
 // stable "<original>_refund" value so the DB unique-reference constraint can act
 // as the idempotency backstop against double refunds.
 func TestRefundTransaction_DeterministicReference(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	txn := recordAppliedTxn(t, b, src.BalanceID, dst.BalanceID, 75)
 
@@ -208,7 +208,7 @@ func TestRefundTransaction_DeterministicReference(t *testing.T) {
 // of the same applied transaction. The redlock + already-refunded check must let
 // exactly one succeed; the rest must fail without double-crediting the source.
 func TestRefundTransaction_ConcurrentSingleWinner(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	txn := recordAppliedTxn(t, b, src.BalanceID, dst.BalanceID, 120)
 
@@ -242,7 +242,7 @@ func TestRefundTransaction_ConcurrentSingleWinner(t *testing.T) {
 func TestRefundTransaction_RejectsNonRefundableStatus(t *testing.T) {
 	for _, status := range []string{StatusQueued, StatusInflight, StatusScheduled} {
 		t.Run(status, func(t *testing.T) {
-			b, ds := newCoreTestBlnk(t)
+			b, ds := newCoreTestTract(t)
 			src, dst := newBalancePair(t, ds)
 
 			draft := &model.Transaction{
@@ -276,7 +276,7 @@ func TestRefundTransaction_RejectsNonRefundableStatus(t *testing.T) {
 // Before rate was removed, the hold credited the rated amount but the commit
 // moved the un-rated amount, leaving a residue forever.
 func TestCommitInflight_CreditEqualsDebitNoResidue(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	draft := &model.Transaction{
@@ -326,7 +326,7 @@ func TestCommitInflight_CreditEqualsDebitNoResidue(t *testing.T) {
 }
 
 func TestVoidInflight_ReleasesInflightBalance(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	inflightDraft := &model.Transaction{
@@ -358,7 +358,7 @@ func TestVoidInflight_ReleasesInflightBalance(t *testing.T) {
 }
 
 func TestCommitInflight_PartialOverCommitRejected(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	commitDraft := &model.Transaction{
@@ -394,7 +394,7 @@ func TestCommitInflight_PartialOverCommitRejected(t *testing.T) {
 // --- bulk rollback paths -------------------------------------------------------
 
 func TestRollbackBatch_RefundsNonInflightBatch(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	batchID := model.GenerateUUIDWithSuffix("bulk")
 
@@ -442,7 +442,7 @@ func TestRollbackBatch_RefundsNonInflightBatch(t *testing.T) {
 }
 
 func TestRollbackBatch_VoidsInflightBatch(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	batchID := model.GenerateUUIDWithSuffix("bulk")
 
@@ -468,7 +468,7 @@ func TestRollbackBatch_VoidsInflightBatch(t *testing.T) {
 // the message says how many transactions were refunded, or that nothing had
 // been applied.
 func TestCreateBulkTransactions_SkipQueueAtomicReportsAppliedRefunds(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	ctx := context.Background()
 
 	for _, tc := range []struct {
@@ -550,7 +550,7 @@ func (h *failingMarkHook) ProcessPipelineHook(next redis.ProcessPipelineHook) re
 // item must not be recorded and nothing may be rolled back yet: the worker
 // retries the item, and the retry fails the batch properly.
 func TestRejectTransaction_AtomicBatchItemWaitsForTheMark(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	ctx := context.Background()
 
 	funding, src := newBalancePair(t, ds)
@@ -627,7 +627,7 @@ func TestRejectTransaction_AtomicBatchItemWaitsForTheMark(t *testing.T) {
 // --- queued execution path -----------------------------------------------------
 
 func TestProcessQueuedTransaction_AppliesAndIsIdempotent(t *testing.T) {
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 
 	ref := "ref_" + gofakeit.UUID()
@@ -677,7 +677,7 @@ func TestRecordTransaction_DirectZeroAmountIsDiscardedNotRejected(t *testing.T) 
 		t.Skip("Skipping integration test in short mode")
 	}
 
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	ctx := context.Background()
 
@@ -712,7 +712,7 @@ func TestProcessQueuedTransaction_ZeroAmountIsRejectedAndPersisted(t *testing.T)
 		t.Skip("Skipping integration test in short mode")
 	}
 
-	b, ds := newCoreTestBlnk(t)
+	b, ds := newCoreTestTract(t)
 	src, dst := newBalancePair(t, ds)
 	ctx := context.Background()
 

@@ -13,7 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
-package blnk
+package tract
 
 import (
 	"context"
@@ -23,9 +23,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/model"
 )
 
 // TestOneToManyReconciliation tests the one-to-many reconciliation strategy
@@ -38,7 +38,7 @@ func TestOneToManyReconciliation(t *testing.T) {
 	}
 	config.ConfigStore.Store(cnf)
 	mockDS := new(mocks.MockDataSource)
-	blnk := &Blnk{datasource: mockDS}
+	tract := &Tract{datasource: mockDS}
 
 	ctx := context.Background()
 	externalTxns := []*model.Transaction{
@@ -71,7 +71,7 @@ func TestOneToManyReconciliation(t *testing.T) {
 		},
 	}
 
-	matches, unmatched := blnk.oneToManyReconciliation(ctx, externalTxns, "parent_transaction", matchingRules, false)
+	matches, unmatched := tract.oneToManyReconciliation(ctx, externalTxns, "parent_transaction", matchingRules, false)
 
 	assert.Equal(t, 3, len(matches), "Expected 3 matches")
 	assert.Equal(t, 0, len(unmatched), "Expected 0 unmatched transactions")
@@ -101,7 +101,7 @@ func TestOneToManyReconciliationNoMatches(t *testing.T) {
 	}
 	config.ConfigStore.Store(cnf)
 	mockDS := new(mocks.MockDataSource)
-	blnk := &Blnk{datasource: mockDS}
+	tract := &Tract{datasource: mockDS}
 
 	ctx := context.Background()
 	externalTxns := []*model.Transaction{
@@ -134,7 +134,7 @@ func TestOneToManyReconciliationNoMatches(t *testing.T) {
 		},
 	}
 
-	matches, unmatched := blnk.oneToManyReconciliation(ctx, externalTxns, "parent_transaction", matchingRules, false)
+	matches, unmatched := tract.oneToManyReconciliation(ctx, externalTxns, "parent_transaction", matchingRules, false)
 
 	assert.Equal(t, 0, len(matches), "Expected 3 matches")
 	assert.Equal(t, 1, len(unmatched), "Expected 0 unmatched transactions")
@@ -150,7 +150,7 @@ func TestManyToOneReconciliationUsesUploadID(t *testing.T) {
 	}
 	config.ConfigStore.Store(cnf)
 	mockDS := new(mocks.MockDataSource)
-	blnk := &Blnk{datasource: mockDS}
+	tract := &Tract{datasource: mockDS}
 
 	ctx := context.Background()
 	internalTxns := []*model.Transaction{
@@ -184,7 +184,7 @@ func TestManyToOneReconciliationUsesUploadID(t *testing.T) {
 		},
 	}
 
-	matches, unmatched := blnk.manyToOneReconciliation(ctx, internalTxns, "upload123", "reference", matchingRules, true)
+	matches, unmatched := tract.manyToOneReconciliation(ctx, internalTxns, "upload123", "reference", matchingRules, true)
 
 	assert.Equal(t, 3, len(matches), "Expected 3 matches")
 	assert.Equal(t, 0, len(unmatched), "Expected 0 unmatched transactions")
@@ -199,7 +199,7 @@ func TestManyToOneReconciliationUsesUploadID(t *testing.T) {
 
 // TestMatchingRules tests the matching rules functionality
 func TestMatchingRules(t *testing.T) {
-	blnk := &Blnk{}
+	tract := &Tract{}
 
 	// A single captured timestamp keeps the date-drift case exactly at the
 	// 3600s boundary; two time.Now() calls would add nanoseconds and
@@ -331,7 +331,7 @@ func TestMatchingRules(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.matchesRules(externalTxn, internalTxn, tt.matchingRules)
+			result := tract.matchesRules(externalTxn, internalTxn, tt.matchingRules)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -358,7 +358,7 @@ func TestReconciliationEdgeCases(t *testing.T) {
 	config.ConfigStore.Store(cnf)
 	mockDS := new(mocks.MockDataSource)
 
-	blnk := &Blnk{datasource: mockDS}
+	tract := &Tract{datasource: mockDS}
 
 	ctx := context.Background()
 
@@ -373,7 +373,7 @@ func TestReconciliationEdgeCases(t *testing.T) {
 			},
 		}
 
-		matches, unmatched := blnk.oneToOneReconciliation(ctx, externalTxns, matchingRules)
+		matches, unmatched := tract.oneToOneReconciliation(ctx, externalTxns, matchingRules)
 
 		assert.Equal(t, 0, len(matches), "Expected 0 matches")
 		assert.Equal(t, 0, len(unmatched), "Expected 0 unmatched transactions")
@@ -395,7 +395,7 @@ func TestReconciliationEdgeCases(t *testing.T) {
 			},
 		}
 
-		matches, unmatched := blnk.oneToOneReconciliation(ctx, externalTxns, matchingRules)
+		matches, unmatched := tract.oneToOneReconciliation(ctx, externalTxns, matchingRules)
 
 		assert.Equal(t, 0, len(matches), "Expected 0 matches")
 		assert.Equal(t, 1, len(unmatched), "Expected 1 unmatched transaction")
@@ -420,7 +420,7 @@ func TestReconciliationEdgeCases(t *testing.T) {
 			},
 		}
 
-		matches, unmatched := blnk.oneToManyReconciliation(ctx, externalTxns, "", matchingRules, false)
+		matches, unmatched := tract.oneToManyReconciliation(ctx, externalTxns, "", matchingRules, false)
 
 		assert.Equal(t, 0, len(matches), "Expected 0 matches")
 		// Inputs that never get a group batch must be reported unmatched,

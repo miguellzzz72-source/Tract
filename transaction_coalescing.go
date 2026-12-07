@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,11 +22,11 @@ import (
 	"fmt"
 	"sort"
 
-	blnkhooks "github.com/blnkfinance/blnk/internal/hooks"
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	redlock "github.com/blnkfinance/blnk/internal/lock"
-	"github.com/blnkfinance/blnk/internal/metrics"
-	"github.com/blnkfinance/blnk/model"
+	tracthooks "github.com/tractfinance/tract/internal/hooks"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/internal/metrics"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
@@ -37,17 +37,17 @@ import (
 // was waiting for the balance-set lock.
 var errQueuedBatchLeaderApplied = errors.New("queued batch leader already applied")
 
-func (l *Blnk) TryRecordQueuedTransactionBatch(ctx context.Context, transaction *model.Transaction) (handled bool, err error) {
+func (l *Tract) TryRecordQueuedTransactionBatch(ctx context.Context, transaction *model.Transaction) (handled bool, err error) {
 	return l.tryRecordQueuedTransactionBatch(ctx, transaction, false)
 }
 
-func (l *Blnk) TryRecordQueuedTransactionBatchForHotLane(ctx context.Context, transaction *model.Transaction) (handled bool, err error) {
+func (l *Tract) TryRecordQueuedTransactionBatchForHotLane(ctx context.Context, transaction *model.Transaction) (handled bool, err error) {
 	return l.tryRecordQueuedTransactionBatch(ctx, transaction, true)
 }
 
 // tryRecordQueuedTransactionBatch builds and persists a coalesced queued batch when it is
 // safe and useful, otherwise it returns handled=false so callers can fail open.
-func (l *Blnk) tryRecordQueuedTransactionBatch(ctx context.Context, transaction *model.Transaction, force bool) (handled bool, err error) {
+func (l *Tract) tryRecordQueuedTransactionBatch(ctx context.Context, transaction *model.Transaction, force bool) (handled bool, err error) {
 	ctx, span := tracer.Start(ctx, "TryRecordQueuedTransactionBatch")
 	defer span.End()
 
@@ -165,7 +165,7 @@ func (l *Blnk) tryRecordQueuedTransactionBatch(ctx context.Context, transaction 
 
 // persistQueuedTransactionBatch acquires the balance-set lock, prepares the batch in memory,
 // commits the final state atomically, and dispatches post-commit side effects.
-func (l *Blnk) persistQueuedTransactionBatch(ctx context.Context, transactions []*model.Transaction) error {
+func (l *Tract) persistQueuedTransactionBatch(ctx context.Context, transactions []*model.Transaction) error {
 	ctx, span := tracer.Start(ctx, "RecordQueuedTransactionBatch")
 	defer span.End()
 
@@ -214,7 +214,7 @@ func validateQueuedBatchCurrencies(transactions []*model.Transaction) error {
 
 // persistQueuedTransactionBatchLocked prepares every transaction against the shared in-memory
 // balance set and persists the final balance and transaction state atomically.
-func (l *Blnk) persistQueuedTransactionBatchLocked(ctx context.Context, span trace.Span, locker *redlock.MultiLocker, balanceIDs []string, transactions []*model.Transaction) (queuedBatchPersistResult, error) {
+func (l *Tract) persistQueuedTransactionBatchLocked(ctx context.Context, span trace.Span, locker *redlock.MultiLocker, balanceIDs []string, transactions []*model.Transaction) (queuedBatchPersistResult, error) {
 	defer l.releaseLock(ctx, locker)
 
 	// The applied check before the lock can race with another worker's batch on the same
@@ -233,7 +233,7 @@ func (l *Blnk) persistQueuedTransactionBatchLocked(ctx context.Context, span tra
 	if err != nil {
 		return queuedBatchPersistResult{}, fmt.Errorf("failed to load balances for coalesced batch: %w", err)
 	}
-	preHooks, err := l.listHooksForExecution(ctx, blnkhooks.PreTransaction)
+	preHooks, err := l.listHooksForExecution(ctx, tracthooks.PreTransaction)
 	if err != nil {
 		return queuedBatchPersistResult{}, fmt.Errorf("failed to list pre-transaction hooks for coalesced batch: %w", err)
 	}
@@ -272,7 +272,7 @@ func (l *Blnk) persistQueuedTransactionBatchLocked(ctx context.Context, span tra
 
 // queuedBatchReferenceSets prepares the prefetched and existing reference sets used by batch
 // validation when batch reference checking is enabled.
-func (l *Blnk) queuedBatchReferenceSets(ctx context.Context, transactions []*model.Transaction) (map[string]struct{}, map[string]struct{}, error) {
+func (l *Tract) queuedBatchReferenceSets(ctx context.Context, transactions []*model.Transaction) (map[string]struct{}, map[string]struct{}, error) {
 	prefetchedReferences := make(map[string]struct{})
 	existingReferences := make(map[string]struct{})
 	if !l.batchReferenceCheckEnabled() {
@@ -289,14 +289,14 @@ func (l *Blnk) queuedBatchReferenceSets(ctx context.Context, transactions []*mod
 
 // prepareQueuedBatchTransaction performs the per-transaction work inside a coalesced batch:
 // hooks, reference validation, in-memory balance application, and persistence shaping.
-func (l *Blnk) prepareQueuedBatchTransaction(ctx context.Context, span trace.Span, txn *model.Transaction, balancesByID map[string]*model.Balance, preHooks []*blnkhooks.Hook, prefetchedReferences, existingReferences, batchReferences map[string]struct{}) (queuedBatchPostCommitWork, error) {
+func (l *Tract) prepareQueuedBatchTransaction(ctx context.Context, span trace.Span, txn *model.Transaction, balancesByID map[string]*model.Balance, preHooks []*tracthooks.Hook, prefetchedReferences, existingReferences, batchReferences map[string]struct{}) (queuedBatchPostCommitWork, error) {
 	sourceBalance, destinationBalance, err := coalescingBalancesForTransaction(balancesByID, txn)
 	if err != nil {
 		return queuedBatchPostCommitWork{}, err
 	}
 
 	if l.Hooks != nil {
-		if err := l.Hooks.ExecuteHooks(ctx, preHooks, blnkhooks.PreTransaction, txn.TransactionID, txn); err != nil {
+		if err := l.Hooks.ExecuteHooks(ctx, preHooks, tracthooks.PreTransaction, txn.TransactionID, txn); err != nil {
 			span.RecordError(err)
 			return queuedBatchPostCommitWork{}, fmt.Errorf("batch pre-transaction hook failed: %w", err)
 		}
@@ -321,8 +321,8 @@ func (l *Blnk) prepareQueuedBatchTransaction(ctx context.Context, span trace.Spa
 
 // runQueuedBatchPostCommitWork dispatches the post-commit work for a coalesced batch after
 // the balance-set lock has been released.
-func (l *Blnk) runQueuedBatchPostCommitWork(ctx context.Context, span trace.Span, result queuedBatchPersistResult) {
-	postHooks, err := l.listHooksForExecution(ctx, blnkhooks.PostTransaction)
+func (l *Tract) runQueuedBatchPostCommitWork(ctx context.Context, span trace.Span, result queuedBatchPersistResult) {
+	postHooks, err := l.listHooksForExecution(ctx, tracthooks.PostTransaction)
 	if err != nil {
 		logrus.WithError(err).Warn("failed to list post-transaction hooks for coalesced batch; falling back to per-transaction lookup")
 		l.runTransactionPostCommitWork(ctx, span, result.orderedBalances, result.postCommitWork)
@@ -334,7 +334,7 @@ func (l *Blnk) runQueuedBatchPostCommitWork(ctx context.Context, span trace.Span
 
 // runTransactionPostCommitWork executes monitor checks, post-hooks, and post-transaction
 // actions for already-persisted work items outside the locked persistence path.
-func (l *Blnk) queuedCoalescingBatchSize(force bool) int {
+func (l *Tract) queuedCoalescingBatchSize(force bool) int {
 	if !force && !l.Config().Transaction.EnableCoalescing {
 		return 0
 	}
@@ -350,7 +350,7 @@ func (l *Blnk) queuedCoalescingBatchSize(force bool) int {
 	}
 }
 
-func (l *Blnk) buildQueuedCoalescingBatch(ctx context.Context, transaction *model.Transaction, batchSize int) ([]*model.Transaction, queuedCoalescingScope, error) {
+func (l *Tract) buildQueuedCoalescingBatch(ctx context.Context, transaction *model.Transaction, batchSize int) ([]*model.Transaction, queuedCoalescingScope, error) {
 	for _, scope := range []queuedCoalescingScope{
 		queuedCoalescingScopePair,
 		queuedCoalescingScopeSource,
@@ -368,7 +368,7 @@ func (l *Blnk) buildQueuedCoalescingBatch(ctx context.Context, transaction *mode
 	return nil, "", nil
 }
 
-func (l *Blnk) buildQueuedCoalescingBatchForScope(ctx context.Context, leader *model.Transaction, scope queuedCoalescingScope, batchSize int) ([]*model.Transaction, error) {
+func (l *Tract) buildQueuedCoalescingBatchForScope(ctx context.Context, leader *model.Transaction, scope queuedCoalescingScope, batchSize int) ([]*model.Transaction, error) {
 	siblings, err := l.loadQueuedTransactionsForCoalescingScope(ctx, leader, scope, batchSize-1)
 	if err != nil {
 		return nil, err
@@ -395,7 +395,7 @@ func (l *Blnk) buildQueuedCoalescingBatchForScope(ctx context.Context, leader *m
 	return batch, nil
 }
 
-func (l *Blnk) loadQueuedTransactionsForCoalescingScope(ctx context.Context, leader *model.Transaction, scope queuedCoalescingScope, limit int) ([]*model.Transaction, error) {
+func (l *Tract) loadQueuedTransactionsForCoalescingScope(ctx context.Context, leader *model.Transaction, scope queuedCoalescingScope, limit int) ([]*model.Transaction, error) {
 	switch scope {
 	case queuedCoalescingScopePair:
 		return l.datasource.GetQueuedTransactionsForCoalescing(
@@ -452,7 +452,7 @@ func collectQueuedCoalescingBalanceIDs(transactions []*model.Transaction) []stri
 	return ids
 }
 
-func (l *Blnk) acquireBalanceSetLock(ctx context.Context, balanceIDs []string) (*redlock.MultiLocker, error) {
+func (l *Tract) acquireBalanceSetLock(ctx context.Context, balanceIDs []string) (*redlock.MultiLocker, error) {
 	ctx, span := tracer.Start(ctx, "Acquiring Balance Set Lock")
 	defer span.End()
 
@@ -468,7 +468,7 @@ func (l *Blnk) acquireBalanceSetLock(ctx context.Context, balanceIDs []string) (
 	return locker, nil
 }
 
-func (l *Blnk) acquireTransactionLocker(ctx context.Context, locker *redlock.MultiLocker) error {
+func (l *Tract) acquireTransactionLocker(ctx context.Context, locker *redlock.MultiLocker) error {
 	lockCfg := l.Config().Transaction
 	if lockCfg.LockWaitTimeout > 0 {
 		return locker.WaitLock(ctx, lockCfg.LockDuration, lockCfg.LockWaitTimeout)
@@ -476,7 +476,7 @@ func (l *Blnk) acquireTransactionLocker(ctx context.Context, locker *redlock.Mul
 	return locker.Lock(ctx, lockCfg.LockDuration)
 }
 
-func (l *Blnk) loadBalancesForQueuedBatch(ctx context.Context, balanceIDs []string) (map[string]*model.Balance, []*model.Balance, error) {
+func (l *Tract) loadBalancesForQueuedBatch(ctx context.Context, balanceIDs []string) (map[string]*model.Balance, []*model.Balance, error) {
 	balancesByID := make(map[string]*model.Balance, len(balanceIDs))
 
 	if l.Config().Transaction.EnableQueuedChecks {
@@ -523,7 +523,7 @@ func coalescingBalancesForTransaction(balancesByID map[string]*model.Balance, tx
 	return sourceBalance, destinationBalance, nil
 }
 
-func (l *Blnk) getQueuedBatchExistingReferences(ctx context.Context, transactions []*model.Transaction) (map[string]struct{}, map[string]struct{}, error) {
+func (l *Tract) getQueuedBatchExistingReferences(ctx context.Context, transactions []*model.Transaction) (map[string]struct{}, map[string]struct{}, error) {
 	references := make([]string, 0, len(transactions))
 	prefetched := make(map[string]struct{}, len(transactions))
 	for _, txn := range transactions {
@@ -544,7 +544,7 @@ func (l *Blnk) getQueuedBatchExistingReferences(ctx context.Context, transaction
 	return prefetched, existing, nil
 }
 
-func (l *Blnk) validateQueuedBatchTransactionReference(ctx context.Context, transaction *model.Transaction, prefetchedReferences, existingReferences, batchReferences map[string]struct{}) error {
+func (l *Tract) validateQueuedBatchTransactionReference(ctx context.Context, transaction *model.Transaction, prefetchedReferences, existingReferences, batchReferences map[string]struct{}) error {
 	if transaction == nil {
 		return fmt.Errorf("nil transaction")
 	}
@@ -581,11 +581,11 @@ func (l *Blnk) validateQueuedBatchTransactionReference(ctx context.Context, tran
 	return nil
 }
 
-func (l *Blnk) batchReferenceCheckEnabled() bool {
+func (l *Tract) batchReferenceCheckEnabled() bool {
 	return !l.Config().Transaction.DisableBatchReferenceCheck
 }
 
-func (l *Blnk) canCoalesceQueuedTransaction(transaction *model.Transaction) (bool, string) {
+func (l *Tract) canCoalesceQueuedTransaction(transaction *model.Transaction) (bool, string) {
 	if transaction == nil {
 		return false, "nil_transaction"
 	}
@@ -615,7 +615,7 @@ func (l *Blnk) canCoalesceQueuedTransaction(transaction *model.Transaction) (boo
 	return true, ""
 }
 
-func (l *Blnk) canCoalesceQueuedOriginal(transaction *model.Transaction) (bool, string) {
+func (l *Tract) canCoalesceQueuedOriginal(transaction *model.Transaction) (bool, string) {
 	if transaction == nil {
 		return false, "nil_transaction"
 	}

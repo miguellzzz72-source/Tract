@@ -14,14 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/blnkfinance/blnk/internal/notification"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/notification"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -30,7 +30,7 @@ import (
 // processLineage tracks fund lineage for a transaction. A benign provider
 // mismatch is not an error; database/processing failures are returned so the
 // outbox worker retries the entry.
-func (l *Blnk) processLineage(ctx context.Context, txn *model.Transaction, sourceBalance, destinationBalance *model.Balance) error {
+func (l *Tract) processLineage(ctx context.Context, txn *model.Transaction, sourceBalance, destinationBalance *model.Balance) error {
 	ctx, span := tracer.Start(ctx, "ProcessLineage")
 	defer span.End()
 
@@ -79,7 +79,7 @@ func (l *Blnk) processLineage(ctx context.Context, txn *model.Transaction, sourc
 //
 // Returns:
 // - string: The provider identifier, or empty string if not set.
-func (l *Blnk) getLineageProvider(txn *model.Transaction) string {
+func (l *Tract) getLineageProvider(txn *model.Transaction) string {
 	if txn.MetaData == nil {
 		return ""
 	}
@@ -103,7 +103,7 @@ func (l *Blnk) getLineageProvider(txn *model.Transaction) string {
 // Returns:
 // - string: The validated provider name (empty if invalid/should be ignored).
 // - error: An error if validation fails (database errors only, not for invalid providers).
-func (l *Blnk) validateLineageProvider(ctx context.Context, provider string, sourceBalance *model.Balance) (string, error) {
+func (l *Tract) validateLineageProvider(ctx context.Context, provider string, sourceBalance *model.Balance) (string, error) {
 	if provider == "" {
 		return "", nil
 	}

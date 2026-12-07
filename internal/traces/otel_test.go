@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blnkfinance/blnk/internal/monitoringexporter"
+	"github.com/tractfinance/tract/internal/monitoringexporter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -129,7 +129,7 @@ func TestCloudConfigFromDSN(t *testing.T) {
 		t.Fatalf("expected empty cloud config for invalid DSN")
 	}
 
-	cfg, enabled = monitoringExporterConfigFromDSN("https://pk_test@observe.blnk.cloud/project_123")
+	cfg, enabled = monitoringExporterConfigFromDSN("https://pk_test@observe.tract.cloud/project_123")
 	if !enabled {
 		t.Fatalf("expected valid cloud config to be enabled")
 	}

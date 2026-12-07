@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -29,10 +29,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/internal/cache"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/internal/cache"
+	"github.com/tractfinance/tract/model"
 )
 
 // noopCache stands in for the Redis-backed monitor cache. Every Get is a miss,
@@ -44,11 +44,11 @@ func (noopCache) Set(_ context.Context, _ string, _ interface{}, _ time.Duration
 func (noopCache) Get(_ context.Context, _ string, _ interface{}) error                  { return nil }
 func (noopCache) Delete(_ context.Context, _ string) error                              { return nil }
 
-// monitorHarness is a Blnk wired to a mock datasource and a real asynq client,
+// monitorHarness is a Tract wired to a mock datasource and a real asynq client,
 // so an enqueued balance.monitor webhook is observable through the queue rather
 // than inferred.
 type monitorHarness struct {
-	blnk      *Blnk
+	tract      *Tract
 	ds        *mocks.MockDataSource
 	inspector *asynq.Inspector
 	queue     string
@@ -71,14 +71,14 @@ func newMonitorHarness(t *testing.T) *monitorHarness {
 	})
 
 	ds := new(mocks.MockDataSource)
-	b, err := NewBlnk(ds)
+	b, err := NewTract(ds)
 	require.NoError(t, err)
 	b.cache = noopCache{}
 
 	inspector := asynq.NewInspector(asynq.RedisClientOpt{Addr: "localhost:6379"})
 	t.Cleanup(func() { _ = inspector.Close() })
 
-	return &monitorHarness{blnk: b, ds: ds, inspector: inspector, queue: queue}
+	return &monitorHarness{tract: b, ds: ds, inspector: inspector, queue: queue}
 }
 
 // enqueued reports how many webhook tasks are waiting on this harness's queue.
@@ -123,9 +123,9 @@ func TestCheckBalanceMonitors_EdgeFiresOnceOnCrossing(t *testing.T) {
 	h.ds.On("TransitionMonitorState", mock.Anything, "mon_edge_test", "bln_edge_test", true, int64(4)).Return(false, nil).Once()
 
 	before := h.enqueued(t)
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(70, 3))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(55, 4))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(70, 3))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(55, 4))
 
 	assert.Equal(t, 1, h.enqueued(t)-before, "three transactions below the threshold must produce exactly one webhook")
 	h.ds.AssertExpectations(t)
@@ -142,9 +142,9 @@ func TestCheckBalanceMonitors_EdgeRearmsAndFiresAgain(t *testing.T) {
 	h.ds.On("TransitionMonitorState", mock.Anything, "mon_edge_test", "bln_edge_test", true, int64(4)).Return(true, nil).Once()
 
 	before := h.enqueued(t)
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(120, 3))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(85, 4))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(120, 3))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(85, 4))
 
 	assert.Equal(t, 2, h.enqueued(t)-before, "a monitor that recovers and crosses again must alert on the second crossing")
 	h.ds.AssertExpectations(t)
@@ -159,7 +159,7 @@ func TestCheckBalanceMonitors_EdgeStaleEvaluationDoesNotFire(t *testing.T) {
 	h.ds.On("TransitionMonitorState", mock.Anything, "mon_edge_test", "bln_edge_test", true, int64(2)).Return(false, nil).Once()
 
 	before := h.enqueued(t)
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
 
 	assert.Equal(t, 0, h.enqueued(t)-before)
 	h.ds.AssertExpectations(t)
@@ -170,9 +170,9 @@ func TestCheckBalanceMonitors_LevelFiresEveryTime(t *testing.T) {
 	h.ds.On("GetBalanceMonitors", "bln_edge_test").Return([]model.BalanceMonitor{monitorFor(model.TriggerLevel)}, nil)
 
 	before := h.enqueued(t)
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(70, 3))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(150, 4))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(70, 3))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(150, 4))
 
 	assert.Equal(t, 2, h.enqueued(t)-before, "level triggering alerts on every update while the condition holds")
 	h.ds.AssertNotCalled(t, "TransitionMonitorState", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -185,8 +185,8 @@ func TestCheckBalanceMonitors_UnsetTriggerIsLevel(t *testing.T) {
 	h.ds.On("GetBalanceMonitors", "bln_edge_test").Return([]model.BalanceMonitor{monitorFor("")}, nil)
 
 	before := h.enqueued(t)
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(80, 3))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(80, 3))
 
 	assert.Equal(t, 2, h.enqueued(t)-before)
 	h.ds.AssertNotCalled(t, "TransitionMonitorState", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -200,9 +200,9 @@ func TestCheckBalanceMonitors_EdgeReleasesWhenTheWebhookCannotBeQueued(t *testin
 
 	// An edge fires once, so a transition this process owned but could not hand
 	// off has to go back, or the crossing is lost for good.
-	require.NoError(t, h.blnk.asynqClient.Close())
+	require.NoError(t, h.tract.asynqClient.Close())
 
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
 
 	h.ds.AssertExpectations(t)
 }
@@ -213,7 +213,7 @@ func TestCheckBalanceMonitors_EdgeTransitionErrorDoesNotFire(t *testing.T) {
 	h.ds.On("TransitionMonitorState", mock.Anything, "mon_edge_test", "bln_edge_test", true, int64(2)).Return(false, errors.New("boom")).Once()
 
 	before := h.enqueued(t)
-	h.blnk.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
+	h.tract.checkBalanceMonitors(context.Background(), balanceAt(90, 2))
 
 	assert.Equal(t, 0, h.enqueued(t)-before, "a monitor whose state could not be written must not alert on an unproven crossing")
 	h.ds.AssertExpectations(t)
@@ -233,7 +233,7 @@ type preUpgradeMonitor struct {
 
 func TestMonitorCache_PreUpgradeEntryDecodesAsLevel(t *testing.T) {
 	h := newMonitorHarness(t)
-	redisCache := cache.NewCacheWithClient(h.blnk.redis)
+	redisCache := cache.NewCacheWithClient(h.tract.redis)
 	ctx := context.Background()
 	key := fmt.Sprintf("monitors:cache_decode_%d", time.Now().UnixNano())
 
@@ -254,7 +254,7 @@ func TestMonitorCache_PreUpgradeEntryDecodesAsLevel(t *testing.T) {
 
 func TestMonitorCache_RoundTripsTheTrigger(t *testing.T) {
 	h := newMonitorHarness(t)
-	redisCache := cache.NewCacheWithClient(h.blnk.redis)
+	redisCache := cache.NewCacheWithClient(h.tract.redis)
 	ctx := context.Background()
 	key := fmt.Sprintf("monitors:cache_roundtrip_%d", time.Now().UnixNano())
 

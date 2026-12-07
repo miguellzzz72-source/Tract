@@ -32,11 +32,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
 const transitionQuery = `
-		UPDATE blnk.balance_monitors
+		UPDATE tract.balance_monitors
 		SET condition_state = $2, state_version = $3, state_changed_at = NOW()
 		WHERE monitor_id = $1
 		  AND balance_id = $4
@@ -45,7 +45,7 @@ const transitionQuery = `
 	`
 
 const releaseQuery = `
-		UPDATE blnk.balance_monitors
+		UPDATE tract.balance_monitors
 		SET condition_state = FALSE, state_changed_at = NOW()
 		WHERE monitor_id = $1
 		  AND balance_id = $3
@@ -142,7 +142,7 @@ func readMonitorState(t *testing.T, ds Datasource, monitorID string) (bool, int6
 	t.Helper()
 	var state bool
 	var version int64
-	err := ds.Conn.QueryRow(`SELECT condition_state, state_version FROM blnk.balance_monitors WHERE monitor_id = $1`, monitorID).
+	err := ds.Conn.QueryRow(`SELECT condition_state, state_version FROM tract.balance_monitors WHERE monitor_id = $1`, monitorID).
 		Scan(&state, &version)
 	require.NoError(t, err)
 	return state, version
@@ -297,14 +297,14 @@ func TestMonitorTriggerMigration_KeepsExistingMonitorsLevel_RealDB(t *testing.T)
 	require.NoError(t, err)
 	up := strings.SplitN(strings.SplitN(string(raw), "-- +migrate Up", 2)[1], "-- +migrate Down", 2)[0]
 
-	table := "blnk.monitor_migration_" + strings.ReplaceAll(gofakeit.UUID(), "-", "")
+	table := "tract.monitor_migration_" + strings.ReplaceAll(gofakeit.UUID(), "-", "")
 	_, err = ds.Conn.Exec(`CREATE TABLE ` + table + ` (monitor_id TEXT PRIMARY KEY)`)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = ds.Conn.Exec(`DROP TABLE IF EXISTS ` + table) })
 
 	_, err = ds.Conn.Exec(`INSERT INTO ` + table + ` (monitor_id) VALUES ('existing')`)
 	require.NoError(t, err)
-	_, err = ds.Conn.Exec(strings.ReplaceAll(up, "blnk.balance_monitors", table))
+	_, err = ds.Conn.Exec(strings.ReplaceAll(up, "tract.balance_monitors", table))
 	require.NoError(t, err)
 	_, err = ds.Conn.Exec(`INSERT INTO ` + table + ` (monitor_id) VALUES ('created_after')`)
 	require.NoError(t, err)
@@ -377,12 +377,12 @@ func TestMonitorTriggerCheckConstraint_RealDB(t *testing.T) {
 	ds := openRealTestDB(t)
 	monitorID, _ := seedMonitor(t, ds)
 
-	_, err := ds.Conn.Exec(`UPDATE blnk.balance_monitors SET trigger_type = 'sometimes' WHERE monitor_id = $1`, monitorID)
+	_, err := ds.Conn.Exec(`UPDATE tract.balance_monitors SET trigger_type = 'sometimes' WHERE monitor_id = $1`, monitorID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "balance_monitors_trigger_type_check")
 
 	for _, valid := range []string{model.TriggerEdge, model.TriggerLevel} {
-		_, err := ds.Conn.Exec(`UPDATE blnk.balance_monitors SET trigger_type = $2 WHERE monitor_id = $1`, monitorID, valid)
+		_, err := ds.Conn.Exec(`UPDATE tract.balance_monitors SET trigger_type = $2 WHERE monitor_id = $1`, monitorID, valid)
 		assert.NoError(t, err, "trigger %q must be storable", valid)
 	}
 }

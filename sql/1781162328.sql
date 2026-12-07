@@ -16,14 +16,14 @@
 
 -- Hash-chain columns on transactions. All nullable: existing rows are simply
 -- "not yet chained" and the background chainer fills them in.
-ALTER TABLE blnk.transactions ADD COLUMN IF NOT EXISTS chain_seq BIGINT;
-ALTER TABLE blnk.transactions ADD COLUMN IF NOT EXISTS chain_prev_hash CHAR(64);
-ALTER TABLE blnk.transactions ADD COLUMN IF NOT EXISTS chain_hash CHAR(64);
+ALTER TABLE tract.transactions ADD COLUMN IF NOT EXISTS chain_seq BIGINT;
+ALTER TABLE tract.transactions ADD COLUMN IF NOT EXISTS chain_prev_hash CHAR(64);
+ALTER TABLE tract.transactions ADD COLUMN IF NOT EXISTS chain_hash CHAR(64);
 
 -- Single-row bookmark for the global chain. head_hash/last_seq advance
 -- atomically with each chained batch (same DB transaction) — that is the
 -- crash-safety mechanism.
-CREATE TABLE IF NOT EXISTS blnk.chain_state (
+CREATE TABLE IF NOT EXISTS tract.chain_state (
     chain_key    TEXT PRIMARY KEY,
     last_seq     BIGINT    NOT NULL DEFAULT 0,
     head_hash    CHAR(64)  NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS blnk.chain_state (
 );
 
 -- Seed the single 'global' chain. Genesis = 64 zeros; the head starts there.
-INSERT INTO blnk.chain_state (chain_key, head_hash, genesis_hash)
+INSERT INTO tract.chain_state (chain_key, head_hash, genesis_hash)
 VALUES ('global', repeat('0', 64), repeat('0', 64))
 ON CONFLICT (chain_key) DO NOTHING;
 
@@ -41,7 +41,7 @@ ON CONFLICT (chain_key) DO NOTHING;
 -- This partial index is empty on existing installs (every row starts with a
 -- NULL chain_seq), so it builds instantly regardless of table size.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_chain_seq
-    ON blnk.transactions (chain_seq) WHERE chain_seq IS NOT NULL;
+    ON tract.transactions (chain_seq) WHERE chain_seq IS NOT NULL;
 
 -- Note: the chainer's scan index (idx_transactions_unchained) covers all rows
 -- initially, so it is built CONCURRENTLY in the next migration to avoid locking
@@ -54,7 +54,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_chain_seq
 -- even for benign meta_data updates. This version raises only when a protected
 -- column actually changes (IS DISTINCT FROM is NULL-safe), leaving meta_data and
 -- the chain_* columns free to be updated.
-CREATE OR REPLACE FUNCTION blnk.prevent_transaction_update()
+CREATE OR REPLACE FUNCTION tract.prevent_transaction_update()
     RETURNS TRIGGER
     LANGUAGE plpgsql
 AS $$
@@ -83,15 +83,15 @@ $$;
 
 -- +migrate Down
 
-DROP INDEX IF EXISTS blnk.idx_transactions_chain_seq;
-DROP TABLE IF EXISTS blnk.chain_state;
-ALTER TABLE blnk.transactions DROP COLUMN IF EXISTS chain_hash;
-ALTER TABLE blnk.transactions DROP COLUMN IF EXISTS chain_prev_hash;
-ALTER TABLE blnk.transactions DROP COLUMN IF EXISTS chain_seq;
+DROP INDEX IF EXISTS tract.idx_transactions_chain_seq;
+DROP TABLE IF EXISTS tract.chain_state;
+ALTER TABLE tract.transactions DROP COLUMN IF EXISTS chain_hash;
+ALTER TABLE tract.transactions DROP COLUMN IF EXISTS chain_prev_hash;
+ALTER TABLE tract.transactions DROP COLUMN IF EXISTS chain_seq;
 
 -- +migrate StatementBegin
 -- Restore the previous (NULL-unsafe) immutability trigger function.
-CREATE OR REPLACE FUNCTION blnk.prevent_transaction_update()
+CREATE OR REPLACE FUNCTION tract.prevent_transaction_update()
     RETURNS TRIGGER
     LANGUAGE plpgsql
 AS $$

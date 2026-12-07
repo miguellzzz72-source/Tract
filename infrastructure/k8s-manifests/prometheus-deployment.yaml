@@ -4,7 +4,7 @@ metadata:
   labels:
     io.kompose.service: prometheus
   name: prometheus
-  namespace: blnk
+  namespace: tract
 spec:
   replicas: 1
   selector:

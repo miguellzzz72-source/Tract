@@ -19,7 +19,7 @@
 
 -- +migrate Up notransaction
 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_transactions_unchained
-    ON blnk.transactions (id) WHERE chain_seq IS NULL;
+    ON tract.transactions (id) WHERE chain_seq IS NULL;
 
 -- +migrate Down notransaction
-DROP INDEX CONCURRENTLY IF EXISTS blnk.idx_transactions_unchained;
+DROP INDEX CONCURRENTLY IF EXISTS tract.idx_transactions_unchained;

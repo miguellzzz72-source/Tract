@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
 // Snapshots hold what had been applied when they were taken, regardless of
@@ -41,7 +41,7 @@ func insertReplayTransaction(t *testing.T, ds Datasource, source, destination st
 	t.Helper()
 	var id int64
 	err := ds.Conn.QueryRow(`
-		INSERT INTO blnk.transactions
+		INSERT INTO tract.transactions
 			(transaction_id, source, destination, reference, amount, precise_amount, precision,
 			 currency, status, description, hash, created_at, effective_date, meta_data)
 		VALUES ($1, $2, $3, $4, $5, $6, 100, 'USD', 'APPLIED', 'snapshot seq fixture', 'seq-hash', $7, $8, '{}'::jsonb)
@@ -57,7 +57,7 @@ func insertReplayTransaction(t *testing.T, ds Datasource, source, destination st
 func insertSnapshotWithSeq(t *testing.T, ds Datasource, balanceID, ledgerID string, credit, debit int64, snapshotTime time.Time, lastTxSeq int64) {
 	t.Helper()
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.balance_snapshots
+		INSERT INTO tract.balance_snapshots
 			(balance_id, ledger_id, balance, credit_balance, debit_balance,
 			 inflight_balance, inflight_credit_balance, inflight_debit_balance,
 			 currency, snapshot_time, created_at, last_tx_seq)
@@ -70,7 +70,7 @@ func insertSnapshotWithSeq(t *testing.T, ds Datasource, balanceID, ledgerID stri
 func insertLegacySnapshot(t *testing.T, ds Datasource, balanceID, ledgerID string, credit, debit int64, snapshotTime time.Time) {
 	t.Helper()
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.balance_snapshots
+		INSERT INTO tract.balance_snapshots
 			(balance_id, ledger_id, balance, credit_balance, debit_balance,
 			 inflight_balance, inflight_credit_balance, inflight_debit_balance,
 			 currency, snapshot_time, created_at, last_tx_seq)
@@ -231,15 +231,15 @@ func TestTakeBalanceSnapshots_RecordsLastAppliedSeq_RealDB(t *testing.T) {
 
 	var snapshotted int
 	require.NoError(t, ds.Conn.QueryRowContext(ctx,
-		"SELECT blnk.take_daily_balance_snapshots_batched($1)", 1000).Scan(&snapshotted))
+		"SELECT tract.take_daily_balance_snapshots_batched($1)", 1000).Scan(&snapshotted))
 
 	var seq int64
 	require.NoError(t, ds.Conn.QueryRowContext(ctx,
-		"SELECT last_tx_seq FROM blnk.balance_snapshots WHERE balance_id = $1", dst).Scan(&seq))
+		"SELECT last_tx_seq FROM tract.balance_snapshots WHERE balance_id = $1", dst).Scan(&seq))
 	assert.Equal(t, applied, seq)
 
 	_, err := ds.Conn.ExecContext(ctx,
-		"UPDATE blnk.balance_snapshots SET last_tx_seq = last_tx_seq + 1 WHERE balance_id = $1", dst)
+		"UPDATE tract.balance_snapshots SET last_tx_seq = last_tx_seq + 1 WHERE balance_id = $1", dst)
 	assert.Error(t, err, "last_tx_seq must be immutable like the rest of the snapshot")
 }
 
@@ -255,18 +255,18 @@ func TestTakeBalanceSnapshots_SameDayLegacySnapshotDoesNotBlock_RealDB(t *testin
 
 	var snapshotted int
 	require.NoError(t, ds.Conn.QueryRowContext(ctx,
-		"SELECT blnk.take_daily_balance_snapshots_batched($1)", 1000).Scan(&snapshotted))
+		"SELECT tract.take_daily_balance_snapshots_batched($1)", 1000).Scan(&snapshotted))
 
 	var seq int64
 	require.NoError(t, ds.Conn.QueryRowContext(ctx,
-		"SELECT last_tx_seq FROM blnk.balance_snapshots WHERE balance_id = $1 AND last_tx_seq IS NOT NULL", dst).Scan(&seq))
+		"SELECT last_tx_seq FROM tract.balance_snapshots WHERE balance_id = $1 AND last_tx_seq IS NOT NULL", dst).Scan(&seq))
 	assert.Equal(t, applied, seq)
 
 	// The sequenced snapshot is the one per day; a second run adds nothing.
 	require.NoError(t, ds.Conn.QueryRowContext(ctx,
-		"SELECT blnk.take_daily_balance_snapshots_batched($1)", 1000).Scan(&snapshotted))
+		"SELECT tract.take_daily_balance_snapshots_batched($1)", 1000).Scan(&snapshotted))
 	var count int
 	require.NoError(t, ds.Conn.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM blnk.balance_snapshots WHERE balance_id = $1", dst).Scan(&count))
+		"SELECT COUNT(*) FROM tract.balance_snapshots WHERE balance_id = $1", dst).Scan(&count))
 	assert.Equal(t, 2, count)
 }

@@ -14,19 +14,19 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
 	"math/big"
 	"sync"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel"
 	"golang.org/x/sync/semaphore"
 )
 
-var tracer = otel.Tracer("blnk.transactions")
+var tracer = otel.Tracer("tract.transactions")
 
 const (
 	StatusQueued    = "QUEUED"

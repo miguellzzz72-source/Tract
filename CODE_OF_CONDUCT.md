@@ -1,5 +1,5 @@
 
-# Blnk Open Source Project Code of Conduct
+# Tract Open Source Project Code of Conduct
 
 ## Our Pledge
 

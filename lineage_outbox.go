@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -41,7 +41,7 @@ import (
 // Returns:
 // - *model.LineageOutbox: The outbox entry to insert, or nil if no lineage processing needed.
 
-func (l *Blnk) PrepareLineageOutbox(ctx context.Context, txn *model.Transaction, sourceBalance, destinationBalance *model.Balance) *model.LineageOutbox {
+func (l *Tract) PrepareLineageOutbox(ctx context.Context, txn *model.Transaction, sourceBalance, destinationBalance *model.Balance) *model.LineageOutbox {
 	_, span := tracer.Start(ctx, "PrepareLineageOutbox")
 	defer span.End()
 
@@ -117,7 +117,7 @@ func (l *Blnk) PrepareLineageOutbox(ctx context.Context, txn *model.Transaction,
 //
 // Returns:
 // - error: An error if processing fails.
-func (l *Blnk) ProcessLineageFromOutbox(ctx context.Context, entry model.LineageOutbox) error {
+func (l *Tract) ProcessLineageFromOutbox(ctx context.Context, entry model.LineageOutbox) error {
 	ctx, span := tracer.Start(ctx, "ProcessLineageFromOutbox")
 	defer span.End()
 

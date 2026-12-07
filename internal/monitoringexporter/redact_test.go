@@ -12,7 +12,7 @@ func TestRedactFields(t *testing.T) {
 		"Authorization": "Bearer secret",
 		"api_key":       "key",
 		"hook_url":      "https://secret@example.com/hook?token=abc",
-		"endpoint":      "https://observe.blnk.cloud/path?write_key=abc",
+		"endpoint":      "https://observe.tract.cloud/path?write_key=abc",
 		"metadata": map[string]interface{}{
 			"customer": "Jane",
 		},

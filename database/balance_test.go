@@ -28,8 +28,8 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
@@ -75,7 +75,7 @@ func TestCreateBalance_Success(t *testing.T) {
 	metaDataJSON, err := json.Marshal(balance.MetaData)
 	assert.NoError(t, err)
 
-	mock.ExpectExec("INSERT INTO blnk.balances").
+	mock.ExpectExec("INSERT INTO tract.balances").
 		WithArgs(sqlmock.AnyArg(), balance.Balance.String(), balance.CreditBalance.String(), balance.DebitBalance.String(), balance.Currency, balance.LedgerID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), metaDataJSON, false, "FIFO").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
@@ -106,7 +106,7 @@ func TestCreateBalance_UniqueViolation(t *testing.T) {
 	metaDataJSON, err := json.Marshal(balance.MetaData)
 	assert.NoError(t, err)
 
-	mock.ExpectExec("INSERT INTO blnk.balances").
+	mock.ExpectExec("INSERT INTO tract.balances").
 		WithArgs(sqlmock.AnyArg(), balance.Balance.String(), balance.CreditBalance.String(), balance.DebitBalance.String(), balance.Currency, balance.LedgerID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), metaDataJSON, false, "FIFO").
 		WillReturnError(&pq.Error{Code: "23505", Message: "unique_violation"})
 
@@ -136,7 +136,7 @@ func TestCreateBalance_DuplicateIndicatorCurrency(t *testing.T) {
 	metaDataJSON, err := json.Marshal(balance.MetaData)
 	assert.NoError(t, err)
 
-	mock.ExpectExec("INSERT INTO blnk.balances").
+	mock.ExpectExec("INSERT INTO tract.balances").
 		WithArgs(sqlmock.AnyArg(), balance.Balance.String(), balance.CreditBalance.String(), balance.DebitBalance.String(), balance.Currency, balance.LedgerID, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), metaDataJSON, false, "FIFO").
 		WillReturnError(&pq.Error{Code: "23505", Message: `duplicate key value violates unique constraint "unique_indicator_currency"`})
 
@@ -175,7 +175,7 @@ func TestGetBalanceByID_Success(t *testing.T) {
 	// Use the exact query in your code and fix the typo for 'indicator'
 	query := `
 		SELECT b.balance_id, b.balance, b.credit_balance, b.debit_balance, b.currency, b.ledger_id, COALESCE(b.identity_id, '') as identity_id, b.created_at, b.meta_data, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.version, b.indicator, b.track_fund_lineage, COALESCE(b.allocation_strategy, 'FIFO') as allocation_strategy
-		FROM ( SELECT * FROM blnk.balances WHERE balance_id = $1 ) AS b
+		FROM ( SELECT * FROM tract.balances WHERE balance_id = $1 ) AS b
 	`
 
 	// Use regexp.QuoteMeta to ensure sqlmock expects this exact query
@@ -201,7 +201,7 @@ func TestGetBalanceByID_NotFound(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	query := `SELECT balance_id, balance, credit_balance, debit_balance, currency, ledger_id, created_at, meta_data FROM blnk.balances WHERE balance_id = ?`
+	query := `SELECT balance_id, balance, credit_balance, debit_balance, currency, ledger_id, created_at, meta_data FROM tract.balances WHERE balance_id = ?`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
 		WithArgs("bln1").
@@ -247,7 +247,7 @@ func TestUpdateBalances_Success(t *testing.T) {
 
 	// Expect source balance update
 	mock.ExpectExec(regexp.QuoteMeta(`
-        UPDATE blnk.balances
+        UPDATE tract.balances
         SET balance = $2, credit_balance = $3, debit_balance = $4, inflight_balance = $5, inflight_credit_balance = $6, inflight_debit_balance = $7, ledger_id = $8, created_at = $9, version = version + 1
         WHERE balance_id = $1 AND version = $10
     `)).WithArgs(
@@ -265,7 +265,7 @@ func TestUpdateBalances_Success(t *testing.T) {
 
 	// Expect destination balance update
 	mock.ExpectExec(regexp.QuoteMeta(`
-        UPDATE blnk.balances
+        UPDATE tract.balances
         SET balance = $2, credit_balance = $3, debit_balance = $4, inflight_balance = $5, inflight_credit_balance = $6, inflight_debit_balance = $7, ledger_id = $8, created_at = $9, version = version + 1
         WHERE balance_id = $1 AND version = $10
     `)).WithArgs(
@@ -323,7 +323,7 @@ func TestUpdateBalances_SourceUpdateError(t *testing.T) {
 	}
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE blnk.balances`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE tract.balances`)).
 		WithArgs(
 			sourceBalance.BalanceID,
 			"0",              // Balance string
@@ -362,7 +362,7 @@ func TestUpdateBalances_DestUpdateError(t *testing.T) {
 
 	mock.ExpectBegin()
 	// Expect successful source balance update
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE blnk.balances`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE tract.balances`)).
 		WithArgs(
 			sourceBalance.BalanceID,
 			"0",              // Balance string
@@ -378,7 +378,7 @@ func TestUpdateBalances_DestUpdateError(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	// Expect failed destination balance update
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE blnk.balances`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE tract.balances`)).
 		WithArgs(
 			destBalance.BalanceID,
 			"0",              // Balance string
@@ -417,7 +417,7 @@ func TestUpdateBalances_CommitError(t *testing.T) {
 
 	mock.ExpectBegin()
 	// Expect successful source balance update
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE blnk.balances`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE tract.balances`)).
 		WithArgs(
 			sourceBalance.BalanceID,
 			"0",              // Balance string
@@ -433,7 +433,7 @@ func TestUpdateBalances_CommitError(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	// Expect successful destination balance update
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE blnk.balances`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE tract.balances`)).
 		WithArgs(
 			destBalance.BalanceID,
 			"0",              // Balance string
@@ -483,7 +483,7 @@ func TestGetBalanceByID_WithQueuedTransactions(t *testing.T) {
 	// First, expect the balance query
 	mock.ExpectQuery(regexp.QuoteMeta(`
         SELECT b.balance_id, b.balance, b.credit_balance, b.debit_balance, b.currency, b.ledger_id, COALESCE(b.identity_id, '') as identity_id, b.created_at, b.meta_data, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.version, b.indicator, b.track_fund_lineage, COALESCE(b.allocation_strategy, 'FIFO') as allocation_strategy
-        FROM ( SELECT * FROM blnk.balances WHERE balance_id = $1 ) AS b
+        FROM ( SELECT * FROM tract.balances WHERE balance_id = $1 ) AS b
     `)).WithArgs("bln1").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"balance_id", "balance", "credit_balance", "debit_balance", "currency",
@@ -570,7 +570,7 @@ func TestGetBalanceByID_WithoutQueuedTransactions(t *testing.T) {
 	// Only expect the balance query, not the queued transactions query
 	mock.ExpectQuery(regexp.QuoteMeta(`
         SELECT b.balance_id, b.balance, b.credit_balance, b.debit_balance, b.currency, b.ledger_id, COALESCE(b.identity_id, '') as identity_id, b.created_at, b.meta_data, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.version, b.indicator, b.track_fund_lineage, COALESCE(b.allocation_strategy, 'FIFO') as allocation_strategy
-        FROM ( SELECT * FROM blnk.balances WHERE balance_id = $1 ) AS b
+        FROM ( SELECT * FROM tract.balances WHERE balance_id = $1 ) AS b
     `)).WithArgs("bln1").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"balance_id", "balance", "credit_balance", "debit_balance", "currency",
@@ -632,7 +632,7 @@ func TestGetBalanceByID_WithQueuedTransactions_HasAppliedChild(t *testing.T) {
 	// Expect the balance query
 	mock.ExpectQuery(regexp.QuoteMeta(`
         SELECT b.balance_id, b.balance, b.credit_balance, b.debit_balance, b.currency, b.ledger_id, COALESCE(b.identity_id, '') as identity_id, b.created_at, b.meta_data, b.inflight_balance, b.inflight_credit_balance, b.inflight_debit_balance, b.version, b.indicator, b.track_fund_lineage, COALESCE(b.allocation_strategy, 'FIFO') as allocation_strategy
-        FROM ( SELECT * FROM blnk.balances WHERE balance_id = $1 ) AS b
+        FROM ( SELECT * FROM tract.balances WHERE balance_id = $1 ) AS b
     `)).WithArgs("bln1").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"balance_id", "balance", "credit_balance", "debit_balance", "currency",
@@ -676,7 +676,7 @@ func TestGetBalanceByIDLite_Success(t *testing.T) {
 
 	query := `
        SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id, meta_data
-       FROM blnk.balances
+       FROM tract.balances
        WHERE balance_id = $1
     `
 
@@ -725,7 +725,7 @@ func TestGetBalanceByIDLite_NilMetaData(t *testing.T) {
 
 	query := `
        SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id, meta_data
-       FROM blnk.balances
+       FROM tract.balances
        WHERE balance_id = $1
     `
 
@@ -761,7 +761,7 @@ func TestGetBalanceByIDLite_NotFound(t *testing.T) {
 
 	query := `
        SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id, meta_data
-       FROM blnk.balances
+       FROM tract.balances
        WHERE balance_id = $1
     `
 
@@ -789,7 +789,7 @@ func TestGetBalanceByIDLite_NullIndicator(t *testing.T) {
 
 	query := `
        SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id, meta_data
-       FROM blnk.balances
+       FROM tract.balances
        WHERE balance_id = $1
     `
 
@@ -825,7 +825,7 @@ func TestGetBalancesByIDsLite_Success(t *testing.T) {
 
 	query := `
 		SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id
-		FROM blnk.balances
+		FROM tract.balances
 		WHERE balance_id = ANY($1)
 	`
 
@@ -892,7 +892,7 @@ func TestGetBalancesByIDsLite_PartialResults(t *testing.T) {
 
 	query := `
 		SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id
-		FROM blnk.balances
+		FROM tract.balances
 		WHERE balance_id = ANY($1)
 	`
 
@@ -931,7 +931,7 @@ func TestGetBalanceByIndicator_Success(t *testing.T) {
 
 	query := `
        SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id
-       FROM blnk.balances
+       FROM tract.balances
        WHERE indicator = $1 AND currency = $2
     `
 
@@ -970,7 +970,7 @@ func TestGetBalanceByIndicator_NotFound(t *testing.T) {
 
 	query := `
        SELECT balance_id, indicator, currency, ledger_id, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, created_at, version, track_fund_lineage, COALESCE(allocation_strategy, 'FIFO') as allocation_strategy, COALESCE(identity_id, '') as identity_id
-       FROM blnk.balances
+       FROM tract.balances
        WHERE indicator = $1 AND currency = $2
     `
 
@@ -1000,7 +1000,7 @@ func TestGetAllBalances_Success(t *testing.T) {
 
 	query := `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
-        FROM blnk.balances
+        FROM tract.balances
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `
@@ -1035,7 +1035,7 @@ func TestGetAllBalances_Empty(t *testing.T) {
 
 	query := `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
-        FROM blnk.balances
+        FROM tract.balances
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `
@@ -1064,7 +1064,7 @@ func TestGetAllBalances_QueryError(t *testing.T) {
 
 	query := `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
-        FROM blnk.balances
+        FROM tract.balances
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `
@@ -1141,7 +1141,7 @@ func TestCreateMonitor_Success(t *testing.T) {
 	}
 
 	mock.ExpectExec(regexp.QuoteMeta(`
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`)).
 		WithArgs(sqlmock.AnyArg(), monitor.BalanceID, monitor.Condition.Field, monitor.Condition.Operator, monitor.Condition.Value, monitor.Condition.Precision, monitor.Condition.PreciseValue.String(), monitor.Description, monitor.CallBackURL, sqlmock.AnyArg(), model.TriggerEdge).
@@ -1174,7 +1174,7 @@ func TestCreateMonitor_UniqueViolation(t *testing.T) {
 	}
 
 	mock.ExpectExec(regexp.QuoteMeta(`
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`)).
 		WithArgs(sqlmock.AnyArg(), monitor.BalanceID, monitor.Condition.Field, monitor.Condition.Operator, monitor.Condition.Value, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), model.TriggerEdge).
@@ -1207,7 +1207,7 @@ func TestCreateMonitor_ForeignKeyViolation(t *testing.T) {
 	}
 
 	mock.ExpectExec(regexp.QuoteMeta(`
-		INSERT INTO blnk.balance_monitors (monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type)
+		INSERT INTO tract.balance_monitors (monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`)).
 		WithArgs(sqlmock.AnyArg(), monitor.BalanceID, monitor.Condition.Field, monitor.Condition.Operator, monitor.Condition.Value, sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), model.TriggerEdge).
@@ -1232,7 +1232,7 @@ func TestGetMonitorByID_Success(t *testing.T) {
 
 	query := `
 		SELECT monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type, condition_state
-		FROM blnk.balance_monitors WHERE monitor_id = $1
+		FROM tract.balance_monitors WHERE monitor_id = $1
 	`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
@@ -1265,7 +1265,7 @@ func TestGetMonitorByID_NotFound(t *testing.T) {
 
 	query := `
 		SELECT monitor_id, balance_id, field, operator, value, precision, precise_value, description, call_back_url, created_at, trigger_type, condition_state
-		FROM blnk.balance_monitors WHERE monitor_id = $1
+		FROM tract.balance_monitors WHERE monitor_id = $1
 	`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
@@ -1292,7 +1292,7 @@ func TestGetAllMonitors_Success(t *testing.T) {
 
 	query := `
 		SELECT monitor_id, balance_id, field, operator, value, description, call_back_url, created_at, precision, precise_value, trigger_type, condition_state
-		FROM blnk.balance_monitors
+		FROM tract.balance_monitors
 	`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
@@ -1321,7 +1321,7 @@ func TestGetAllMonitors_Empty(t *testing.T) {
 
 	query := `
 		SELECT monitor_id, balance_id, field, operator, value, description, call_back_url, created_at, precision, precise_value, trigger_type, condition_state
-		FROM blnk.balance_monitors
+		FROM tract.balance_monitors
 	`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
@@ -1346,7 +1346,7 @@ func TestGetBalanceMonitors_Success(t *testing.T) {
 
 	query := `
 		SELECT monitor_id, balance_id, field, operator, value, description, call_back_url, created_at, precision, precise_value, trigger_type, condition_state
-		FROM blnk.balance_monitors WHERE balance_id = $1
+		FROM tract.balance_monitors WHERE balance_id = $1
 	`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
@@ -1377,7 +1377,7 @@ func TestGetBalanceMonitors_Empty(t *testing.T) {
 
 	query := `
 		SELECT monitor_id, balance_id, field, operator, value, description, call_back_url, created_at, precision, precise_value, trigger_type, condition_state
-		FROM blnk.balance_monitors WHERE balance_id = $1
+		FROM tract.balance_monitors WHERE balance_id = $1
 	`
 
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
@@ -1413,7 +1413,7 @@ func TestUpdateMonitor_Success(t *testing.T) {
 		},
 	}
 
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE blnk.balance_monitors AS m")).
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE tract.balance_monitors AS m")).
 		WithArgs(monitor.MonitorID, monitor.BalanceID, monitor.Condition.Field, monitor.Condition.Operator, monitor.Condition.Value, monitor.Description, float64(0), "2000", "").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
@@ -1442,7 +1442,7 @@ func TestUpdateMonitor_NotFound(t *testing.T) {
 		},
 	}
 
-	mock.ExpectExec(regexp.QuoteMeta("UPDATE blnk.balance_monitors AS m")).
+	mock.ExpectExec(regexp.QuoteMeta("UPDATE tract.balance_monitors AS m")).
 		WithArgs(monitor.MonitorID, monitor.BalanceID, monitor.Condition.Field, monitor.Condition.Operator, monitor.Condition.Value, monitor.Description, float64(0), "2000", "").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
@@ -1464,7 +1464,7 @@ func TestDeleteMonitor_Success(t *testing.T) {
 	ds := Datasource{Conn: db}
 
 	query := `
-		DELETE FROM blnk.balance_monitors WHERE monitor_id = $1
+		DELETE FROM tract.balance_monitors WHERE monitor_id = $1
 	`
 
 	mock.ExpectExec(regexp.QuoteMeta(query)).
@@ -1486,7 +1486,7 @@ func TestDeleteMonitor_NotFound(t *testing.T) {
 	ds := Datasource{Conn: db}
 
 	query := `
-		DELETE FROM blnk.balance_monitors WHERE monitor_id = $1
+		DELETE FROM tract.balance_monitors WHERE monitor_id = $1
 	`
 
 	mock.ExpectExec(regexp.QuoteMeta(query)).
@@ -1524,7 +1524,7 @@ func TestUpdateBalance_Success(t *testing.T) {
 	metaDataJSON, _ := json.Marshal(balance.MetaData)
 
 	query := `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET balance = $2, credit_balance = $3, debit_balance = $4, currency = $5, ledger_id = $6, created_at = $7, meta_data = $8
 		WHERE balance_id = $1
 	`
@@ -1570,7 +1570,7 @@ func TestUpdateBalance_NotFound(t *testing.T) {
 	metaDataJSON, _ := json.Marshal(balance.MetaData)
 
 	query := `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET balance = $2, credit_balance = $3, debit_balance = $4, currency = $5, ledger_id = $6, created_at = $7, meta_data = $8
 		WHERE balance_id = $1
 	`
@@ -1619,7 +1619,7 @@ func TestUpdateBalance_QueryError(t *testing.T) {
 	metaDataJSON, _ := json.Marshal(balance.MetaData)
 
 	query := `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET balance = $2, credit_balance = $3, debit_balance = $4, currency = $5, ledger_id = $6, created_at = $7, meta_data = $8
 		WHERE balance_id = $1
 	`
@@ -1655,7 +1655,7 @@ func TestUpdateBalanceIdentity_Success(t *testing.T) {
 	ds := Datasource{Conn: db}
 
 	query := `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET identity_id = $2
 		WHERE balance_id = $1
 	`
@@ -1679,7 +1679,7 @@ func TestUpdateBalanceIdentity_NotFound(t *testing.T) {
 	ds := Datasource{Conn: db}
 
 	query := `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET identity_id = $2
 		WHERE balance_id = $1
 	`
@@ -1706,7 +1706,7 @@ func TestUpdateBalanceIdentity_QueryError(t *testing.T) {
 	ds := Datasource{Conn: db}
 
 	query := `
-		UPDATE blnk.balances
+		UPDATE tract.balances
 		SET identity_id = $2
 		WHERE balance_id = $1
 	`
@@ -1788,7 +1788,7 @@ func TestGetBalanceAtTime_BalanceNotFound(t *testing.T) {
 
 	mock.ExpectBegin()
 
-	query := `SELECT currency, created_at FROM blnk.balances WHERE balance_id = $1`
+	query := `SELECT currency, created_at FROM tract.balances WHERE balance_id = $1`
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
 		WithArgs("bln_nonexistent").
 		WillReturnError(sql.ErrNoRows)
@@ -1814,7 +1814,7 @@ func TestTakeBalanceSnapshots_Success(t *testing.T) {
 	ds := Datasource{Conn: db}
 	ctx := context.Background()
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT blnk.take_daily_balance_snapshots_batched($1)")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT tract.take_daily_balance_snapshots_batched($1)")).
 		WithArgs(100).
 		WillReturnRows(sqlmock.NewRows([]string{"result"}).AddRow(50))
 
@@ -1834,7 +1834,7 @@ func TestTakeBalanceSnapshots_Error(t *testing.T) {
 	ds := Datasource{Conn: db}
 	ctx := context.Background()
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT blnk.take_daily_balance_snapshots_batched($1)")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT tract.take_daily_balance_snapshots_batched($1)")).
 		WithArgs(100).
 		WillReturnError(sql.ErrConnDone)
 
@@ -1871,7 +1871,7 @@ func TestGetMostRecentSnapshot_Found(t *testing.T) {
 			debit_balance,
 			snapshot_time,
 			last_tx_seq
-		FROM blnk.balance_snapshots
+		FROM tract.balance_snapshots
 		WHERE balance_id = $1
 		AND snapshot_time <= $2
 		AND last_tx_seq IS NOT NULL
@@ -1888,7 +1888,7 @@ func TestGetMostRecentSnapshot_Found(t *testing.T) {
 	assert.Equal(t, big.NewInt(500), creditBalance)
 	assert.Equal(t, big.NewInt(500), debitBalance)
 	// The bound is an instant, and it is returned normalised to UTC so it can
-	// be compared against the UTC wall clocks in blnk.transactions. Equal
+	// be compared against the UTC wall clocks in tract.transactions. Equal
 	// compares the instant; assert.Equal would compare the zone too.
 	assert.True(t, snapshotTime.Equal(resultTime),
 		"expected the same instant as %s, got %s", snapshotTime, resultTime)
@@ -1917,7 +1917,7 @@ func TestGetMostRecentSnapshot_NotFound(t *testing.T) {
 			debit_balance,
 			snapshot_time,
 			last_tx_seq
-		FROM blnk.balance_snapshots
+		FROM tract.balance_snapshots
 		WHERE balance_id = $1
 		AND snapshot_time <= $2
 		AND last_tx_seq IS NOT NULL
@@ -1955,7 +1955,7 @@ func TestGetMostRecentSnapshot_Error(t *testing.T) {
 			debit_balance,
 			snapshot_time,
 			last_tx_seq
-		FROM blnk.balance_snapshots
+		FROM tract.balance_snapshots
 		WHERE balance_id = $1
 		AND snapshot_time <= $2
 		AND last_tx_seq IS NOT NULL
@@ -1984,7 +1984,7 @@ func TestFetchTransactions_Success(t *testing.T) {
 	tx, err := db.Begin()
 	assert.NoError(t, err)
 
-	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM blnk\.transactions`).
+	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM tract\.transactions`).
 		WithArgs(balanceID, int64(7), targetTime).
 		WillReturnRows(sqlmock.NewRows([]string{"precise_amount", "source", "destination", "created_at", "effective_date", "in_snapshot"}).
 			AddRow("1000", balanceID, "dest123", time.Now(), time.Now(), false))
@@ -2008,7 +2008,7 @@ func TestFetchTransactions_Error(t *testing.T) {
 	tx, err := db.Begin()
 	assert.NoError(t, err)
 
-	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM blnk\.transactions`).
+	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM tract\.transactions`).
 		WithArgs(balanceID, int64(7), targetTime).
 		WillReturnError(sql.ErrConnDone)
 
@@ -2111,7 +2111,7 @@ func TestCalculateBalanceFromTransactions_Success(t *testing.T) {
 	tx, err := db.Begin()
 	assert.NoError(t, err)
 
-	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM blnk\.transactions`).
+	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM tract\.transactions`).
 		WithArgs(balanceID, int64(7), targetTime).
 		WillReturnRows(sqlmock.NewRows([]string{"precise_amount", "source", "destination", "created_at", "effective_date", "in_snapshot"}).
 			AddRow("100", balanceID, "dest123", time.Now(), time.Now(), false).
@@ -2140,7 +2140,7 @@ func TestCalculateBalanceFromTransactions_QueryError(t *testing.T) {
 	tx, err := db.Begin()
 	assert.NoError(t, err)
 
-	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM blnk\.transactions`).
+	mock.ExpectQuery(`(?s)SELECT precise_amount, source, destination, created_at,.*id <= \$2 as in_snapshot.*FROM tract\.transactions`).
 		WithArgs(balanceID, int64(7), targetTime).
 		WillReturnError(sql.ErrConnDone)
 

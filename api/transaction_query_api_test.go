@@ -25,11 +25,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -38,7 +38,7 @@ import (
 
 // createAppliedTransaction records a transaction synchronously (skip_queue)
 // between two fresh balances and returns the API response.
-func createAppliedTransaction(t *testing.T, router *gin.Engine, b *blnk.Blnk) *model.Transaction {
+func createAppliedTransaction(t *testing.T, router *gin.Engine, b *tract.Tract) *model.Transaction {
 	t.Helper()
 
 	source := createTestBalanceWithLedger(t, b, "NGN", nil)
@@ -398,7 +398,7 @@ func TestRecoverQueuedTransactions(t *testing.T) {
 		// With no Asynq worker running the row stays QUEUED.
 		queuedTxn, err := b.GetDataSource().GetTransactionByRef(context.Background(), reference)
 		require.NoError(t, err, "queued transaction row was not saved")
-		require.Equal(t, blnk.StatusQueued, queuedTxn.Status)
+		require.Equal(t, tract.StatusQueued, queuedTxn.Status)
 
 		backdateTransaction(t, cnf, queuedTxn.TransactionID, 10*time.Minute)
 

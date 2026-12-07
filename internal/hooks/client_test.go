@@ -28,7 +28,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract/config"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -65,18 +65,18 @@ func TestExecuteHookSignature(t *testing.T) {
 	t.Run("signs with the configured secret", func(t *testing.T) {
 		headers, body := execute(t, "test-secret")
 
-		timestamp := headers.Get("X-Blnk-Timestamp")
+		timestamp := headers.Get("X-Tract-Timestamp")
 		require.NotEmpty(t, timestamp)
 		mac := hmac.New(sha256.New, []byte("test-secret"))
 		mac.Write([]byte(timestamp + "." + string(body)))
-		assert.Equal(t, hex.EncodeToString(mac.Sum(nil)), headers.Get("X-Blnk-Signature"))
+		assert.Equal(t, hex.EncodeToString(mac.Sum(nil)), headers.Get("X-Tract-Signature"))
 	})
 
 	t.Run("sends no signature without a secret", func(t *testing.T) {
 		headers, _ := execute(t, "")
 
-		assert.Empty(t, headers.Get("X-Blnk-Signature"), "an HMAC with an empty key is forgeable")
-		assert.Empty(t, headers.Get("X-Blnk-Timestamp"))
+		assert.Empty(t, headers.Get("X-Tract-Signature"), "an HMAC with an empty key is forgeable")
+		assert.Empty(t, headers.Get("X-Tract-Timestamp"))
 		assert.Equal(t, "hook-1", headers.Get("X-Hook-ID"))
 	})
 }

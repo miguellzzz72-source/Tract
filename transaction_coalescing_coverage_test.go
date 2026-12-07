@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -23,10 +23,10 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
@@ -48,7 +48,7 @@ func eligibleQueuedTxn() *model.Transaction {
 }
 
 func TestCanCoalesceQueuedTransaction_Coverage(t *testing.T) {
-	l := &Blnk{}
+	l := &Tract{}
 
 	tests := []struct {
 		name       string
@@ -183,7 +183,7 @@ func TestCanCoalesceQueuedTransaction_Coverage(t *testing.T) {
 }
 
 func TestCanCoalesceQueuedOriginal_Coverage(t *testing.T) {
-	l := &Blnk{}
+	l := &Tract{}
 
 	t.Run("originals do not require a parent transaction", func(t *testing.T) {
 		txn := eligibleQueuedTxn()
@@ -283,7 +283,7 @@ func TestQueuedBatchReferenceSets_Coverage(t *testing.T) {
 
 	t.Run("disabled batch reference check skips DB entirely", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{DisableBatchReferenceCheck: true},
@@ -303,7 +303,7 @@ func TestQueuedBatchReferenceSets_Coverage(t *testing.T) {
 		ds.On("GetExistingTransactionReferences", mock.Anything, []string{"ref_a", "ref_b"}).
 			Return(map[string]struct{}{"ref_b": {}}, nil).Once()
 
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config:     &config.Configuration{},
 		}
@@ -325,7 +325,7 @@ func TestQueuedBatchReferenceSets_Coverage(t *testing.T) {
 		ds.On("GetExistingTransactionReferences", mock.Anything, mock.Anything).
 			Return(nil, assert.AnError).Once()
 
-		l := &Blnk{datasource: ds, config: &config.Configuration{}}
+		l := &Tract{datasource: ds, config: &config.Configuration{}}
 		_, _, err := l.queuedBatchReferenceSets(ctx, []*model.Transaction{{Reference: "ref_x"}})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to validate coalesced transaction references")
@@ -365,30 +365,30 @@ func TestCoalescingBalancesForTransaction_Coverage(t *testing.T) {
 }
 
 func TestQueuedCoalescingBatchSize_Coverage(t *testing.T) {
-	mkBlnk := func(enable bool, size int) *Blnk {
-		return &Blnk{config: &config.Configuration{
+	mkTract := func(enable bool, size int) *Tract {
+		return &Tract{config: &config.Configuration{
 			Transaction: config.TransactionConfig{EnableCoalescing: enable, BatchSize: size},
 		}}
 	}
 
 	t.Run("disabled and not forced yields zero", func(t *testing.T) {
-		assert.Equal(t, 0, mkBlnk(false, 100).queuedCoalescingBatchSize(false))
+		assert.Equal(t, 0, mkTract(false, 100).queuedCoalescingBatchSize(false))
 	})
 
 	t.Run("disabled but forced (hot lane) uses configured size", func(t *testing.T) {
-		assert.Equal(t, 100, mkBlnk(false, 100).queuedCoalescingBatchSize(true))
+		assert.Equal(t, 100, mkTract(false, 100).queuedCoalescingBatchSize(true))
 	})
 
 	t.Run("size capped at max", func(t *testing.T) {
-		assert.Equal(t, maxQueuedCoalescingBatchSize, mkBlnk(true, maxQueuedCoalescingBatchSize+1).queuedCoalescingBatchSize(false))
+		assert.Equal(t, maxQueuedCoalescingBatchSize, mkTract(true, maxQueuedCoalescingBatchSize+1).queuedCoalescingBatchSize(false))
 	})
 
 	t.Run("size of one passes through (caller skips batching)", func(t *testing.T) {
-		assert.Equal(t, 1, mkBlnk(true, 1).queuedCoalescingBatchSize(false))
+		assert.Equal(t, 1, mkTract(true, 1).queuedCoalescingBatchSize(false))
 	})
 
 	t.Run("zero size passes through", func(t *testing.T) {
-		assert.Equal(t, 0, mkBlnk(true, 0).queuedCoalescingBatchSize(false))
+		assert.Equal(t, 0, mkTract(true, 0).queuedCoalescingBatchSize(false))
 	})
 }
 
@@ -414,15 +414,15 @@ func TestPrepareQueuedBatchTransaction_Coverage(t *testing.T) {
 		return b
 	}
 
-	mkBlnk := func(ds *mocks.MockDataSource) *Blnk {
-		return &Blnk{
+	mkTract := func(ds *mocks.MockDataSource) *Tract {
+		return &Tract{
 			datasource: ds,
 			config:     &config.Configuration{},
 		}
 	}
 
 	t.Run("missing balance fails before any balance mutation", func(t *testing.T) {
-		l := mkBlnk(&mocks.MockDataSource{})
+		l := mkTract(&mocks.MockDataSource{})
 		txn := eligibleQueuedTxn()
 		txn.Reference = gofakeit.UUID()
 		_, err := l.prepareQueuedBatchTransaction(ctx, span, txn,
@@ -435,7 +435,7 @@ func TestPrepareQueuedBatchTransaction_Coverage(t *testing.T) {
 	t.Run("zero amount transaction rejected in batch mode", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
 		ds.On("TransactionExistsByRef", mock.Anything, mock.Anything).Return(false, nil)
-		l := mkBlnk(ds)
+		l := mkTract(ds)
 
 		txn := eligibleQueuedTxn()
 		txn.Reference = gofakeit.UUID()
@@ -455,7 +455,7 @@ func TestPrepareQueuedBatchTransaction_Coverage(t *testing.T) {
 	t.Run("insufficient funds without overdraft fails the batch item", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
 		ds.On("TransactionExistsByRef", mock.Anything, mock.Anything).Return(false, nil)
-		l := mkBlnk(ds)
+		l := mkTract(ds)
 
 		txn := eligibleQueuedTxn()
 		txn.Reference = gofakeit.UUID()
@@ -478,7 +478,7 @@ func TestPrepareQueuedBatchTransaction_Coverage(t *testing.T) {
 	t.Run("duplicate reference inside one batch rejected on second occurrence", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
 		ds.On("TransactionExistsByRef", mock.Anything, mock.Anything).Return(false, nil)
-		l := mkBlnk(ds)
+		l := mkTract(ds)
 
 		sharedRef := gofakeit.UUID()
 		batchRefs := map[string]struct{}{}
@@ -521,7 +521,7 @@ func TestPrepareQueuedBatchTransaction_Coverage(t *testing.T) {
 	t.Run("inflight batch item holds funds in inflight balances", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
 		ds.On("TransactionExistsByRef", mock.Anything, mock.Anything).Return(false, nil)
-		l := mkBlnk(ds)
+		l := mkTract(ds)
 
 		txn := eligibleQueuedTxn()
 		txn.Reference = gofakeit.UUID()
@@ -549,7 +549,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 
 	t.Run("coalescing disabled skips sibling lookup entirely", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{EnableCoalescing: false, BatchSize: 10},
@@ -576,7 +576,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 			txn.Currency, txn.ParentTransaction, mock.Anything, 9).
 			Return([]*model.Transaction{}, nil).Once()
 
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{EnableCoalescing: false, BatchSize: 10},
@@ -590,7 +590,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 
 	t.Run("batch size below two short-circuits even for hot lane", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 1},
@@ -610,7 +610,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 
 		// No redis is configured, so reaching the balance lock or the single-transaction
 		// path would panic; returning handled proves neither is attempted.
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
@@ -646,7 +646,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 			txn.Currency, txn.ParentTransaction, mock.Anything, 9).
 			Return([]*model.Transaction{sibling}, nil).Once()
 
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			redis:      redis.NewClient(&redis.Options{Addr: mr.Addr()}),
 			config: &config.Configuration{
@@ -666,7 +666,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 		txn := eligibleQueuedTxn()
 		ds.On("QueuedTransactionHasChild", mock.Anything, txn.ParentTransaction).Return(false, assert.AnError).Once()
 
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
@@ -682,7 +682,7 @@ func TestTryRecordQueuedTransactionBatch_GateBehavior(t *testing.T) {
 
 	t.Run("ineligible transaction skips lookup", func(t *testing.T) {
 		ds := &mocks.MockDataSource{}
-		l := &Blnk{
+		l := &Tract{
 			datasource: ds,
 			config: &config.Configuration{
 				Transaction: config.TransactionConfig{EnableCoalescing: true, BatchSize: 10},
@@ -713,7 +713,7 @@ func TestHotLaneCoalescing_EndToEnd(t *testing.T) {
 			Dns: "localhost:6379",
 		},
 		DataSource: config.DataSourceConfig{
-			Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable",
+			Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable",
 		},
 		Queue: config.QueueConfig{
 			WebhookQueue:     "webhook_queue_test",
@@ -734,7 +734,7 @@ func TestHotLaneCoalescing_EndToEnd(t *testing.T) {
 
 	ds, err := database.NewDataSource(cnf)
 	require.NoError(t, err)
-	blnk, err := NewBlnk(ds)
+	tract, err := NewTract(ds)
 	require.NoError(t, err)
 
 	source, err := ds.CreateBalance(model.Balance{Currency: "USD", LedgerID: GeneralLedgerID})
@@ -781,7 +781,7 @@ func TestHotLaneCoalescing_EndToEnd(t *testing.T) {
 	}
 	model.ApplyPrecision(leader)
 
-	handled, err := blnk.TryRecordQueuedTransactionBatchForHotLane(ctx, leader)
+	handled, err := tract.TryRecordQueuedTransactionBatchForHotLane(ctx, leader)
 	require.NoError(t, err)
 	require.True(t, handled, "leader + queued sibling must be coalesced")
 
@@ -819,7 +819,7 @@ func TestHotLaneCoalescing_CurrencyIsolation(t *testing.T) {
 	ctx := context.Background()
 	cnf := &config.Configuration{
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/blnk?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 		Queue: config.QueueConfig{
 			WebhookQueue:     "webhook_queue_test",
 			IndexQueue:       "index_queue_test",
@@ -837,7 +837,7 @@ func TestHotLaneCoalescing_CurrencyIsolation(t *testing.T) {
 
 	ds, err := database.NewDataSource(cnf)
 	require.NoError(t, err)
-	blnk, err := NewBlnk(ds)
+	tract, err := NewTract(ds)
 	require.NoError(t, err)
 
 	source, err := ds.CreateBalance(model.Balance{Currency: "USD", LedgerID: GeneralLedgerID})
@@ -881,7 +881,7 @@ func TestHotLaneCoalescing_CurrencyIsolation(t *testing.T) {
 	}
 	leader.PreciseAmount = model.ApplyPrecision(leader)
 
-	handled, err := blnk.TryRecordQueuedTransactionBatchForHotLane(ctx, leader)
+	handled, err := tract.TryRecordQueuedTransactionBatchForHotLane(ctx, leader)
 	require.NoError(t, err)
 	assert.False(t, handled, "USD leader must not coalesce with an EUR sibling")
 

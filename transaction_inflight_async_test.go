@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,7 +35,7 @@ func TestInflightActionReference(t *testing.T) {
 }
 
 func TestIsTerminalInflightError(t *testing.T) {
-	l := &Blnk{}
+	l := &Tract{}
 
 	terminal := []error{
 		errors.New("cannot commit. Transaction already committed"),
@@ -60,7 +60,7 @@ func TestIsTerminalInflightError(t *testing.T) {
 }
 
 func TestValidateRequestedAmountErrorFormatting(t *testing.T) {
-	l := &Blnk{}
+	l := &Tract{}
 	txn := &model.Transaction{
 		Currency:      "USD",
 		Amount:        100,
@@ -113,7 +113,7 @@ func TestClearTerminalInflightMetadata(t *testing.T) {
 }
 
 func TestBuildTransactionExecutionWorkClearsTerminalInflightMetadata(t *testing.T) {
-	l := &Blnk{}
+	l := &Tract{}
 	source := &model.Balance{BalanceID: "source"}
 	destination := &model.Balance{BalanceID: "destination"}
 

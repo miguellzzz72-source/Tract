@@ -22,8 +22,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -50,7 +50,7 @@ func (d Datasource) GetTransactionsPaginated(ctx context.Context, _ string, batc
 	// If not found in cache, fetch from the database
 	rows, err := d.Conn.QueryContext(ctx, `
         SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         ORDER BY created_at ASC
         LIMIT $1 OFFSET $2
     `, batchSize, offset)
@@ -244,7 +244,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT transaction_id::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE transaction_id::text IS NOT NULL AND transaction_id::text != ''
         ORDER BY transaction_id::text
         LIMIT $1 OFFSET $2
@@ -254,7 +254,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT parent_transaction::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE parent_transaction::text IS NOT NULL AND parent_transaction::text != ''
         ORDER BY parent_transaction::text
         LIMIT $1 OFFSET $2
@@ -264,7 +264,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT source::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE source::text IS NOT NULL AND source::text != ''
         ORDER BY source::text
         LIMIT $1 OFFSET $2
@@ -274,7 +274,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT reference::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE reference::text IS NOT NULL AND reference::text != ''
         ORDER BY reference::text
         LIMIT $1 OFFSET $2
@@ -284,7 +284,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT currency::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE currency::text IS NOT NULL AND currency::text != ''
         ORDER BY currency::text
         LIMIT $1 OFFSET $2
@@ -294,7 +294,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT destination::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE destination::text IS NOT NULL AND destination::text != ''
         ORDER BY destination::text
         LIMIT $1 OFFSET $2
@@ -304,7 +304,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT status::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE status::text IS NOT NULL AND status::text != ''
         ORDER BY status::text
         LIMIT $1 OFFSET $2
@@ -314,7 +314,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
         SELECT created_at::text AS group_key, transaction_id, parent_transaction, source, reference,
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
-        FROM blnk.transactions
+        FROM tract.transactions
         WHERE created_at::text IS NOT NULL AND created_at::text != ''
         ORDER BY created_at::text
         LIMIT $1 OFFSET $2
@@ -345,26 +345,26 @@ func (d Datasource) GetInflightTransactionsByParentID(ctx context.Context, paren
 		WITH inflight_transactions AS (
 			SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision,
 				   currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
-			FROM blnk.transactions
+			FROM tract.transactions
 			WHERE (transaction_id = $1 OR parent_transaction = $1 OR meta_data->>'QUEUED_PARENT_TRANSACTION' = $1)
 			AND status = 'INFLIGHT'
 		), 
 		queued_inflight_transactions AS (
 			SELECT t.transaction_id, t.parent_transaction, t.source, t.reference, t.amount, t.precise_amount, t.precision, 
 				   t.currency, t.destination, t.description, t.status, t.created_at, t.meta_data, t.scheduled_for, t.hash, t.effective_date
-			FROM blnk.transactions t
+			FROM tract.transactions t
 			WHERE (t.transaction_id = $1 OR t.parent_transaction = $1) 
 			AND t.status = 'QUEUED' AND t.meta_data->>'inflight' = 'true'
 			-- Don't include transactions that have been rejected (check by reference with _q suffix)
 			AND NOT EXISTS (
 				SELECT 1 
-				FROM blnk.transactions rejected
+				FROM tract.transactions rejected
 				WHERE rejected.reference = t.reference || '_q' AND rejected.status = 'REJECTED'
 			)
 			-- Also don't include if there are child transactions with INFLIGHT status
 			AND NOT EXISTS (
 				SELECT 1 
-				FROM blnk.transactions child
+				FROM tract.transactions child
 				WHERE child.parent_transaction = t.transaction_id AND child.status = 'INFLIGHT'
 			)
 		)

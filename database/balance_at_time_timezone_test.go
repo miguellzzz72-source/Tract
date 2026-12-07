@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 )
 
 // openTestDBInTimeZone opens the real test database on a connection pinned to
@@ -115,13 +115,13 @@ func TestGetBalanceAtTime_NonUTCSession_RealDB(t *testing.T) {
 			// survives the session zone; the read side is what has to convert.
 			var snapshotted int
 			require.NoError(t,
-				ds.Conn.QueryRowContext(ctx, "SELECT blnk.take_daily_balance_snapshots_batched($1)", 1000).
+				ds.Conn.QueryRowContext(ctx, "SELECT tract.take_daily_balance_snapshots_batched($1)", 1000).
 					Scan(&snapshotted))
 			require.NotZero(t, snapshotted, "the snapshot function recorded nothing to test against")
 
 			var snapshots int
 			require.NoError(t, ds.Conn.QueryRowContext(ctx,
-				"SELECT COUNT(*) FROM blnk.balance_snapshots WHERE balance_id = $1", dst.BalanceID).
+				"SELECT COUNT(*) FROM tract.balance_snapshots WHERE balance_id = $1", dst.BalanceID).
 				Scan(&snapshots))
 			require.Equal(t, 1, snapshots, "expected exactly one snapshot for the balance under test")
 
@@ -191,7 +191,7 @@ func TestGetBalanceAtTime_TargetTimeOffset_RealDB(t *testing.T) {
 func insertUTCTransaction(t *testing.T, ds Datasource, source, destination, reference string, precise int64, createdAt time.Time) {
 	t.Helper()
 	_, err := ds.Conn.Exec(`
-		INSERT INTO blnk.transactions
+		INSERT INTO tract.transactions
 			(transaction_id, source, destination, reference, amount, precise_amount, precision,
 			 currency, status, description, hash, created_at, meta_data)
 		VALUES ($1, $2, $3, $4, $5, $6, 100, 'USD', 'APPLIED', 'timezone fixture', 'bat-tz-hash', $7, '{}'::jsonb)

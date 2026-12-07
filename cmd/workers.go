@@ -32,15 +32,15 @@ import (
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/otel"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/api/middleware"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/hotpairs"
-	"github.com/blnkfinance/blnk/internal/metrics"
-	redis_db "github.com/blnkfinance/blnk/internal/redis-db"
-	"github.com/blnkfinance/blnk/internal/search"
-	trace "github.com/blnkfinance/blnk/internal/traces"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/api/middleware"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/hotpairs"
+	"github.com/tractfinance/tract/internal/metrics"
+	redis_db "github.com/tractfinance/tract/internal/redis-db"
+	"github.com/tractfinance/tract/internal/search"
+	trace "github.com/tractfinance/tract/internal/traces"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 	oteltrace "go.opentelemetry.io/otel/trace"
@@ -52,8 +52,8 @@ import (
 // processTransaction processes a transaction received from the Redis queue.
 // If a transaction fails due to "insufficient funds", it is rejected, and a webhook is sent.
 // Otherwise, it retries the transaction in case of other failures.
-func (b *blnkInstance) processTransaction(ctx context.Context, t *asynq.Task) error {
-	ctx, span := otel.Tracer("blnk.transactions.worker").Start(ctx, "Process Transaction From Redis Queue")
+func (b *tractInstance) processTransaction(ctx context.Context, t *asynq.Task) error {
+	ctx, span := otel.Tracer("tract.transactions.worker").Start(ctx, "Process Transaction From Redis Queue")
 	defer span.End()
 
 	startTime := time.Now()
@@ -66,9 +66,9 @@ func (b *blnkInstance) processTransaction(ctx context.Context, t *asynq.Task) er
 
 	// The items of a queued atomic bulk request run one at a time under the
 	// batch lock; once the batch has failed, the rest are rejected unapplied.
-	return b.blnk.WithQueuedAtomicBatch(ctx, &txn, func(batchFailed bool) error {
+	return b.tract.WithQueuedAtomicBatch(ctx, &txn, func(batchFailed bool) error {
 		if batchFailed {
-			return handleTransactionRejection(ctx, b, &txn, blnk.ErrAtomicBatchFailed)
+			return handleTransactionRejection(ctx, b, &txn, tract.ErrAtomicBatchFailed)
 		}
 		return b.recordQueuedTransaction(ctx, span, t, &txn, startTime)
 	})
@@ -76,13 +76,13 @@ func (b *blnkInstance) processTransaction(ctx context.Context, t *asynq.Task) er
 
 // recordQueuedTransaction applies a transaction taken from the queue, and
 // retries or rejects it when that fails.
-func (b *blnkInstance) recordQueuedTransaction(ctx context.Context, span oteltrace.Span, t *asynq.Task, txn *model.Transaction, startTime time.Time) error {
+func (b *tractInstance) recordQueuedTransaction(ctx context.Context, span oteltrace.Span, t *asynq.Task, txn *model.Transaction, startTime time.Time) error {
 	// ProcessQueuedTransaction tries the coalesced batch first and falls back to the
 	// single-transaction path itself, so the batch is attempted only once per task.
-	_, err := b.blnk.ProcessQueuedTransaction(ctx, txn, b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName)
+	_, err := b.tract.ProcessQueuedTransaction(ctx, txn, b.cnf.Queue.EnableHotLane && t.Type() == b.cnf.Queue.HotQueueName)
 	if err != nil {
 		// Handle reference already used error
-		if blnk.IsDuplicateReferenceError(err) {
+		if tract.IsDuplicateReferenceError(err) {
 			span.RecordError(err)
 			return nil
 		}
@@ -147,18 +147,18 @@ func (b *blnkInstance) recordQueuedTransaction(ctx context.Context, span oteltra
 	return nil
 }
 
-func handleTransactionRejection(ctx context.Context, b *blnkInstance, txn *model.Transaction, err error) error {
-	rejected, rejectErr := b.blnk.RejectTransaction(ctx, txn, err.Error())
+func handleTransactionRejection(ctx context.Context, b *tractInstance, txn *model.Transaction, err error) error {
+	rejected, rejectErr := b.tract.RejectTransaction(ctx, txn, err.Error())
 	if rejectErr != nil {
 		return rejectErr
 	}
 	// An item of a failed atomic batch that was applied before the batch
 	// failed is rolled back, not rejected.
-	if rejected.Status != blnk.StatusRejected {
+	if rejected.Status != tract.StatusRejected {
 		return nil
 	}
 
-	webhookErr := b.blnk.SendWebhook(blnk.NewWebhook{
+	webhookErr := b.tract.SendWebhook(tract.NewWebhook{
 		Event:   "transaction.rejected",
 		Payload: *rejected,
 	})
@@ -208,12 +208,12 @@ func markWorkerSearchBackpressure(ctx context.Context, err error) error {
 // indexData indexes data into TypeSense for searchability.
 // It fetches the collection name and payload from the task, ensures the collections exist,
 // and sends the payload to the appropriate TypeSense collection for indexing.
-func (b *blnkInstance) indexData(ctx context.Context, t *asynq.Task) error {
+func (b *tractInstance) indexData(ctx context.Context, t *asynq.Task) error {
 	if b.cnf.TypeSense.Dns == "" {
 		return nil
 	}
 
-	var task blnk.IndexTask
+	var task tract.IndexTask
 
 	if err := json.Unmarshal(t.Payload(), &task); err != nil {
 		logrus.Error(err)
@@ -230,8 +230,8 @@ func (b *blnkInstance) indexData(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 
-	err = b.blnk.ProcessIndexTask(ctx, task, func(ctx context.Context, collection string, document interface{}) error {
-		payload, err := blnk.DocumentToIndexMap(document)
+	err = b.tract.ProcessIndexTask(ctx, task, func(ctx context.Context, collection string, document interface{}) error {
+		payload, err := tract.DocumentToIndexMap(document)
 		if err != nil {
 			return err
 		}
@@ -256,7 +256,7 @@ func (b *blnkInstance) indexData(ctx context.Context, t *asynq.Task) error {
 // Balances go in first so the transaction can reference them. The primary
 // transaction is re-read from Postgres immediately before upsert so a
 // create-time snapshot cannot overwrite a later metadata refresh.
-func (b *blnkInstance) indexBatchData(ctx context.Context, t *asynq.Task) error {
+func (b *tractInstance) indexBatchData(ctx context.Context, t *asynq.Task) error {
 	if b.cnf.TypeSense.Dns == "" {
 		return nil
 	}
@@ -282,8 +282,8 @@ func (b *blnkInstance) indexBatchData(ctx context.Context, t *asynq.Task) error 
 
 	// Re-read the primary from Postgres immediately before upsert so a
 	// create-time snapshot cannot overwrite a later metadata refresh.
-	err = b.blnk.ProcessIndexBatch(ctx, &batch, func(ctx context.Context, collection string, document interface{}) error {
-		payload, err := blnk.DocumentToIndexMap(document)
+	err = b.tract.ProcessIndexBatch(ctx, &batch, func(ctx context.Context, collection string, document interface{}) error {
+		payload, err := tract.DocumentToIndexMap(document)
 		if err != nil {
 			return err
 		}
@@ -301,8 +301,8 @@ func (b *blnkInstance) indexBatchData(ctx context.Context, t *asynq.Task) error 
 	return nil
 }
 
-func (b *blnkInstance) processInflightCommit(ctx context.Context, t *asynq.Task) error {
-	var p blnk.InflightActionPayload
+func (b *tractInstance) processInflightCommit(ctx context.Context, t *asynq.Task) error {
+	var p tract.InflightActionPayload
 	if err := json.Unmarshal(t.Payload(), &p); err != nil || p.TransactionID == "" {
 		// Legacy payload: a bare JSON string transaction ID from a scheduled
 		// auto-commit enqueued before this change. Treat it as a full commit.
@@ -311,12 +311,12 @@ func (b *blnkInstance) processInflightCommit(ctx context.Context, t *asynq.Task)
 			logrus.WithError(serr).Error("failed to unmarshal inflight action payload")
 			return serr
 		}
-		p = blnk.InflightActionPayload{TransactionID: txnID, Action: blnk.InflightActionCommit}
+		p = tract.InflightActionPayload{TransactionID: txnID, Action: tract.InflightActionCommit}
 	}
 
 	action := p.Action
 	if action == "" {
-		action = blnk.InflightActionCommit
+		action = tract.InflightActionCommit
 	}
 
 	amount := big.NewInt(0)
@@ -326,7 +326,7 @@ func (b *blnkInstance) processInflightCommit(ctx context.Context, t *asynq.Task)
 		}
 	}
 
-	retryable, err := b.blnk.RunInflightActionByParent(ctx, p.TransactionID, action, amount, p.ActionID)
+	retryable, err := b.tract.RunInflightActionByParent(ctx, p.TransactionID, action, amount, p.ActionID)
 	if err != nil && retryable {
 		return err // transient failure; asynq will retry
 	}
@@ -344,7 +344,7 @@ func (b *blnkInstance) processInflightCommit(ctx context.Context, t *asynq.Task)
 // Resolve it to those legs, the same way a commit does, and void the legs. A
 // leg that is already committed or voided is terminal: ack it, and do not
 // release inflight balance a second time.
-func (b *blnkInstance) processInflightExpiry(ctx context.Context, t *asynq.Task) error {
+func (b *tractInstance) processInflightExpiry(ctx context.Context, t *asynq.Task) error {
 	var txnID string
 	if err := json.Unmarshal(t.Payload(), &txnID); err != nil {
 		logrus.Error(err)
@@ -353,7 +353,7 @@ func (b *blnkInstance) processInflightExpiry(ctx context.Context, t *asynq.Task)
 
 	// txnID is the action id so a retry of this task replays the void it
 	// already wrote instead of releasing the amount again.
-	retryable, err := b.blnk.RunInflightActionByParent(ctx, txnID, blnk.InflightActionVoid, big.NewInt(0), txnID)
+	retryable, err := b.tract.RunInflightActionByParent(ctx, txnID, tract.InflightActionVoid, big.NewInt(0), txnID)
 	if err != nil && retryable {
 		return err
 	}
@@ -474,7 +474,7 @@ func initializeHotWorkerServer(conf *config.Configuration, queues map[string]int
 	), nil
 }
 
-func initializeTaskHandlers(b *blnkInstance, mux *asynq.ServeMux) {
+func initializeTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	cfg, err := config.Fetch()
 	if err != nil {
 		logrus.Errorf("Error fetching config, using defaults: %v", err)
@@ -492,25 +492,25 @@ func initializeTaskHandlers(b *blnkInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.InflightCommitQueue, b.processInflightCommit)
 }
 
-func initializeWebhookTaskHandlers(b *blnkInstance, mux *asynq.ServeMux) {
+func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	cfg, err := config.Fetch()
 	if err != nil {
 		logrus.Errorf("Error fetching config, using defaults: %v", err)
 		return
 	}
 
-	mux.HandleFunc(cfg.Queue.WebhookQueue, b.blnk.ProcessWebhook)
-	mux.HandleFunc("new:hook_execution", b.blnk.Hooks.ProcessHookTask)
+	mux.HandleFunc(cfg.Queue.WebhookQueue, b.tract.ProcessWebhook)
+	mux.HandleFunc("new:hook_execution", b.tract.Hooks.ProcessHookTask)
 	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
 	mux.HandleFunc("new:index:batch", b.indexBatchData)
 }
 
 // workerCommands defines the "workers" command to start worker processes.
 // The workers listen to various queues such as transaction processing, indexing, and inflight expiry.
-func workerCommands(b *blnkInstance) *cobra.Command {
+func workerCommands(b *tractInstance) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "workers",
-		Short: "start blnk workers",
+		Short: "start tract workers",
 		Run: func(cmd *cobra.Command, args []string) {
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
@@ -534,7 +534,7 @@ func workerCommands(b *blnkInstance) *cobra.Command {
 // and shuts everything down gracefully. Extracted from the cobra Run closure
 // so the full worker lifecycle is testable; startup failures are returned to
 // the caller, which keeps the process-exit decision at the command layer.
-func runWorkers(ctx context.Context, b *blnkInstance, conf *config.Configuration) error {
+func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuration) error {
 	phClient, shutdown, err := initializeTelemetryAndObservability(context.Background(), conf)
 	if err != nil {
 		return err
@@ -571,7 +571,7 @@ func runWorkers(ctx context.Context, b *blnkInstance, conf *config.Configuration
 		return fmt.Errorf("could not start webhook worker server: %w", err)
 	}
 
-	recoveryProcessor := blnk.NewQueuedTransactionRecoveryProcessor(b.blnk)
+	recoveryProcessor := tract.NewQueuedTransactionRecoveryProcessor(b.tract)
 	recoveryProcessor.Start(ctx)
 
 	logrus.Info("Workers started.")
@@ -601,7 +601,7 @@ func runWorkers(ctx context.Context, b *blnkInstance, conf *config.Configuration
 	return nil
 }
 
-func setupWorkerServers(b *blnkInstance, conf *config.Configuration) (*asynq.Server, *asynq.Server, *asynq.Server, *asynq.ServeMux, *asynq.ServeMux, error) {
+func setupWorkerServers(b *tractInstance, conf *config.Configuration) (*asynq.Server, *asynq.Server, *asynq.Server, *asynq.ServeMux, *asynq.ServeMux, error) {
 	queues := initializeQueues()
 	hotQueues := initializeHotQueues()
 	webhookQueues := initializeWebhookQueues()

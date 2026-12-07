@@ -31,11 +31,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/blnkfinance/blnk"
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/request"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 // monitorE2E drives the whole path a real deployment takes: an HTTP request,
@@ -43,7 +43,7 @@ import (
 // would pick up.
 type monitorE2E struct {
 	router    *gin.Engine
-	blnk      *blnk.Blnk
+	tract      *tract.Tract
 	cnf       *config.Configuration
 	inspector *asynq.Inspector
 	queue     string
@@ -63,7 +63,7 @@ func setupMonitorE2E(t *testing.T) *monitorE2E {
 	inspector := asynq.NewInspector(asynq.RedisClientOpt{Addr: "localhost:6379"})
 	t.Cleanup(func() { _ = inspector.Close() })
 
-	return &monitorE2E{router: router, blnk: b, cnf: cnf, inspector: inspector, queue: queue}
+	return &monitorE2E{router: router, tract: b, cnf: cnf, inspector: inspector, queue: queue}
 }
 
 // pendingTasks returns every pending task on this harness's queue. The ledger
@@ -129,10 +129,10 @@ func (e *monitorE2E) settle() { time.Sleep(300 * time.Millisecond) }
 func (e *monitorE2E) newBalance(t *testing.T) model.Balance {
 	t.Helper()
 
-	ledger, err := e.blnk.CreateLedger(model.Ledger{Name: gofakeit.Name()})
+	ledger, err := e.tract.CreateLedger(model.Ledger{Name: gofakeit.Name()})
 	require.NoError(t, err)
 
-	balance, err := e.blnk.CreateBalance(context.Background(), model.Balance{LedgerID: ledger.LedgerID, Currency: "USD"})
+	balance, err := e.tract.CreateBalance(context.Background(), model.Balance{LedgerID: ledger.LedgerID, Currency: "USD"})
 	require.NoError(t, err)
 
 	return balance
@@ -190,7 +190,7 @@ func (e *monitorE2E) transfer(t *testing.T, source, destination string, amount f
 
 func (e *monitorE2E) monitorState(t *testing.T, monitorID string) bool {
 	t.Helper()
-	monitor, err := e.blnk.GetMonitorByID(context.Background(), monitorID)
+	monitor, err := e.tract.GetMonitorByID(context.Background(), monitorID)
 	require.NoError(t, err)
 	return monitor.ConditionState != nil && *monitor.ConditionState
 }

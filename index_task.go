@@ -1,11 +1,11 @@
-package blnk
+package tract
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 
-	"github.com/blnkfinance/blnk/internal/search"
+	"github.com/tractfinance/tract/internal/search"
 )
 
 // IndexModeRefresh marks an index task that carries only an entity reference.
@@ -45,7 +45,7 @@ func DocumentToIndexMap(document interface{}) (map[string]interface{}, error) {
 
 // ProcessIndexTask handles a single index-queue message: either upsert an
 // embedded snapshot (legacy) or refresh from the database (metadata paths).
-func (l *Blnk) ProcessIndexTask(ctx context.Context, task IndexTask, upsert IndexUpserter) error {
+func (l *Tract) ProcessIndexTask(ctx context.Context, task IndexTask, upsert IndexUpserter) error {
 	if task.Mode == IndexModeRefresh {
 		return l.processIndexRefresh(ctx, task, upsert)
 	}
@@ -55,7 +55,7 @@ func (l *Blnk) ProcessIndexTask(ctx context.Context, task IndexTask, upsert Inde
 	return upsert(ctx, task.Collection, task.Payload)
 }
 
-func (l *Blnk) processIndexRefresh(ctx context.Context, task IndexTask, upsert IndexUpserter) error {
+func (l *Tract) processIndexRefresh(ctx context.Context, task IndexTask, upsert IndexUpserter) error {
 	if task.ScopeID != "" {
 		return l.refreshTransactionMetadataScope(ctx, task.ScopeID, upsert)
 	}
@@ -75,7 +75,7 @@ func (l *Blnk) processIndexRefresh(ctx context.Context, task IndexTask, upsert I
 // a later metadata POST re-reads Postgres. If the batch upserts last, the
 // snapshot would wipe the stamp from search. Re-reading immediately before
 // the primary upsert closes that race the same way processIndexRefresh does.
-func (l *Blnk) ProcessIndexBatch(ctx context.Context, batch *search.IndexBatch, upsert IndexUpserter) error {
+func (l *Tract) ProcessIndexBatch(ctx context.Context, batch *search.IndexBatch, upsert IndexUpserter) error {
 	if batch == nil {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (l *Blnk) ProcessIndexBatch(ctx context.Context, batch *search.IndexBatch, 
 // indexFetchCollection maps a batch collection name onto one fetchEntityForIndex
 // can load. Create uses Transaction.IndexQueuePrefix as the primary collection
 // (default "transactions"); a custom prefix still stores a transaction.
-func (l *Blnk) indexFetchCollection(collection string) string {
+func (l *Tract) indexFetchCollection(collection string) string {
 	switch collection {
 	case "ledgers", "balances", "identities", "transactions":
 		return collection
@@ -115,7 +115,7 @@ func (l *Blnk) indexFetchCollection(collection string) string {
 	return ""
 }
 
-func (l *Blnk) fetchEntityForIndex(ctx context.Context, collection, documentID string) (interface{}, error) {
+func (l *Tract) fetchEntityForIndex(ctx context.Context, collection, documentID string) (interface{}, error) {
 	switch collection {
 	case "ledgers":
 		return l.GetLedgerByID(documentID)
@@ -135,7 +135,7 @@ func (l *Blnk) fetchEntityForIndex(ctx context.Context, collection, documentID s
 	}
 }
 
-func (l *Blnk) refreshTransactionMetadataScope(ctx context.Context, scopeID string, upsert IndexUpserter) error {
+func (l *Tract) refreshTransactionMetadataScope(ctx context.Context, scopeID string, upsert IndexUpserter) error {
 	const pageSize = 100
 	var offset int64
 	for {

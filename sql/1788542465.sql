@@ -19,7 +19,7 @@
 -- changes no evaluation, it only stops rejecting thresholds the API accepts.
 
 -- +migrate Up
-ALTER TABLE blnk.balance_monitors ALTER COLUMN value TYPE DOUBLE PRECISION;
+ALTER TABLE tract.balance_monitors ALTER COLUMN value TYPE DOUBLE PRECISION;
 
 -- +migrate Down
-ALTER TABLE blnk.balance_monitors ALTER COLUMN value TYPE BIGINT USING ROUND(value);
+ALTER TABLE tract.balance_monitors ALTER COLUMN value TYPE BIGINT USING ROUND(value);

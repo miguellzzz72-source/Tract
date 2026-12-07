@@ -20,8 +20,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -33,7 +33,7 @@ func (d Datasource) GetTransactionsByShadowFor(ctx context.Context, parentTransa
 
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, source, reference, amount, precise_amount, "precision", currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE meta_data->>'_shadow_for' = $1
 		ORDER BY created_at ASC
 	`, parentTransactionID)

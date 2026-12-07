@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -22,11 +22,11 @@ import (
 	"math/big"
 	"sort"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 )
 
-func (l *Blnk) getLineageSources(ctx context.Context, mappings []model.LineageMapping) ([]LineageSource, error) {
+func (l *Tract) getLineageSources(ctx context.Context, mappings []model.LineageMapping) ([]LineageSource, error) {
 	if len(mappings) == 0 {
 		return nil, nil
 	}
@@ -76,7 +76,7 @@ func (l *Blnk) getLineageSources(ctx context.Context, mappings []model.LineageMa
 //
 // Returns:
 // - []Allocation: The calculated allocations.
-func (l *Blnk) calculateAllocation(sources []LineageSource, amount *big.Int, strategy string) []Allocation {
+func (l *Tract) calculateAllocation(sources []LineageSource, amount *big.Int, strategy string) []Allocation {
 	if len(sources) == 0 {
 		return nil
 	}
@@ -105,7 +105,7 @@ func (l *Blnk) calculateAllocation(sources []LineageSource, amount *big.Int, str
 //
 // Returns:
 // - []Allocation: The calculated allocations.
-func (l *Blnk) sequentialAllocation(sources []LineageSource, amount *big.Int) []Allocation {
+func (l *Tract) sequentialAllocation(sources []LineageSource, amount *big.Int) []Allocation {
 	var allocations []Allocation
 
 	// Skip if amount is zero or negative
@@ -156,7 +156,7 @@ func (l *Blnk) sequentialAllocation(sources []LineageSource, amount *big.Int) []
 //
 // Returns:
 // - []Allocation: The calculated allocations.
-func (l *Blnk) proportionalAllocation(sources []LineageSource, amount *big.Int) []Allocation {
+func (l *Tract) proportionalAllocation(sources []LineageSource, amount *big.Int) []Allocation {
 	var allocations []Allocation
 
 	// Skip if amount is zero or negative
@@ -223,7 +223,7 @@ func (l *Blnk) proportionalAllocation(sources []LineageSource, amount *big.Int) 
 //
 // Returns:
 // - *model.LineageMapping: The matching mapping, or nil if not found.
-func (l *Blnk) findMappingByShadowID(mappings []model.LineageMapping, shadowBalanceID string) *model.LineageMapping {
+func (l *Tract) findMappingByShadowID(mappings []model.LineageMapping, shadowBalanceID string) *model.LineageMapping {
 	for i := range mappings {
 		if mappings[i].ShadowBalanceID == shadowBalanceID {
 			return &mappings[i]

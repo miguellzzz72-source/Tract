@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package blnk
+package tract
 
 import (
 	"context"
@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/database/mocks"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database/mocks"
+	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
@@ -41,9 +41,9 @@ func TestGetLineageProvider(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	tests := []struct {
@@ -69,7 +69,7 @@ func TestGetLineageProvider(t *testing.T) {
 			name: "Metadata with provider",
 			txn: &model.Transaction{
 				MetaData: map[string]interface{}{
-					"BLNK_LINEAGE_PROVIDER": "stripe",
+					"TRACT_LINEAGE_PROVIDER": "stripe",
 				},
 			},
 			expected: "stripe",
@@ -78,7 +78,7 @@ func TestGetLineageProvider(t *testing.T) {
 			name: "Provider with non-string value",
 			txn: &model.Transaction{
 				MetaData: map[string]interface{}{
-					"BLNK_LINEAGE_PROVIDER": 123,
+					"TRACT_LINEAGE_PROVIDER": 123,
 				},
 			},
 			expected: "",
@@ -87,7 +87,7 @@ func TestGetLineageProvider(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.getLineageProvider(tt.txn)
+			result := tract.getLineageProvider(tt.txn)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -165,9 +165,9 @@ func TestValidateLineageProvider(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockDS := new(mocks.MockDataSource)
 			tt.mockSetup(mockDS)
-			blnkInstance := &Blnk{datasource: mockDS}
+			tractInstance := &Tract{datasource: mockDS}
 
-			result, err := blnkInstance.validateLineageProvider(ctx, tt.provider, tt.sourceBalance)
+			result, err := tractInstance.validateLineageProvider(ctx, tt.provider, tt.sourceBalance)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -185,9 +185,9 @@ func TestGetIdentityIdentifier(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	tests := []struct {
@@ -223,7 +223,7 @@ func TestGetIdentityIdentifier(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.getIdentityIdentifier(tt.identity)
+			result := tract.getIdentityIdentifier(tt.identity)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -235,9 +235,9 @@ func TestSequentialAllocation_FIFO(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	now := time.Now()
@@ -292,7 +292,7 @@ func TestSequentialAllocation_FIFO(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.sequentialAllocation(tt.sources, tt.amount)
+			result := tract.sequentialAllocation(tt.sources, tt.amount)
 
 			if tt.expected == nil {
 				assert.Nil(t, result)
@@ -314,9 +314,9 @@ func TestCalculateAllocation(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	now := time.Now()
@@ -353,7 +353,7 @@ func TestCalculateAllocation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.calculateAllocation(sources, tt.amount, tt.strategy)
+			result := tract.calculateAllocation(sources, tt.amount, tt.strategy)
 			assert.NotEmpty(t, result)
 			assert.Equal(t, tt.expectedFirst, result[0].BalanceID)
 		})
@@ -366,9 +366,9 @@ func TestProportionalAllocation(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	now := time.Now()
@@ -401,7 +401,7 @@ func TestProportionalAllocation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.proportionalAllocation(tt.sources, tt.amount)
+			result := tract.proportionalAllocation(tt.sources, tt.amount)
 
 			total := big.NewInt(0)
 			for _, alloc := range result {
@@ -419,9 +419,9 @@ func TestFindMappingByShadowID(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	mappings := []model.LineageMapping{
@@ -460,7 +460,7 @@ func TestFindMappingByShadowID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := blnk.findMappingByShadowID(mappings, tt.shadowBalanceID)
+			result := tract.findMappingByShadowID(mappings, tt.shadowBalanceID)
 
 			if tt.expectFound {
 				assert.NotNil(t, result)
@@ -490,13 +490,13 @@ func TestLineageIntegration_MultiProvider_FIFO(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	t.Run("Spend $70 with FIFO - should deplete stripe first, then paypal", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(7000), AllocationFIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(7000), AllocationFIFO)
 
 		assert.Len(t, allocations, 2)
 
@@ -508,7 +508,7 @@ func TestLineageIntegration_MultiProvider_FIFO(t *testing.T) {
 	})
 
 	t.Run("Spend $100 with FIFO - should use all three providers", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(10000), AllocationFIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(10000), AllocationFIFO)
 
 		assert.Len(t, allocations, 3)
 
@@ -524,7 +524,7 @@ func TestLineageIntegration_MultiProvider_FIFO(t *testing.T) {
 	})
 
 	t.Run("Spend $30 with FIFO - only stripe needed", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(3000), AllocationFIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(3000), AllocationFIFO)
 
 		assert.Len(t, allocations, 1)
 		assert.Equal(t, "bln_stripe_alice", allocations[0].BalanceID)
@@ -550,13 +550,13 @@ func TestLineageIntegration_MultiProvider_LIFO(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	t.Run("Spend $40 with LIFO - should deplete bank first, then paypal", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(4000), AllocationLIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(4000), AllocationLIFO)
 
 		assert.Len(t, allocations, 2)
 
@@ -568,7 +568,7 @@ func TestLineageIntegration_MultiProvider_LIFO(t *testing.T) {
 	})
 
 	t.Run("Spend $100 with LIFO - should use all in reverse order", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(10000), AllocationLIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(10000), AllocationLIFO)
 
 		assert.Len(t, allocations, 3)
 
@@ -592,13 +592,13 @@ func TestLineageIntegration_MultiProvider_PROPORTIONAL(t *testing.T) {
 		t.Fatalf("Error creating test data source: %s", err)
 	}
 
-	blnk, err := NewBlnk(datasource)
+	tract, err := NewTract(datasource)
 	if err != nil {
-		t.Fatalf("Error creating Blnk instance: %s", err)
+		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 
 	t.Run("Spend $50 with PROPORTIONAL - should split 60/30/10", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(5000), AllocationProp)
+		allocations := tract.calculateAllocation(sources, big.NewInt(5000), AllocationProp)
 
 		assert.Len(t, allocations, 3)
 
@@ -617,7 +617,7 @@ func TestLineageIntegration_MultiProvider_PROPORTIONAL(t *testing.T) {
 	})
 
 	t.Run("Spend $100 with PROPORTIONAL - should use all funds", func(t *testing.T) {
-		allocations := blnk.calculateAllocation(sources, big.NewInt(10000), AllocationProp)
+		allocations := tract.calculateAllocation(sources, big.NewInt(10000), AllocationProp)
 
 		total := big.NewInt(0)
 		for _, alloc := range allocations {
@@ -692,8 +692,8 @@ func TestLineageIntegration_FullCreditDebitCycle(t *testing.T) {
 		}
 
 		datasource, _, _ := newTestDataSource()
-		blnk, _ := NewBlnk(datasource)
-		allocations := blnk.calculateAllocation(sources, withdrawAmount, AllocationFIFO)
+		tract, _ := NewTract(datasource)
+		allocations := tract.calculateAllocation(sources, withdrawAmount, AllocationFIFO)
 
 		for _, alloc := range allocations {
 			shadowBalances[alloc.BalanceID].Credit.Add(shadowBalances[alloc.BalanceID].Credit, alloc.Amount)
@@ -715,10 +715,10 @@ func TestLineageIntegration_FullCreditDebitCycle(t *testing.T) {
 
 func TestLineageIntegration_EdgeCases(t *testing.T) {
 	datasource, _, _ := newTestDataSource()
-	blnk, _ := NewBlnk(datasource)
+	tract, _ := NewTract(datasource)
 
 	t.Run("Empty sources returns nil", func(t *testing.T) {
-		allocations := blnk.calculateAllocation([]LineageSource{}, big.NewInt(1000), AllocationFIFO)
+		allocations := tract.calculateAllocation([]LineageSource{}, big.NewInt(1000), AllocationFIFO)
 		assert.Nil(t, allocations)
 	})
 
@@ -726,7 +726,7 @@ func TestLineageIntegration_EdgeCases(t *testing.T) {
 		sources := []LineageSource{
 			{BalanceID: "shadow_1", Balance: big.NewInt(5000), CreatedAt: time.Now()},
 		}
-		allocations := blnk.calculateAllocation(sources, big.NewInt(0), AllocationFIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(0), AllocationFIFO)
 
 		if len(allocations) > 0 {
 			assert.Equal(t, 0, allocations[0].Amount.Cmp(big.NewInt(0)))
@@ -737,7 +737,7 @@ func TestLineageIntegration_EdgeCases(t *testing.T) {
 		sources := []LineageSource{
 			{BalanceID: "shadow_1", Balance: big.NewInt(3000), CreatedAt: time.Now()},
 		}
-		allocations := blnk.calculateAllocation(sources, big.NewInt(5000), AllocationFIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(5000), AllocationFIFO)
 
 		total := big.NewInt(0)
 		for _, alloc := range allocations {
@@ -750,7 +750,7 @@ func TestLineageIntegration_EdgeCases(t *testing.T) {
 		sources := []LineageSource{
 			{BalanceID: "shadow_1", Balance: big.NewInt(5000), CreatedAt: time.Now()},
 		}
-		allocations := blnk.calculateAllocation(sources, big.NewInt(5000), AllocationFIFO)
+		allocations := tract.calculateAllocation(sources, big.NewInt(5000), AllocationFIFO)
 
 		assert.Len(t, allocations, 1)
 		assert.Equal(t, 0, big.NewInt(5000).Cmp(allocations[0].Amount))
@@ -849,10 +849,10 @@ func TestLineageE2E_DebitFlow_FIFO_ToNonLineageBalance(t *testing.T) {
 	mockDS.On("GetBalanceByIndicator", mock.Anything, mock.Anything).Return(aggregateShadow, nil)
 	mockDS.On("UpdateTransactionMetadata", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-	blnkInstance := &Blnk{datasource: mockDS}
+	tractInstance := &Tract{datasource: mockDS}
 
 	t.Run("Get lineage sources with correct available amounts", func(t *testing.T) {
-		sources, err := blnkInstance.getLineageSources(ctx, mappings)
+		sources, err := tractInstance.getLineageSources(ctx, mappings)
 		assert.NoError(t, err)
 		assert.Len(t, sources, 2)
 
@@ -867,7 +867,7 @@ func TestLineageE2E_DebitFlow_FIFO_ToNonLineageBalance(t *testing.T) {
 			{BalanceID: "bln_paypal_shadow", Balance: big.NewInt(5000), CreatedAt: paypalMapping.CreatedAt},
 		}
 
-		allocations := blnkInstance.calculateAllocation(sources, big.NewInt(7000), AllocationFIFO)
+		allocations := tractInstance.calculateAllocation(sources, big.NewInt(7000), AllocationFIFO)
 
 		assert.Len(t, allocations, 2)
 
@@ -939,7 +939,7 @@ func TestLineageE2E_DebitFlow_ToLineageEnabledBalance(t *testing.T) {
 	}, nil)
 	mockDS.On("UpsertLineageMapping", mock.Anything, mock.Anything).Return(nil)
 
-	blnkInstance := &Blnk{datasource: mockDS}
+	tractInstance := &Tract{datasource: mockDS}
 
 	t.Run("Both balances have lineage enabled", func(t *testing.T) {
 		assert.True(t, aliceMainBalance.TrackFundLineage)
@@ -947,7 +947,7 @@ func TestLineageE2E_DebitFlow_ToLineageEnabledBalance(t *testing.T) {
 	})
 
 	t.Run("Bob should inherit stripe provider from Alice", func(t *testing.T) {
-		bobIdentifier := blnkInstance.getIdentityIdentifier(bobIdentity)
+		bobIdentifier := tractInstance.getIdentityIdentifier(bobIdentity)
 		assert.Equal(t, "bob_jones_idt_bob_", bobIdentifier)
 
 		expectedBobStripeShadow := "@stripe_bob_jones_idt_bob__lineage"
@@ -1007,10 +1007,10 @@ func TestLineageE2E_GetBalanceLineage_API(t *testing.T) {
 	mockDS.On("GetBalanceByIDLite", "bln_stripe_shadow").Return(stripeShadow, nil)
 	mockDS.On("GetBalanceByIDLite", "bln_paypal_shadow").Return(paypalShadow, nil)
 
-	blnkInstance := &Blnk{datasource: mockDS}
+	tractInstance := &Tract{datasource: mockDS}
 
 	t.Run("Get balance lineage returns correct breakdown", func(t *testing.T) {
-		lineage, err := blnkInstance.GetBalanceLineage(ctx, "bln_alice_main")
+		lineage, err := tractInstance.GetBalanceLineage(ctx, "bln_alice_main")
 		assert.NoError(t, err)
 		assert.NotNil(t, lineage)
 
@@ -1054,7 +1054,7 @@ func TestLineageE2E_GetTransactionLineage_API(t *testing.T) {
 		Currency:      "USD",
 		Status:        "APPLIED",
 		MetaData: map[string]interface{}{
-			"BLNK_FUND_ALLOCATION": []interface{}{
+			"TRACT_FUND_ALLOCATION": []interface{}{
 				map[string]interface{}{"provider": "stripe", "amount": float64(50)},
 				map[string]interface{}{"provider": "paypal", "amount": float64(20)},
 			},
@@ -1089,10 +1089,10 @@ func TestLineageE2E_GetTransactionLineage_API(t *testing.T) {
 	mockDS.On("GetTransaction", mock.Anything, "txn_main_123").Return(mainTxn, nil)
 	mockDS.On("GetTransactionsByShadowFor", mock.Anything, "txn_main_123").Return(shadowTxns, nil)
 
-	blnkInstance := &Blnk{datasource: mockDS}
+	tractInstance := &Tract{datasource: mockDS}
 
 	t.Run("Get transaction lineage returns fund allocation and shadow txns", func(t *testing.T) {
-		lineage, err := blnkInstance.GetTransactionLineage(ctx, "txn_main_123")
+		lineage, err := tractInstance.GetTransactionLineage(ctx, "txn_main_123")
 		assert.NoError(t, err)
 		assert.NotNil(t, lineage)
 
@@ -1147,7 +1147,7 @@ func TestPrepareLineageOutbox(t *testing.T) {
 				Precision:     100,
 				Reference:     "ref_123",
 				MetaData: map[string]interface{}{
-					"BLNK_LINEAGE_PROVIDER": "stripe",
+					"TRACT_LINEAGE_PROVIDER": "stripe",
 				},
 			},
 			sourceBalance: &model.Balance{
@@ -1188,7 +1188,7 @@ func TestPrepareLineageOutbox(t *testing.T) {
 				PreciseAmount: big.NewInt(10000),
 				Currency:      "USD",
 				MetaData: map[string]interface{}{
-					"BLNK_LINEAGE_PROVIDER": "paypal",
+					"TRACT_LINEAGE_PROVIDER": "paypal",
 				},
 			},
 			sourceBalance: &model.Balance{
@@ -1226,9 +1226,9 @@ func TestPrepareLineageOutbox(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockDS := new(mocks.MockDataSource)
-			blnkInstance := &Blnk{datasource: mockDS}
+			tractInstance := &Tract{datasource: mockDS}
 
-			outbox := blnkInstance.PrepareLineageOutbox(ctx, tt.txn, tt.sourceBalance, tt.destinationBalance)
+			outbox := tractInstance.PrepareLineageOutbox(ctx, tt.txn, tt.sourceBalance, tt.destinationBalance)
 
 			if tt.expectOutbox {
 				assert.NotNil(t, outbox)
@@ -1396,9 +1396,9 @@ func TestInflightTransactionNeedsShadowWork(t *testing.T) {
 			if tt.setupMock != nil {
 				tt.setupMock(mockDS)
 			}
-			blnkInstance := &Blnk{datasource: mockDS}
+			tractInstance := &Tract{datasource: mockDS}
 
-			assert.Equal(t, tt.expectNeeds, blnkInstance.inflightTransactionNeedsShadowWork(ctx, tt.txn))
+			assert.Equal(t, tt.expectNeeds, tractInstance.inflightTransactionNeedsShadowWork(ctx, tt.txn))
 			mockDS.AssertExpectations(t)
 		})
 	}
@@ -1410,7 +1410,7 @@ func TestQueueShadowWork_eligibilityAndParentID(t *testing.T) {
 
 	t.Run("skips shadow lookup when lineage is not enabled", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		txn := &model.Transaction{
 			TransactionID: "txn_child_commit_row",
@@ -1418,14 +1418,14 @@ func TestQueueShadowWork_eligibilityAndParentID(t *testing.T) {
 			Destination:   "bln_merchant",
 		}
 
-		err := blnkInstance.queueShadowWork(ctx, parentInflightID, txn, model.LineageTypeShadowCommit)
+		err := tractInstance.queueShadowWork(ctx, parentInflightID, txn, model.LineageTypeShadowCommit)
 		require.NoError(t, err)
 		mockDS.AssertNotCalled(t, "GetTransactionsByShadowFor", mock.Anything, mock.Anything)
 	})
 
 	t.Run("destination lookup error still queries shadows by original parent ID", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		txn := &model.Transaction{
 			TransactionID: "txn_child_commit_row",
@@ -1439,14 +1439,14 @@ func TestQueueShadowWork_eligibilityAndParentID(t *testing.T) {
 		mockDS.On("GetBalanceByIDLite", "bln_dest").Return((*model.Balance)(nil), fmt.Errorf("db timeout"))
 		mockDS.On("GetTransactionsByShadowFor", mock.Anything, parentInflightID).Return([]model.Transaction{}, nil)
 
-		err := blnkInstance.queueShadowWork(ctx, parentInflightID, txn, model.LineageTypeShadowCommit)
+		err := tractInstance.queueShadowWork(ctx, parentInflightID, txn, model.LineageTypeShadowCommit)
 		require.NoError(t, err)
 		mockDS.AssertExpectations(t)
 	})
 
 	t.Run("fund allocation queries shadows by original parent ID not child row", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		txn := &model.Transaction{
 			TransactionID: "txn_child_commit_row",
@@ -1461,7 +1461,7 @@ func TestQueueShadowWork_eligibilityAndParentID(t *testing.T) {
 
 		mockDS.On("GetTransactionsByShadowFor", mock.Anything, parentInflightID).Return([]model.Transaction{}, nil)
 
-		err := blnkInstance.queueShadowWork(ctx, parentInflightID, txn, model.LineageTypeShadowVoid)
+		err := tractInstance.queueShadowWork(ctx, parentInflightID, txn, model.LineageTypeShadowVoid)
 		require.NoError(t, err)
 		mockDS.AssertExpectations(t)
 		mockDS.AssertNotCalled(t, "GetTransactionsByShadowFor", mock.Anything, txn.TransactionID)
@@ -1505,9 +1505,9 @@ func TestProcessLineageFromOutbox(t *testing.T) {
 		mockDS.On("GetBalanceByIDLite", "bln_source").Return(sourceBalance, nil)
 		mockDS.On("GetBalanceByIDLite", "bln_dest").Return(destBalance, nil)
 
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
-		err := blnkInstance.ProcessLineageFromOutbox(ctx, entry)
+		err := tractInstance.ProcessLineageFromOutbox(ctx, entry)
 		assert.NoError(t, err)
 	})
 
@@ -1537,10 +1537,10 @@ func TestProcessLineageFromOutbox(t *testing.T) {
 		mockDS.On("GetBalanceByIDLite", "bln_missing").Return((*model.Balance)(nil), assert.AnError)
 		mockDS.On("GetBalanceByIDLite", "bln_dest").Return(destBalance, nil)
 
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		// Should not return error - just logs warning and continues
-		err := blnkInstance.ProcessLineageFromOutbox(ctx, entry)
+		err := tractInstance.ProcessLineageFromOutbox(ctx, entry)
 		assert.NoError(t, err)
 	})
 
@@ -1577,9 +1577,9 @@ func TestProcessLineageFromOutbox(t *testing.T) {
 		mockDS.On("GetLineageMappingByProvider", mock.Anything, "bln_source", "stripe").
 			Return((*model.LineageMapping)(nil), assert.AnError)
 
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
-		err := blnkInstance.ProcessLineageFromOutbox(ctx, entry)
+		err := tractInstance.ProcessLineageFromOutbox(ctx, entry)
 		assert.Error(t, err, "a transient validation error must propagate, not be swallowed")
 	})
 }
@@ -1605,7 +1605,7 @@ func TestRemainingDebitAmount(t *testing.T) {
 		mockDS.On("TransactionExistsByRef", mock.Anything, refP1).Return(false, nil)
 		mockDS.On("TransactionExistsByRef", mock.Anything, refP2).Return(false, nil)
 
-		b := &Blnk{datasource: mockDS}
+		b := &Tract{datasource: mockDS}
 		remaining, err := b.remainingDebitAmount(ctx, txn, mappings)
 		assert.NoError(t, err)
 		assert.Equal(t, "10000", remaining.String())
@@ -1620,7 +1620,7 @@ func TestRemainingDebitAmount(t *testing.T) {
 		mockDS.On("GetTransactionByRef", mock.Anything, refP2).
 			Return(model.Transaction{PreciseAmount: big.NewInt(4000)}, nil)
 
-		b := &Blnk{datasource: mockDS}
+		b := &Tract{datasource: mockDS}
 		remaining, err := b.remainingDebitAmount(ctx, txn, mappings)
 		assert.NoError(t, err)
 		assert.Equal(t, 0, remaining.Sign(), "a fully-released debit must have nothing left to allocate")
@@ -1633,7 +1633,7 @@ func TestRemainingDebitAmount(t *testing.T) {
 		mockDS.On("GetTransactionByRef", mock.Anything, refP1).
 			Return(model.Transaction{PreciseAmount: big.NewInt(4000)}, nil)
 
-		b := &Blnk{datasource: mockDS}
+		b := &Tract{datasource: mockDS}
 		remaining, err := b.remainingDebitAmount(ctx, txn, mappings)
 		assert.NoError(t, err)
 		assert.Equal(t, "6000", remaining.String(), "retry must allocate only the unreleased remainder")
@@ -1643,9 +1643,9 @@ func TestRemainingDebitAmount(t *testing.T) {
 func TestLineageOutboxProcessor(t *testing.T) {
 	t.Run("Creates processor with default values", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
-		processor := NewLineageOutboxProcessor(blnkInstance)
+		processor := NewLineageOutboxProcessor(tractInstance)
 
 		assert.NotNil(t, processor)
 		assert.Equal(t, 100, processor.batchSize)
@@ -1656,9 +1656,9 @@ func TestLineageOutboxProcessor(t *testing.T) {
 
 	t.Run("Configures processor with custom values", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
-		processor := NewLineageOutboxProcessor(blnkInstance).
+		processor := NewLineageOutboxProcessor(tractInstance).
 			WithBatchSize(50).
 			WithPollInterval(5 * time.Second).
 			WithLockDuration(60 * time.Second)
@@ -1670,13 +1670,13 @@ func TestLineageOutboxProcessor(t *testing.T) {
 
 	t.Run("Start and stop processor", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		// Mock ClaimPendingOutboxEntries to return empty slice
 		mockDS.On("ClaimPendingOutboxEntries", mock.Anything, mock.Anything, mock.Anything).
 			Return([]model.LineageOutbox{}, nil).Maybe()
 
-		processor := NewLineageOutboxProcessor(blnkInstance).
+		processor := NewLineageOutboxProcessor(tractInstance).
 			WithPollInterval(100 * time.Millisecond)
 
 		ctx := context.Background()
@@ -1718,8 +1718,8 @@ func TestLineageOutboxProcessor(t *testing.T) {
 		mockDS.On("GetBalanceByIDLite", mock.Anything).Return((*model.Balance)(nil), nil).Maybe()
 		mockDS.On("MarkOutboxCompleted", mock.Anything, int64(1)).Return(nil)
 
-		blnkInstance := &Blnk{datasource: mockDS}
-		processor := NewLineageOutboxProcessor(blnkInstance).
+		tractInstance := &Tract{datasource: mockDS}
+		processor := NewLineageOutboxProcessor(tractInstance).
 			WithPollInterval(50 * time.Millisecond)
 
 		ctx := context.Background()
@@ -1849,9 +1849,9 @@ func TestShadowCommitAmounts(t *testing.T) {
 
 	t.Run("no amount commits every shadow in full", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", []model.Transaction{{TransactionID: "s1", PreciseAmount: big.NewInt(20)}}, nil)
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", []model.Transaction{{TransactionID: "s1", PreciseAmount: big.NewInt(20)}}, nil)
 		require.NoError(t, err)
 		assert.Nil(t, got)
 		mockDS.AssertNotCalled(t, "GetTotalCommittedTransactions", mock.Anything, mock.Anything)
@@ -1859,13 +1859,13 @@ func TestShadowCommitAmounts(t *testing.T) {
 
 	t.Run("caps the share at what an earlier partial commit left", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, nil)
 
 		shadows := []model.Transaction{shadowWithStatus("s1", StatusInflight, "release", "a", 20)}
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "s1").Return(big.NewInt(5), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(30))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(30))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{"s1": 15}, got)
 		mockDS.AssertExpectations(t)
@@ -1873,7 +1873,7 @@ func TestShadowCommitAmounts(t *testing.T) {
 
 	t.Run("FIFO commit across two pots commits only the committed amount", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, nil)
 
 		shadows := []model.Transaction{
@@ -1882,14 +1882,14 @@ func TestShadowCommitAmounts(t *testing.T) {
 		}
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, mock.Anything).Return(big.NewInt(0), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(25))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(25))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{"pot15": 15, "pot20": 10}, got)
 	})
 
 	t.Run("commit rows of an earlier partial commit do not zero the receiver", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, nil)
 
 		// Jack holds 20 to Alice, both tracking lineage, and 5 was already
@@ -1904,7 +1904,7 @@ func TestShadowCommitAmounts(t *testing.T) {
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "jack_release").Return(big.NewInt(5), nil)
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "alice_receive").Return(big.NewInt(5), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(5))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(5))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{"jack_release": 5, "alice_receive": 5}, got)
 		mockDS.AssertNotCalled(t, "GetTotalCommittedTransactions", mock.Anything, "jack_release_commit")
@@ -1913,11 +1913,11 @@ func TestShadowCommitAmounts(t *testing.T) {
 
 	t.Run("full commit with a provider on the hold commits the whole credit shadow", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, nil)
 
 		// Jack has stripe 15 and paypal 20 and holds 20 for Alice with
-		// BLNK_LINEAGE_PROVIDER: stripe, so Alice's credit shadow also carries
+		// TRACT_LINEAGE_PROVIDER: stripe, so Alice's credit shadow also carries
 		// stripe. It must commit all 20, not the stripe release share of 15.
 		shadows := []model.Transaction{
 			shadowWithStatus("alice_credit", StatusInflight, "credit", "stripe", 20),
@@ -1928,7 +1928,7 @@ func TestShadowCommitAmounts(t *testing.T) {
 		}
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, mock.Anything).Return(big.NewInt(0), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(20))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(20))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{
 			"alice_credit":         20,
@@ -1941,7 +1941,7 @@ func TestShadowCommitAmounts(t *testing.T) {
 
 	t.Run("a later commit takes what a failed shadow commit left", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, nil)
 
 		// Jack holds 35 (stripe 15, paypal 20). A commit of 25 committed stripe 15
@@ -1954,20 +1954,20 @@ func TestShadowCommitAmounts(t *testing.T) {
 		}
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "rel_paypal").Return(big.NewInt(0), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(10))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(10))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{"rel_paypal": 10}, got)
 	})
 
 	t.Run("returns an error when the committed amount lookup fails", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, nil)
 
 		shadows := []model.Transaction{{TransactionID: "s1", Status: StatusInflight, PreciseAmount: big.NewInt(20)}}
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "s1").Return((*big.Int)(nil), fmt.Errorf("db down"))
 
-		_, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(5))
+		_, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit", shadows, big.NewInt(5))
 		require.Error(t, err)
 	})
 }
@@ -1995,7 +1995,7 @@ func TestShadowCommitAmounts_queuedCommits(t *testing.T) {
 
 	t.Run("a later commit leaves the part a failed commit still owes", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		// Confirming 25 owed stripe 15 and paypal 10. The stripe write failed and
 		// paypal's 10 landed, so only the stripe claim is still queued.
@@ -2006,20 +2006,20 @@ func TestShadowCommitAmounts_queuedCommits(t *testing.T) {
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "stripe").Return(big.NewInt(0), nil)
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, "paypal").Return(big.NewInt(10), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit2", newShadows(), big.NewInt(10))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit2", newShadows(), big.NewInt(10))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{"stripe": 0, "paypal": 10}, got)
 	})
 
 	t.Run("the commit's own queued entry is not counted against it", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(
 			[]model.LineageOutbox{queuedShadowCommit("commit1", map[string]string{"stripe": "15"})}, nil)
 		mockDS.On("GetTotalCommittedTransactions", mock.Anything, mock.Anything).Return(big.NewInt(0), nil)
 
-		got, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit1", newShadows(), big.NewInt(15))
+		got, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit1", newShadows(), big.NewInt(15))
 		require.NoError(t, err)
 		assertAmounts(t, map[string]int64{"stripe": 15, "paypal": 0}, got)
 		mockDS.AssertNotCalled(t, "TransactionExistsByRef", mock.Anything, mock.Anything)
@@ -2027,11 +2027,11 @@ func TestShadowCommitAmounts_queuedCommits(t *testing.T) {
 
 	t.Run("a lookup failure is returned", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := &Blnk{datasource: mockDS}
+		tractInstance := &Tract{datasource: mockDS}
 
 		mockDS.On("GetPendingShadowCommitOutbox", mock.Anything, "parent").Return(nil, fmt.Errorf("db down"))
 
-		_, err := blnkInstance.shadowCommitAmounts(ctx, "parent", "commit2", newShadows(), big.NewInt(10))
+		_, err := tractInstance.shadowCommitAmounts(ctx, "parent", "commit2", newShadows(), big.NewInt(10))
 		require.Error(t, err)
 	})
 }
@@ -2044,11 +2044,11 @@ func TestShadowCommitReference(t *testing.T) {
 func TestCommitShadowAmounts(t *testing.T) {
 	ctx := context.Background()
 
-	newBlnk := func(t *testing.T, mockDS *mocks.MockDataSource) *Blnk {
+	newTract := func(t *testing.T, mockDS *mocks.MockDataSource) *Tract {
 		mr, err := miniredis.Run()
 		require.NoError(t, err)
 		t.Cleanup(mr.Close)
-		return &Blnk{
+		return &Tract{
 			datasource: mockDS,
 			redis:      redis.NewClient(&redis.Options{Addr: mr.Addr()}),
 			config: &config.Configuration{
@@ -2064,7 +2064,7 @@ func TestCommitShadowAmounts(t *testing.T) {
 
 	t.Run("a shadow whose commit reference was already used counts as committed", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := newBlnk(t, mockDS)
+		tractInstance := newTract(t, mockDS)
 
 		// pot15 was committed by the first attempt, so committing it again under
 		// the same reference hits the unique index; pot20 still fails.
@@ -2073,7 +2073,7 @@ func TestCommitShadowAmounts(t *testing.T) {
 		mockDS.On("GetTransaction", mock.Anything, "pot15").Return((*model.Transaction)(nil), duplicate)
 		mockDS.On("GetTransaction", mock.Anything, "pot20").Return((*model.Transaction)(nil), fmt.Errorf("db down"))
 
-		err := blnkInstance.commitShadowAmounts(ctx, "parent", "commit1", shadows,
+		err := tractInstance.commitShadowAmounts(ctx, "parent", "commit1", shadows,
 			map[string]*big.Int{"pot15": big.NewInt(15), "pot20": big.NewInt(10)})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "pot20")
@@ -2082,9 +2082,9 @@ func TestCommitShadowAmounts(t *testing.T) {
 
 	t.Run("shadows without an amount are left alone", func(t *testing.T) {
 		mockDS := new(mocks.MockDataSource)
-		blnkInstance := newBlnk(t, mockDS)
+		tractInstance := newTract(t, mockDS)
 
-		err := blnkInstance.commitShadowAmounts(ctx, "parent", "commit1", shadows,
+		err := tractInstance.commitShadowAmounts(ctx, "parent", "commit1", shadows,
 			map[string]*big.Int{"pot20": big.NewInt(0)})
 		require.NoError(t, err)
 		mockDS.AssertNotCalled(t, "GetTransaction", mock.Anything, mock.Anything)
@@ -2094,7 +2094,7 @@ func TestCommitShadowAmounts(t *testing.T) {
 func TestProcessLineageFromOutbox_shadowCommitAmounts(t *testing.T) {
 	ctx := context.Background()
 	mockDS := new(mocks.MockDataSource)
-	blnkInstance := &Blnk{datasource: mockDS}
+	tractInstance := &Tract{datasource: mockDS}
 
 	shadows := []model.Transaction{
 		shadowWithStatus("pot15", StatusInflight, "release", "a", 15),
@@ -2110,7 +2110,7 @@ func TestProcessLineageFromOutbox_shadowCommitAmounts(t *testing.T) {
 		Payload:       []byte(`{"parent_transaction_id":"parent","commit_id":"commit1","amounts":{"pot15":"0"}}`),
 	}
 
-	require.NoError(t, blnkInstance.ProcessLineageFromOutbox(ctx, entry))
+	require.NoError(t, tractInstance.ProcessLineageFromOutbox(ctx, entry))
 	mockDS.AssertNotCalled(t, "GetTotalCommittedTransactions", mock.Anything, mock.Anything)
 	mockDS.AssertNotCalled(t, "GetTransaction", mock.Anything, mock.Anything)
 }

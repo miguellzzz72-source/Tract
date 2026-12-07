@@ -92,8 +92,8 @@ func (m *redisHookManager) executeHook(ctx context.Context, hook *Hook, payload 
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte(signatureData))
 		signature := hex.EncodeToString(mac.Sum(nil))
-		req.Header.Set("X-Blnk-Signature", signature)
-		req.Header.Set("X-Blnk-Timestamp", timestamp)
+		req.Header.Set("X-Tract-Signature", signature)
+		req.Header.Set("X-Tract-Timestamp", timestamp)
 	} else {
 		// An HMAC with an empty key can be computed by anyone, so send the hook
 		// unsigned rather than with a signature that looks valid.

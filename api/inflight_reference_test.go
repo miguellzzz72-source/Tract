@@ -25,8 +25,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -35,7 +35,7 @@ import (
 
 type inflightReferenceFixture struct {
 	router *gin.Engine
-	b      *blnk.Blnk
+	b      *tract.Tract
 	src    string
 	dst    string
 	holdID string

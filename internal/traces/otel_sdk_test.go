@@ -62,7 +62,7 @@ func TestSetupOTelSDK_BasicLifecycle(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 
 	ctx := context.Background()
-	shutdown, err := SetupOTelSDK(ctx, "blnk-test", "")
+	shutdown, err := SetupOTelSDK(ctx, "tract-test", "")
 	require.NoError(t, err)
 	require.NotNil(t, shutdown)
 
@@ -86,10 +86,10 @@ func TestSetupOTelSDK_ExportsSpansToCollector(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 
 	ctx := context.Background()
-	shutdown, err := SetupOTelSDK(ctx, "blnk-span-test", "")
+	shutdown, err := SetupOTelSDK(ctx, "tract-span-test", "")
 	require.NoError(t, err)
 
-	_, span := otel.Tracer("blnk-test-tracer").Start(ctx, "test-operation")
+	_, span := otel.Tracer("tract-test-tracer").Start(ctx, "test-operation")
 	span.End()
 
 	// Shutdown forces the batch processor to flush pending spans.
@@ -108,10 +108,10 @@ func TestSetupOTelSDK_GenericEndpointFallback(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 
 	ctx := context.Background()
-	shutdown, err := SetupOTelSDK(ctx, "blnk-fallback-test", "")
+	shutdown, err := SetupOTelSDK(ctx, "tract-fallback-test", "")
 	require.NoError(t, err)
 
-	_, span := otel.Tracer("blnk-test-tracer").Start(ctx, "fallback-operation")
+	_, span := otel.Tracer("tract-test-tracer").Start(ctx, "fallback-operation")
 	span.End()
 	require.NoError(t, shutdown(ctx))
 
@@ -130,12 +130,12 @@ func TestSetupOTelSDK_MetricsOTLPBranch(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 
 	ctx := context.Background()
-	shutdown, err := SetupOTelSDK(ctx, "blnk-metrics-test", "")
+	shutdown, err := SetupOTelSDK(ctx, "tract-metrics-test", "")
 	require.NoError(t, err)
 
 	// Record a metric so the periodic reader has something to push on flush.
-	meter := otel.GetMeterProvider().Meter("blnk-test-meter")
-	counter, err := meter.Int64Counter("blnk_test_counter")
+	meter := otel.GetMeterProvider().Meter("tract-test-meter")
+	counter, err := meter.Int64Counter("tract_test_counter")
 	require.NoError(t, err)
 	counter.Add(ctx, 1)
 
@@ -153,7 +153,7 @@ func TestSetupOTelSDK_InvalidMonitoringDSNIsNonFatal(t *testing.T) {
 	ctx := context.Background()
 	// A garbage DSN must disable the monitoring exporter with a warning,
 	// never fail SDK setup.
-	shutdown, err := SetupOTelSDK(ctx, "blnk-bad-dsn-test", "not-a-valid-dsn")
+	shutdown, err := SetupOTelSDK(ctx, "tract-bad-dsn-test", "not-a-valid-dsn")
 	require.NoError(t, err)
 	require.NotNil(t, shutdown)
 	require.NoError(t, shutdown(ctx))
@@ -164,13 +164,13 @@ func TestSetupOTelSDK_ShutdownJoinsErrors(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "")
 
-	shutdown, err := SetupOTelSDK(context.Background(), "blnk-shutdown-err-test", "")
+	shutdown, err := SetupOTelSDK(context.Background(), "tract-shutdown-err-test", "")
 	require.NoError(t, err)
 
 	// Create a span so the batch processor has pending work, then shut down
 	// with an already-canceled context: at least one provider must surface
 	// the cancellation, and the joined error must propagate to the caller.
-	_, span := otel.Tracer("blnk-test-tracer").Start(context.Background(), "doomed-span")
+	_, span := otel.Tracer("tract-test-tracer").Start(context.Background(), "doomed-span")
 	span.End()
 
 	canceled, cancel := context.WithCancel(context.Background())
@@ -190,7 +190,7 @@ func TestSetupOTelSDK_ValidMonitoringDSNWiresExporter(t *testing.T) {
 	dsn := "https://pk_test@" + collector.srv.Listener.Addr().String() + "/project_test"
 
 	ctx := context.Background()
-	shutdown, err := SetupOTelSDK(ctx, "blnk-dsn-test", dsn)
+	shutdown, err := SetupOTelSDK(ctx, "tract-dsn-test", dsn)
 	require.NoError(t, err)
 	require.NotNil(t, shutdown)
 

@@ -24,7 +24,7 @@ import (
 )
 
 // ChainGenesisHash is the starting head of the transaction hash chain — 64
-// zeros. blnk.chain_state.head_hash begins here.
+// zeros. tract.chain_state.head_hash begins here.
 const ChainGenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
 // ChainRow carries the canonical, immutable fields of a transaction that the
@@ -67,7 +67,7 @@ func ComputeChainHash(prevHash string, r ChainRow) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ChainState mirrors the blnk.chain_state bookmark row.
+// ChainState mirrors the tract.chain_state bookmark row.
 type ChainState struct {
 	ChainKey    string
 	LastSeq     int64

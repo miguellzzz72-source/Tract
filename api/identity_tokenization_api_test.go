@@ -21,15 +21,15 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/blnkfinance/blnk"
-	"github.com/blnkfinance/blnk/config"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
 
 const testTokenizationSecret = "12345678901234567890123456789012" // exactly 32 chars
 
-func setupTokenizationRouter(t *testing.T) (*gin.Engine, *blnk.Blnk) {
+func setupTokenizationRouter(t *testing.T) (*gin.Engine, *tract.Tract) {
 	t.Helper()
 	router, b, _ := setupRouterWithConfig(t, func(cfg *config.Configuration) {
 		cfg.TokenizationSecret = testTokenizationSecret

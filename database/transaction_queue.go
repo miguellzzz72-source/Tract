@@ -23,8 +23,8 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -41,23 +41,23 @@ func (d Datasource) GetQueuedAmounts(ctx context.Context, balanceID string) (deb
 	err = d.Conn.QueryRowContext(ctx, `
         SELECT
             (SELECT COALESCE(SUM(t.precise_amount), 0)
-             FROM blnk.transactions t
+             FROM tract.transactions t
              WHERE t.source = $1
              AND t.status = 'QUEUED'
              AND NOT EXISTS (
                  SELECT 1
-                 FROM blnk.transactions child
+                 FROM tract.transactions child
                  WHERE child.parent_transaction = t.transaction_id
                  AND (child.status = 'APPLIED' OR child.status = 'REJECTED' OR child.status = 'VOID' or child.status = 'INFLIGHT')
              ))::text AS queued_debit,
             (SELECT COALESCE(SUM(t.precise_amount), 0)
-             FROM blnk.transactions t
+             FROM tract.transactions t
              WHERE t.destination = $1
              AND t.source <> $1
              AND t.status = 'QUEUED'
              AND NOT EXISTS (
                  SELECT 1
-                 FROM blnk.transactions child
+                 FROM tract.transactions child
                  WHERE child.parent_transaction = t.transaction_id
                  AND (child.status = 'APPLIED' OR child.status = 'REJECTED' OR child.status = 'VOID' or child.status = 'INFLIGHT')
              ))::text AS queued_credit`, balanceID).Scan(&debitStr, &creditStr)
@@ -91,7 +91,7 @@ func (d Datasource) TransactionExistsByIDOrParentID(ctx context.Context, id stri
 	var exists bool
 	err := d.Conn.QueryRowContext(ctx, `
 		SELECT EXISTS(
-			SELECT 1 FROM blnk.transactions 
+			SELECT 1 FROM tract.transactions 
 			WHERE transaction_id = $1 OR parent_transaction = $1
 		)
 	`, id).Scan(&exists)
@@ -138,7 +138,7 @@ func (d Datasource) GetTransactionsByParent(ctx context.Context, parentID string
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, 
 			   currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
-		FROM blnk.transactions
+		FROM tract.transactions
 		WHERE parent_transaction = $1
 		ORDER BY created_at DESC
 		LIMIT $2 OFFSET $3
@@ -233,7 +233,7 @@ func (d Datasource) IsTransactionRefunded(ctx context.Context, transaction *mode
 	err := d.Conn.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1 
-			FROM blnk.transactions 
+			FROM tract.transactions 
 			WHERE parent_transaction = $1 
 			AND source = $2 
 			AND destination = $3

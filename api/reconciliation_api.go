@@ -26,10 +26,10 @@ import (
 	"strings"
 	"time"
 
-	model2 "github.com/blnkfinance/blnk/api/model"
-	"github.com/blnkfinance/blnk/config"
-	"github.com/blnkfinance/blnk/internal/apierror"
-	"github.com/blnkfinance/blnk/model"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 )
@@ -60,7 +60,7 @@ func (a Api) UploadExternalData(c *gin.Context) {
 		defer func() { _ = file.Close() }()
 		fileName := header.Filename
 
-		uploadID, total, err := a.blnk.UploadExternalData(c.Request.Context(), source, file, fileName)
+		uploadID, total, err := a.tract.UploadExternalData(c.Request.Context(), source, file, fileName)
 		if err != nil {
 			logrus.Error(err)
 			respondCode(c, apierror.ErrReconUploadProcessingFailed, "Failed to process upload", nil)
@@ -170,7 +170,7 @@ func (a Api) downloadAndUpload(c *gin.Context, source, rawURL string) (uploadID 
 		respondCode(c, apierror.ErrReconUploadProcessingFailed, "Failed to process upload", nil)
 		return "", 0, false
 	}
-	req.Header.Set("User-Agent", "blnk-reconciliation/1.0")
+	req.Header.Set("User-Agent", "tract-reconciliation/1.0")
 
 	// Custom client that re-validates every redirect's host against the
 	// whitelist so a whitelisted host can't 302 to an internal IP/loopback.
@@ -209,7 +209,7 @@ func (a Api) downloadAndUpload(c *gin.Context, source, rawURL string) (uploadID 
 	}
 	limited := io.LimitReader(resp.Body, limit+1)
 
-	id, total, err := a.blnk.UploadExternalData(ctx, source, limited, name)
+	id, total, err := a.tract.UploadExternalData(ctx, source, limited, name)
 	if err != nil {
 		logrus.WithError(err).Error("failed to process URL upload")
 		respondCode(c, apierror.ErrReconUploadProcessingFailed, "Failed to process upload", nil)
@@ -257,7 +257,7 @@ func (a Api) StartReconciliation(c *gin.Context) {
 		return
 	}
 
-	reconciliationID, err := a.blnk.StartReconciliation(
+	reconciliationID, err := a.tract.StartReconciliation(
 		c.Request.Context(),
 		req.UploadID,
 		req.Strategy,
@@ -317,7 +317,7 @@ func (a Api) InstantReconciliation(c *gin.Context) {
 		return
 	}
 
-	reconciliationID, err := a.blnk.StartInstantReconciliation(
+	reconciliationID, err := a.tract.StartInstantReconciliation(
 		c.Request.Context(),
 		req.ExternalTransactions,
 		req.Strategy,
@@ -356,7 +356,7 @@ func (a Api) GetReconciliation(c *gin.Context) {
 		return
 	}
 
-	reconciliation, err := a.blnk.GetReconciliation(c.Request.Context(), reconciliationID)
+	reconciliation, err := a.tract.GetReconciliation(c.Request.Context(), reconciliationID)
 	if err != nil {
 		logrus.Error(err)
 		// resolveErrorCode rather than classifyMessage, so a not-found raised
@@ -391,7 +391,7 @@ func (a Api) CreateMatchingRule(c *gin.Context) {
 		return
 	}
 
-	createdRule, err := a.blnk.CreateMatchingRule(c.Request.Context(), rule)
+	createdRule, err := a.tract.CreateMatchingRule(c.Request.Context(), rule)
 	if err != nil {
 		logrus.Error(err)
 		respondError(
@@ -430,7 +430,7 @@ func (a Api) UpdateMatchingRule(c *gin.Context) {
 	}
 
 	rule.RuleID = ruleID
-	updatedRule, err := a.blnk.UpdateMatchingRule(c.Request.Context(), rule)
+	updatedRule, err := a.tract.UpdateMatchingRule(c.Request.Context(), rule)
 	if err != nil {
 		logrus.Error(err)
 		respondError(
@@ -463,7 +463,7 @@ func (a Api) DeleteMatchingRule(c *gin.Context) {
 		return
 	}
 
-	err := a.blnk.DeleteMatchingRule(c.Request.Context(), ruleID)
+	err := a.tract.DeleteMatchingRule(c.Request.Context(), ruleID)
 	if err != nil {
 		logrus.Error(err)
 		respondError(

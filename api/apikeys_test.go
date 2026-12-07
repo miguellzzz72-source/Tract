@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"github.com/blnkfinance/blnk/model"
+	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 )
 
