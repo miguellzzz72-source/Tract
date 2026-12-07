@@ -1,18 +1,4 @@
-/*
-Copyright 2024 Tract Finance Authors.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
 // Package reconciliation is the automatic reconciliation layer: it ingests
 // records from payment providers and banks, matches them against the ledger,
 // reports only the divergences that need a human, and closes the day.
@@ -136,6 +122,19 @@ var (
 	ErrCloseNeedsNote = errors.New("reconciliation: closing with an unexplained difference needs a note")
 	// ErrMissingActor reports a decision with no name attached.
 	ErrMissingActor = errors.New("reconciliation: a decision must name who gave it")
+	// ErrPrecisionMismatch reports data expressed at more than one precision.
+	//
+	// A record's amount is minor units *of that record's own precision*: 100
+	// cents and 100 thousandths are both "100" and differ by a factor of ten.
+	// Summing or comparing them without converting is the one arithmetic error
+	// this module exists to prevent, and it is silent — the total looks like a
+	// total.
+	ErrPrecisionMismatch = errors.New("reconciliation: data is expressed at more than one precision")
+	// ErrSourcePrecisionLocked reports an attempt to change a source's precision
+	// after records have been ingested under it. Changing it re-scales nothing:
+	// stored rows keep the units they were parsed into, so the next sum would
+	// add cents to thousandths.
+	ErrSourcePrecisionLocked = errors.New("reconciliation: the source precision cannot change after records exist")
 	// ErrEmptyValue reports a missing amount. It is deliberately distinct from
 	// ErrNotANumber: "the cell was blank" and "the cell said abc" send an
 	// operator to two different places in the source file.
@@ -326,6 +325,33 @@ func validPrecision(p int) bool {
 		p /= 10
 	}
 	return true
+}
+
+// checkPrecision reports data expressed at a precision other than the one the
+// caller is about to do arithmetic in.
+//
+// It exists because the failure it prevents is silent. A record stores its
+// amount in minor units at its own precision, and the precision is captured at
+// parse time: if a source's precision is ever changed, rows written before the
+// change keep their old units. Summing them afterwards adds cents to thousandths
+// and produces a total that looks like a total. Refusing is the only answer that
+// keeps a number on a signed record honest.
+//
+// The message names one offending row rather than counting, because the operator
+// needs to know where to look, not how many.
+func checkPrecision(what string, precision int, candidates []int, ids []string) error {
+	for i, p := range candidates {
+		if p == precision {
+			continue
+		}
+		id := ""
+		if i < len(ids) {
+			id = ids[i]
+		}
+		return fmt.Errorf("%w: %s %s is at precision %d, this pass is at %d",
+			ErrPrecisionMismatch, what, id, p, precision)
+	}
+	return nil
 }
 
 // decimalsForPrecision returns how many decimal places a precision implies.

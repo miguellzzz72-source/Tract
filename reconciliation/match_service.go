@@ -1,18 +1,4 @@
-/*
-Copyright 2024 Tract Finance Authors.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
 
 package reconciliation
 
@@ -112,6 +98,21 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	if precision <= 0 {
 		precision = 100
 	}
+
+	// The pool is fetched at this precision and the records are compared as they
+	// were stored. If any record was parsed at another precision the comparison
+	// would be between different units, which is a wrong pair that looks like a
+	// right one. Better to refuse the pass and say which row.
+	recordPrecisions := make([]int, 0, len(records))
+	recordIDs := make([]string, 0, len(records))
+	for _, r := range records {
+		recordPrecisions = append(recordPrecisions, r.Precision)
+		recordIDs = append(recordIDs, r.ID)
+	}
+	if err := checkPrecision("record", precision, recordPrecisions, recordIDs); err != nil {
+		return fail(err)
+	}
+
 	pool, err := cands.Candidates(ctx, src.Currency, precision, from, to)
 	if err != nil {
 		return fail(fmt.Errorf("load ledger candidates: %w", err))

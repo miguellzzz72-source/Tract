@@ -113,6 +113,8 @@ const (
 	ErrReconUnavailable            ErrorCode = "RECON_UNAVAILABLE"
 	ErrReconSourceInactive         ErrorCode = "RECON_SOURCE_INACTIVE"
 	ErrReconSourceKindMismatch     ErrorCode = "RECON_SOURCE_KIND_MISMATCH"
+	ErrReconSourcePrecisionLocked  ErrorCode = "RECON_SOURCE_PRECISION_LOCKED"
+	ErrReconPrecisionMismatch      ErrorCode = "RECON_PRECISION_MISMATCH"
 	ErrReconInvalidDecision        ErrorCode = "RECON_INVALID_DECISION"
 	ErrReconAlreadyReviewed        ErrorCode = "RECON_ALREADY_REVIEWED"
 	ErrReconSelectionTooLarge      ErrorCode = "RECON_SELECTION_TOO_LARGE"
@@ -244,6 +246,8 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconUnavailable:            http.StatusServiceUnavailable,
 	ErrReconSourceInactive:         http.StatusConflict,
 	ErrReconSourceKindMismatch:     http.StatusBadRequest,
+	ErrReconSourcePrecisionLocked:  http.StatusConflict,
+	ErrReconPrecisionMismatch:      http.StatusUnprocessableEntity,
 	ErrReconInvalidDecision:        http.StatusBadRequest,
 	ErrReconAlreadyReviewed:        http.StatusConflict,
 	ErrReconSelectionTooLarge:      http.StatusUnprocessableEntity,

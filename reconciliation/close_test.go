@@ -1,18 +1,4 @@
-/*
-Copyright 2024 Tract Finance Authors.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
 
 package reconciliation
 
@@ -740,6 +726,71 @@ func TestCloseRunStoresOnceAndRefusesSecond(t *testing.T) {
 	if _, err := svc.CloseRun(ctx, closeSource(), runID, "bruno", ""); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("second close: err = %v, want ErrAlreadyClosed", err)
 	}
+}
+
+// TestComputeCloseRefusesMixedPrecision is the silent arithmetic error this
+// module exists to prevent. A record's amount is minor units at its own
+// precision, captured when it was parsed: 100 cents and 100 thousandths are both
+// "100" and differ by a factor of ten. Summing them produces a total that looks
+// like a total.
+func TestComputeCloseRefusesMixedPrecision(t *testing.T) {
+	fine := closeRecord("rec_2", "DOC-2", "250.00")
+	fine.Precision = 1000 // the same source, re-scaled after this row was parsed
+
+	_, err := ComputeClose(CloseInput{
+		Run:      closeRun(),
+		Source:   closeSource(), // precision 100
+		Records:  []*Record{closeRecord("rec_1", "DOC-1", "100.00"), fine},
+		ClosedBy: "ana",
+		Now:      day0,
+	})
+	if !errors.Is(err, ErrPrecisionMismatch) {
+		t.Fatalf("err = %v, want ErrPrecisionMismatch", err)
+	}
+	if !strings.Contains(err.Error(), "rec_2") {
+		t.Fatalf("message %q does not name the offending row", err)
+	}
+}
+
+// TestMatchRunRefusesMixedPrecision covers the same guard on the matching side:
+// comparing a record stored at one precision against a pool fetched at another
+// is a wrong pair that looks like a right one.
+func TestMatchRunRefusesMixedPrecision(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+
+	src := closeSource()
+	if err := store.SaveSource(ctx, src); err != nil {
+		t.Fatalf("save source: %v", err)
+	}
+	ing := &Ingest{ID: "ing_1", SourceID: src.ID, Status: IngestCompleted, CreatedAt: day0}
+	if err := store.CreateIngest(ctx, ing); err != nil {
+		t.Fatalf("create ingest: %v", err)
+	}
+	rec := closeRecord("rec_1", "DOC-1", "100.00")
+	rec.Precision = 1000
+	if _, _, err := store.AppendRecords(ctx, []*Record{rec}); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+	run, err := svc.MatchRun(ctx, src, ing.ID, RunConfig{}, stubPool{})
+	if !errors.Is(err, ErrPrecisionMismatch) {
+		t.Fatalf("err = %v, want ErrPrecisionMismatch", err)
+	}
+	// The run is still recorded as failed, so the attempt leaves a trace instead
+	// of vanishing.
+	if run == nil || run.Status != RunFailed {
+		t.Fatalf("run = %+v, want a failed run recorded", run)
+	}
+}
+
+// stubPool is a candidate source that must never be consulted: the precision
+// check runs before the pool is fetched.
+type stubPool struct{}
+
+func (stubPool) Candidates(context.Context, string, int, time.Time, time.Time) ([]*Candidate, error) {
+	return nil, errors.New("the pool must not be fetched for a mixed-precision pass")
 }
 
 // TestCloseRunRefusesAnotherSource stops one client's configuration from closing
