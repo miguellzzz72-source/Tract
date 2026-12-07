@@ -78,7 +78,7 @@ func (p *pullStub) reject(token string, code int) {
 // statementBody is one page of a provider statement.
 func statementBody(externalID string, cents int) string {
 	return fmt.Sprintf(`{"data":[{"id":"%s","currency":"BRL",
-		"createdAt":"2026-09-29T14:32:10Z","movements":[
+		"createdAt":"2026-09-29T14:32:10Z","checkoutId":"bill_ref","movements":[
 		{"amount":%d,"balanceEffect":"credit"}]}],"success":true,
 		"pagination":{"hasMore":false,"next":null}}`, externalID, cents)
 }

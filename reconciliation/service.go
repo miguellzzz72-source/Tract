@@ -25,6 +25,9 @@ type Service struct {
 	Store Store
 	// HTTP is the pull connector. Injectable for tests.
 	HTTP *HTTPProvider
+	// Notifier delivers the result of a scheduled run. Nil means the deployment
+	// does not notify, which is a valid configuration: the API is still there.
+	Notifier Notifier
 	// Now is injectable so tests are not time-dependent.
 	Now func() time.Time
 }

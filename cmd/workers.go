@@ -26,6 +26,7 @@ import (
 	"github.com/tractfinance/tract/reconciliation"
 	"github.com/tractfinance/tract/internal/hotpairs"
 	"github.com/tractfinance/tract/internal/metrics"
+	"github.com/tractfinance/tract/internal/reconnotify"
 	redis_db "github.com/tractfinance/tract/internal/redis-db"
 	"github.com/tractfinance/tract/internal/search"
 	trace "github.com/tractfinance/tract/internal/traces"
@@ -447,6 +448,37 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 	return scheduler, nil
 }
 
+// reconNotifier builds the delivery fan-out for reconciliation notices.
+//
+// It reuses the deployment's existing channels rather than introducing a new one:
+// an operator who already configured a webhook or a Slack URL should not have to
+// configure a second one to hear about reconciliation. A deployment with neither
+// gets nil, which means the run happens silently and the API is the only way to
+// see it — a valid configuration, not an error.
+func reconNotifier(conf *config.Configuration) reconciliation.Notifier {
+	if conf == nil {
+		return nil
+	}
+	var notifiers []reconciliation.Notifier
+
+	if strings.TrimSpace(conf.Notification.Webhook.Url) != "" {
+		notifiers = append(notifiers, &reconnotify.Webhook{
+			URL:     conf.Notification.Webhook.Url,
+			Headers: conf.Notification.Webhook.Headers,
+		})
+	}
+	if strings.TrimSpace(conf.Notification.Slack.WebhookUrl) != "" {
+		notifiers = append(notifiers, &reconnotify.Slack{
+			WebhookURL: conf.Notification.Slack.WebhookUrl,
+		})
+	}
+	if len(notifiers) == 0 {
+		logrus.Info("reconciliation notifications disabled: no webhook or slack configured")
+		return nil
+	}
+	return &reconnotify.Fanout{Notifiers: notifiers}
+}
+
 func initializeWebhookWorkerServer(conf *config.Configuration, queues map[string]int) (*asynq.Server, error) {
 	connOpt, err := workerRedisConnOpt(conf)
 	if err != nil {
@@ -549,6 +581,7 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 	}
 
 	svc := &reconciliation.Service{Store: reconciliation.NewPostgresStore(ds.Conn)}
+	svc.Notifier = reconNotifier(b.cnf)
 	report, err := svc.PullAll(ctx, api.LedgerCandidates{Ledger: b.tract})
 	if err != nil {
 		return fmt.Errorf("reconciliation pull: %w", err)
