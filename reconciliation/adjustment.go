@@ -268,6 +268,15 @@ type AdjustmentDraft struct {
 	Kind        string `json:"kind"`
 	Currency    string `json:"currency"`
 	Precision   int    `json:"precision"`
+	// LedgerAccount is the account the correction lands in, recorded on the
+	// draft itself rather than looked up through RuleID later.
+	//
+	// Without it, "which line is the ledger side" would be answered by position
+	// — the first element of a JSON array — and the sign of a correction inside
+	// a signed close would depend on the order a caller happened to serialise
+	// two lines in. A rule can be edited or switched off after a draft is
+	// prepared; the draft has to keep saying what it meant when it was built.
+	LedgerAccount string `json:"ledger_account"`
 	// Amount is the size of the correction in minor units, unsigned. The
 	// direction lives in Lines, where it can be read against an account.
 	Amount *big.Int         `json:"-"`
@@ -410,7 +419,11 @@ func PrepareAdjustment(exc *Exception, rule *AdjustmentRule, now time.Time) (*Ad
 		Kind:        exc.Kind,
 		Currency:    exc.Currency,
 		Precision:   precision,
-		Amount:      magnitude,
+		// Recorded, not implied. The entry's ledger side is the account the
+		// money lands in, and naming it here is what lets LedgerDelta find it by
+		// identity instead of by position.
+		LedgerAccount: strings.TrimSpace(rule.LedgerAccount),
+		Amount:        magnitude,
 		Lines: []AdjustmentLine{
 			{Account: strings.TrimSpace(rule.LedgerAccount), Amount: delta},
 			{Account: strings.TrimSpace(rule.OffsetAccount), Amount: new(big.Int).Neg(delta)},

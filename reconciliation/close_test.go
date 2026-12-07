@@ -394,11 +394,13 @@ func TestComputeCloseIsDeterministic(t *testing.T) {
 	}
 }
 
-// TestLedgerDeltaReadsTheLedgerSide pins the one assumption the arithmetic
-// rests on: the first line of a prepared entry is the ledger side.
+// TestLedgerDeltaReadsTheLedgerSide pins the rule that replaced positional
+// trust: the delta is found by account, so the arithmetic of a close does not
+// depend on the order two lines were serialised in.
 func TestLedgerDeltaReadsTheLedgerSide(t *testing.T) {
 	d := &AdjustmentDraft{
-		Precision: 100,
+		Precision:     100,
+		LedgerAccount: "1.1.1 Banco",
 		Lines: []AdjustmentLine{
 			{Account: "1.1.1 Banco", Amount: mustMoney("-999.00")},
 			{Account: "3.1 Receita", Amount: mustMoney("999.00")},
@@ -413,6 +415,95 @@ func TestLedgerDeltaReadsTheLedgerSide(t *testing.T) {
 	var nilDraft *AdjustmentDraft
 	if nilDraft.LedgerDelta() != nil {
 		t.Fatalf("a nil entry must have no delta")
+	}
+}
+
+// TestLedgerDeltaFindsTheAccountNotThePosition is the defect this was written
+// for. The same entry, with its lines in the opposite order, must produce the
+// same number — otherwise a signed close would report a residual that depends on
+// an array index.
+func TestLedgerDeltaFindsTheAccountNotThePosition(t *testing.T) {
+	normal := &AdjustmentDraft{
+		Precision:     100,
+		LedgerAccount: "1.1.1 Banco",
+		Lines: []AdjustmentLine{
+			{Account: "1.1.1 Banco", Amount: mustMoney("-999.00")},
+			{Account: "3.1 Receita", Amount: mustMoney("999.00")},
+		},
+	}
+	reversed := &AdjustmentDraft{
+		Precision:     100,
+		LedgerAccount: "1.1.1 Banco",
+		Lines: []AdjustmentLine{
+			{Account: "3.1 Receita", Amount: mustMoney("999.00")},
+			{Account: "1.1.1 Banco", Amount: mustMoney("-999.00")},
+		},
+	}
+
+	got, want := reversed.LedgerDelta(), normal.LedgerDelta()
+	if got == nil || want == nil {
+		t.Fatalf("delta missing: reversed %v, normal %v", got, want)
+	}
+	if got.Cmp(want) != 0 {
+		t.Fatalf("reversed delta = %s, normal = %s: the sign of the correction depends on line order",
+			FormatAmount(got, 100), FormatAmount(want, 100))
+	}
+	if FormatAmount(got, 100) != "-999.00" {
+		t.Fatalf("delta = %s, want -999.00 (the bank side)", FormatAmount(got, 100))
+	}
+}
+
+// TestLedgerDeltaReportsNothingWhenTheAccountIsMissing refuses to guess. An
+// entry that names an account no line uses is a row that does not say what it
+// does, and the answer is nil, not "the first one".
+func TestLedgerDeltaReportsNothingWhenTheAccountIsMissing(t *testing.T) {
+	d := &AdjustmentDraft{
+		Precision:     100,
+		LedgerAccount: "9.9 Conta inexistente",
+		Lines: []AdjustmentLine{
+			{Account: "1.1.1 Banco", Amount: mustMoney("-10.00")},
+			{Account: "3.1 Receita", Amount: mustMoney("10.00")},
+		},
+	}
+	if got := d.LedgerDelta(); got != nil {
+		t.Fatalf("delta = %s, want nil: guessing the first line would be inventing a number",
+			FormatAmount(got, 100))
+	}
+}
+
+// TestComputeCloseRefusesAdjustmentWithoutLedgerSide checks the consequence: an
+// approved entry whose ledger side cannot be identified blocks the close instead
+// of contributing zero. A residual that is wrong and looks authoritative is the
+// one failure a signed record must not have.
+func TestComputeCloseRefusesAdjustmentWithoutLedgerSide(t *testing.T) {
+	rec := closeRecord("rec_1", "DOC-1", "100.00")
+	p := closePair("pair_1", "rec_1", "DOC-1", PairConfirmed, nil)
+	broken := &AdjustmentDraft{
+		ID:            "adj_broken",
+		RunID:         "run_test",
+		Status:        AdjApproved,
+		Precision:     100,
+		LedgerAccount: "9.9 Conta inexistente",
+		Lines: []AdjustmentLine{
+			{Account: "1.1.1 Banco", Amount: mustMoney("10.00")},
+			{Account: "3.1 Receita", Amount: mustMoney("-10.00")},
+		},
+	}
+
+	_, err := ComputeClose(CloseInput{
+		Run:         closeRun(),
+		Source:      closeSource(),
+		Records:     []*Record{rec},
+		Pairs:       []*StoredPair{p},
+		Adjustments: []*AdjustmentDraft{broken},
+		ClosedBy:    "ana",
+		Now:         day0,
+	})
+	if !errors.Is(err, ErrCloseBlocked) {
+		t.Fatalf("err = %v, want ErrCloseBlocked", err)
+	}
+	if !strings.Contains(err.Error(), "adj_broken") {
+		t.Fatalf("message %q does not name the entry", err)
 	}
 }
 

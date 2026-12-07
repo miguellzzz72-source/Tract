@@ -53,7 +53,7 @@ const ruleColumns = `id, name, COALESCE(source_id, ''), kind, ledger_account,
 const draftColumns = `id, exception_id, run_id, source_id, rule_id, kind, currency,
 	precision, amount_minor, lines, memo, posting_date, status, prepared_at,
 	COALESCE(approved_by, ''), approved_at, COALESCE(rejection, ''),
-	COALESCE(rejected_by, ''), rejected_at`
+	COALESCE(rejected_by, ''), rejected_at, COALESCE(ledger_account, '')`
 
 // SaveAdjustmentRule stores a rule.
 func (s *PostgresStore) SaveAdjustmentRule(ctx context.Context, r *AdjustmentRule) error {
@@ -187,11 +187,13 @@ func (s *PostgresStore) SaveAdjustment(ctx context.Context, a *AdjustmentDraft) 
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO tract.reconciliation_adjustment_drafts
 			(id, exception_id, run_id, source_id, rule_id, kind, currency,
-			 precision, amount_minor, lines, memo, posting_date, status, prepared_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::date,$13,$14)`,
+			 precision, amount_minor, lines, memo, posting_date, status, prepared_at,
+			 ledger_account)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::date,$13,$14,$15)`,
 		a.ID, a.ExceptionID, a.RunID, a.SourceID, a.RuleID, a.Kind, a.Currency,
 		a.Precision, minorToInt64(a.Amount), string(lines), a.Memo,
-		a.PostingDate.UTC().Format("2006-01-02"), a.Status, a.PreparedAt)
+		a.PostingDate.UTC().Format("2006-01-02"), a.Status, a.PreparedAt,
+		strings.TrimSpace(a.LedgerAccount))
 	if err != nil {
 		if isUniqueViolationOn(err, liveDraftIndex) {
 			return fmt.Errorf("%w: finding %s", ErrAdjustmentExists, a.ExceptionID)
@@ -339,7 +341,7 @@ func scanDraft(row scanner) (*AdjustmentDraft, error) {
 	err := row.Scan(&d.ID, &d.ExceptionID, &d.RunID, &d.SourceID, &d.RuleID,
 		&d.Kind, &d.Currency, &d.Precision, &minor, &rawLines, &d.Memo,
 		&d.PostingDate, &d.Status, &d.PreparedAt, &d.ApprovedBy, &approvedAt,
-		&d.Rejection, &d.RejectedBy, &rejected)
+		&d.Rejection, &d.RejectedBy, &rejected, &d.LedgerAccount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoAdjustment
 	}
