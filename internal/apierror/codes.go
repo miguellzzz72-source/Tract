@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -110,6 +110,23 @@ const (
 	ErrReconMatchingRulesRequired  ErrorCode = "RECON_MATCHING_RULES_REQUIRED"
 	ErrReconExternalTxnsRequired   ErrorCode = "RECON_EXTERNAL_TXNS_REQUIRED"
 	ErrReconStartFailed            ErrorCode = "RECON_START_FAILED"
+	ErrReconUnavailable            ErrorCode = "RECON_UNAVAILABLE"
+	ErrReconSourceInactive         ErrorCode = "RECON_SOURCE_INACTIVE"
+	ErrReconSourceKindMismatch     ErrorCode = "RECON_SOURCE_KIND_MISMATCH"
+	ErrReconInvalidDecision        ErrorCode = "RECON_INVALID_DECISION"
+	ErrReconAlreadyReviewed        ErrorCode = "RECON_ALREADY_REVIEWED"
+	ErrReconSelectionTooLarge      ErrorCode = "RECON_SELECTION_TOO_LARGE"
+	// Adjustment preparation.
+	ErrReconRuleAmbiguous        ErrorCode = "RECON_RULE_AMBIGUOUS"
+	ErrReconAdjustmentNotAllowed ErrorCode = "RECON_ADJUSTMENT_NOT_ALLOWED"
+	ErrReconAdjustmentTooLarge   ErrorCode = "RECON_ADJUSTMENT_TOO_LARGE"
+	ErrReconAdjustmentExists     ErrorCode = "RECON_ADJUSTMENT_EXISTS"
+	ErrReconNotAuthorized        ErrorCode = "RECON_NOT_AUTHORIZED"
+	// Closing.
+	ErrReconCloseNotFound  ErrorCode = "RECON_CLOSE_NOT_FOUND"
+	ErrReconAlreadyClosed  ErrorCode = "RECON_ALREADY_CLOSED"
+	ErrReconCloseBlocked   ErrorCode = "RECON_CLOSE_BLOCKED"
+	ErrReconCloseNeedsNote ErrorCode = "RECON_CLOSE_NEEDS_NOTE"
 
 	// META — entity metadata
 	ErrMetaEntityNotFound    ErrorCode = "META_ENTITY_NOT_FOUND"
@@ -129,6 +146,18 @@ const (
 	ErrSrchFailed            ErrorCode = "SRCH_FAILED"
 	ErrSrchReindexInProgress ErrorCode = "SRCH_REINDEX_IN_PROGRESS"
 	ErrSrchReindexNotStarted ErrorCode = "SRCH_REINDEX_NOT_STARTED"
+
+	// WFL — durable financial workflows
+	ErrWflNotFound       ErrorCode = "WFL_NOT_FOUND"
+	ErrWflInvalid        ErrorCode = "WFL_INVALID"
+	ErrWflImmutable      ErrorCode = "WFL_IMMUTABLE"
+	ErrWflNotPublished   ErrorCode = "WFL_NOT_PUBLISHED"
+	ErrWflRunNotFound    ErrorCode = "WFL_RUN_NOT_FOUND"
+	ErrWflRunTerminal    ErrorCode = "WFL_RUN_TERMINAL"
+	ErrWflUnavailable    ErrorCode = "WFL_UNAVAILABLE"
+	ErrWflNotExecutable  ErrorCode = "WFL_NOT_EXECUTABLE"
+	ErrWflRunNotRunnable ErrorCode = "WFL_RUN_NOT_RUNNABLE"
+	ErrWflConflict       ErrorCode = "WFL_CONFLICT"
 
 	// ADMIN — administrative operations
 	ErrAdminBackupFailed ErrorCode = "ADMIN_BACKUP_FAILED"
@@ -212,6 +241,21 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconMatchingRulesRequired:  http.StatusBadRequest,
 	ErrReconExternalTxnsRequired:   http.StatusBadRequest,
 	ErrReconStartFailed:            http.StatusInternalServerError,
+	ErrReconUnavailable:            http.StatusServiceUnavailable,
+	ErrReconSourceInactive:         http.StatusConflict,
+	ErrReconSourceKindMismatch:     http.StatusBadRequest,
+	ErrReconInvalidDecision:        http.StatusBadRequest,
+	ErrReconAlreadyReviewed:        http.StatusConflict,
+	ErrReconSelectionTooLarge:      http.StatusUnprocessableEntity,
+	ErrReconRuleAmbiguous:          http.StatusConflict,
+	ErrReconAdjustmentNotAllowed:   http.StatusConflict,
+	ErrReconAdjustmentTooLarge:     http.StatusUnprocessableEntity,
+	ErrReconAdjustmentExists:       http.StatusConflict,
+	ErrReconNotAuthorized:          http.StatusForbidden,
+	ErrReconCloseNotFound:          http.StatusNotFound,
+	ErrReconAlreadyClosed:          http.StatusConflict,
+	ErrReconCloseBlocked:           http.StatusConflict,
+	ErrReconCloseNeedsNote:         http.StatusUnprocessableEntity,
 
 	ErrMetaEntityNotFound:    http.StatusNotFound,
 	ErrMetaUnsupportedEntity: http.StatusBadRequest,
@@ -227,6 +271,17 @@ var statusByCode = map[ErrorCode]int{
 	ErrSrchFailed:            http.StatusInternalServerError,
 	ErrSrchReindexInProgress: http.StatusConflict,
 	ErrSrchReindexNotStarted: http.StatusNotFound,
+
+	ErrWflNotFound:       http.StatusNotFound,
+	ErrWflInvalid:        http.StatusBadRequest,
+	ErrWflImmutable:      http.StatusConflict,
+	ErrWflNotPublished:   http.StatusConflict,
+	ErrWflRunNotFound:    http.StatusNotFound,
+	ErrWflRunTerminal:    http.StatusConflict,
+	ErrWflUnavailable:    http.StatusServiceUnavailable,
+	ErrWflNotExecutable:  http.StatusConflict,
+	ErrWflRunNotRunnable: http.StatusConflict,
+	ErrWflConflict:       http.StatusConflict,
 
 	ErrAdminBackupFailed: http.StatusInternalServerError,
 

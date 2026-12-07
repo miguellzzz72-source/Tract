@@ -1,0 +1,37 @@
+{
+  "id": "wfd_compensation_demo",
+  "name": "compensation_demo",
+  "version": 1,
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "checkout",
+      "type": "trigger",
+      "name": "checkout confirmed"
+    },
+    {
+      "id": "charge",
+      "type": "action",
+      "name": "charge buyer",
+      "activity": "ledger.transfer",
+      "compensate": "ledger.refund",
+      "retry": { "max_attempts": 3, "backoff": 100000000 },
+      "config": {
+        "source": "@tract_demo_buyer",
+        "destination": "@tract_demo_seller",
+        "description": "compensation demo charge"
+      }
+    },
+    {
+      "id": "notify",
+      "type": "action",
+      "name": "notify external gateway (fails)",
+      "activity": "payment.gateway.unregistered",
+      "retry": { "max_attempts": 1, "backoff": 100000000 }
+    }
+  ],
+  "edges": [
+    { "from": "checkout", "to": "charge" },
+    { "from": "charge", "to": "notify" }
+  ]
+}

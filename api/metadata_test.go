@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,8 +22,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tractfinance/tract/internal/request"
 	"github.com/stretchr/testify/assert"
+	"github.com/tractfinance/tract/internal/request"
 )
 
 func TestUpdateMetadata(t *testing.T) {

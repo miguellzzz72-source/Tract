@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	redlock "github.com/tractfinance/tract/internal/lock"
-	"github.com/tractfinance/tract/model"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
+	redlock "github.com/tractfinance/tract/internal/lock"
+	"github.com/tractfinance/tract/model"
 )
 
 func TestRecordContentionPromotesPair(t *testing.T) {

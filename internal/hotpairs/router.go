@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/sirupsen/logrus"
 	redlock "github.com/tractfinance/tract/internal/lock"
 	"github.com/tractfinance/tract/model"
-	"github.com/sirupsen/logrus"
 )
 
 const (

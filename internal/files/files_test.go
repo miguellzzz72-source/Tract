@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -18,14 +18,15 @@ package files
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/tractfinance/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tractfinance/tract/model"
 )
 
 // collector is a thread-safe StoreFunc target.
@@ -147,4 +148,37 @@ func TestProcessJSON_LargeInputStreams(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, count, n)
 	assert.Equal(t, count, stored)
+}
+
+// File type detection must not depend on the operating system.
+//
+// mime.TypeByExtension consults the Windows registry, where .csv is registered
+// as application/vnd.ms-excel. Trusting it made the same bank statement upload
+// cleanly on Linux and fail on Windows, which is the worst kind of portability
+// bug: it works on the machine that wrote the code.
+func TestDetectByExtensionIsPlatformIndependent(t *testing.T) {
+	cases := map[string]string{
+		"statement.csv":     "text/csv",
+		"STATEMENT.CSV":     "text/csv",
+		"export.json":       "application/json",
+		"export.JSON":       "application/json",
+		"nested/path/a.csv": "text/csv",
+	}
+	for name, want := range cases {
+		if got := DetectByExtension(name); got != want {
+			t.Errorf("DetectByExtension(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// An unparseable file is the caller's mistake, and the error has to say so in a
+// way the HTTP layer can recognise instead of reporting a 500.
+func TestParseAndStoreDataRejectsUnsupportedType(t *testing.T) {
+	_, err := parseAndStoreData(context.Background(), "u1", "bank",
+		strings.NewReader("x"), "application/pdf",
+		func(context.Context, string, model.ExternalTransaction) error { return nil })
+
+	if !errors.Is(err, ErrUnsupportedFileType) {
+		t.Fatalf("expected ErrUnsupportedFileType, got %v", err)
+	}
 }

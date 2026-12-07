@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -24,12 +24,12 @@ package main
 import (
 	"fmt"
 
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
 	migrate "github.com/rubenv/sql-migrate"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
 )
 
 // migrateCommands creates the root command for migration-related operations.

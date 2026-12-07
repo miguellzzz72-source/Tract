@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -18,9 +18,9 @@ package api
 import (
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/tractfinance/tract/internal/apierror"
 	backups "github.com/tractfinance/tract/internal/pg-backups"
-	"github.com/gin-gonic/gin"
 )
 
 // BackupDB creates a backup of the database and stores it on disk.

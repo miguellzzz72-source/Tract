@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -24,11 +24,11 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	"github.com/tractfinance/tract"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 )
 
 const (
@@ -49,18 +49,21 @@ func abortWithCode(c *gin.Context, code apierror.ErrorCode, message string) {
 // pathToResource maps URL paths to their corresponding resource types.
 // This is used by the authentication middleware to determine the required permissions.
 var pathToResource = map[string]Resource{
-	"ledgers":          ResourceLedgers,
-	"balances":         ResourceBalances,
-	"accounts":         ResourceAccounts,
-	"identities":       ResourceIdentities,
-	"transactions":     ResourceTransactions,
-	"balance-monitors": ResourceBalanceMonitors,
-	"hooks":            ResourceHooks,
-	"api-keys":         ResourceAPIKeys,
-	"search":           ResourceSearch,
-	"reconciliation":   ResourceReconciliation,
-	"metadata":         ResourceMetadata,
-	"backup":           ResourceBackup,
+	"ledgers":             ResourceLedgers,
+	"balances":            ResourceBalances,
+	"accounts":            ResourceAccounts,
+	"identities":          ResourceIdentities,
+	"transactions":        ResourceTransactions,
+	"balance-monitors":    ResourceBalanceMonitors,
+	"hooks":               ResourceHooks,
+	"api-keys":            ResourceAPIKeys,
+	"search":              ResourceSearch,
+	"reconciliation":      ResourceReconciliation,
+	"workflows":           ResourceWorkflows,
+	"workflow-runs":       ResourceWorkflows,
+	"workflow-activities": ResourceWorkflows,
+	"metadata":            ResourceMetadata,
+	"backup":              ResourceBackup,
 }
 
 // readQueryPaths are POST endpoints that only read data; they accept :read or :write scopes.
@@ -231,6 +234,18 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 
 		// Skip X-Tract-Key auth for metrics endpoint, it uses its own bearer token auth
 		if c.Request != nil && c.Request.URL != nil && c.Request.URL.Path == "/metrics" {
+			c.Next()
+			return
+		}
+
+		// Skip auth for the workflow studio's static assets.
+		//
+		// A browser navigation cannot carry a custom header, so the shell and
+		// its JS must be readable without one. This exposes no data: the assets
+		// are the same for every user, and every request the app makes to the
+		// API still goes through this middleware with X-Tract-Key.
+		if c.Request != nil && c.Request.URL != nil &&
+			(c.Request.URL.Path == "/studio" || strings.HasPrefix(c.Request.URL.Path, "/studio/")) {
 			c.Next()
 			return
 		}

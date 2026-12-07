@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -34,12 +35,29 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tractfinance/tract/model"
 	"github.com/sirupsen/logrus"
+	"github.com/tractfinance/tract/model"
 )
 
 // StoreFunc defines the function signature for storing transactions.
 type StoreFunc func(ctx context.Context, uploadID string, txn model.ExternalTransaction) error
+
+// ErrUnsupportedFileType marks a file the loader cannot parse. It is a client
+// error — the caller chose the file — so the HTTP layer must answer 4xx and not
+// report it as a server failure the operator should investigate.
+var ErrUnsupportedFileType = errors.New("unsupported file type")
+
+// ErrInvalidFileFormat marks a file whose contents do not match the expected
+// shape: a missing required column, a wrong field count, JSON that is not an
+// array of transactions. Also a client error, and also easy to misreport as a
+// server fault.
+var ErrInvalidFileFormat = errors.New("invalid file format")
+
+// IsClientError reports whether an upload failure is the caller's to fix.
+// Everything else is ours, and the distinction decides 4xx versus 5xx.
+func IsClientError(err error) bool {
+	return errors.Is(err, ErrUnsupportedFileType) || errors.Is(err, ErrInvalidFileFormat)
+}
 
 // Configuration constants for performance tuning
 const (
@@ -134,7 +152,7 @@ func parseAndStoreData(ctx context.Context, uploadID, source string, reader io.R
 	case "application/json":
 		return ProcessJSON(ctx, uploadID, source, reader, store)
 	default:
-		return 0, fmt.Errorf("unsupported file type: %s", fileType)
+		return 0, fmt.Errorf("%w: %s", ErrUnsupportedFileType, fileType)
 	}
 }
 
@@ -174,6 +192,17 @@ func DetectFileType(data []byte, filename string) (string, error) {
 
 func DetectByExtension(filename string) string {
 	ext := strings.ToLower(filepath.Ext(filename))
+
+	// The formats the loader understands are decided by extension, not by the
+	// operating system. mime.TypeByExtension reads the Windows registry, where
+	// .csv is registered as application/vnd.ms-excel — so trusting it made the
+	// same bank statement upload cleanly on Linux and fail on Windows.
+	switch ext {
+	case ".csv":
+		return "text/csv"
+	case ".json":
+		return "application/json"
+	}
 	return mime.TypeByExtension(ext)
 }
 
@@ -233,7 +262,7 @@ func ProcessCSV(ctx context.Context, uploadID, source string, reader io.Reader, 
 
 	headers, err := csvReader.Read()
 	if err != nil {
-		return 0, fmt.Errorf("error reading CSV headers: %w", err)
+		return 0, fmt.Errorf("%w: reading CSV headers: %w", ErrInvalidFileFormat, err)
 	}
 
 	// Make a copy of headers since ReuseRecord is enabled
@@ -279,7 +308,7 @@ func processCSVRowsParallel(ctx context.Context, uploadID, source string, csvRea
 				break
 			}
 			if err != nil {
-				errChan <- fmt.Errorf("error reading row %d: %w", rowNum, err)
+				errChan <- fmt.Errorf("%w: row %d: %v", ErrInvalidFileFormat, rowNum, err)
 				continue
 			}
 
@@ -310,7 +339,8 @@ func processCSVRowsParallel(ctx context.Context, uploadID, source string, csvRea
 	}
 
 	if len(errs) > 0 {
-		return int(totalCount), fmt.Errorf("encountered %d errors while processing CSV: %v", len(errs), errs)
+		return int(totalCount), fmt.Errorf("%w: %d rows could not be read: %v",
+			ErrInvalidFileFormat, len(errs), errs)
 	}
 
 	return int(totalCount), nil
@@ -389,7 +419,7 @@ func createColumnMap(headers []string) (map[string]int, error) {
 
 	for _, col := range requiredColumns {
 		if _, exists := columnMap[strings.ToLower(col)]; !exists {
-			return nil, fmt.Errorf("required column '%s' not found in CSV", col)
+			return nil, fmt.Errorf("%w: required column %q not found", ErrInvalidFileFormat, col)
 		}
 	}
 
@@ -398,7 +428,7 @@ func createColumnMap(headers []string) (map[string]int, error) {
 
 func parseExternalTransaction(record []string, columnMap map[string]int, source string) (model.ExternalTransaction, error) {
 	if len(record) != len(columnMap) {
-		return model.ExternalTransaction{}, fmt.Errorf("incorrect number of fields in record")
+		return model.ExternalTransaction{}, fmt.Errorf("%w: incorrect number of fields in record", ErrInvalidFileFormat)
 	}
 
 	id, err := getRequiredField(record, columnMap, "id")
@@ -449,11 +479,11 @@ func getRequiredField(record []string, columnMap map[string]int, field string) (
 	if index, exists := columnMap[field]; exists && index < len(record) {
 		value := strings.TrimSpace(record[index])
 		if value == "" {
-			return "", fmt.Errorf("required field '%s' is empty", field)
+			return "", fmt.Errorf("%w: required field %q is empty", ErrInvalidFileFormat, field)
 		}
 		return value, nil
 	}
-	return "", fmt.Errorf("required field '%s' not found in record", field)
+	return "", fmt.Errorf("%w: required field %q not found in record", ErrInvalidFileFormat, field)
 }
 
 // ProcessJSON streams a JSON array of external transactions, decoding and
@@ -470,7 +500,7 @@ func ProcessJSON(ctx context.Context, uploadID, source string, reader io.Reader,
 		return 0, err
 	}
 	if d, ok := tok.(json.Delim); !ok || d != '[' {
-		return 0, fmt.Errorf("expected a JSON array of transactions")
+		return 0, fmt.Errorf("%w: expected a JSON array of transactions", ErrInvalidFileFormat)
 	}
 
 	total := 0

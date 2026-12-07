@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -26,12 +26,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/internal/files"
 	"github.com/tractfinance/tract/model"
-	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 )
 
 // UploadExternalData handles the upload of external transaction data.
@@ -63,6 +64,13 @@ func (a Api) UploadExternalData(c *gin.Context) {
 		uploadID, total, err := a.tract.UploadExternalData(c.Request.Context(), source, file, fileName)
 		if err != nil {
 			logrus.Error(err)
+			// A file we cannot parse is the caller's problem to fix, not ours to
+			// investigate. Reporting 500 for it sends operators looking for a
+			// server fault that does not exist.
+			if files.IsClientError(err) {
+				respondCode(c, apierror.ErrReconUploadFailed, err.Error(), nil)
+				return
+			}
 			respondCode(c, apierror.ErrReconUploadProcessingFailed, "Failed to process upload", nil)
 			return
 		}
@@ -201,22 +209,46 @@ func (a Api) downloadAndUpload(c *gin.Context, source, rawURL string) (uploadID 
 		return "", 0, false
 	}
 
-	// Cap the downloaded body at MaxUploadSizeMB. An oversize response is
-	// truncated, which surfaces downstream as a parse/processing failure (500).
+	// Cap the downloaded body at MaxUploadSizeMB. Reading one byte past the
+	// limit is what makes truncation detectable: without the counter the only
+	// symptom is a parse failure deep inside the loader, which reads like a
+	// corrupt file instead of "your download was too big".
 	limit := int64(config.DEFAULT_MAX_UPLOAD_SIZE_MB) * 1024 * 1024
 	if cfg != nil && cfg.Server.MaxUploadSizeMB > 0 {
 		limit = cfg.Server.MaxUploadSizeMB * 1024 * 1024
 	}
-	limited := io.LimitReader(resp.Body, limit+1)
+	counted := &countingReader{r: io.LimitReader(resp.Body, limit+1)}
 
-	id, total, err := a.tract.UploadExternalData(ctx, source, limited, name)
+	id, total, err := a.tract.UploadExternalData(ctx, source, counted, name)
+	if counted.n > limit {
+		respondCode(c, apierror.ErrGenPayloadTooLarge,
+			"downloaded file exceeds the maximum allowed size", nil)
+		return "", 0, false
+	}
 	if err != nil {
 		logrus.WithError(err).Error("failed to process URL upload")
+		if files.IsClientError(err) {
+			respondCode(c, apierror.ErrReconUploadFailed, err.Error(), nil)
+			return "", 0, false
+		}
 		respondCode(c, apierror.ErrReconUploadProcessingFailed, "Failed to process upload", nil)
 		return "", 0, false
 	}
 
 	return id, total, true
+}
+
+// countingReader counts what the loader actually consumed, so a body that hit
+// the size limit can be reported as too large instead of as a parse failure.
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // hostAllowed reports whether host is present in the (lowercased) whitelist.

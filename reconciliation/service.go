@@ -1,0 +1,204 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+package reconciliation
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+// maxReportedErrors bounds what goes into Ingest.Error. A statement with 4000
+// broken rows would otherwise write a megabyte into a status column; the
+// operator needs the pattern, not every instance.
+const maxReportedErrors = 5
+
+// Service orchestrates ingestion against a Store.
+//
+// Every method records the ingest before doing any work. A parse that throws
+// after reading half a file must still leave a row behind saying it happened —
+// an ingest that fails invisibly is how a gap in the reconciliation goes
+// unnoticed until close.
+type Service struct {
+	Store Store
+	// HTTP is the pull connector. Injectable for tests.
+	HTTP *HTTPProvider
+	// Now is injectable so tests are not time-dependent.
+	Now func() time.Time
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// IngestFile parses an uploaded document (CSV or JSON).
+func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, format string) (*Ingest, error) {
+	ing, err := s.begin(ctx, src, time.Time{}, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		records []*Record
+		rowErrs []error
+	)
+	switch strings.ToLower(format) {
+	case "csv":
+		records, rowErrs = ParseCSV(r, s.options(src, ing.ID))
+	case "json":
+		records, rowErrs = ParseJSON(r, s.options(src, ing.ID))
+	default:
+		return s.fail(ctx, ing, fmt.Errorf("%w: format must be csv or json", ErrInvalidSource))
+	}
+	return s.finish(ctx, ing, records, rowErrs)
+}
+
+// IngestPush stores records a provider posted to us.
+func (s *Service) IngestPush(ctx context.Context, src *Source, payload []byte) (*Ingest, error) {
+	ing, err := s.begin(ctx, src, time.Time{}, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	records, rowErrs := ParseJSON(strings.NewReader(string(payload)), s.options(src, ing.ID))
+	return s.finish(ctx, ing, records, rowErrs)
+}
+
+// IngestHTTP pulls from the source's configured URL.
+func (s *Service) IngestHTTP(ctx context.Context, src *Source) (*Ingest, error) {
+	ing, err := s.begin(ctx, src, time.Time{}, s.now())
+	if err != nil {
+		return nil, err
+	}
+
+	provider := s.HTTP
+	if provider == nil {
+		provider = &HTTPProvider{}
+	}
+
+	records, rowErrs, err := provider.Fetch(ctx, src)
+	if err != nil {
+		return s.fail(ctx, ing, err)
+	}
+	for _, rec := range records {
+		rec.IngestID = ing.ID
+	}
+	return s.finish(ctx, ing, records, rowErrs)
+}
+
+func (s *Service) options(src *Source, ingestID string) ParseOptions {
+	return ParseOptions{
+		SourceID:     src.ID,
+		IngestID:     ingestID,
+		Currency:     src.Currency,
+		Precision:    src.Precision,
+		AmountFormat: src.Config.AmountFormat,
+		FieldMap:     src.Config.FieldMap,
+		RecordsPath:  src.Config.RecordsPath,
+	}
+}
+
+// begin records the ingest in running state before any parsing happens.
+func (s *Service) begin(ctx context.Context, src *Source, from, to time.Time) (*Ingest, error) {
+	if err := src.Validate(); err != nil {
+		return nil, err
+	}
+	ing := &Ingest{
+		ID:          newID("ing_"),
+		SourceID:    src.ID,
+		Status:      IngestRunning,
+		WindowStart: from,
+		WindowEnd:   to,
+		CreatedAt:   s.now(),
+	}
+	if err := s.Store.CreateIngest(ctx, ing); err != nil {
+		return nil, err
+	}
+	return ing, nil
+}
+
+// finish stores what parsed, records what did not, and closes the ingest.
+func (s *Service) finish(ctx context.Context, ing *Ingest, records []*Record, rowErrs []error) (*Ingest, error) {
+	stored, skipped, err := s.Store.AppendRecords(ctx, records)
+	if err != nil {
+		return s.fail(ctx, ing, err)
+	}
+
+	// Nothing stored and nothing already known, yet rows were rejected: the
+	// file's shape is wrong, not its contents. Calling that "completed with
+	// warnings" would let a misconfigured column map look like a clean ingest
+	// that simply found no transactions.
+	if stored == 0 && skipped == 0 && len(rowErrs) > 0 {
+		return s.fail(ctx, ing, fmt.Errorf("no usable records: %s", summarize(rowErrs)))
+	}
+
+	ing.RecordCount = stored
+	ing.SkippedCount = skipped
+	ing.Status = IngestCompleted
+	if len(rowErrs) > 0 {
+		// A partial ingest is not a failed one: the good rows are usable and
+		// the operator needs to know exactly which ones were dropped.
+		ing.Error = summarize(rowErrs)
+	}
+	finished := s.now()
+	ing.FinishedAt = &finished
+
+	if err := s.Store.UpdateIngest(ctx, ing); err != nil {
+		return nil, err
+	}
+	return ing, nil
+}
+
+// fail closes the ingest in failed state. It returns the original error so the
+// caller can report it, but only after the row says what happened.
+func (s *Service) fail(ctx context.Context, ing *Ingest, cause error) (*Ingest, error) {
+	ing.Status = IngestFailed
+	ing.Error = cause.Error()
+	finished := s.now()
+	ing.FinishedAt = &finished
+	if err := s.Store.UpdateIngest(ctx, ing); err != nil && !errors.Is(err, ErrNoIngest) {
+		// The status write failing is secondary; the caller's error is the one
+		// that explains what went wrong.
+		return ing, cause
+	}
+	return ing, cause
+}
+
+// summarize condenses row errors into something an operator can act on.
+func summarize(errs []error) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d row(s) rejected: ", len(errs))
+	for i, err := range errs {
+		if i >= maxReportedErrors {
+			fmt.Fprintf(&b, "; and %d more", len(errs)-i)
+			break
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		b.WriteString(err.Error())
+	}
+	out := b.String()
+	if len(out) > 900 {
+		out = out[:900] + "..."
+	}
+	return out
+}

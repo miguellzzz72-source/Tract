@@ -4,21 +4,33 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/tractfinance/tract"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/database"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
 )
+
+// testDSN is the Postgres these tests talk to. It defaults to the passwordless
+// cluster the project's CI uses, but honours TRACT_TEST_POSTGRES_DSN so the
+// suite can run against a real local instance that has a password — otherwise
+// the test reports a connection failure that looks like a code defect.
+func testDSN() string {
+	if dsn := os.Getenv("TRACT_TEST_POSTGRES_DSN"); dsn != "" {
+		return dsn
+	}
+	return "postgres://postgres:@localhost:5432/tract?sslmode=disable"
+}
 
 func setupTract() (*tract.Tract, error) {
 	config.MockConfig(&config.Configuration{
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testDSN()},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {
@@ -1346,4 +1358,50 @@ func TestInjectAPIKeyToMetadata(t *testing.T) {
 		err := injectAPIKeyToMetadata(c, "api_key_123")
 		assert.NoError(t, err)
 	})
+}
+
+func TestGetResourceFromPathWorkflows(t *testing.T) {
+	cases := map[string]Resource{
+		"/workflows":                 ResourceWorkflows,
+		"/workflows/wfd_1":           ResourceWorkflows,
+		"/workflows/wfd_1/publish":   ResourceWorkflows,
+		"/workflow-runs":             ResourceWorkflows,
+		"/workflow-runs/wfr_1/steps": ResourceWorkflows,
+		"/workflow-activities":       ResourceWorkflows,
+	}
+	for path, want := range cases {
+		if got := getResourceFromPath(path); got != want {
+			t.Errorf("%s: expected %q, got %q", path, want, got)
+		}
+	}
+}
+
+// TestAuthenticateSkipsStudioAssetsButNotTheAPI pins the one deliberate hole in
+// authentication: a browser navigation cannot send X-Tract-Key, so the editor's
+// shell must load without it — while every API call behind it stays protected.
+func TestAuthenticateSkipsStudioAssetsButNotTheAPI(t *testing.T) {
+	config.MockConfig(&config.Configuration{
+		Server:     config.ServerConfig{Secure: true, SecretKey: "master"},
+		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		Redis:      config.RedisConfig{Dns: "localhost:6379"},
+	})
+	gin.SetMode(gin.TestMode)
+
+	m := NewAuthMiddleware(nil)
+	r := gin.New()
+	r.Use(m.Authenticate())
+	r.GET("/studio/", func(c *gin.Context) { c.String(http.StatusOK, "studio") })
+	r.GET("/workflows", func(c *gin.Context) { c.String(http.StatusOK, "api") })
+
+	studio := httptest.NewRecorder()
+	r.ServeHTTP(studio, httptest.NewRequest(http.MethodGet, "/studio/", nil))
+	if studio.Code != http.StatusOK {
+		t.Fatalf("studio assets must load without a key, got %d", studio.Code)
+	}
+
+	api := httptest.NewRecorder()
+	r.ServeHTTP(api, httptest.NewRequest(http.MethodGet, "/workflows", nil))
+	if api.Code != http.StatusUnauthorized {
+		t.Fatalf("the API must still require a key, got %d", api.Code)
+	}
 }

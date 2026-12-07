@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -27,8 +27,8 @@ import (
 
 	"github.com/tractfinance/tract/internal/request"
 
-	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/brianvoe/gofakeit/v6"
+	model2 "github.com/tractfinance/tract/api/model"
 
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/model"
@@ -73,7 +73,7 @@ func setupRouter() (*gin.Engine, *tract.Tract, error) {
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {

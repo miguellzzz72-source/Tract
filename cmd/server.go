@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -23,16 +23,10 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/api"
-	"github.com/tractfinance/tract/api/middleware"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/search"
-	trace "github.com/tractfinance/tract/internal/traces"
 	"github.com/caddyserver/certmagic"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -40,6 +34,16 @@ import (
 	"github.com/posthog/posthog-go"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/api"
+	"github.com/tractfinance/tract/api/middleware"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/internal/search"
+	trace "github.com/tractfinance/tract/internal/traces"
+	"github.com/tractfinance/tract/internal/workflowactivities"
+	"github.com/tractfinance/tract/reconciliation"
+	"github.com/tractfinance/tract/workflow"
 )
 
 // resolveCertStoragePath returns the configured certificate storage path,
@@ -58,6 +62,30 @@ func resolveTLSDomains(conf config.ServerConfig) []string {
 		return []string{"localhost"}
 	}
 	return []string{conf.Domain}
+}
+
+// resolveStudioDir locates the built visual editor.
+//
+// The order is deliberate: an explicit environment variable wins, then the
+// repository layout used in development, then a directory next to the binary
+// (where a deployment would copy the build output).
+func resolveStudioDir() (string, bool) {
+	candidates := []string{os.Getenv("TRACT_STUDIO_DIR")}
+	if cwd, err := os.Getwd(); err == nil {
+		candidates = append(candidates, filepath.Join(cwd, "web", "dist"))
+	}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "studio"))
+	}
+	for _, dir := range candidates {
+		if dir == "" {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !info.IsDir() {
+			return dir, true
+		}
+	}
+	return "", false
 }
 
 // newTLSServer builds the HTTPS server with CertMagic-managed certificates.
@@ -202,8 +230,45 @@ func healthCheckHandler(c *gin.Context) {
 }
 
 func initializeRouter(b *tractInstance) *gin.Engine {
-	router := api.NewAPI(b.tract).Router()
+	apiInstance := api.NewAPI(b.tract)
+
+	// The workflow engine shares the ledger's connection pool: durability lives
+	// in the same PostgreSQL the books live in, so there is no second store to
+	// back up or keep consistent.
+	if cfg, err := config.Fetch(); err == nil {
+		if ds, derr := database.GetDBConnection(cfg); derr == nil && ds != nil {
+			apiInstance = apiInstance.WithWorkflow(
+				workflow.NewPostgresStore(ds.Conn),
+				workflowactivities.New(b.tract),
+			)
+			// Reconciliation reads and writes the same database for the same
+			// reason: an external record and the journal entry it is matched
+			// against must never drift apart across two stores.
+			apiInstance = apiInstance.WithReconciliation(
+				reconciliation.NewPostgresStore(ds.Conn),
+			).WithReconciliationLedger(
+				api.LedgerCandidates{Ledger: b.tract},
+			)
+		} else if derr != nil {
+			logrus.WithError(derr).Warn("workflow routes disabled: database unavailable")
+		}
+	}
+
+	router := apiInstance.Router()
 	router.GET("/health", healthCheckHandler)
+
+	// The visual editor is a static build, served from disk rather than embedded
+	// so `go build` keeps working on a machine without Node. When the directory
+	// is absent the API simply does not expose it.
+	if dir, ok := resolveStudioDir(); ok {
+		router.Static("/studio", dir)
+		router.GET("/studio", func(c *gin.Context) {
+			c.Redirect(http.StatusMovedPermanently, "/studio/")
+		})
+	} else {
+		logrus.Info("workflow studio not found; build it with `cd web && npm install && npm run build` " +
+			"or point TRACT_STUDIO_DIR at the build output")
+	}
 	if h := trace.MetricsHandler(); h != nil {
 		cfg, _ := config.Fetch()
 		var secure bool

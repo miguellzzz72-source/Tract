@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -31,10 +31,10 @@ import (
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
 
+	"github.com/stretchr/testify/assert"
 	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/request"
-	"github.com/stretchr/testify/assert"
 )
 
 func TestStartReconciliation(t *testing.T) {
@@ -293,10 +293,13 @@ func TestUploadExternalData(t *testing.T) {
 	})
 
 	t.Run("CSV missing required columns", func(t *testing.T) {
+		// A file we cannot parse is a bad request, not a server fault: the
+		// caller has to fix the file. Reporting 500 here sent operators
+		// hunting for a bug that was in the upload.
 		csvContent := []byte("Foo,Bar\n1,2\n")
 		resp := uploadMultipart(t, router, "file", "data.csv", "bank-test", csvContent)
-		assert.Equal(t, http.StatusInternalServerError, resp.Code)
-		assert.Contains(t, resp.Body.String(), "Failed to process upload")
+		assert.Equal(t, http.StatusBadRequest, resp.Code)
+		assert.Contains(t, resp.Body.String(), "required column")
 	})
 }
 
@@ -536,9 +539,10 @@ func TestUploadExternalData_URLWhitelist(t *testing.T) {
 		assert.Contains(t, resp.Body.String(), "RECON_UPLOAD_HOST_NOT_ALLOWED")
 	})
 
-	t.Run("oversize download returns 500", func(t *testing.T) {
-		// 2 MB CSV body, but MaxUploadSizeMB=1: the LimitReader truncates, so
-		// processing fails downstream.
+	t.Run("oversize download returns 413", func(t *testing.T) {
+		// 2 MB CSV body, but MaxUploadSizeMB=1. The download is truncated at
+		// the limit, and the truncation has to be reported as "too large"
+		// rather than surfacing later as a parse error.
 		bigBody := bytes.Repeat([]byte("a"), 2*1024*1024)
 		srv := startUploadTestServer(t, bigBody)
 		router, _, _ := setupRouterWithConfig(t, func(c *config.Configuration) {
@@ -546,8 +550,8 @@ func TestUploadExternalData_URLWhitelist(t *testing.T) {
 			c.Server.UploadDomainWhitelist = uploadServerHost(srv)
 		})
 		resp := uploadMultipartURL(t, router, srv.URL+"/big.csv", "bank-test")
-		assert.Equal(t, http.StatusInternalServerError, resp.Code)
-		assert.Contains(t, resp.Body.String(), "Failed to process upload")
+		assert.Equal(t, http.StatusRequestEntityTooLarge, resp.Code)
+		assert.Contains(t, resp.Body.String(), "exceeds the maximum allowed size")
 	})
 
 	t.Run("timeout enforced", func(t *testing.T) {

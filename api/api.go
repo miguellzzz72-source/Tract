@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -23,19 +23,60 @@ import (
 	"github.com/typesense/typesense-go/typesense/api"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
+	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	"github.com/tractfinance/tract"
 	"github.com/tractfinance/tract/api/middleware"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
+	"github.com/tractfinance/tract/reconciliation"
+	"github.com/tractfinance/tract/workflow"
 )
 
 // Api represents the API structure for handling requests.
 type Api struct {
-	tract   *tract.Tract
+	tract  *tract.Tract
 	router *gin.Engine
 	auth   *middleware.AuthMiddleware
+	// workflows is nil when the process could not reach the database at start
+	// up; the workflow routes then answer 503 instead of panicking.
+	workflows  workflow.Store
+	activities map[string]workflow.Activity
+	// recon is nil when the process could not reach the database; the
+	// reconciliation module then answers 503 instead of panicking.
+	recon reconciliation.Store
+	// reconLedger supplies the ledger side of the match. It is separate from
+	// recon because ingestion works without a ledger and matching does not.
+	reconLedger reconciliation.CandidateSource
+}
+
+// WithWorkflow attaches the durable workflow engine.
+//
+// It is a separate step rather than a constructor argument so the dozens of
+// existing tests that build an API around a ledger keep compiling unchanged:
+// an API without a workflow store simply does not serve workflow routes.
+func (a *Api) WithWorkflow(store workflow.Store, activities map[string]workflow.Activity) *Api {
+	a.workflows = store
+	a.activities = activities
+	return a
+}
+
+// WithReconciliation attaches the automatic reconciliation module.
+//
+// Same reasoning as WithWorkflow: attaching it is a separate step so an API
+// built without a database keeps serving every other route unchanged.
+func (a *Api) WithReconciliation(store reconciliation.Store) *Api {
+	a.recon = store
+	return a
+}
+
+// WithReconciliationLedger attaches the ledger view used by matching.
+//
+// Without it the ingestion routes keep working and the matching routes answer
+// 503, which is the honest state for a deployment whose ledger is unreachable.
+func (a *Api) WithReconciliationLedger(src reconciliation.CandidateSource) *Api {
+	a.reconLedger = src
+	return a
 }
 
 // Router sets up the routes for the API and returns the router instance.
@@ -132,6 +173,13 @@ func (a Api) Router() *gin.Engine {
 	router.POST("/reconciliation/start-instant", a.InstantReconciliation)
 	router.GET("/reconciliation/:id", a.GetReconciliation)
 
+	// Workflow routes
+	a.registerWorkflowRoutes(router)
+	a.registerReconciliationV2Routes(router)
+	a.registerReconciliationMatchRoutes(router)
+	a.registerReconciliationExceptionRoutes(router)
+	a.registerReconciliationAdjustmentRoutes(router)
+	a.registerReconciliationCloseRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,14 +20,14 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	"github.com/tractfinance/tract"
 	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/tractfinance/tract/database"
 	"github.com/tractfinance/tract/internal/apierror"
 	redlock "github.com/tractfinance/tract/internal/lock"
 	"github.com/tractfinance/tract/internal/tokenization"
-	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 )
 
 // Every error response carries two payloads during the transition period:

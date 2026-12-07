@@ -8,12 +8,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/internal/request"
-	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/internal/request"
+	"github.com/tractfinance/tract/model"
 )
 
 func TestCreateAccount(t *testing.T) {

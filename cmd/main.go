@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -21,12 +21,12 @@ import (
 	"log"
 	"os"
 
+	"github.com/sirupsen/logrus"
+	"github.com/spf13/cobra"
 	"github.com/tractfinance/tract"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/database"
 	"github.com/tractfinance/tract/internal/notification"
-	"github.com/sirupsen/logrus"
-	"github.com/spf13/cobra"
 )
 
 // Tract represents the CLI application, encapsulating the root Cobra command.
@@ -37,8 +37,8 @@ type Tract struct {
 // tractInstance holds the Tract instance and its configuration.
 // This is used to store the runtime instance and configuration globally within the application.
 type tractInstance struct {
-	tract *tract.Tract            // Tract object initialized from configuration
-	cnf  *config.Configuration // Configuration object holding runtime settings
+	tract *tract.Tract          // Tract object initialized from configuration
+	cnf   *config.Configuration // Configuration object holding runtime settings
 }
 
 // recoverPanic handles any panics during program execution and logs the error using Logrus.
@@ -112,13 +112,18 @@ func setupTract(cfg *config.Configuration) (*tract.Tract, error) {
 // It sets up the root command and subcommands like serverCommands, workerCommands, and migrateCommands.
 func NewCLI() *Tract {
 	var configFile string // Configuration file path (defaults to ./tract.json)
-	b := &tractInstance{}  // Instance of Tract to be passed into commands
+	b := &tractInstance{} // Instance of Tract to be passed into commands
 
 	// Define the root command with usage and description.
 	rootCmd := &cobra.Command{
 		Use:   "tract",
 		Short: "Open source ledger",                       // Brief description for the CLI tool
 		Run:   func(cmd *cobra.Command, args []string) {}, // Main function for the root command
+		// A runtime failure (a compensated run, a refused transaction) is not a
+		// usage error. Printing the full help on top of the real error hides
+		// the signal and makes automation output noisy.
+		SilenceUsage:  true,
+		SilenceErrors: true, // executeCLI prints the error once, on stderr.
 	}
 
 	// Add a persistent flag to the root command for specifying the config file.
@@ -132,6 +137,7 @@ func NewCLI() *Tract {
 	rootCmd.AddCommand(workerCommands(b))      // Command for worker processes
 	rootCmd.AddCommand(migrateCommands(b))     // Command for database/schema migrations
 	rootCmd.AddCommand(verifyChainCommands(b)) // Command for verifying the transaction hash chain
+	rootCmd.AddCommand(workflowCommands())     // Command for durable financial workflows
 
 	return &Tract{cmd: rootCmd}
 }

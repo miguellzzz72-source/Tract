@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tractfinance/tract/internal/filter"
 	"github.com/gin-gonic/gin"
+	"github.com/tractfinance/tract/internal/filter"
 )
 
 // ParseFiltersFromContext parses query parameters into a QueryFilterSet using the filter package.

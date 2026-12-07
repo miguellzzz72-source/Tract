@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -26,15 +26,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brianvoe/gofakeit/v6"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 	"github.com/tractfinance/tract"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/database"
 	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/tractfinance/tract/model"
-	"github.com/brianvoe/gofakeit/v6"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/require"
 )
+
+// testPostgresDSN is the database these tests run against.
+//
+// It defaults to the passwordless cluster CI uses but honours
+// TRACT_TEST_POSTGRES_DSN, so the suite can also run against a normal local
+// instance that has a password. Without this, a password-protected Postgres
+// reports "authentication failed" and the failure reads like a code defect
+// instead of a missing environment variable.
+func testPostgresDSN() string {
+	if dsn := os.Getenv("TRACT_TEST_POSTGRES_DSN"); dsn != "" {
+		return dsn
+	}
+	return "postgres://postgres:@localhost:5432/tract?sslmode=disable"
+}
 
 // setupRouterWithConfig builds a router like setupRouter but lets the caller
 // adjust the mock configuration (e.g. TokenizationSecret, BackupDir, TypeSense)
@@ -48,7 +62,7 @@ func setupRouterWithConfig(t *testing.T, mutate func(*config.Configuration)) (*g
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
 	}
 	if mutate != nil {
 		mutate(cfg)
@@ -78,7 +92,7 @@ func setupAuthedRouter(t *testing.T, isMaster bool, principal *model.APIKey) (*g
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
 	})
 	cnf, err := config.Fetch()
 	require.NoError(t, err)

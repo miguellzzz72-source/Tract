@@ -1,0 +1,353 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+package reconciliation
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Store is the persistence boundary of the module.
+//
+// AppendRecords is the one method with a contract worth stating twice: it is
+// idempotent on (source, external id). Providers retry, webhooks duplicate and
+// operators re-upload the same file; none of that may double a reconciliation.
+//
+// Every listing method shares one pagination contract: limit 0 means "no limit"
+// and offset 0 means "from the first row". Both implementations must agree on
+// that, because internal callers pass 0 to mean "all of them" — and SQL's LIMIT
+// 0 means the opposite, which is why the Postgres queries spell it
+// LIMIT NULLIF($n, 0). Getting that wrong returns an empty list where the caller
+// expected a decision, and an empty list is indistinguishable from "there is
+// nothing there".
+type Store interface {
+	SaveSource(ctx context.Context, s *Source) error
+	Source(ctx context.Context, id string) (*Source, error)
+	Sources(ctx context.Context, activeOnly bool, limit, offset int) ([]*Source, error)
+	UpdateSource(ctx context.Context, s *Source) error
+
+	CreateIngest(ctx context.Context, i *Ingest) error
+	UpdateIngest(ctx context.Context, i *Ingest) error
+	Ingest(ctx context.Context, id string) (*Ingest, error)
+	Ingests(ctx context.Context, sourceID, status string, limit, offset int) ([]*Ingest, error)
+
+	// AppendRecords stores records, skipping any whose (source, external id) is
+	// already known. It reports both counts so an ingest can say "412 stored,
+	// 8 already known" instead of pretending it wrote everything.
+	AppendRecords(ctx context.Context, records []*Record) (stored int, skipped int, err error)
+
+	Records(ctx context.Context, ingestID string, limit, offset int) ([]*Record, error)
+	RecordsBySource(ctx context.Context, sourceID string, limit, offset int) ([]*Record, error)
+	CountRecords(ctx context.Context, ingestID string) (int, error)
+
+	// Matching. A run records one pass of the matcher; a pair records one
+	// proposal with the evidence behind it.
+	CreateRun(ctx context.Context, r *Run) error
+	UpdateRun(ctx context.Context, r *Run) error
+	Run(ctx context.Context, id string) (*Run, error)
+	Runs(ctx context.Context, sourceID, status string, limit, offset int) ([]*Run, error)
+	SavePairs(ctx context.Context, runID string, pairs []*StoredPair) error
+	Pairs(ctx context.Context, runID, status string, limit, offset int) ([]*StoredPair, error)
+	Pair(ctx context.Context, id string) (*StoredPair, error)
+	// ReviewPair records a human decision. It refuses a pair that already has
+	// one, because re-deciding silently would erase who said what.
+	ReviewPair(ctx context.Context, id, status, actor string, at time.Time) (*StoredPair, error)
+
+	// Exceptions. A run produces the list of things that do not add up; a
+	// human closes each one with a stated reason.
+	SaveExceptions(ctx context.Context, runID string, list []*Exception) error
+	Exceptions(ctx context.Context, runID, status, kind string, limit, offset int) ([]*Exception, error)
+	Exception(ctx context.Context, id string) (*Exception, error)
+	ResolveException(ctx context.Context, id, status, resolution, actor string, at time.Time) (*Exception, error)
+	CountExceptions(ctx context.Context, runID string) (map[string]int, error)
+
+	// Adjustments. A rule is the explicit permission to prepare one kind of
+	// entry; a draft is the entry itself, prepared but never posted.
+	SaveAdjustmentRule(ctx context.Context, r *AdjustmentRule) error
+	AdjustmentRule(ctx context.Context, id string) (*AdjustmentRule, error)
+	AdjustmentRules(ctx context.Context, sourceID, kind string, activeOnly bool, limit, offset int) ([]*AdjustmentRule, error)
+	DeactivateAdjustmentRule(ctx context.Context, id string, at time.Time) (*AdjustmentRule, error)
+
+	SaveAdjustment(ctx context.Context, a *AdjustmentDraft) error
+	Adjustment(ctx context.Context, id string) (*AdjustmentDraft, error)
+	AdjustmentsByRun(ctx context.Context, runID, status string, limit, offset int) ([]*AdjustmentDraft, error)
+	AdjustmentsByException(ctx context.Context, exceptionID string) ([]*AdjustmentDraft, error)
+	ApproveAdjustment(ctx context.Context, id, approver string, at time.Time) (*AdjustmentDraft, error)
+	RejectAdjustment(ctx context.Context, id, reviewer, reason string, at time.Time) (*AdjustmentDraft, error)
+
+	// Closes. A close is the signed snapshot that turns a working document
+	// into a record. CreateClose writes one and only one per run: a second
+	// attempt must fail with ErrAlreadyClosed rather than overwrite a
+	// statement somebody signed. CloseForRun reports ErrNoClose when the run
+	// has not been closed, which is an answer and not a failure.
+	CreateClose(ctx context.Context, c *Close) error
+	Close(ctx context.Context, id string) (*Close, error)
+	CloseForRun(ctx context.Context, runID string) (*Close, error)
+	Closes(ctx context.Context, sourceID string, limit, offset int) ([]*Close, error)
+}
+
+// newID returns a prefixed random identifier. The prefix is what makes a log
+// line or an error message self-explanatory.
+func newID(prefix string) string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		// crypto/rand failing means the process cannot be trusted with
+		// identifiers at all; there is no sensible degraded mode.
+		panic("reconciliation: cannot read random bytes: " + err.Error())
+	}
+	return prefix + hex.EncodeToString(buf)
+}
+
+// MemoryStore is the in-memory Store. It exists for tests and for the same
+// reason the workflow engine has one: a store with two implementations forces
+// the interface to describe behaviour rather than SQL.
+type MemoryStore struct {
+	mu       sync.Mutex
+	sources  map[string]*Source
+	order    []string
+	ingests  map[string]*Ingest
+	ingOrder []string
+	records  map[string][]*Record
+	// seen is the (source, external id) index that makes appends idempotent.
+	seen            map[string]bool
+	runs            map[string]*Run
+	pairs           map[string]*StoredPair
+	pairsByRun      map[string][]string
+	exceptions      map[string]*Exception
+	exceptionsByRun map[string][]string
+	adjRules        map[string]*AdjustmentRule
+	adjRuleOrder    []string
+	adjustments     map[string]*AdjustmentDraft
+	adjByRun        map[string][]string
+	adjByException  map[string][]string
+	closes          map[string]*Close
+	closeByRun      map[string]string
+	closeOrder      []string
+}
+
+// NewMemoryStore returns an empty store.
+func NewMemoryStore() *MemoryStore {
+	return &MemoryStore{
+		sources:         make(map[string]*Source),
+		ingests:         make(map[string]*Ingest),
+		records:         make(map[string][]*Record),
+		seen:            make(map[string]bool),
+		runs:            make(map[string]*Run),
+		pairs:           make(map[string]*StoredPair),
+		pairsByRun:      make(map[string][]string),
+		exceptions:      make(map[string]*Exception),
+		exceptionsByRun: make(map[string][]string),
+		adjRules:        make(map[string]*AdjustmentRule),
+		adjustments:     make(map[string]*AdjustmentDraft),
+		adjByRun:        make(map[string][]string),
+		adjByException:  make(map[string][]string),
+		closes:          make(map[string]*Close),
+		closeByRun:      make(map[string]string),
+	}
+}
+
+func seenKey(sourceID, externalID string) string {
+	return sourceID + "\x00" + externalID
+}
+
+func (m *MemoryStore) SaveSource(_ context.Context, s *Source) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if s.ID == "" {
+		s.ID = newID("src_")
+	}
+	if s.CreatedAt.IsZero() {
+		s.CreatedAt = time.Now()
+	}
+	s.UpdatedAt = time.Now()
+
+	cp := *s
+	if _, exists := m.sources[s.ID]; !exists {
+		m.order = append(m.order, s.ID)
+	}
+	m.sources[s.ID] = &cp
+	return nil
+}
+
+func (m *MemoryStore) Source(_ context.Context, id string) (*Source, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	s, ok := m.sources[id]
+	if !ok {
+		return nil, ErrNoSource
+	}
+	cp := *s
+	return &cp, nil
+}
+
+func (m *MemoryStore) Sources(_ context.Context, activeOnly bool, limit, offset int) ([]*Source, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := make([]*Source, 0, len(m.order))
+	for _, id := range m.order {
+		s := m.sources[id]
+		if s == nil || (activeOnly && !s.Active) {
+			continue
+		}
+		cp := *s
+		out = append(out, &cp)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return paginate(out, limit, offset), nil
+}
+
+func (m *MemoryStore) UpdateSource(_ context.Context, s *Source) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	existing, ok := m.sources[s.ID]
+	if !ok {
+		return ErrNoSource
+	}
+	s.CreatedAt = existing.CreatedAt
+	s.UpdatedAt = time.Now()
+	cp := *s
+	m.sources[s.ID] = &cp
+	return nil
+}
+
+func (m *MemoryStore) CreateIngest(_ context.Context, i *Ingest) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if i.ID == "" {
+		i.ID = newID("ing_")
+	}
+	if i.CreatedAt.IsZero() {
+		i.CreatedAt = time.Now()
+	}
+	cp := *i
+	m.ingests[i.ID] = &cp
+	m.ingOrder = append(m.ingOrder, i.ID)
+	return nil
+}
+
+func (m *MemoryStore) UpdateIngest(_ context.Context, i *Ingest) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if _, ok := m.ingests[i.ID]; !ok {
+		return ErrNoIngest
+	}
+	cp := *i
+	m.ingests[i.ID] = &cp
+	return nil
+}
+
+func (m *MemoryStore) Ingest(_ context.Context, id string) (*Ingest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	i, ok := m.ingests[id]
+	if !ok {
+		return nil, ErrNoIngest
+	}
+	cp := *i
+	return &cp, nil
+}
+
+func (m *MemoryStore) Ingests(_ context.Context, sourceID, status string, limit, offset int) ([]*Ingest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := make([]*Ingest, 0, len(m.ingOrder))
+	// Newest first: an operator looking at ingests wants the last one.
+	for i := len(m.ingOrder) - 1; i >= 0; i-- {
+		ing := m.ingests[m.ingOrder[i]]
+		if ing == nil {
+			continue
+		}
+		if sourceID != "" && ing.SourceID != sourceID {
+			continue
+		}
+		if status != "" && ing.Status != status {
+			continue
+		}
+		cp := *ing
+		out = append(out, &cp)
+	}
+	return paginate(out, limit, offset), nil
+}
+
+func (m *MemoryStore) AppendRecords(_ context.Context, records []*Record) (int, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	stored, skipped := 0, 0
+	for _, r := range records {
+		key := seenKey(r.SourceID, r.ExternalID)
+		if m.seen[key] {
+			skipped++
+			continue
+		}
+		if r.ID == "" {
+			r.ID = newID("rec_")
+		}
+		m.seen[key] = true
+		cp := *r
+		m.records[r.IngestID] = append(m.records[r.IngestID], &cp)
+		stored++
+	}
+	return stored, skipped, nil
+}
+
+func (m *MemoryStore) Records(_ context.Context, ingestID string, limit, offset int) ([]*Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	list := m.records[ingestID]
+	out := make([]*Record, 0, len(list))
+	for _, r := range list {
+		cp := *r
+		out = append(out, &cp)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].OccurredAt.Before(out[j].OccurredAt) })
+	return paginate(out, limit, offset), nil
+}
+
+func (m *MemoryStore) CountRecords(_ context.Context, ingestID string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.records[ingestID]), nil
+}
+
+// paginate applies limit/offset to a slice, returning an empty (never nil)
+// slice for an out-of-range offset so JSON renders [] instead of null.
+func paginate[T any](items []T, limit, offset int) []T {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(items) {
+		return []T{}
+	}
+	items = items[offset:]
+	if limit > 0 && limit < len(items) {
+		items = items[:limit]
+	}
+	return items
+}

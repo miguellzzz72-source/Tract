@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -20,10 +20,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
 	apimodel "github.com/tractfinance/tract/api/model"
 	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/tractfinance/tract/model"
-	"github.com/gin-gonic/gin"
 )
 
 // CreateIdentity creates a new identity record in the system.

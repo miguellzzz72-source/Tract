@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,13 +22,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/tractfinance/tract"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/database"
 	"github.com/tractfinance/tract/internal/hooks"
 	"github.com/tractfinance/tract/internal/request"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
 )
 
 func setupHookRouter(t *testing.T, isMaster bool) *gin.Engine {
@@ -40,7 +40,7 @@ func setupHookRouter(t *testing.T, isMaster bool) *gin.Engine {
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {

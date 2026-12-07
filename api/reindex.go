@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,9 +22,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/tractfinance/tract/internal/search"
-	"github.com/gin-gonic/gin"
 )
 
 // ReindexRequest represents the request body for starting a reindex operation.
