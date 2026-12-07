@@ -1,105 +1,245 @@
-![Tract logo](https://res.cloudinary.com/dmxizylxw/image/upload/v1724847576/tract_github_logo_eyy2lf.png)
+# Tract
 
-<br/>
+A double-entry ledger engine for teams that need money movement to be correct, auditable, and boring.
 
-## Status at a Glance
+Tract is a headless service: it exposes an HTTP API and a background worker, and stores every financial fact in PostgreSQL. There is no UI. You bring the product; Tract keeps the books.
 
-![Build and Test Status](https://github.com/tractfinance/tract/actions/workflows/go.yml/badge.svg)
-![Deploy to Docker Status](https://github.com/tractfinance/tract/actions/workflows/docker-publish.yml/badge.svg)
-![Linter Status](https://github.com/tractfinance/tract/actions/workflows/lint.yml/badge.svg)
-[![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](code_of_conduct.md)
+---
 
-<br/>
+## What Tract is, and what it is not
 
-## Open-Source Financial Ledger for Developers
+**It is** the system of record for balances and value movement. It enforces double-entry invariants, serializes concurrent writes, and keeps an immutable history of what happened.
 
-Tract is an open-source, double-entry ledger for teams building fintech products, wallets, banking infrastructure, payment systems, lending products, rewards programs, and other transaction-heavy financial applications.
+**It is not** a payment processor. Tract does not talk to banks, card networks, or PSPs. It records intent and state; something else moves the money.
 
-It gives developers the core primitives needed to record transactions, manage balances, reconcile external records, and keep financial state accurate as products scale.
+**It is not** a database. It runs on PostgreSQL and uses it directly — your data stays queryable with SQL, your existing backup and HA tooling keep working.
 
-[Read the developer docs](https://docs.tractfinance.com/home/install?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing) | [Deploy on Tract Cloud](https://cloud.tractfinance.com/auth/sign-up?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing) | [View Support plans](https://tractfinance.com/pricing#support-plans?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing) 
+---
 
-<br/>
+## Guarantees
 
-## Quick start
+These are the properties the engine defends, not features layered on top.
 
-The fastest way to understand Tract is to deploy a sandbox and follow the developer docs.
+| Guarantee | How it is enforced |
+|---|---|
+| Money is never a float | `big.Int` amounts plus an explicit `precision`, end to end |
+| A transfer either fully applies or does not apply | Transaction, balance updates, and lineage outbox in one SQL transaction |
+| Concurrent writes cannot interleave | Distributed lock with lexicographic key ordering, plus optimistic locking on a `version` column |
+| History cannot be rewritten | PostgreSQL trigger rejects updates to transaction data |
+| Tampering is detectable | Optional SHA-256 hash chain, verifiable offline with `tract verify-chain` |
+| Retries cannot double-charge | `reference` is unique; a replay returns `409 TXN_DUPLICATE_REFERENCE` |
+| Every balance always sums to zero | Double-entry postings, verified by the test suite |
 
-Start here:
+Transaction lifecycle:
 
-- [Install Tract locally](https://docs.tractfinance.com/home/install) or [Deploy your sandbox](https://cloud.tractfinance.com/auth/sign-up?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-- [Create your first ledger, balance, and transaction](https://docs.tractfinance.com/tutorials/quick-start/create-your-first-ledger-balance-and-transaction?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-- [Explore Tract tutorials](https://docs.tractfinance.com/tutorials?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-- [Read the API reference](https://docs.tractfinance.com/api-reference?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
+```
+QUEUED ──► APPLIED ──► VOID
+   │           ▲
+   └─► REJECTED│
+INFLIGHT ──► COMMIT
+SCHEDULED ──► (applies at scheduled time)
+```
 
-<br/>
+`INFLIGHT` is authorization semantics: value is held, then committed or voided — the same shape as a card pre-authorization.
 
-## Why teams use Tract
+---
 
-Financial products need more than a database table of balances. They need a reliable ledger that can track every movement of value, preserve transaction history, support reconciliation, and help teams reason about correctness.
+## Quick start (Docker)
 
-Tract helps teams:
+```bash
+git clone https://github.com/tractfinance/tract.git
+cd tract
+docker compose -f docker-compose.dev.yaml up -d
+```
 
-- Build on double-entry accounting principles from day one.
-- Record transactions across ledgers, balances, and identities.
-- Monitor balances and historical balance states.
-- Handle inflight transactions, scheduled transactions, overdrafts, and bulk transaction workflows.
-- Reconcile internal ledger records with external statements or provider data.
-- Tokenize and manage identity data linked to balances and transactions.
-- Move faster without hand-rolling critical financial infrastructure.
+This builds the image locally, starts PostgreSQL, Redis, the API server, and the worker, and applies migrations.
 
-<br/>
+```bash
+curl http://127.0.0.1:5001/health
+# {"status":"UP"}
+```
 
-## What you can build
+Queue dashboard: http://127.0.0.1:5004/monitoring
+Traces (Jaeger): http://127.0.0.1:16686
 
-Developers use Tract for workflows such as:
+To stop: `docker compose -f docker-compose.dev.yaml down`
 
-1. [Wallet management](https://docs.tractfinance.com/tutorials/quick-start/wallet-management?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-2. [Deposits and withdrawals](https://docs.tractfinance.com/tutorials/digital-banking/deposits-withdrawals?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-3. [Order exchange](https://docs.tractfinance.com/tutorials/crypto/order-exchange?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-4. [Lending](https://docs.tractfinance.com/tutorials/digital-banking/lending?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-5. [Loyalty points systems](https://docs.tractfinance.com/tutorials/quick-start/loyalty-points?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-6. [AI billing](https://docs.tractfinance.com/tutorials/more/ai-billing?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
-7. [Escrow applications](https://docs.tractfinance.com/tutorials/quick-start/escrow-payments?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
+---
 
-<br/>
+## First transaction
 
-## Core capabilities
+Create a ledger and two balances:
 
-### Ledger
+```bash
+curl -s -X POST http://127.0.0.1:5001/ledgers \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"demo"}'
+# {"ledger_id":"ldg_..."}
 
-Tract provides an open-source double-entry ledger for managing balances and recording transaction workflows. It supports balance monitoring, balance snapshots, historical balances, inflight transactions, scheduling, overdrafts, bulk transactions, and other ledger operations needed in production financial systems.
+curl -s -X POST http://127.0.0.1:5001/balances \
+  -H 'Content-Type: application/json' \
+  -d '{"ledger_id":"ldg_...","currency":"USD","precision":100}'
+# {"balance_id":"bln_alice", ...}
 
-### Reconciliation
+curl -s -X POST http://127.0.0.1:5001/balances \
+  -H 'Content-Type: application/json' \
+  -d '{"ledger_id":"ldg_...","currency":"USD","precision":100}'
+# {"balance_id":"bln_bob", ...}
+```
 
-Tract helps teams match external records, such as bank statements or payment processor exports, against internal ledger records using custom matching rules and reconciliation strategies.
+Fund the first balance from an external counterparty. Tract has no magic `@World` account — you model the outside world as a balance that goes negative, which keeps the ledger balanced:
 
-### Identity management
+```bash
+curl -s -X POST http://127.0.0.1:5001/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "amount": 100,
+    "precision": 100,
+    "currency": "USD",
+    "source": "bln_external",
+    "destination": "bln_alice",
+    "reference": "funding-001",
+    "allow_overdraft": true,
+    "skip_queue": true
+  }'
+```
 
-Tract lets teams create and manage identities, tokenize PII, and link identities to balances and transactions.
+Then move value between accounts:
 
-<br/>
+```bash
+curl -s -X POST http://127.0.0.1:5001/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "amount": 25,
+    "precision": 100,
+    "currency": "USD",
+    "source": "bln_alice",
+    "destination": "bln_bob",
+    "reference": "transfer-001",
+    "skip_queue": true
+  }'
+```
 
-## Managed hosting & support
+Check the result:
 
-Tract is open source, so you can self-host and extend it for your own stack.
+```bash
+curl -s http://127.0.0.1:5001/balances/bln_alice
+```
 
-If your team wants a managed path, you can use [Tract Cloud](https://cloud.tractfinance.com/auth/sign-up?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing).
+`amount` is the value in major currency units; `precision` is the number of minor-unit subdivisions (`100` = cents). With `"skip_queue": true` the transaction is applied synchronously and the response already says `APPLIED`. Without it, the API returns `QUEUED` and the worker applies it — the parent record stays `QUEUED` while an internal `_q` record carries the applied state.
 
-If you are integrating Tract into a production product and want dedicated help from the team, you can [view Tract Support plans](https://tractfinance.com/pricing#support-plans?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing).
+---
 
-<br/>
+## Configuration
 
-## Community
+Tract reads `./tract.json` by default (`--config` to change it). Every field also has a `TRACT_*` environment variable.
 
-If Tract is useful to you:
+```json
+{
+  "project_name": "Tract",
+  "data_source": { "dns": "postgres://user:pass@127.0.0.1:5432/tract?sslmode=disable" },
+  "redis": { "dns": "127.0.0.1:6379" },
+  "server": {
+    "port": "5001",
+    "secure": true,
+    "secret_key": "change-me",
+    "metrics_bearer_token": "change-me-too"
+  },
+  "transaction": {
+    "hash_chain": { "enabled": true, "poll_interval": 2000000000, "trailing_delay": 2000000000 }
+  }
+}
+```
 
-- Star the repository so more developers can discover it.
-- Join the community on Discord: [Accept Discord invite](https://discord.gg/7WNv94zPpx)
-- Visit the website: [tractfinance.com](https://www.tractfinance.com?utm_source=github&utm_medium=readme_md&utm_campaign=oss_commercial_routing)
+Notes that cost time to discover:
 
-<br/>
+- `data_source.dns` and `redis.dns` are **required**; the server refuses to start without them.
+- `server.secure: false` (the default) disables authentication entirely — convenient locally, never in production.
+- When `secure` is on, `metrics_bearer_token` is **mandatory**, otherwise `/monitoring` and `/metrics` return `AUTH_METRICS_DISABLED`.
+- Durations are **nanoseconds as integers** (`2s` → `2000000000`). A string like `"2s"` fails to parse.
+- Typesense is optional. Leave `typesense.dns` empty and search features are skipped.
+- Redis must run with `maxmemory-policy noeviction`; Asynq depends on it.
+
+Authentication uses the `X-Tract-Key` header. The master key is `server.secret_key`; per-key access is issued through `/api-keys` with `resource:action` scopes.
+
+---
+
+## CLI
+
+```
+tract start                 start the HTTP API
+tract workers               start the async worker + monitoring server
+tract migrate up|down       apply or roll back migrations (41 total)
+tract verify-chain          replay and verify the transaction hash chain
+```
+
+`verify-chain` is the audit tool. It walks the sealed chain and reports the first divergence:
+
+```
+chain verified: 10 transactions sealed, head 0ab6d505...b063d at seq 10
+chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored chain_hash
+```
+
+---
+
+## Architecture
+
+```
+        HTTP API (:5001)                workers (:5004)
+              │                              │
+              └──────────┬───────────────────┘
+                         │
+                 ┌───────▼────────┐
+                 │  ledger engine │  locks, invariants, postings
+                 └───┬────────┬───┘
+                     │        │
+              PostgreSQL     Redis + Asynq
+              (source of     (20 sharded queues,
+               truth)         keyed by source balance)
+```
+
+- 70 REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, and monitors.
+- 41 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
+- Observability is optional: OpenTelemetry traces, Prometheus metrics, and a Jaeger endpoint, all off unless configured.
+
+---
+
+## Running the tests
+
+```bash
+go test ./...
+```
+
+Tests use `miniredis` and `sqlmock`, so no external services or Docker are required.
+
+On a machine with limited memory, build and test with reduced parallelism — the Go compiler otherwise exhausts the Windows commit limit:
+
+```bash
+GOGC=20 GOMAXPROCS=2 go test -p 1 ./...
+```
+
+Building the binary, note that the repository root is a **library** (`package tract`); the entrypoint lives in `./cmd`:
+
+```bash
+go build -buildvcs=false -o tract ./cmd
+```
+
+---
+
+## Known limitations
+
+Stated plainly, because they matter when evaluating this for production:
+
+- **Single-tenant by design.** There is no `tenant_id` and no row-level isolation. One deployment serves one organization. Isolation is per database.
+- **No admin UI.** The only bundled web surface is the Asynq queue dashboard. On Windows that dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **No built-in licensing or plan enforcement.** The project is Apache-2.0 with no feature gating.
+- **Reconciliation and search are optional paths** and are not exercised by the default quick start.
+- **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
+
+---
 
 ## License
 
-This project uses the [Apache License 2.0](LICENSE.md).
+Apache License 2.0 — see [LICENSE.md](LICENSE.md).
+
+Copyright notices retained in individual source files are part of the license terms and must be preserved in redistributions.
