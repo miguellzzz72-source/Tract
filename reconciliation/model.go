@@ -171,7 +171,11 @@ type SourceConfig struct {
 	URL string `json:"url,omitempty"`
 	// Method defaults to GET.
 	Method string `json:"method,omitempty"`
-	// Headers are sent as-is; secrets are referenced by name, never inlined.
+	// Headers are sent as-is on every pull, which means a provider's bearer
+	// token usually lives in here. They are therefore treated as secret on the
+	// way out: Redacted replaces the values before a source leaves the process,
+	// and SecretMask is the value a client sends back to mean "keep the one you
+	// already have".
 	Headers map[string]string `json:"headers,omitempty"`
 	// RecordsPath is the dot path to the array inside the response, e.g.
 	// "data.items". Empty means the body is the array.
@@ -186,6 +190,70 @@ type SourceConfig struct {
 	// AllowedHosts restricts where a fetch may go. Required for kind=http so a
 	// misconfigured source cannot be pointed at internal infrastructure.
 	AllowedHosts []string `json:"allowed_hosts,omitempty"`
+}
+
+// SecretMask is what a redacted header value is replaced with, and what a client
+// sends back to mean "keep the value you already have".
+//
+// A single constant for both directions on purpose: if the marker a response
+// emits were different from the marker an update recognises, a client doing
+// read-modify-write would write the mask itself into the credential — a bug that
+// looks like it works until the next pull returns 401.
+const SecretMask = "********"
+
+// Redacted returns a copy safe to hand to a caller.
+//
+// Header values are the one field here that routinely carries a provider
+// credential, and a source's configuration was previously returned verbatim: a
+// bearer token in the request path of a GET. The names stay, because an operator
+// needs to see *that* an Authorization header is configured; the values do not.
+//
+// The copy matters: redacting in place would blank the stored source for
+// whatever else is holding the same pointer.
+func (c SourceConfig) Redacted() SourceConfig {
+	out := c
+	if len(c.Headers) > 0 {
+		out.Headers = make(map[string]string, len(c.Headers))
+		for k := range c.Headers {
+			out.Headers[k] = SecretMask
+		}
+	}
+	out.AllowedHosts = append([]string(nil), c.AllowedHosts...)
+	return out
+}
+
+// IsMasked reports whether a submitted header value is the redaction marker
+// rather than a new secret.
+func IsMasked(value string) bool {
+	return strings.TrimSpace(value) == SecretMask
+}
+
+// MergeSecrets fills in the header values a caller left masked, from the source
+// that is already stored.
+//
+// This is the other half of redaction, and skipping it is how redaction turns
+// into data loss: a client reads a source, changes its name, sends the whole
+// object back, and the credential becomes the literal string "********". A
+// masked value means "unchanged", never "set it to this".
+func (c SourceConfig) MergeSecrets(stored SourceConfig) SourceConfig {
+	out := c
+	if len(c.Headers) == 0 {
+		return out
+	}
+	out.Headers = make(map[string]string, len(c.Headers))
+	for k, v := range c.Headers {
+		if IsMasked(v) {
+			// An unknown name has nothing to keep. Dropping it is right: writing
+			// the mask as the value would produce a source that fails at pull
+			// time with a credential that looks configured.
+			if kept, ok := stored.Headers[k]; ok {
+				out.Headers[k] = kept
+			}
+			continue
+		}
+		out.Headers[k] = v
+	}
+	return out
 }
 
 // Source is a configured origin of external records.
