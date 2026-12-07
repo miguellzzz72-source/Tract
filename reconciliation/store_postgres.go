@@ -39,7 +39,17 @@ func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
 	}
 	src.UpdatedAt = now
 
-	cfg, err := json.Marshal(src.Config)
+	// Seal the credentials into a copy. The caller's Source keeps plaintext,
+	// because the same object is usually handed straight back to the pull path;
+	// sealing in place would leave the process with a token it cannot use.
+	stored := src.Config
+	headers, err := sealHeaders(stored.Headers)
+	if err != nil {
+		return fmt.Errorf("seal credentials: %w", err)
+	}
+	stored.Headers = headers
+
+	cfg, err := json.Marshal(stored)
 	if err != nil {
 		return fmt.Errorf("marshal source config: %w", err)
 	}
@@ -304,6 +314,15 @@ func scanSource(row scanner) (*Source, error) {
 			return nil, fmt.Errorf("decode source config: %w", err)
 		}
 	}
+	// Credentials are stored sealed and handed out plain, because every caller of
+	// Source is either the pull path (which needs the real token) or the API
+	// (which redacts it before serialising). A caller that forgot to redact would
+	// leak, so redaction lives in the response type, not here.
+	headers, err := openHeaders(src.Config.Headers)
+	if err != nil {
+		return nil, fmt.Errorf("open credentials of source %s: %w", src.ID, err)
+	}
+	src.Config.Headers = headers
 	return &src, nil
 }
 
