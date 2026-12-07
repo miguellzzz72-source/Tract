@@ -116,11 +116,15 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 	if err != nil {
 		if run != nil {
 			// The run exists and carries the reason; return it so the caller
-			// sees what was attempted, not just that it failed.
+			// sees what was attempted, not just that it failed. The catalog code
+			// travels with it: a client that has to branch on this response
+			// should read a stable code, not parse a sentence.
+			code, _ := reconCode(err)
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
-				"error":   err.Error(),
-				"run":     model2.NewRunResponse(run),
-				"message": "the run was recorded as failed; see error for the reason",
+				"error":        err.Error(),
+				"message":      "the run was recorded as failed; see error for the reason",
+				"run":          model2.NewRunResponse(run),
+				errorDetailKey: apierror.APIError{Code: code, Message: err.Error()},
 			})
 			return
 		}
