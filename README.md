@@ -394,6 +394,35 @@ The task returns success even when individual sources fail — the report carrie
 
 An empty ingest is not matched: a run over zero records would be stored as completed and prove nothing.
 
+### The result arrives, instead of waiting to be looked at
+
+A scheduled run that ends in silence is only half a product: the client has to open a screen to find out whether anything is wrong, which means in practice that nobody looks until a month-end panic. When a run has something worth saying, the notice goes out on the channels the deployment already configured — the same webhook and Slack URL used for system notifications, so nobody has to configure a second one:
+
+```json
+POST <notification.webhook.url>
+{
+  "event": "reconciliation.completed",
+  "subject": "Conciliação AbacatePay: 1 achado(s) grave(s) para investigar",
+  "text": "...",
+  "notice": { "run_id": "...", "matched": 10, "unmatched": 2,
+              "findings_high": 1, "needs_investigation": [ ... ] }
+}
+```
+
+JSON and a text body side by side: the JSON lets the client's own alerting route on `findings_high` without parsing a sentence, and the text is what a person reads in Slack.
+
+Three decisions shape it:
+
+| Decision | Why |
+|---|---|
+| **A quiet day is silent** | if the clean runs also arrive in the inbox, the runs that matter stop being read. `NeedsAttention` gates the send, and it is the only place that decision lives |
+| **The list is capped, the count is not** | a reconciliation with 400 open findings is a real outcome (a broken import, a ledger that stopped syncing). Mailing 400 paragraphs helps nobody; the count is complete and the list names the worst 20, ordered by severity then by magnitude |
+| **A failed notification is not a failed reconciliation** | the numbers are already stored and the records are already pulled. A bounced webhook is reported in the run's report and changes nothing else. A fan-out succeeds if *any* channel did, so an archived Slack channel does not silence the webhook |
+
+Each finding in the text carries its identifier (`exc_1`), because whoever reads it in a chat needs to be able to refer to it without opening the API to find out which one it is.
+
+A deployment with neither a webhook nor Slack configured gets `nil`: the run happens, the report is logged, and the API is the way to see it. That is a valid configuration, not an error.
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.

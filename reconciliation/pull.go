@@ -64,6 +64,10 @@ type PullReport struct {
 	Skipped int `json:"skipped"`
 	// Matched is how many runs were executed after the pull.
 	Matched int `json:"matched"`
+	// Notified is how many notices were delivered. A notice that failed is
+	// recorded separately: the reconciliation still happened, and a bounced
+	// e-mail is not a failed close.
+	Notified int `json:"notified"`
 	// Failed names every source that did not make it, with its reason.
 	Failed []PullFailure `json:"failed"`
 }
@@ -144,9 +148,48 @@ func (s *Service) PullAll(ctx context.Context, cands CandidateSource) (*PullRepo
 			continue
 		}
 		report.Matched++
+
+		// Telling somebody is part of the flow, not an afterthought: a scheduled
+		// run that ends in silence means nobody looks until month-end.
+		if s.Notifier == nil {
+			continue
+		}
+		notice := s.noticeFor(ctx, src, run, ing.RecordCount)
+		if notice == nil {
+			continue
+		}
+		// A quiet day is a good outcome and a bad notification. Sending every
+		// run would train the reader to ignore the ones that matter.
+		if !notice.NeedsAttention() {
+			continue
+		}
+		if nerr := s.Notifier.Notify(ctx, notice); nerr != nil {
+			report.Failed = append(report.Failed, PullFailure{
+				SourceID: src.ID,
+				Name:     src.Name,
+				Error:    "notification failed: " + nerr.Error(),
+			})
+			continue
+		}
+		report.Notified++
 	}
 
 	return report, nil
+}
+
+// noticeFor assembles the notice for a run, reading its findings.
+//
+// A failure to read them is not fatal: the notice still says how many records
+// arrived and how many pairs matched, which is the part the reader acts on first.
+func (s *Service) noticeFor(ctx context.Context, src *Source, run *Run, records int) *Notice {
+	if run == nil {
+		return nil
+	}
+	exceptions, err := s.Store.Exceptions(ctx, run.ID, "", "", 0, 0)
+	if err != nil {
+		exceptions = nil
+	}
+	return BuildNotice(src, run, exceptions, records, s.now())
 }
 
 // isPullable reports whether a kind can be fetched on a schedule.
