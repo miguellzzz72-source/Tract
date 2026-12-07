@@ -257,9 +257,16 @@ func ComputeClose(in CloseInput) (*Close, error) {
 		case AdjApproved:
 			close.AdjustmentsApproved++
 			close.ApprovedAdjustmentIDs = append(close.ApprovedAdjustmentIDs, d.ID)
-			if delta := d.LedgerDelta(); delta != nil {
-				adjustments.Add(adjustments, delta)
+			delta := d.LedgerDelta()
+			if delta == nil {
+				// An approved entry whose ledger side cannot be identified is a
+				// row that does not say what it does. Skipping it would produce
+				// a residual that is wrong and looks authoritative — the one
+				// failure mode a signed record must not have.
+				return nil, fmt.Errorf("%w: approved adjustment %s does not name its ledger side (account %q)",
+					ErrCloseBlocked, d.ID, d.LedgerAccount)
 			}
+			adjustments.Add(adjustments, delta)
 		case AdjRejected:
 			close.AdjustmentsRejected++
 		}
@@ -286,11 +293,30 @@ func ComputeClose(in CloseInput) (*Close, error) {
 
 // LedgerDelta is the signed correction an approved draft makes to the ledger.
 //
-// The first line of a prepared entry is always the ledger side — that is what
-// PrepareAdjustment builds — and naming that assumption here keeps it in one
-// place instead of scattering Lines[0] through the code.
+// It is found by account, not by position. The ledger side is whichever line
+// names the account the correction lands in, and asking for it by identity is
+// what keeps the arithmetic of a signed close independent of the order two
+// lines happened to be serialised in. A draft whose lines arrive reversed still
+// reports the same delta, which is the property that matters: the number on the
+// record must not depend on how the array was built.
+//
+// Rows written before the account was recorded fall back to the first line,
+// which is the order PrepareAdjustment has always produced. The fallback is
+// named here rather than hidden because it is a weaker guarantee, and it exists
+// only for history.
 func (d *AdjustmentDraft) LedgerDelta() *big.Int {
 	if d == nil || len(d.Lines) == 0 || d.Lines[0].Amount == nil {
+		return nil
+	}
+	if account := strings.TrimSpace(d.LedgerAccount); account != "" {
+		for _, l := range d.Lines {
+			if strings.TrimSpace(l.Account) == account && l.Amount != nil {
+				return new(big.Int).Set(l.Amount)
+			}
+		}
+		// The account is recorded but no line matches it. Returning the first
+		// line would be a guess about money; returning nil makes the close
+		// treat the draft as contributing nothing and say so.
 		return nil
 	}
 	return new(big.Int).Set(d.Lines[0].Amount)

@@ -98,6 +98,11 @@ func TestPrepareAdjustmentBooksMissingLine(t *testing.T) {
 	if d.Status != AdjDraft {
 		t.Fatalf("status = %q, want draft", d.Status)
 	}
+	// The account is recorded on the draft, so a later close can find the
+	// ledger side by identity instead of by position.
+	if d.LedgerAccount != "1.1.1 Banco" {
+		t.Fatalf("ledger account = %q, want the rule's ledger account", d.LedgerAccount)
+	}
 	if FormatAmount(d.Amount, d.Precision) != "999.00" {
 		t.Fatalf("amount = %s, want 999.00", FormatAmount(d.Amount, d.Precision))
 	}

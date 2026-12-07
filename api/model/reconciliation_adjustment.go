@@ -125,21 +125,25 @@ type AdjustmentLineResponse struct {
 // period, and sending "2026-01-31T00:00:00Z" invites a client in another zone to
 // file it under February.
 type AdjustmentResponse struct {
-	AdjustmentID string                   `json:"adjustment_id"`
-	ExceptionID  string                   `json:"exception_id"`
-	RunID        string                   `json:"run_id"`
-	SourceID     string                   `json:"source_id"`
-	RuleID       string                   `json:"rule_id"`
-	Kind         string                   `json:"kind"`
-	Currency     string                   `json:"currency"`
-	Precision    int                      `json:"precision"`
-	Amount       string                   `json:"amount"`
-	AmountMinor  string                   `json:"amount_minor"`
-	Lines        []AdjustmentLineResponse `json:"lines"`
-	Memo         string                   `json:"memo"`
-	PostingDate  string                   `json:"posting_date"`
-	Status       string                   `json:"status"`
-	PreparedAt   time.Time                `json:"prepared_at"`
+	AdjustmentID string `json:"adjustment_id"`
+	ExceptionID  string `json:"exception_id"`
+	RunID        string `json:"run_id"`
+	SourceID     string `json:"source_id"`
+	RuleID       string `json:"rule_id"`
+	Kind         string `json:"kind"`
+	Currency     string `json:"currency"`
+	Precision    int    `json:"precision"`
+	// LedgerAccount is the account the correction lands in. It is stated here
+	// rather than left to be inferred from the first line, because the reader
+	// of a draft should not have to know how the lines were ordered.
+	LedgerAccount string                   `json:"ledger_account"`
+	Amount        string                   `json:"amount"`
+	AmountMinor   string                   `json:"amount_minor"`
+	Lines         []AdjustmentLineResponse `json:"lines"`
+	Memo          string                   `json:"memo"`
+	PostingDate   string                   `json:"posting_date"`
+	Status        string                   `json:"status"`
+	PreparedAt    time.Time                `json:"prepared_at"`
 
 	ApprovedBy string     `json:"approved_by,omitempty"`
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
@@ -161,25 +165,26 @@ func NewAdjustmentResponse(d *reconciliation.AdjustmentDraft) AdjustmentResponse
 	}
 
 	out := AdjustmentResponse{
-		AdjustmentID: d.ID,
-		ExceptionID:  d.ExceptionID,
-		RunID:        d.RunID,
-		SourceID:     d.SourceID,
-		RuleID:       d.RuleID,
-		Kind:         d.Kind,
-		Currency:     d.Currency,
-		Precision:    d.Precision,
-		Amount:       reconciliation.FormatAmount(d.Amount, d.Precision),
-		Lines:        lines,
-		Memo:         d.Memo,
-		PostingDate:  d.PostingDate.UTC().Format("2006-01-02"),
-		Status:       d.Status,
-		PreparedAt:   d.PreparedAt,
-		ApprovedBy:   d.ApprovedBy,
-		ApprovedAt:   d.ApprovedAt,
-		Rejection:    d.Rejection,
-		RejectedBy:   d.RejectedBy,
-		RejectedAt:   d.RejectedAt,
+		AdjustmentID:  d.ID,
+		ExceptionID:   d.ExceptionID,
+		RunID:         d.RunID,
+		SourceID:      d.SourceID,
+		RuleID:        d.RuleID,
+		Kind:          d.Kind,
+		Currency:      d.Currency,
+		Precision:     d.Precision,
+		LedgerAccount: d.LedgerAccount,
+		Amount:        reconciliation.FormatAmount(d.Amount, d.Precision),
+		Lines:         lines,
+		Memo:          d.Memo,
+		PostingDate:   d.PostingDate.UTC().Format("2006-01-02"),
+		Status:        d.Status,
+		PreparedAt:    d.PreparedAt,
+		ApprovedBy:    d.ApprovedBy,
+		ApprovedAt:    d.ApprovedAt,
+		Rejection:     d.Rejection,
+		RejectedBy:    d.RejectedBy,
+		RejectedAt:    d.RejectedAt,
 	}
 	if d.Amount != nil {
 		out.AmountMinor = d.Amount.String()
