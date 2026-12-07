@@ -22,10 +22,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 // newMetricsRouter builds a gin router protected by MetricsAuth. The handler

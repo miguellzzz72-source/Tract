@@ -24,12 +24,12 @@ package main
 import (
 	"fmt"
 
-	"github.com/miguellzzz72-source/tract"
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/database"
 	migrate "github.com/rubenv/sql-migrate"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
 )
 
 // migrateCommands creates the root command for migration-related operations.

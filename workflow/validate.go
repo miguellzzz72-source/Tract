@@ -244,6 +244,42 @@ func Validate(d *Definition) error {
 	return nil
 }
 
+// ValidateWithActivities runs the static graph analysis and then checks that
+// every activity the graph names is actually registered with the executor.
+//
+// This is the check that turns a typo into a deploy-time failure instead of a
+// runtime one. A graph that calls "ledger.refunds" instead of "ledger.refund"
+// passes pure structural validation and then fails with money already moved.
+func ValidateWithActivities(d *Definition, registered []string) error {
+	if err := Validate(d); err != nil {
+		return err
+	}
+
+	known := make(map[string]bool, len(registered))
+	for _, name := range registered {
+		known[name] = true
+	}
+
+	ve := &ValidationError{}
+	for i := range d.Nodes {
+		n := &d.Nodes[i]
+		if n.Type != NodeAction {
+			continue
+		}
+		if !known[n.Activity] {
+			ve.addf("node %q calls activity %q, which is not registered", n.ID, n.Activity)
+		}
+		if n.Compensate != "" && !known[n.Compensate] {
+			ve.addf("node %q declares compensation %q, which is not registered",
+				n.ID, n.Compensate)
+		}
+	}
+	if len(ve.Problems) > 0 {
+		return ve
+	}
+	return nil
+}
+
 // reachableFrom returns every node reachable from id, excluding id itself.
 func reachableFrom(adj map[string][]string, id string) []string {
 	seen := make(map[string]bool)

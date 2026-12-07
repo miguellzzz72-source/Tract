@@ -79,11 +79,22 @@ func (r RetryPolicy) Normalized() RetryPolicy {
 	return r
 }
 
+// Position is the canvas coordinate of a node.
+//
+// The engine ignores it completely. It lives in the node document so the visual
+// editor can persist the layout in the same JSON the executor reads — one
+// document, no side table to keep in sync, no chance of a saved graph opening
+// as a pile of overlapping boxes.
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
 // Node is a single step in the graph.
 type Node struct {
-	ID     string   `json:"id"`
-	Type   NodeType `json:"type"`
-	Name   string   `json:"name,omitempty"`
+	ID   string   `json:"id"`
+	Type NodeType `json:"type"`
+	Name string   `json:"name,omitempty"`
 	// Activity is the registered activity name, required for action nodes.
 	Activity string `json:"activity,omitempty"`
 	// Compensate is the activity that undoes this node. A node without one is
@@ -97,6 +108,8 @@ type Node struct {
 	Retry RetryPolicy `json:"retry,omitempty"`
 	// Config is passed verbatim to the activity.
 	Config json.RawMessage `json:"config,omitempty"`
+	// Position is editor metadata; the executor never reads it.
+	Position *Position `json:"position,omitempty"`
 }
 
 // Edge connects two nodes. Condition is evaluated on the run context and
@@ -108,7 +121,19 @@ type Edge struct {
 	Label     string `json:"label,omitempty"`
 }
 
+// Definition status values.
+const (
+	StatusDraft    = "draft"
+	StatusActive   = "active"
+	StatusArchived = "archived"
+)
+
 // Definition is an immutable, versioned graph.
+//
+// Identity is the pair (ID, Version), not ID alone. A published version is
+// never edited: changing a flow means publishing the next version, so a run
+// recorded against version 3 keeps being explainable after version 4 exists.
+// The ID names the family; the version names the exact graph.
 type Definition struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -117,7 +142,40 @@ type Definition struct {
 	Nodes   []Node `json:"nodes"`
 	Edges   []Edge `json:"edges"`
 
+	CreatedAt time.Time `json:"created_at"`
+
 	byID map[string]*Node
+}
+
+// Clone returns a deep copy carrying a new version number, ready to be edited
+// as the next draft. The copy starts detached from the stored definition, so a
+// caller can mutate it without touching the version it was derived from.
+func (d *Definition) Clone(version int) *Definition {
+	out := &Definition{
+		ID:        d.ID,
+		Name:      d.Name,
+		Version:   version,
+		Status:    StatusDraft,
+		Nodes:     make([]Node, len(d.Nodes)),
+		Edges:     make([]Edge, len(d.Edges)),
+		CreatedAt: d.CreatedAt,
+	}
+	copy(out.Nodes, d.Nodes)
+	copy(out.Edges, d.Edges)
+	return out
+}
+
+// CloneGraph returns a copy of the graph with a fresh node index, preserving
+// identity and lifecycle fields. Used by the store to hand callers a value they
+// cannot use to mutate stored state.
+func (d *Definition) CloneGraph() *Definition {
+	out := *d
+	out.Nodes = make([]Node, len(d.Nodes))
+	out.Edges = make([]Edge, len(d.Edges))
+	copy(out.Nodes, d.Nodes)
+	copy(out.Edges, d.Edges)
+	out.byID = nil
+	return &out
 }
 
 // Index builds the lookup table. Safe to call repeatedly.
@@ -162,13 +220,52 @@ func (d *Definition) Outgoing(id string) []Edge {
 type Run struct {
 	ID           string
 	DefinitionID string
-	Status       RunStatus
-	Input        map[string]any
-	Context      map[string]any
-	CurrentNode  string
-	Error        string
-	CreatedAt    time.Time
-	FinishedAt   *time.Time
+	// DefinitionVersion is recorded so a run remains explainable after the
+	// definition is archived or a newer version is published. It is also part
+	// of the definition's identity: the executor loads (ID, Version), never
+	// "whatever is current".
+	DefinitionVersion int
+	Status            RunStatus
+	Input             map[string]any
+	Context           map[string]any
+	CurrentNode       string
+	Error             string
+	// WorkerID is the worker holding the lease. It is set by ClaimRun and is
+	// empty for runs created but not yet claimed; the executor uses it to know
+	// whether it owns the lease and must renew it.
+	WorkerID   string
+	CreatedAt  time.Time
+	FinishedAt *time.Time
+}
+
+// Clone returns a deep copy of the run.
+//
+// The memory store hands out clones rather than its own pointers. Without that,
+// a caller mutating the run it just read would change stored state without an
+// UpdateRun — so the guard that freezes a terminal run would hold against
+// Postgres and silently not hold in tests, which is the worst possible split.
+func (r *Run) Clone() *Run {
+	cp := *r
+	cp.Input = cloneAnyMap(r.Input)
+	cp.Context = cloneAnyMap(r.Context)
+	if r.FinishedAt != nil {
+		finished := *r.FinishedAt
+		cp.FinishedAt = &finished
+	}
+	return &cp
+}
+
+// cloneAnyMap copies a shallow map of arbitrary values. Nested structures are
+// shared, which is enough here: the engine only ever replaces top-level keys.
+func cloneAnyMap(in map[string]any) map[string]any {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 // Step is one attempt at one node. Steps are append-only.

@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/miguellzzz72-source/tract/internal/filter"
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/internal/filter"
 )
 
 // ParseFiltersFromContext parses query parameters into a QueryFilterSet using the filter package.

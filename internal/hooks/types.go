@@ -21,8 +21,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/hibiken/asynq"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 type HookType string

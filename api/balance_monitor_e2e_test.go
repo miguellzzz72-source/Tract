@@ -43,7 +43,7 @@ import (
 // would pick up.
 type monitorE2E struct {
 	router    *gin.Engine
-	tract      *tract.Tract
+	tract     *tract.Tract
 	cnf       *config.Configuration
 	inspector *asynq.Inspector
 	queue     string

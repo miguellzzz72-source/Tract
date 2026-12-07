@@ -22,13 +22,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
 	"github.com/miguellzzz72-source/tract/internal/request"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
 )
 
 func setupHookRouter(t *testing.T, isMaster bool) *gin.Engine {
@@ -40,7 +40,7 @@ func setupHookRouter(t *testing.T, isMaster bool) *gin.Engine {
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {

@@ -7,10 +7,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/internal/request"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/internal/request"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func TestCreateIdentity(t *testing.T) {

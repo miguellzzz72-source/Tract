@@ -25,15 +25,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brianvoe/gofakeit/v6"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/miguellzzz72-source/tract"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/request"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/brianvoe/gofakeit/v6"
-	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // createAppliedTransaction records a transaction synchronously (skip_queue)

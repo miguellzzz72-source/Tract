@@ -27,8 +27,8 @@ import (
 
 	"github.com/miguellzzz72-source/tract/internal/request"
 
-	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/brianvoe/gofakeit/v6"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
 
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/model"
@@ -73,7 +73,7 @@ func setupRouter() (*gin.Engine, *tract.Tract, error) {
 			NumberOfQueues:   1,
 		},
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
 	})
 	cnf, err := config.Fetch()
 	if err != nil {

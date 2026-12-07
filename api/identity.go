@@ -20,10 +20,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/gin-gonic/gin"
 	apimodel "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/gin-gonic/gin"
 )
 
 // CreateIdentity creates a new identity record in the system.

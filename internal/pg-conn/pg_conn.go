@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
 	_ "github.com/lib/pq" // Import the postgres driver
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 const (

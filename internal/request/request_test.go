@@ -22,8 +22,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/internal/request"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/internal/request"
 )
 
 func TestToJsonReq_Success(t *testing.T) {

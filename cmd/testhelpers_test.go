@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // realInfraConfig installs (via config.MockConfig) and returns a configuration

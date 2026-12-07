@@ -22,9 +22,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/search"
-	"github.com/gin-gonic/gin"
 )
 
 // ReindexRequest represents the request body for starting a reindex operation.

@@ -23,8 +23,8 @@ import (
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // CreateBalance creates a new balance record in the system.
