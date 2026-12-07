@@ -17,6 +17,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -78,69 +79,85 @@ func (a Api) reconService() *reconciliation.Service {
 
 // respondReconError maps domain errors to catalog codes.
 func (a Api) respondReconError(c *gin.Context, err error) {
+	if code, ok := reconCode(err); ok {
+		respondCode(c, code, err.Error(), nil)
+		return
+	}
+	respondError(c, err)
+}
+
+// reconCode resolves a reconciliation error to a catalog code.
+//
+// It is a function of its own rather than a switch that writes the response,
+// because one endpoint cannot use the writer: a failed matching pass answers
+// with the run alongside the error, and the caller still needs a stable code to
+// branch on instead of parsing a message.
+func reconCode(err error) (apierror.ErrorCode, bool) {
 	switch {
 	case errors.Is(err, reconciliation.ErrNoSource),
 		errors.Is(err, reconciliation.ErrNoIngest),
 		errors.Is(err, reconciliation.ErrNoRun),
 		errors.Is(err, reconciliation.ErrNoPair),
-		errors.Is(err, reconciliation.ErrNoException):
-		respondCode(c, apierror.ErrReconNotFound, err.Error(), nil)
-	case errors.Is(err, reconciliation.ErrExceptionClosed):
-		respondCode(c, apierror.ErrReconAlreadyReviewed, err.Error(), nil)
-	case errors.Is(err, reconciliation.ErrPairReviewed):
-		// The decision is signed; changing it silently would erase who approved
-		// what, which is the one thing this endpoint exists to prevent.
-		respondCode(c, apierror.ErrReconAlreadyReviewed, err.Error(), nil)
+		errors.Is(err, reconciliation.ErrNoException),
+		errors.Is(err, reconciliation.ErrNoAdjustment):
+		return apierror.ErrReconNotFound, true
+	case errors.Is(err, reconciliation.ErrExceptionClosed),
+		errors.Is(err, reconciliation.ErrPairReviewed),
+		errors.Is(err, reconciliation.ErrAdjustmentDecided):
+		// A decision is signed. Changing it silently would erase who approved
+		// what, which is the one thing these endpoints exist to prevent.
+		return apierror.ErrReconAlreadyReviewed, true
 	case errors.Is(err, reconciliation.ErrInvalidDecision):
-		respondCode(c, apierror.ErrReconInvalidDecision, err.Error(), nil)
+		return apierror.ErrReconInvalidDecision, true
 	case errors.Is(err, reconciliation.ErrTooManyRecords):
-		respondCode(c, apierror.ErrReconSelectionTooLarge, err.Error(), nil)
+		return apierror.ErrReconSelectionTooLarge, true
 	case errors.Is(err, reconciliation.ErrNoRule):
-		respondCode(c, apierror.ErrReconRuleNotFound, err.Error(), nil)
-	case errors.Is(err, reconciliation.ErrNoAdjustment):
-		respondCode(c, apierror.ErrReconNotFound, err.Error(), nil)
+		return apierror.ErrReconRuleNotFound, true
 	case errors.Is(err, reconciliation.ErrInvalidRule):
-		respondCode(c, apierror.ErrReconRuleInvalid, err.Error(), nil)
+		return apierror.ErrReconRuleInvalid, true
 	case errors.Is(err, reconciliation.ErrRuleAmbiguous):
 		// Several rules cover the finding, so which account money lands in is
 		// genuinely unknown. Guessing would produce a draft that looks approved.
-		respondCode(c, apierror.ErrReconRuleAmbiguous, err.Error(), nil)
+		return apierror.ErrReconRuleAmbiguous, true
 	case errors.Is(err, reconciliation.ErrRuleInactive),
 		errors.Is(err, reconciliation.ErrRuleMismatch),
 		errors.Is(err, reconciliation.ErrNotAdjustable),
 		errors.Is(err, reconciliation.ErrNothingToAdjust):
-		respondCode(c, apierror.ErrReconAdjustmentNotAllowed, err.Error(), nil)
+		return apierror.ErrReconAdjustmentNotAllowed, true
 	case errors.Is(err, reconciliation.ErrAdjustmentTooLarge):
-		respondCode(c, apierror.ErrReconAdjustmentTooLarge, err.Error(), nil)
+		return apierror.ErrReconAdjustmentTooLarge, true
 	case errors.Is(err, reconciliation.ErrAdjustmentExists):
-		respondCode(c, apierror.ErrReconAdjustmentExists, err.Error(), nil)
-	case errors.Is(err, reconciliation.ErrAdjustmentDecided):
-		respondCode(c, apierror.ErrReconAlreadyReviewed, err.Error(), nil)
+		return apierror.ErrReconAdjustmentExists, true
 	case errors.Is(err, reconciliation.ErrNotAuthorized):
-		respondCode(c, apierror.ErrReconNotAuthorized, err.Error(), nil)
+		return apierror.ErrReconNotAuthorized, true
 	case errors.Is(err, reconciliation.ErrNoClose):
 		// "This run has no close" is an answer, not a fault: an open run is the
 		// normal state of a run.
-		respondCode(c, apierror.ErrReconCloseNotFound, err.Error(), nil)
+		return apierror.ErrReconCloseNotFound, true
 	case errors.Is(err, reconciliation.ErrAlreadyClosed):
 		// The existing close is not overwritten, so the message carries its
 		// identifier: the caller wants to read the record, not to try again.
-		respondCode(c, apierror.ErrReconAlreadyClosed, err.Error(), nil)
+		return apierror.ErrReconAlreadyClosed, true
 	case errors.Is(err, reconciliation.ErrCloseBlocked):
 		// Something is still open. 409 rather than 422: the request was
 		// well-formed and the answer is "not yet", which may become "yes" once
 		// the named findings are dealt with.
-		respondCode(c, apierror.ErrReconCloseBlocked, err.Error(), nil)
+		return apierror.ErrReconCloseBlocked, true
 	case errors.Is(err, reconciliation.ErrCloseNeedsNote):
-		respondCode(c, apierror.ErrReconCloseNeedsNote, err.Error(), nil)
-	case errors.Is(err, reconciliation.ErrMissingActor):
-		// A decision without a name is a malformed request, not a server fault.
-		respondCode(c, apierror.ErrGenValidation, err.Error(), nil)
-	case errors.Is(err, reconciliation.ErrInvalidSource):
-		// A source definition is the caller's own input, so a rejected one is a
-		// validation failure. Reporting it as an upload failure would send an
-		// operator looking at a file that was never involved.
-		respondCode(c, apierror.ErrGenValidation, err.Error(), nil)
+		return apierror.ErrReconCloseNeedsNote, true
+	case errors.Is(err, reconciliation.ErrMissingActor),
+		errors.Is(err, reconciliation.ErrInvalidSource):
+		// A decision without a name, and a source definition that does not
+		// validate, are both the caller's own input. Reporting either as an
+		// upload failure would send an operator looking at a file that was
+		// never involved.
+		return apierror.ErrGenValidation, true
+	case errors.Is(err, reconciliation.ErrSourcePrecisionLocked):
+		return apierror.ErrReconSourcePrecisionLocked, true
+	case errors.Is(err, reconciliation.ErrPrecisionMismatch):
+		// The data itself is inconsistent, so no retry of the same request will
+		// help: somebody has to look at the source and its history.
+		return apierror.ErrReconPrecisionMismatch, true
 	case errors.Is(err, reconciliation.ErrInvalidFormat),
 		errors.Is(err, reconciliation.ErrEmptyValue),
 		errors.Is(err, reconciliation.ErrNotANumber),
@@ -149,10 +166,9 @@ func (a Api) respondReconError(c *gin.Context, err error) {
 		errors.Is(err, reconciliation.ErrAmountRange):
 		// A record we cannot parse is the caller's to fix. Reporting 500 for it
 		// sends an operator hunting for a server fault that does not exist.
-		respondCode(c, apierror.ErrReconUploadFailed, err.Error(), nil)
-	default:
-		respondError(c, err)
+		return apierror.ErrReconUploadFailed, true
 	}
+	return "", false
 }
 
 // --- sources ---------------------------------------------------------------
@@ -267,6 +283,26 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+
+	// Changing the precision re-scales nothing. Records already stored keep the
+	// minor units they were parsed into, so after the change the source would
+	// hold rows in two units and every later sum would add cents to thousandths.
+	// Refusing is cheaper than discovering it in a close.
+	if updated.Precision != existing.Precision {
+		recs, err := a.recon.RecordsBySource(ctx, id, 1, 0)
+		if err != nil {
+			a.respondReconError(c, err)
+			return
+		}
+		if len(recs) > 0 {
+			a.respondReconError(c, fmt.Errorf(
+				"%w: source %s already holds records at precision %d; "+
+					"create a new source instead of re-scaling the old one",
+				reconciliation.ErrSourcePrecisionLocked, id, existing.Precision))
+			return
+		}
+	}
+
 	if err := a.recon.UpdateSource(ctx, updated); err != nil {
 		a.respondReconError(c, err)
 		return

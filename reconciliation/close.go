@@ -1,18 +1,4 @@
-/*
-Copyright 2024 Tract Finance Authors.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
 
 package reconciliation
 
@@ -223,6 +209,22 @@ func ComputeClose(in CloseInput) (*Close, error) {
 	// statement − ledger is what the bank and the books disagree about. An
 	// approved adjustment moves the ledger, so the residual is the part nobody
 	// has dealt with: it must be zero, or explained.
+	//
+	// Everything summed below has to be in the same unit. A record's amount is
+	// minor units at its own precision, captured when it was parsed, so a source
+	// whose precision changed mid-history holds rows that are not comparable.
+	// Adding them would produce a total that looks like a total — the one error
+	// a signed record cannot carry.
+	recordPrecisions := make([]int, 0, len(in.Records))
+	recordIDs := make([]string, 0, len(in.Records))
+	for _, r := range in.Records {
+		recordPrecisions = append(recordPrecisions, r.Precision)
+		recordIDs = append(recordIDs, r.ID)
+	}
+	if err := checkPrecision("statement line", precision, recordPrecisions, recordIDs); err != nil {
+		return nil, err
+	}
+
 	statement := new(big.Int)
 	for _, r := range in.Records {
 		if r.Amount != nil {
