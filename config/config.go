@@ -62,6 +62,8 @@ var (
 		IndexQueue:                      "new:index",
 		InflightExpiryQueue:             "new:inflight-expiry",
 		InflightCommitQueue:             "new:inflight-commit",
+		ReconPullQueue:                  "new:recon-pull",
+		ReconPullSchedule:               "0 6 * * *",
 		NumberOfQueues:                  20,
 		EnableHotLane:                   false,
 		HotQueueName:                    "hot_transactions",
@@ -198,6 +200,16 @@ type QueueConfig struct {
 	IndexQueue                      string        `json:"index_queue"                        envconfig:"TRACT_QUEUE_INDEX"`
 	InflightExpiryQueue             string        `json:"inflight_expiry_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_EXPIRY"`
 	InflightCommitQueue             string        `json:"inflight_commit_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_COMMIT"`
+	// ReconPullQueue carries the scheduled pull of every provider connector.
+	ReconPullQueue string `json:"recon_pull_queue"            envconfig:"TRACT_QUEUE_RECON_PULL"`
+	// ReconPullSchedule is the cron for that pull, in the server's local time.
+	// Daily at 06:00 by default: after the providers have settled the previous
+	// day and before anyone opens the reconciliation screen.
+	//
+	// Five fields: minute hour day month weekday. Asynq rejects a six-field spec
+	// with "expected exactly 5 fields", and that failure is a startup crash, not a
+	// silent one — which is the right way round.
+	ReconPullSchedule string `json:"recon_pull_schedule"         envconfig:"TRACT_RECON_PULL_SCHEDULE"`
 	NumberOfQueues                  int           `json:"number_of_queues"                   envconfig:"TRACT_QUEUE_NUMBER_OF_QUEUES"`
 	EnableHotLane                   bool          `json:"enable_hot_lane"                    envconfig:"TRACT_QUEUE_ENABLE_HOT_LANE"`
 	HotQueueName                    string        `json:"hot_queue_name"                     envconfig:"TRACT_QUEUE_HOT_QUEUE_NAME"`
@@ -465,6 +477,16 @@ func (cnf *Configuration) setQueueDefaults() {
 	}
 	if cnf.Queue.IndexQueue == "" {
 		cnf.Queue.IndexQueue = defaultQueue.IndexQueue
+	}
+	// The reconciliation pull queue and its cron. Both need an explicit default
+	// here: this function applies defaults field by field, so a new field added to
+	// defaultQueue alone would stay empty and the scheduler would silently
+	// disable itself.
+	if cnf.Queue.ReconPullQueue == "" {
+		cnf.Queue.ReconPullQueue = defaultQueue.ReconPullQueue
+	}
+	if cnf.Queue.ReconPullSchedule == "" {
+		cnf.Queue.ReconPullSchedule = defaultQueue.ReconPullSchedule
 	}
 	if cnf.Queue.InflightExpiryQueue == "" {
 		cnf.Queue.InflightExpiryQueue = defaultQueue.InflightExpiryQueue

@@ -19,8 +19,11 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/tractfinance/tract"
+	"github.com/tractfinance/tract/api"
 	"github.com/tractfinance/tract/api/middleware"
 	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/database"
+	"github.com/tractfinance/tract/reconciliation"
 	"github.com/tractfinance/tract/internal/hotpairs"
 	"github.com/tractfinance/tract/internal/metrics"
 	redis_db "github.com/tractfinance/tract/internal/redis-db"
@@ -410,6 +413,40 @@ func workerRedisConnOpt(conf *config.Configuration) (redis_db.ConnOpt, error) {
 	return connOpt, nil
 }
 
+// startReconPullScheduler enqueues the reconciliation pull on a cron.
+//
+// A Scheduler and not a ticker: the schedule survives a restart, and two worker
+// processes do not each run their own copy of it. The task lands on a queue like
+// any other, so it inherits Asynq's retry and visibility instead of being a
+// goroutine nobody can inspect.
+func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, error) {
+	spec := strings.TrimSpace(conf.Queue.ReconPullSchedule)
+	if spec == "" {
+		logrus.Info("reconciliation pull schedule is empty; scheduled pulls disabled")
+		return nil, nil
+	}
+	queue := strings.TrimSpace(conf.Queue.ReconPullQueue)
+	if queue == "" {
+		return nil, fmt.Errorf("reconciliation pull queue is not configured")
+	}
+
+	connOpt, err := workerRedisConnOpt(conf)
+	if err != nil {
+		return nil, err
+	}
+
+	scheduler := asynq.NewScheduler(connOpt, &asynq.SchedulerOpts{
+		LogLevel: asynq.InfoLevel,
+	})
+	if _, err := scheduler.Register(spec, asynq.NewTask(queue, nil)); err != nil {
+		// A malformed cron is a configuration error and must fail at start-up.
+		// Discovering it at 06:00 tomorrow, as silence, is the alternative.
+		return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
+			"(expected five fields: minute hour day month weekday): %w", spec, err)
+	}
+	return scheduler, nil
+}
+
 func initializeWebhookWorkerServer(conf *config.Configuration, queues map[string]int) (*asynq.Server, error) {
 	connOpt, err := workerRedisConnOpt(conf)
 	if err != nil {
@@ -489,6 +526,46 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc("new:hook_execution", b.tract.Hooks.ProcessHookTask)
 	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
 	mux.HandleFunc("new:index:batch", b.indexBatchData)
+	mux.HandleFunc(cfg.Queue.ReconPullQueue, b.pullReconciliation)
+}
+
+// pullReconciliation pulls every provider connector and matches what arrived.
+//
+// The work itself lives in the reconciliation package, which is where it can be
+// tested without Redis. This handler exists to give it a durable, retryable home:
+// a scheduled pull that only lived in a ticker would be lost on every deploy, and
+// a deploy at 06:00 would mean a day with no reconciliation.
+//
+// It returns nil even when individual sources fail. The report names them, and
+// retrying the whole task because one client's token expired would re-pull the
+// healthy sources over and over — the failure is a fact to surface, not a reason
+// to repeat the work.
+func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) error {
+	ds, err := database.GetDBConnection(b.cnf)
+	if err != nil || ds == nil {
+		// Without a database there is nothing to pull into. Returning the error
+		// lets Asynq retry, which is right: the connection may come back.
+		return fmt.Errorf("reconciliation pull: no database: %w", err)
+	}
+
+	svc := &reconciliation.Service{Store: reconciliation.NewPostgresStore(ds.Conn)}
+	report, err := svc.PullAll(ctx, api.LedgerCandidates{Ledger: b.tract})
+	if err != nil {
+		return fmt.Errorf("reconciliation pull: %w", err)
+	}
+
+	if report.Empty() {
+		logrus.Debug("reconciliation pull: " + report.Summary())
+		return nil
+	}
+	if len(report.Failed) > 0 {
+		// A warning, not an error: the sources that worked did work, and the
+		// ones that did not are named.
+		logrus.Warn("reconciliation pull: " + report.Summary())
+		return nil
+	}
+	logrus.Info("reconciliation pull: " + report.Summary())
+	return nil
 }
 
 // workerCommands defines the "workers" command to start worker processes.
@@ -557,6 +634,17 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 		return fmt.Errorf("could not start webhook worker server: %w", err)
 	}
 
+	reconScheduler, err := startReconPullScheduler(conf)
+	if err != nil {
+		return fmt.Errorf("could not start reconciliation scheduler: %w", err)
+	}
+	if reconScheduler != nil {
+		if err := reconScheduler.Start(); err != nil {
+			return fmt.Errorf("could not start reconciliation scheduler: %w", err)
+		}
+		logrus.Infof("Reconciliation pull scheduled: %s", conf.Queue.ReconPullSchedule)
+	}
+
 	recoveryProcessor := tract.NewQueuedTransactionRecoveryProcessor(b.tract)
 	recoveryProcessor.Start(ctx)
 
@@ -568,6 +656,10 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 	logrus.Info("Shutdown signal received. Shutting down...")
 
 	recoveryProcessor.Stop()
+
+	if reconScheduler != nil {
+		reconScheduler.Shutdown()
+	}
 
 	if monitoringSrv != nil {
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
