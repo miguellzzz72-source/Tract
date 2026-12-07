@@ -230,6 +230,29 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			// Reconciliation reads and writes the same database for the same
 			// reason: an external record and the journal entry it is matched
 			// against must never drift apart across two stores.
+			//
+			// The sealing key is resolved before the store is used. Without one,
+			// provider tokens are stored in plaintext and the process says so —
+			// refusing to start would break every deployment that upgrades
+			// without reading the changelog.
+			sealingKey := cfg.ReconSecretKey
+			if sealingKey == "" {
+				// Falling back to the tokenization secret keeps existing
+				// deployments working. It is a weaker arrangement (rotating that
+				// key invalidates stored credentials too) and it is logged so
+				// nobody discovers it during an incident.
+				sealingKey = cfg.TokenizationSecret
+				if sealingKey != "" {
+					logrus.Info("reconciliation: sealing provider credentials with TRACT_TOKENIZATION_SECRET; " +
+						"set TRACT_RECON_SECRET_KEY to use a dedicated key")
+				}
+			}
+			if warning, cerr := reconciliation.ConfigureSecrets(sealingKey); cerr != nil {
+				logrus.WithError(cerr).Warn("reconciliation: credential sealing unavailable")
+			} else if warning != "" {
+				logrus.Warn("reconciliation: " + warning)
+			}
+
 			apiInstance = apiInstance.WithReconciliation(
 				reconciliation.NewPostgresStore(ds.Conn),
 			).WithReconciliationLedger(

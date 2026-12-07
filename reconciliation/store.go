@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -166,6 +167,15 @@ func (m *MemoryStore) SaveSource(_ context.Context, s *Source) error {
 	s.UpdatedAt = time.Now()
 
 	cp := *s
+	// Sealed into the copy for the same reason the Postgres store does it: the
+	// caller keeps plaintext, the stored row does not. The memory store has to
+	// behave like the durable one or the tests prove nothing about production.
+	headers, err := sealHeaders(cp.Config.Headers)
+	if err != nil {
+		return err
+	}
+	cp.Config.Headers = headers
+
 	if _, exists := m.sources[s.ID]; !exists {
 		m.order = append(m.order, s.ID)
 	}
@@ -182,6 +192,11 @@ func (m *MemoryStore) Source(_ context.Context, id string) (*Source, error) {
 		return nil, ErrNoSource
 	}
 	cp := *s
+	headers, err := openHeaders(cp.Config.Headers)
+	if err != nil {
+		return nil, fmt.Errorf("open credentials of source %s: %w", id, err)
+	}
+	cp.Config.Headers = headers
 	return &cp, nil
 }
 
@@ -196,6 +211,11 @@ func (m *MemoryStore) Sources(_ context.Context, activeOnly bool, limit, offset 
 			continue
 		}
 		cp := *s
+		headers, err := openHeaders(cp.Config.Headers)
+		if err != nil {
+			return nil, fmt.Errorf("open credentials of source %s: %w", id, err)
+		}
+		cp.Config.Headers = headers
 		out = append(out, &cp)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })

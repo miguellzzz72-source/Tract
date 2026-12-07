@@ -230,6 +230,10 @@ type Configuration struct {
 	TypeSense               TypeSenseConfig               `json:"typesense"`
 	TypeSenseKey            string                        `json:"type_sense_key"            envconfig:"TRACT_TYPESENSE_KEY"`
 	TokenizationSecret      string                        `json:"tokenization_secret"       envconfig:"TRACT_TOKENIZATION_SECRET"`
+	// ReconSecretKey seals provider credentials at rest. It is separate from
+	// TokenizationSecret on purpose: rotating one must not break the other, and
+	// a deployment that never tokenises anything still needs this.
+	ReconSecretKey          string                        `json:"recon_secret_key"          envconfig:"TRACT_RECON_SECRET_KEY"`
 	AccountNumberGeneration AccountNumberGenerationConfig `json:"account_number_generation"`
 	Notification            Notification                  `json:"notification"`
 	RateLimit               RateLimitConfig               `json:"rate_limit"`

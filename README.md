@@ -345,7 +345,13 @@ A provider connector's bearer token lives in the source's `headers`, and those h
 
 The other half is what keeps redaction from becoming data loss. A client that reads a source, edits its name and sends the object back is sending the mask, not a new secret. A masked value means **unchanged**, and the stored credential is kept; a real value replaces it, so rotating an expired or leaked token still works. The mask a response emits and the mask an update recognises are the same constant, so a read-modify-write round trip cannot quietly write `********` into a credential that then fails at pull time.
 
-This closes the exposure over HTTP. The value is still stored in plaintext in `reconciliation_sources.config`; encrypting it at rest needs a key-management decision and is the next step.
+This closes the exposure over HTTP. The value is also **sealed at rest**: header values are encrypted with AES-256-GCM and stored as `enc:v1:<base64>`, so a database dump, a backup or a read replica does not contain a usable token.
+
+The key comes from `TRACT_RECON_SECRET_KEY`. Without it the key is derived from `TRACT_TOKENIZATION_SECRET`, and without that nothing is sealed and the process logs a warning — degrading rather than refusing, because an Apache-2.0 ledger that stops accepting writes after an upgrade would be a worse failure than a plaintext token in a database the operator already controls.
+
+The format is self-describing on purpose. A value without the `enc:v1:` prefix is read as plaintext, so rows written before sealing existed keep working and are sealed on their next write — no data migration, which is just as well because the key lives in the process and not in the database.
+
+A sealed value read by a process with no key is an **error**, not a pass-through. Returning the sealed text would send `enc:v1:...` to the provider as a bearer token, and the resulting 401 would point at the provider instead of at the configuration.
 
 ### Matching explains itself
 
