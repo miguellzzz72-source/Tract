@@ -279,6 +279,11 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 
 	updated := req.ToSource()
 	updated.ID = existing.ID
+	// A caller that read the source, changed its name and sent the whole object
+	// back is sending masked headers, not new ones. Treating the mask as a value
+	// would overwrite the credential with "********" and the next pull would fail
+	// with a token that looks configured.
+	updated.Config = updated.Config.MergeSecrets(existing.Config)
 	if err := updated.Validate(); err != nil {
 		a.respondReconError(c, err)
 		return

@@ -339,6 +339,14 @@ A statement with 4000 rows and three unparseable ones is a normal month. The 399
 
 An `http` source must declare `allowed_hosts`, and `guardURL` additionally refuses any URL that resolves to a loopback, private, link-local, or unspecified address, and any scheme other than http/https. A reconciliation source that can read `127.0.0.1` is a data breach wearing a connector's clothes.
 
+### A source's credential is never returned
+
+A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.
+
+The other half is what keeps redaction from becoming data loss. A client that reads a source, edits its name and sends the object back is sending the mask, not a new secret. A masked value means **unchanged**, and the stored credential is kept; a real value replaces it, so rotating an expired or leaked token still works. The mask a response emits and the mask an update recognises are the same constant, so a read-modify-write round trip cannot quietly write `********` into a credential that then fails at pull time.
+
+This closes the exposure over HTTP. The value is still stored in plaintext in `reconciliation_sources.config`; encrypting it at rest needs a key-management decision and is the next step.
+
 ### Matching explains itself
 
 `POST /reconciliation/sources/:id/match` runs one pass over the source's records and stores a **run** with every pair it proposes. Each pair carries the evidence that produced it:

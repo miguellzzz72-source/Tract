@@ -51,12 +51,17 @@ type SourceResponse struct {
 }
 
 // NewSourceResponse converts a source for output.
+//
+// The configuration is redacted before it leaves the process. A source's headers
+// routinely hold a provider's bearer token, and this response used to carry them
+// verbatim: a credential in the body of a GET. The header names survive so an
+// operator can see that one is configured; the values become a mask.
 func NewSourceResponse(s *reconciliation.Source) SourceResponse {
 	return SourceResponse{
 		SourceID:  s.ID,
 		Name:      s.Name,
 		Kind:      s.Kind,
-		Config:    s.Config,
+		Config:    s.Config.Redacted(),
 		Currency:  s.Currency,
 		Precision: s.Precision,
 		Active:    s.Active,
