@@ -169,8 +169,11 @@ Authentication uses the `X-Tract-Key` header. The master key is `server.secret_k
 ```
 tract start                 start the HTTP API
 tract workers               start the async worker + monitoring server
-tract migrate up|down       apply or roll back migrations (41 total)
+tract migrate up|down       apply or roll back migrations (51 total)
 tract verify-chain          replay and verify the transaction hash chain
+tract workflow run <file>   execute a definition once and print its journal
+tract workflow worker       claim and execute pending runs
+tract workflow validate <f> validate a definition offline (no database)
 ```
 
 `verify-chain` is the audit tool. It walks the sealed chain and reports the first divergence:
@@ -198,9 +201,293 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
                truth)         keyed by source balance)
 ```
 
-- 70 REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, and monitors.
-- 41 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
+- 122 REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, monitors, and workflows.
+- 51 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
 - Observability is optional: OpenTelemetry traces, Prometheus metrics, and a Jaeger endpoint, all off unless configured.
+
+A durable workflow engine (`workflow/`, CLI `tract workflow`) runs on top of the ledger. See the design document below for the rationale and the build order.
+
+---
+
+## Workflows
+
+A workflow is a graph stored as data, executed by a worker, and journaled step by step. It is the layer that turns a ledger into an operations platform: money movement that survives a crash, retries, and human intervention, with an audit trail.
+
+### The lifecycle
+
+```
+POST /workflows                 define, always as version 1 draft
+PUT  /workflows/:id             edit a draft (?version=, latest by default)
+POST /workflows/:id/versions    open version N+1 (copies the graph)
+POST /workflows/:id/publish     draft -> active, and only then it can run
+POST /workflows/:id/archive     active -> archived, still readable by old runs
+```
+
+A published version is immutable. Changing a flow that already moved money means publishing the next version — the run that executed version 3 keeps pointing at version 3, so its journal never describes a graph that no longer exists.
+
+Two consequences worth knowing before you build on this:
+
+- **A run with no `?version=` executes the newest _active_ version**, not the newest version. Opening the editor creates a draft; if "newest" meant "newest version", merely starting to edit a workflow would take it out of service for every caller that omits the version.
+- **`?status=active` reports the live version of each workflow**, even while a newer draft exists. The filter selects which version represents the workflow instead of discarding the workflow, so a live flow never disappears from an operational listing because someone opened the editor.
+
+Cancellation stops the *next* node — the executor re-reads the run between nodes — and it is refused while a run is compensating, because interrupting a reversal halfway leaves money moved with no counterpart.
+
+### Running it
+
+```bash
+curl -s -X POST http://127.0.0.1:5001/workflows \
+  -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
+  -d '{
+    "name": "marketplace_payment",
+    "nodes": [
+      {"id":"start","type":"trigger"},
+      {"id":"settle","type":"action","activity":"ledger.transfer","compensate":"ledger.refund",
+       "config":{"source":"@buyer","destinations":[
+         {"identifier":"@seller","distribution":"85%"},
+         {"identifier":"@platform","distribution":"15%"}]}}
+    ],
+    "edges": [{"from":"start","to":"settle"}]
+  }'
+# -> 201 {"workflow_id":"wfd_...","version":1,"status":"draft"}
+
+curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/publish -H "X-Tract-Key: $TRACT_KEY"
+
+curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/runs \
+  -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
+  -d '{"input":{"amount":1000,"precision":100,"currency":"BRL"},"execute":"inline"}'
+# -> 201 {"run_id":"wfr_...","status":"completed"}
+```
+
+`execute` is `inline` (run inside the request, useful in development) or `async` (default: the API records intent with `202`, a worker claims it). Either way the run takes a lease first, so a worker cannot race the request.
+
+Inspect what happened — the journal is one row per attempt, append-only:
+
+```bash
+curl -s http://127.0.0.1:5001/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_KEY"
+```
+
+| Route | Purpose |
+|---|---|
+| `GET /workflows` | one version per workflow; `?status=` picks which one represents it |
+| `GET /workflows/:id` | one version (`?version=`), latest by default |
+| `GET /workflows/:id/versions` | version history, newest first |
+| `GET /workflow-runs` | runs, filterable by `workflow_id` and `status` |
+| `GET /workflow-runs/:id` | run state and context |
+| `GET /workflow-runs/:id/steps` | the journal |
+| `POST /workflow-runs/:id/cancel` | stop future nodes (does not undo; that is compensation) |
+| `POST /workflow-runs/:id/resume` | drop a stale lease so a worker picks it up now |
+| `POST /workflows/validate` | analyse a graph without persisting it |
+| `GET /workflow-activities` | the activities a definition may call |
+
+### Why it cannot double-post
+
+`idempotency_key = run_id:node_id`, with **no attempt number**. A retry after a crash reuses the same key, the ledger rejects the duplicate with `409 TXN_DUPLICATE_REFERENCE`, and the executor treats that as success. The journal records every attempt; the ledger allows exactly one posting. The workflow layer never needs to solve exactly-once — it inherits it.
+
+### Visual editor
+
+`web/` is a React + React Flow editor served at `/studio`:
+
+```bash
+cd web && npm install && npm run build     # outputs web/dist
+tract start                                # -> http://127.0.0.1:5001/studio/
+```
+
+It edits the same JSON the API stores, validates against the server on every change (no duplicated rule set in JavaScript), and shows the journal of any run. If the build output is somewhere else, point `TRACT_STUDIO_DIR` at it.
+
+---
+
+## Reconciliation
+
+A reconciliation module (`reconciliation/`, routes under `/reconciliation/sources` and `/reconciliation/ingests`) ingests external transaction data — bank statements, PSP exports, provider webhooks — into one normalized shape. It is additive: every route that existed before is untouched, and a client that integrates with today's Tract keeps working exactly as it does.
+
+Three ways in, one normalization:
+
+| Kind | Who initiates | Route |
+|---|---|---|
+| `file` | an operator uploads CSV or JSON | `POST /reconciliation/sources/:id/upload` |
+| `http` | Tract pulls from the provider | `POST /reconciliation/sources/:id/pull` |
+| `push` | the provider posts to us | `POST /reconciliation/sources/:id/records` |
+
+### Money never touches a float
+
+A record's amount is stored as `amount_minor BIGINT` plus an explicit `precision` (a power of ten). It crosses the API boundary as **two strings** — `"amount":"1234.56"` and `"amount_minor":"123456"` — never as a JSON number, because a client that parses numbers into a float would round the one field where rounding silently changes the answer. `shopspring/decimal` appears only at the parse boundary; everything downstream is `big.Int`.
+
+An amount with more decimals than the precision allows is rejected, not rounded. A comma in an undeclared locale is rejected, not guessed — `"1,500"` is 1500 in one convention and 1.5 in another, and a factor-of-a-thousand error is exactly the kind that survives review.
+
+### Presentation noise is not an error
+
+Real exports carry characters that mean nothing numerically but break naive parsers. All of these parse correctly:
+
+| Input | Read as | Why it shows up |
+|---|---|---|
+| `−0,10` (U+2212) | `-0.10` | Excel substitutes the typographic minus on paste |
+| `(450,00)` | `-450.00` | accounting convention for negatives |
+| `1 234,56` / `1 234,56` (NBSP) | `1234.56` | pt-BR groups thousands with a space |
+| `R$ 1.234,56` | `1234.56` | banks prefix the currency |
+
+The sign is never guessed: `(-1,00)` and `--1` are rejected as ambiguous rather than read as positive or negative.
+
+### Idempotency
+
+`UNIQUE (source_id, external_id)` plus `INSERT … ON CONFLICT DO NOTHING`. Uploading the same statement twice stores nothing the second time and reports the duplicates as `skipped_count` instead of hiding them. When the provider supplies no id, one is derived from `reference|amount|occurred_at|description` (SHA-256), so re-uploading is still a no-op.
+
+### Partial ingests are the normal case
+
+A statement with 4000 rows and three unparseable ones is a normal month. The 3997 are stored, the three are reported in `ingest.error`, and the ingest is `completed`. Only an ingest that stored **nothing** is `failed` — and it is still addressable at `GET /reconciliation/ingests/:id` afterwards, so the reason survives the request that caused it.
+
+### The pull connector is SSRF-guarded
+
+An `http` source must declare `allowed_hosts`, and `guardURL` additionally refuses any URL that resolves to a loopback, private, link-local, or unspecified address, and any scheme other than http/https. A reconciliation source that can read `127.0.0.1` is a data breach wearing a connector's clothes.
+
+### Matching explains itself
+
+`POST /reconciliation/sources/:id/match` runs one pass over the source's records and stores a **run** with every pair it proposes. Each pair carries the evidence that produced it:
+
+```json
+{
+  "external_id": "EXT-A-1796661154",
+  "internal_ids": ["txn_e2a8c52a-…"],
+  "score": 98,
+  "status": "matched",
+  "amount_diff": "0.00",
+  "signals": [
+    {"name": "amount",      "points": 60, "detail": "amount 100.00 matches exactly"},
+    {"name": "reference",   "points": 20, "detail": "reference \"RECON-A-1796661154\" matches"},
+    {"name": "date",        "points": 13, "detail": "16h apart"},
+    {"name": "description", "points":  5, "detail": "shares alfa, cliente"}
+  ]
+}
+```
+
+The score is the sum of its signals, always. A pair that says `matched` and nothing else forces an operator to re-derive the reasoning by hand, which is the manual work the product exists to remove.
+
+| Signal | Max | Fires when |
+|---|---|---|
+| amount | 60 | exact, or scaled down to 50 inside the declared tolerance (a fee) |
+| reference | 20 | the document reference matches; 12 when one contains the other, because banks truncate |
+| date | 15 | linear decay across the window |
+| description | 5 | shared words, ignoring the ones every row has ("pix", "tarifa", "ted") |
+| group | −5 per extra member | a sum is easier to hit by coincidence the more terms it has |
+
+Three statuses come out of a pass, and they mean different things:
+
+- **`matched`** — score ≥ 85 and no rival came within a point. No human needed.
+- **`review`** — score ≥ 60 but below 85. A human should look.
+- **`ambiguous`** — another *free* candidate scored within one point. The matcher is saying it cannot tell these apart, which is more useful than picking one and looking certain.
+
+A run stores **one row per record it saw**, including the ones it could not explain: an unmatched record is stored with an empty `internal_ids` and no signals, so `GET /runs/:id/pairs?status=unmatched` answers *which line* is open, not just how many. A count tells an operator the size of the problem; the row tells them what to look at.
+
+A ledger transaction is consumed **once**. The pre-existing engine takes the first internal transaction that satisfies the rules and never marks it used, so two external rows can pair with the same ledger entry and both report matched. That is how a reconciliation closes clean on books that do not balance.
+
+The assignment is a **global greedy pass**: every pair is scored first, then the strongest pair anywhere claims both sides. Scoring record by record and consuming as you go would make the outcome depend on arrival order, and a close has to be reproducible months later. Ties break on amount difference, then time distance, then ids, so two runs over the same data produce the same pairs.
+
+### Grouping: one settlement, many captures
+
+With `allow_groups`, a record that no single transaction explains is matched against a **sum**. A provider pays out one settled amount that nets several captures; storing that as N separate pairs would lose the fact that they are one explanation. The search prefers the smallest group, because two rows summing to the target is far less likely to be a coincidence than four, and it is bounded by a node budget so a pathological statement cannot hang the pass.
+
+### A pair is a proposal, never a posting
+
+Nothing in the matching path touches the ledger. `POST /reconciliation/pairs/:id/review` records a human decision — `confirmed` or `rejected` — together with a **required** reviewer name, because an approval that does not say who gave it is not an audit trail. A pair that already carries a decision refuses a second one with `409 RECON_ALREADY_REVIEWED`; the guard lives in the `WHERE` clause so two reviewers clicking at once cannot both succeed.
+
+### Precision is part of the contract
+
+Tract stores `precise_amount` as `amount × precision`, while a record's amount is minor units at the source's precision. The two are **not** the same scale, and comparing them directly is a silent factor-of-a-hundred error — a 100.00 statement line would never match its own ledger entry and would happily match a 1.00 one instead. `NormalizeMinor` converts explicitly and refuses to round: an amount that cannot be represented at the target precision is skipped rather than approximated.
+
+### Exceptions are findings, not counts
+
+A run that explains 98% of a statement has still left 2% a human must decide about, and the value is in saying precisely what is wrong with each of those 2%. Every exception carries a kind, a severity and a sentence naming the numbers:
+
+| Kind | Severity | What it means |
+|---|---|---|
+| `missing_in_ledger` | high | the bank says money moved and the books never heard about it |
+| `orphan_in_ledger` | high | the books claim money moved and the statement does not mention it |
+| `ambiguous_match` | medium | more than one ledger transaction explains the line equally well |
+| `amount_mismatch` | medium | the pair is accepted but the amounts differ — usually a fee somebody must book |
+| `date_mismatch` | low | the pair is more than two days apart — usually a late settlement, sometimes a coincidence |
+
+```
+statement line "DOC-7" of 999.00 on 2026-12-07 has no ledger transaction inside the matching window
+```
+
+`GET /runs/:id/exceptions/summary` gives the open counts by severity for a panel; `?kind=` and `?status=` filter the list. Closing a finding requires a **stated resolution and a named reviewer**, and a closed finding refuses a second decision with `409`. `resolution` is enforced by a database constraint, so no code path can leave a half-closed finding behind — "resolved" with no explanation is indistinguishable from "ignored without looking", and this row is what an auditor reads months later.
+
+Orphans are restricted to the statement's **own** period, widened to whole days. The candidate pool is deliberately padded by the matching window, and treating everything unconsumed as a finding would report next week's transaction as a problem — but the period has to be whole days, because date-only lines parse to midnight and a raw min/max would make a same-day reconciliation cover exactly one instant, hiding every transaction posted later that same day.
+
+Dates in explanations are rendered in **UTC**. Date-only statement lines are stored at UTC midnight, and formatting them in a local zone moves every one of them a day backwards west of Greenwich — a row dated 07/12 reported as 06/12 is the kind of off-by-one that makes an operator stop trusting the whole report.
+
+### Resolution prepares an entry; it never posts one
+
+A finding says what is wrong. An adjustment draft says what to do about it, in the only form that can be posted: **two lines that sum to zero**, dated to the day the money moved, with a named approver attached. This module prepares that entry and stops there. It never writes to the ledger.
+
+That boundary is the design. A reconciler that posts by itself is a program deciding, unattended, that the books were wrong and its own arithmetic was right — which is how most reconciliation incidents start. Three things stand between a draft and money:
+
+| Gate | What it enforces |
+|---|---|
+| An explicit rule | both accounts, the ceiling and the approvers are named by the client, never inferred. No rule, no draft (`404 RECON_RULE_NOT_FOUND`) |
+| A ceiling | `max_amount` per entry. A rule that can move any amount can empty an account after one bad parse (`422 RECON_ADJUSTMENT_TOO_LARGE`) |
+| A named approver from the rule's own list | approval is authorised by the rule and re-checked when it happens, so a revoked permission cannot outlive its revocation (`403 RECON_NOT_AUTHORIZED`) |
+
+Only money differences are bookable. `ambiguous_match` and `date_mismatch` are questions about *which* transaction this is, and an entry would answer a different question while leaving the real one open — they are refused with `409`, and a rule cannot even be created for them.
+
+The direction of the correction is derived, not configured, and `ledger_account` is always the account the statement's own money lands in:
+
+| Finding | The entry |
+|---|---|
+| `missing_in_ledger` | the statement's signed amount, so a 999.00 deposit debits the bank and credits the counterparty |
+| `amount_mismatch` | the difference: 248.00 against a 250.00 ledger credits the bank 2.00 and debits the fee |
+| `orphan_in_ledger` | the negation, reversing an entry the bank never showed |
+
+Two invariants are enforced twice, in code and in the schema, because both are about money moving twice: an entry must balance, and a finding may have **at most one draft that is not rejected** (a partial unique index). A rejection is history, not a lock — it frees the finding for a better draft, and the reason stays attached to it.
+
+An approved draft is still not a posting. Turning it into a journal entry is a separate, deliberate act by a separate caller.
+
+### A close is a signed snapshot, not a recomputation
+
+A close is the moment a reconciliation stops being a working document and becomes a record. It is one immutable row per run: the numbers as they stood, the findings that were still open when somebody signed, and who signed.
+
+Two properties make it worth having rather than recomputing later:
+
+- **It cannot lie.** Every number is copied from the run at the instant of the close and frozen there. A month later the ledger has moved and the pairs have aged; recomputing answers "what would this look like today", which is not the question an auditor asks.
+- **It cannot be signed over an open question.** A close refuses while a high-severity finding is unexplained or a pair nobody judged is still waiting, and it names exactly which ones. "Closed" with a 999.00 line nobody looked at is worse than "not closed".
+
+And it states the arithmetic it accepted:
+
+| Number | What it is |
+|---|---|
+| `statement_total` | every statement line, summed |
+| `ledger_total` | the ledger side of every accepted pair, summed |
+| `difference` | statement − ledger: what the bank and the books disagree about |
+| `adjustment_total` | approved corrections, summed by their ledger side |
+| `residual` | `difference − adjustment_total`: the part nobody explained |
+
+A non-zero residual is allowed — provided it arrives with a sentence saying why (`422 RECON_CLOSE_NEEDS_NOTE`, and the refusal already states the amount and all three inputs). Zero may be silent. That is the difference between a formality and a reconciliation: the number sits on the record, in front of whoever signed.
+
+One run has one close, enforced by a unique index on `run_id`. A second signature loses on the index rather than overwriting the first, and the `409` names the close that already exists so the caller can read the record instead of retrying. `residual = difference − adjustment_total` is a **database constraint**, not a convention in code: a snapshot whose numbers do not follow from each other is refused. The period is a `DATE`, because a period that shifts by a day depending on the reader's timezone is a different period. The five amounts are `NUMERIC`, not `BIGINT`, because they are sums — no single amount overflows `int64`, a sum of them can.
+
+```bash
+curl -X POST localhost:5001/reconciliation/runs/$RUN/close \
+  -H "X-Tract-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"closed_by": "ana@finance"}'
+
+curl localhost:5001/reconciliation/runs/$RUN/close   -H "X-Tract-Key: $KEY"
+curl localhost:5001/reconciliation/closes            -H "X-Tract-Key: $KEY"
+curl localhost:5001/reconciliation/closes/$CLOSE_ID  -H "X-Tract-Key: $KEY"
+```
+
+### Known limitation: matching is scoped by currency and time, not by ledger
+
+A pass loads every transaction in the source's currency inside the window, across all ledgers. For a deployment with several ledgers in the same currency that is too wide, and it is the next thing to fix in this module. It is called out here rather than hidden because it changes what a match *means*.
+
+---
+
+## Project documents
+
+These are written in Portuguese. They are working documents, not vendored dependencies:
+
+- [ROADMAP-EXPANSAO-DIFERENCIAL.md](ROADMAP-EXPANSAO-DIFERENCIAL.md) — expansion roadmap, competitive positioning, and how the four product layers turn into revenue.
+- [TRABALHO-ARQUITETURA.md](TRABALHO-ARQUITETURA.md) — architecture decisions for the workflow engine, DSL, connectivity, and AI layers.
+- [COMO-RODAR-TRACT.md](COMO-RODAR-TRACT.md) — local run guide, including the Windows-specific pitfalls.
+- [relatorio-tract.html](relatorio-tract.html) — technical and economic due diligence snapshot (06/12/2026).
 
 ---
 
@@ -210,7 +497,21 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
 go test ./...
 ```
 
-Tests use `miniredis` and `sqlmock`, so no external services or Docker are required.
+Most tests use `miniredis` and `sqlmock`. Some packages — `api`, `database`, the root package, `internal/search`, `internal/cache`, `internal/lock` — connect to real Postgres, Redis and Typesense. That is why CI starts all three; running the full suite without them produces failures that say nothing about the code.
+
+Those packages assume a passwordless local Postgres by default. To run them against a normal instance, point `TRACT_TEST_POSTGRES_DSN` at it — the `api`, `api/middleware` and `workflow` suites all honour it:
+
+```bash
+TRACT_TEST_POSTGRES_DSN="postgres://postgres:secret@127.0.0.1:5432/tract?sslmode=disable" \
+  go test ./api/ ./api/middleware/ ./workflow/
+```
+
+The workflow engine has an opt-in suite that runs against a real database and proves crash recovery (a worker dies after posting, another claims the run and resumes without posting twice):
+
+```bash
+TRACT_TEST_POSTGRES_DSN="postgres://user:pass@127.0.0.1:5432/tract?sslmode=disable" \
+  go test -run TestIntegration ./workflow/
+```
 
 On a machine with limited memory, build and test with reduced parallelism — the Go compiler otherwise exhausts the Windows commit limit:
 
@@ -231,7 +532,9 @@ go build -buildvcs=false -o tract ./cmd
 Stated plainly, because they matter when evaluating this for production:
 
 - **Single-tenant by design.** There is no `tenant_id` and no row-level isolation. One deployment serves one organization. Isolation is per database.
-- **No admin UI.** The only bundled web surface is the Asynq queue dashboard. On Windows that dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
+- **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
 - **No built-in licensing or plan enforcement.** The project is Apache-2.0 with no feature gating.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.

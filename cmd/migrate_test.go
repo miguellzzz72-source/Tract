@@ -20,10 +20,10 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/config"
 	migrate "github.com/rubenv/sql-migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 const migrateScratchDB = "tract_migrate_cmd_test"

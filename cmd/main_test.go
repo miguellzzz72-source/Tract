@@ -22,9 +22,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 // The root pre-run must load the file named by --config. It used to load a

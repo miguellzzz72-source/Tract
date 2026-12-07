@@ -4,12 +4,12 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	authz "github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	coremodel "github.com/miguellzzz72-source/tract/model"
-	"github.com/gin-gonic/gin"
 )
 
 var (

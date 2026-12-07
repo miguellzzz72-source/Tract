@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
-	"github.com/gin-gonic/gin"
 )
 
 var errHooksRequireMasterKey = errors.New("hook management requires master key")

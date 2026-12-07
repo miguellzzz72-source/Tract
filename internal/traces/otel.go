@@ -24,8 +24,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/internal/monitoringexporter"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/internal/monitoringexporter"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"

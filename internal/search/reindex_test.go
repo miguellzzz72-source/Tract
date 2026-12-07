@@ -30,11 +30,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/database/mocks"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/typesense/typesense-go/typesense/api"
 )
 

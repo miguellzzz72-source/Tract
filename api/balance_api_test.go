@@ -25,9 +25,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brianvoe/gofakeit/v6"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/internal/request"
-	"github.com/brianvoe/gofakeit/v6"
 
 	"github.com/miguellzzz72-source/tract/model"
 

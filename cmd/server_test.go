@@ -27,10 +27,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 // Genuinely untestable in-process and deliberately not faked here: main(),

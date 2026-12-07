@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 )
 
 // MetadataRequest represents the structure for metadata update requests.

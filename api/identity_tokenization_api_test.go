@@ -21,10 +21,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract"
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 const testTokenizationSecret = "12345678901234567890123456789012" // exactly 32 chars

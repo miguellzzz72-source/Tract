@@ -1,0 +1,514 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+// Package reconciliation is the automatic reconciliation layer: it ingests
+// records from payment providers and banks, matches them against the ledger,
+// reports only the divergences that need a human, and closes the day.
+//
+// It is additive. The reconciliation that already ships with Tract keeps
+// working exactly as it does today — this package owns its own tables, its own
+// store, and its own routes under /reconciliation, and never mutates the
+// existing upload/start pipeline.
+//
+// Two rules shape every type here:
+//
+//   - Money is never a float. Amounts are signed integers in minor units with
+//     an explicit precision, because "the totals do not match" must be a fact
+//     and not a rounding artifact.
+//   - Ingesting the same provider transaction twice is not an error. Providers
+//     retry, webhooks duplicate, and a file gets uploaded again. Identity is
+//     (source, external id), and a repeat is skipped and counted.
+package reconciliation
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"strings"
+	"time"
+
+	"github.com/shopspring/decimal"
+)
+
+// Source kinds. A source is one configured origin of external records.
+const (
+	// KindFile is an upload: the caller sends the bytes, Tract parses them.
+	KindFile = "file"
+	// KindHTTP is a pull: Tract fetches a URL on demand.
+	KindHTTP = "http"
+	// KindPush is a webhook: the provider posts records to Tract.
+	KindPush = "push"
+)
+
+// Ingest statuses.
+const (
+	IngestPending   = "pending"
+	IngestRunning   = "running"
+	IngestCompleted = "completed"
+	IngestFailed    = "failed"
+)
+
+// Amount formats. The separator convention has to be declared, never guessed:
+// "1.500" is fifteen hundred in Brazil and one and a half in the United States,
+// and a reconciler that guesses will happily report a thousand-fold divergence.
+const (
+	FormatPlain = "plain"
+	FormatBR    = "br"
+	FormatUS    = "us"
+)
+
+// Errors that callers branch on.
+var (
+	ErrNoSource = errors.New("reconciliation: source not found")
+	ErrNoIngest = errors.New("reconciliation: ingest not found")
+	ErrNoRecord = errors.New("reconciliation: record not found")
+	ErrNoRun    = errors.New("reconciliation: matching run not found")
+	ErrNoPair   = errors.New("reconciliation: match not found")
+	// ErrPairReviewed reports a pair that already carries a human decision.
+	// Re-deciding would erase who approved what.
+	ErrPairReviewed = errors.New("reconciliation: match has already been reviewed")
+	// ErrInvalidDecision reports a review status that is not a verdict.
+	ErrInvalidDecision = errors.New("reconciliation: decision must be confirmed or rejected")
+	// ErrAlreadyExists reports a duplicate identifier on insert.
+	ErrAlreadyExists = errors.New("reconciliation: already exists")
+	// ErrTooManyRecords reports a selection larger than one pass may handle.
+	ErrTooManyRecords = errors.New("reconciliation: selection is too large for one pass")
+	ErrNoException    = errors.New("reconciliation: exception not found")
+	// ErrExceptionClosed reports an exception that already carries a decision.
+	ErrExceptionClosed = errors.New("reconciliation: exception has already been closed")
+	// ErrNoRule reports that no adjustment rule covers a finding. It is a
+	// deliberate dead end: this module never invents an account to book to.
+	ErrNoRule = errors.New("reconciliation: adjustment rule not found")
+	// ErrInvalidRule reports a rule that cannot be used safely.
+	ErrInvalidRule = errors.New("reconciliation: invalid adjustment rule")
+	// ErrRuleInactive reports a rule that has been switched off.
+	ErrRuleInactive = errors.New("reconciliation: adjustment rule is inactive")
+	// ErrRuleMismatch reports a rule that books a different kind, or another
+	// source's findings, than the one it was asked to prepare.
+	ErrRuleMismatch = errors.New("reconciliation: adjustment rule does not cover this finding")
+	// ErrRuleAmbiguous reports several rules covering the same finding. Picking
+	// one would be a guess about which account money lands in.
+	ErrRuleAmbiguous = errors.New("reconciliation: more than one adjustment rule covers this finding")
+	// ErrNotAdjustable reports a finding that is not a money difference. An
+	// ambiguity or a late settlement cannot be booked away.
+	ErrNotAdjustable = errors.New("reconciliation: this finding is not a money difference")
+	// ErrNothingToAdjust reports a finding with no amount at stake.
+	ErrNothingToAdjust = errors.New("reconciliation: nothing to adjust")
+	// ErrAdjustmentTooLarge reports a draft above the rule's ceiling.
+	ErrAdjustmentTooLarge = errors.New("reconciliation: adjustment exceeds the rule's ceiling")
+	// ErrNoAdjustment reports a draft that does not exist.
+	ErrNoAdjustment = errors.New("reconciliation: adjustment not found")
+	// ErrAdjustmentExists reports a second live draft for the same finding.
+	// Two approved entries against one finding would book the same difference
+	// twice, which is the one mistake a reconciler must not make.
+	ErrAdjustmentExists = errors.New("reconciliation: this finding already has an adjustment")
+	// ErrAdjustmentDecided reports a draft that already carries a decision.
+	ErrAdjustmentDecided = errors.New("reconciliation: adjustment has already been decided")
+	// ErrNotAuthorized reports an approver the rule does not name. Approval is
+	// authorised by the rule, not by whoever calls the endpoint.
+	ErrNotAuthorized = errors.New("reconciliation: approver is not authorised by the rule")
+	// ErrNoClose reports a run that has not been closed.
+	ErrNoClose = errors.New("reconciliation: close not found")
+	// ErrAlreadyClosed reports a second close of the same run. A close is a
+	// signed statement about a moment; signing it again would erase the first.
+	ErrAlreadyClosed = errors.New("reconciliation: run has already been closed")
+	// ErrCloseBlocked reports a run with something still open: a high-severity
+	// finding nobody explained, or a pair nobody judged.
+	ErrCloseBlocked = errors.New("reconciliation: the run cannot be closed yet")
+	// ErrCloseNeedsNote reports a close whose numbers do not add up and that
+	// does not say why. Closing over an unexplained difference without a
+	// sentence is how a reconciliation becomes a formality.
+	ErrCloseNeedsNote = errors.New("reconciliation: closing with an unexplained difference needs a note")
+	// ErrMissingActor reports a decision with no name attached.
+	ErrMissingActor = errors.New("reconciliation: a decision must name who gave it")
+	// ErrEmptyValue reports a missing amount. It is deliberately distinct from
+	// ErrNotANumber: "the cell was blank" and "the cell said abc" send an
+	// operator to two different places in the source file.
+	ErrEmptyValue = errors.New("reconciliation: empty amount")
+	// ErrNotANumber reports a value that is present but not numeric.
+	ErrNotANumber = errors.New("reconciliation: amount is not a number")
+	// ErrAmountSign reports a value that carries its sign twice, e.g. "(-1,00)".
+	// Reading it as positive or as negative would both be guesses, and the sign
+	// is the direction the money moved.
+	ErrAmountSign = errors.New("reconciliation: amount carries more than one sign")
+	// ErrAmountPrecision reports a value with more decimals than the source
+	// precision allows. Rounding it silently would create a divergence that no
+	// later step could explain.
+	ErrAmountPrecision = errors.New("reconciliation: amount has more decimals than the precision allows")
+	ErrAmountRange     = errors.New("reconciliation: amount exceeds the representable range")
+	ErrInvalidFormat   = errors.New("reconciliation: unknown amount format")
+	ErrInvalidSource   = errors.New("reconciliation: invalid source")
+)
+
+// MaxMinorAmount bounds a single amount to the int64 range, which is what the
+// storage column holds. A reconciliation row is one transaction, not an
+// aggregate, so this ceiling is far above anything real — and it is enforced
+// loudly rather than wrapping around.
+var MaxMinorAmount = new(big.Int).SetInt64(1<<62 - 1)
+
+// SourceConfig is the connector configuration.
+//
+// One flat struct with omitempty fields rather than a union per kind: the
+// validator rejects fields that would silently do nothing, and the JSON stays
+// readable in the studio. A field that does not apply to the kind is a mistake
+// worth reporting, not a detail to ignore.
+type SourceConfig struct {
+	// URL is the endpoint to pull from. Required for kind=http.
+	URL string `json:"url,omitempty"`
+	// Method defaults to GET.
+	Method string `json:"method,omitempty"`
+	// Headers are sent as-is; secrets are referenced by name, never inlined.
+	Headers map[string]string `json:"headers,omitempty"`
+	// RecordsPath is the dot path to the array inside the response, e.g.
+	// "data.items". Empty means the body is the array.
+	RecordsPath string `json:"records_path,omitempty"`
+	// FieldMap maps canonical field names to provider paths. Without it the
+	// canonical names are used directly.
+	FieldMap map[string]string `json:"field_map,omitempty"`
+	// AmountFormat declares the separator convention: plain, br or us.
+	AmountFormat string `json:"amount_format,omitempty"`
+	// TimeoutSec bounds one fetch. Defaults to 30.
+	TimeoutSec int `json:"timeout_sec,omitempty"`
+	// AllowedHosts restricts where a fetch may go. Required for kind=http so a
+	// misconfigured source cannot be pointed at internal infrastructure.
+	AllowedHosts []string `json:"allowed_hosts,omitempty"`
+}
+
+// Source is a configured origin of external records.
+type Source struct {
+	ID        string       `json:"source_id"`
+	Name      string       `json:"name"`
+	Kind      string       `json:"kind"`
+	Config    SourceConfig `json:"config"`
+	Currency  string       `json:"currency"`
+	Precision int          `json:"precision"`
+	Active    bool         `json:"active"`
+	CreatedAt time.Time    `json:"created_at"`
+	UpdatedAt time.Time    `json:"updated_at"`
+}
+
+// Validate reports whether the source can be used. It is deliberately strict:
+// a source that half-works produces a reconciliation that half-matches, and
+// that is worse than one that refuses to start.
+func (s *Source) Validate() error {
+	if strings.TrimSpace(s.Name) == "" {
+		return fmt.Errorf("%w: name is required", ErrInvalidSource)
+	}
+	switch s.Kind {
+	case KindFile, KindHTTP, KindPush:
+	default:
+		return fmt.Errorf("%w: kind must be file, http or push", ErrInvalidSource)
+	}
+	if strings.TrimSpace(s.Currency) == "" {
+		return fmt.Errorf("%w: currency is required", ErrInvalidSource)
+	}
+	if !validPrecision(s.Precision) {
+		return fmt.Errorf("%w: precision must be a power of ten (1, 100, 1000, ...)", ErrInvalidSource)
+	}
+	switch s.Config.AmountFormat {
+	case "", FormatPlain, FormatBR, FormatUS:
+	default:
+		return fmt.Errorf("%w: amount_format must be plain, br or us", ErrInvalidSource)
+	}
+	if s.Kind == KindHTTP {
+		if strings.TrimSpace(s.Config.URL) == "" {
+			return fmt.Errorf("%w: http sources need a url", ErrInvalidSource)
+		}
+		if len(s.Config.AllowedHosts) == 0 {
+			return fmt.Errorf("%w: http sources need allowed_hosts", ErrInvalidSource)
+		}
+	}
+	return nil
+}
+
+// Ingest is one fetch or upload: a batch of records that arrived together.
+type Ingest struct {
+	ID           string     `json:"ingest_id"`
+	SourceID     string     `json:"source_id"`
+	Status       string     `json:"status"`
+	WindowStart  time.Time  `json:"window_start"`
+	WindowEnd    time.Time  `json:"window_end"`
+	RecordCount  int        `json:"record_count"`
+	SkippedCount int        `json:"skipped_count"`
+	Error        string     `json:"error,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+}
+
+// Record is one normalized external transaction.
+//
+// Amount is signed and expressed in minor units: a debit from the account is
+// negative, a credit is positive. Providers disagree about which field carries
+// the sign, so normalization happens once, here, and everything downstream
+// compares plain integers.
+type Record struct {
+	ID          string          `json:"record_id"`
+	IngestID    string          `json:"ingest_id"`
+	SourceID    string          `json:"source_id"`
+	ExternalID  string          `json:"external_id"`
+	Reference   string          `json:"reference"`
+	Amount      *big.Int        `json:"-"`
+	Precision   int             `json:"precision"`
+	Currency    string          `json:"currency"`
+	Description string          `json:"description"`
+	OccurredAt  time.Time       `json:"occurred_at"`
+	Raw         json.RawMessage `json:"raw,omitempty"`
+}
+
+// NormalizeMinor converts minor units from one precision to another.
+//
+// Two systems can both say "minor units" and still disagree: a source with
+// precision 100 counts cents, one with precision 10000 counts hundredths of a
+// cent. Comparing them directly is a factor-of-a-hundred error in the one number
+// a reconciliation exists to verify, so the conversion is explicit and refuses
+// to round.
+//
+// It returns false when the value cannot be represented at the target precision
+// (a 4-decimal amount asked for at 2 decimals). Rounding there would invent a
+// number the ledger never had.
+func NormalizeMinor(minor *big.Int, fromPrecision, toPrecision int) (*big.Int, bool) {
+	if minor == nil {
+		return nil, false
+	}
+	if !validPrecision(fromPrecision) || !validPrecision(toPrecision) {
+		return nil, false
+	}
+	if fromPrecision == toPrecision {
+		return new(big.Int).Set(minor), true
+	}
+
+	num := new(big.Int).Mul(minor, big.NewInt(int64(toPrecision)))
+	quotient, remainder := new(big.Int).QuoRem(num, big.NewInt(int64(fromPrecision)), new(big.Int))
+	if remainder.Sign() != 0 {
+		return nil, false
+	}
+	return quotient, true
+}
+
+// clone copies a record, including the big.Int it owns. Stores hand out copies
+// so a caller cannot mutate what is persisted.
+func (r *Record) clone() *Record {
+	out := *r
+	if r.Amount != nil {
+		out.Amount = new(big.Int).Set(r.Amount)
+	}
+	if r.Raw != nil {
+		out.Raw = append(json.RawMessage(nil), r.Raw...)
+	}
+	return &out
+}
+
+// validPrecision reports whether precision is a power of ten, which is what
+// makes "minor units" meaningful.
+func validPrecision(p int) bool {
+	if p < 1 || p > 1_000_000_000 {
+		return false
+	}
+	for p > 1 {
+		if p%10 != 0 {
+			return false
+		}
+		p /= 10
+	}
+	return true
+}
+
+// decimalsForPrecision returns how many decimal places a precision implies.
+func decimalsForPrecision(p int) int {
+	n := 0
+	for p > 1 {
+		p /= 10
+		n++
+	}
+	return n
+}
+
+// ParseAmount converts a decimal string into signed minor units.
+//
+// format declares the separator convention. An undeclared comma is rejected
+// rather than guessed, because guessing wrong is a silent factor-of-a-thousand
+// error in the one number that decides whether money reconciled.
+func ParseAmount(raw string, precision int, format string) (*big.Int, error) {
+	if !validPrecision(precision) {
+		return nil, fmt.Errorf("%w: %d", ErrInvalidSource, precision)
+	}
+
+	s := sanitizeNumeric(raw)
+	if s == "" {
+		return nil, ErrEmptyValue
+	}
+
+	// Accounting convention: (1.234,56) means negative. Bank exports and ERP
+	// reports still use it, and a reconciler that reads the parentheses as
+	// garbage loses the row — which is the worst possible way to fail, because
+	// the amount it drops is exactly the one that would not balance.
+	negative := false
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") && len(s) > 1 {
+		negative = true
+		s = strings.TrimSpace(s[1 : len(s)-1])
+		if s == "" {
+			return nil, ErrEmptyValue
+		}
+	}
+	// An unbalanced parenthesis is not a number; refusing it beats guessing
+	// which half of the pair the exporter meant.
+	if strings.ContainsAny(s, "()") {
+		return nil, fmt.Errorf("%w: %q has an unbalanced parenthesis", ErrInvalidFormat, raw)
+	}
+
+	switch s[0] {
+	case '-':
+		if negative {
+			return nil, fmt.Errorf("%w: %q", ErrAmountSign, raw)
+		}
+		negative, s = true, strings.TrimSpace(s[1:])
+	case '+':
+		if negative {
+			return nil, fmt.Errorf("%w: %q", ErrAmountSign, raw)
+		}
+		s = strings.TrimSpace(s[1:])
+	}
+	if s == "" {
+		return nil, ErrEmptyValue
+	}
+	// A second sign is a malformed value, not a double negative. Accepting it
+	// would turn "--1" into +1 and quietly flip the direction of money.
+	if s[0] == '-' || s[0] == '+' {
+		return nil, fmt.Errorf("%w: %q", ErrAmountSign, raw)
+	}
+
+	normalized, err := normalizeSeparators(s, format)
+	if err != nil {
+		return nil, err
+	}
+
+	d, err := decimal.NewFromString(normalized)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %q", ErrNotANumber, raw)
+	}
+
+	scaled := d.Mul(decimal.NewFromInt(int64(precision)))
+	if !scaled.Equal(scaled.Truncate(0)) {
+		return nil, fmt.Errorf("%w: %q with precision %d", ErrAmountPrecision, raw, precision)
+	}
+
+	out := scaled.BigInt()
+	if negative {
+		out.Neg(out)
+	}
+	if new(big.Int).Abs(out).Cmp(MaxMinorAmount) > 0 {
+		return nil, fmt.Errorf("%w: %q", ErrAmountRange, raw)
+	}
+	return out, nil
+}
+
+// numericNoise removes characters that carry no numeric meaning but appear in
+// real exports: typographic minus signs, group separators written as spaces,
+// and currency symbols.
+//
+// Every one of these is a byte sequence that would otherwise make an entire row
+// unparseable. Excel substitutes U+2212 for the hyphen when a cell is pasted
+// from Word; pt-BR reports group thousands with a no-break space; bank CSVs
+// prefix the amount with "R$". None of them change the value, so refusing the
+// row over them would be pedantry that costs money.
+var numericNoise = strings.NewReplacer(
+	"\u2212", "-", // MINUS SIGN
+	"\u2012", "-", // FIGURE DASH
+	"\u2010", "-", // HYPHEN
+	"\u2011", "-", // NON-BREAKING HYPHEN
+	"\u00a0", "", // NO-BREAK SPACE — the pt-BR group separator
+	"\u202f", "", // NARROW NO-BREAK SPACE
+	"\u2009", "", // THIN SPACE
+	"\u2007", "", // FIGURE SPACE
+	" ", "", // a plain space inside a number can only be a group separator
+)
+
+// currencyPrefixes are stripped when they lead an amount. They are unambiguous
+// because none of them can begin a number.
+var currencyPrefixes = []string{"R$", "US$", "$", "€", "£", "¥"}
+
+// sanitizeNumeric normalizes an amount's presentation without changing its
+// value. It never decides a sign or a decimal mark; that stays with ParseAmount
+// and the declared format.
+func sanitizeNumeric(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	for _, prefix := range currencyPrefixes {
+		if strings.HasPrefix(s, prefix) {
+			s = strings.TrimSpace(s[len(prefix):])
+			break
+		}
+	}
+	return numericNoise.Replace(s)
+}
+
+// normalizeSeparators rewrites a value into plain "1234.56" form.
+func normalizeSeparators(s, format string) (string, error) {
+	switch format {
+	case "", FormatPlain:
+		if strings.Contains(s, ",") {
+			// Refusing is the point: "1,500" could be 1500 or 1.5 depending on
+			// the provider's locale, and only the source config knows which.
+			return "", fmt.Errorf("%w: %q contains a comma; declare amount_format as br or us", ErrInvalidFormat, s)
+		}
+		return s, nil
+	case FormatBR:
+		// Brazilian convention: dot groups thousands, comma is the decimal mark.
+		return strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", "."), nil
+	case FormatUS:
+		// US convention: comma groups thousands, dot is the decimal mark.
+		return strings.ReplaceAll(s, ",", ""), nil
+	default:
+		return "", fmt.Errorf("%w: %q", ErrInvalidFormat, format)
+	}
+}
+
+// FormatAmount renders minor units as a decimal string, for humans and for
+// JSON. Money crosses the API boundary as a string precisely so no client
+// runtime can round it.
+func FormatAmount(minor *big.Int, precision int) string {
+	if minor == nil {
+		return "0"
+	}
+	return decimal.NewFromBigInt(minor, 0).
+		Div(decimal.NewFromInt(int64(precision))).
+		StringFixed(int32(decimalsForPrecision(precision)))
+}
+
+// DeriveExternalID builds a stable identity when the provider does not supply
+// one.
+//
+// Bank statements frequently have no transaction id at all. Falling back to the
+// record's own content means re-uploading the same file is still a no-op
+// instead of doubling every row — which is the difference between an ingest
+// that is retry-safe and one that corrupts the reconciliation on the second run.
+func DeriveExternalID(reference string, amount *big.Int, occurredAt time.Time, description string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s",
+		reference, amount.String(), occurredAt.UTC().Format(time.RFC3339Nano), description)))
+	return hex.EncodeToString(sum[:16])
+}
+
+// Sign returns -1, 0 or 1 for the amount.
+func Sign(minor *big.Int) int {
+	if minor == nil {
+		return 0
+	}
+	return minor.Sign()
+}

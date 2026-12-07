@@ -22,12 +22,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/internal/notification"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/notification"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 const (

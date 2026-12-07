@@ -44,6 +44,7 @@ const (
 	ResourceAPIKeys         Resource = "api-keys"
 	ResourceSearch          Resource = "search"
 	ResourceReconciliation  Resource = "reconciliation"
+	ResourceWorkflows       Resource = "workflows"
 	ResourceMetadata        Resource = "metadata"
 	ResourceBackup          Resource = "backup"
 	ResourceAll             Resource = "*"

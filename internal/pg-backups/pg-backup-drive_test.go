@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
 	_ "github.com/lib/pq" // Import the postgres driver
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 func TestBackupManager_Struct(t *testing.T) {

@@ -21,8 +21,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 )
 
 func TestNewAPIError(t *testing.T) {

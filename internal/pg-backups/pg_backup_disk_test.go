@@ -23,10 +23,10 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/config"
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 // installFakePgDump puts an executable pg_dump stub on PATH. The stub writes

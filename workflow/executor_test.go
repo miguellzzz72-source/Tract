@@ -122,7 +122,7 @@ func TestExecuteHappyPath(t *testing.T) {
 		}
 	}
 
-	run := &Run{ID: "run_1", DefinitionID: d.ID, Status: RunPending}
+	run := &Run{ID: "run_1", DefinitionID: d.ID, DefinitionVersion: d.Version, Status: RunPending}
 	if err := store.CreateRun(ctx, run); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestExecuteRetriesThenSucceeds(t *testing.T) {
 		return map[string]any{"ok": true}, nil
 	}
 
-	_ = store.CreateRun(ctx, &Run{ID: "run_2", DefinitionID: "wf", Status: RunPending})
+	_ = store.CreateRun(ctx, &Run{ID: "run_2", DefinitionID: "wf", DefinitionVersion: 1, Status: RunPending})
 
 	got, err := ex.Execute(ctx, "run_2")
 	if err != nil {
@@ -215,11 +215,11 @@ func TestExecuteCompensatesInReverse(t *testing.T) {
 	var mu sync.Mutex
 	var undone []string
 	record := func(name string) Activity {
-		return func(context.Context, ActivityInput) (map[string]any, error) {
+		return func(_ context.Context, in ActivityInput) (map[string]any, error) {
 			mu.Lock()
 			undone = append(undone, name)
 			mu.Unlock()
-			return nil, nil
+			return map[string]any{"undone": name, "prior": in.PriorOutput}, nil
 		}
 	}
 	ex.Activities["hold"] = record("hold")
@@ -230,7 +230,7 @@ func TestExecuteCompensatesInReverse(t *testing.T) {
 		return nil, errors.New("provider declined")
 	}
 
-	_ = store.CreateRun(ctx, &Run{ID: "run_3", DefinitionID: "wf", Status: RunPending})
+	_ = store.CreateRun(ctx, &Run{ID: "run_3", DefinitionID: "wf", DefinitionVersion: 1, Status: RunPending})
 
 	got, err := ex.Execute(ctx, "run_3")
 	if err != nil {
@@ -242,6 +242,30 @@ func TestExecuteCompensatesInReverse(t *testing.T) {
 	want := "hold,settle,reverse,release"
 	if strings.Join(undone, ",") != want {
 		t.Fatalf("expected reverse-order compensation %q, got %q", want, strings.Join(undone, ","))
+	}
+
+	// The undo result must be in the journal, otherwise the audit trail says
+	// that something was compensated without saying what happened.
+	steps, err := store.Steps(ctx, "run_3")
+	if err != nil {
+		t.Fatalf("load steps: %v", err)
+	}
+	found := false
+	for _, s := range steps {
+		if s.NodeID != "compensate:settle" {
+			continue
+		}
+		found = true
+		if s.Output["undone"] != "reverse" {
+			t.Fatalf("compensation output not journaled: %v", s.Output)
+		}
+		prior, _ := s.Output["prior"].(map[string]any)
+		if prior["undone"] != "settle" {
+			t.Fatalf("compensation did not receive the original step output: %v", s.Output)
+		}
+	}
+	if !found {
+		t.Fatal("compensation step missing from journal")
 	}
 }
 
@@ -284,7 +308,7 @@ func TestIdempotencyKeyIsStableAcrossAttempts(t *testing.T) {
 		return map[string]any{"txn": "txn_1"}, nil
 	}
 
-	_ = store.CreateRun(ctx, &Run{ID: "run_4", DefinitionID: "wf", Status: RunPending})
+	_ = store.CreateRun(ctx, &Run{ID: "run_4", DefinitionID: "wf", DefinitionVersion: 1, Status: RunPending})
 
 	got, err := ex.Execute(ctx, "run_4")
 	if err != nil {
@@ -318,7 +342,7 @@ func TestExecuteIsNoOpOnTerminalRun(t *testing.T) {
 	d := validDefinition()
 	_ = store.SaveDefinition(ctx, d)
 	_ = store.CreateRun(ctx, &Run{
-		ID: "run_5", DefinitionID: d.ID, Status: RunCompleted,
+		ID: "run_5", DefinitionID: d.ID, DefinitionVersion: d.Version, Status: RunCompleted,
 		Context: map[string]any{"authorize_id": "x", "capture_id": "y"},
 	})
 
