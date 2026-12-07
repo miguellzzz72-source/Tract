@@ -339,6 +339,36 @@ A statement with 4000 rows and three unparseable ones is a normal month. The 399
 
 An `http` source must declare `allowed_hosts`, and `guardURL` additionally refuses any URL that resolves to a loopback, private, link-local, or unspecified address, and any scheme other than http/https. A reconciliation source that can read `127.0.0.1` is a data breach wearing a connector's clothes.
 
+### Connecting a provider is a token, not a configuration
+
+A generic `http` source asks the client to describe someone else's API: a URL, a records path, a field map, an amount format and a sign convention. Getting any of those wrong produces a reconciliation that is quietly wrong. A **provider connector** knows all of it, so the client supplies one thing.
+
+`kind: "abacatepay"` pulls AbacatePay's balance statement (`GET /v2/bank-statement/list`) and normalizes it:
+
+```bash
+curl -X POST localhost:5001/reconciliation/sources -H "X-Tract-Key: $KEY" \
+  -H 'Content-Type: application/json' -d '{
+    "name": "AbacatePay", "kind": "abacatepay", "currency": "BRL", "precision": 100,
+    "config": {"headers": {"Authorization": "Bearer SUA_CHAVE"}, "window_days": 1}
+  }'
+
+curl -X POST localhost:5001/reconciliation/sources/$ID/pull -H "X-Tract-Key: $KEY"
+```
+
+Three properties of that API are why a field map cannot express it, and each one is a way to lose money:
+
+| Property | What a generic source would do | What the connector does |
+|---|---|---|
+| `amount` is an **integer in centavos** | read `10000` as a decimal and multiply by 100 again: R$ 100,00 becomes R$ 10.000,00 | converts from centavos once, and refuses a precision that cannot hold them |
+| the sign lives in **`balanceEffect`**, not in the amount | book every fee as a deposit | `credit` positive, `debit` negative; an unknown value is a rejected row, never a default |
+| a transaction carries **several movements** (payment + fee) | collapse them into a net amount and lose the ability to match each against its ledger entry | one record per movement, with `tran_x#0`, `tran_x#1` as identity so a re-ingest is still a no-op |
+
+The statement window is sent as `YYYY-MM-DD` and interpreted by AbacatePay in **America/Sao_Paulo**. Sending a UTC date would shift the period for every transaction between 21:00 and midnight local time. `window_days` (default 1) decides how far back one pull reaches and is stored on the source, because a backfill and a daily run want different answers.
+
+Pagination is not optional: the API returns at most 100 transactions per page, so a connector that reads one page silently drops the rest of a busy day — and "40 lines" is indistinguishable from "100 lines and 60 lost".
+
+A `200` with `success: false` is treated as a failure, not an empty statement: otherwise an expired token would report "no movement today".
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.
