@@ -1,0 +1,309 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package tract
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/model"
+	"github.com/sirupsen/logrus"
+)
+
+const (
+	recoveryStatusRecovered        = "recovered"
+	recoveryStatusFailed           = "failed"
+	recoveryStatusAlreadyProcessed = "already_processed"
+)
+
+type QueuedTransactionRecoveryProcessor struct {
+	tract                     *Tract
+	batchSize                int
+	maxWorkers               int
+	pollInterval             time.Duration
+	stuckThreshold           time.Duration
+	maxRecoveryAttempts      int
+	stopCh                   chan struct{}
+	wg                       sync.WaitGroup
+	running                  bool
+	mu                       sync.Mutex
+	processQueuedTransaction func(ctx context.Context, txn *model.Transaction, hotLane bool) (transactionExecutionResult, error)
+}
+
+// NewQueuedTransactionRecoveryProcessor creates the stuck queued-transaction recovery loop
+// with conservative single-worker defaults to avoid recovery-induced lock storms.
+func NewQueuedTransactionRecoveryProcessor(tract *Tract) *QueuedTransactionRecoveryProcessor {
+	return &QueuedTransactionRecoveryProcessor{
+		tract:                     tract,
+		batchSize:                100,
+		maxWorkers:               1,
+		pollInterval:             30 * time.Minute,
+		stuckThreshold:           2 * time.Hour,
+		maxRecoveryAttempts:      3,
+		stopCh:                   make(chan struct{}),
+		processQueuedTransaction: tract.processQueuedTransaction,
+	}
+}
+
+// Start begins the background recovery loop for stuck queued transactions.
+func (p *QueuedTransactionRecoveryProcessor) Start(ctx context.Context) {
+	p.mu.Lock()
+	if p.running {
+		p.mu.Unlock()
+		return
+	}
+	p.running = true
+	p.stopCh = make(chan struct{})
+	p.mu.Unlock()
+
+	p.wg.Add(1)
+	go func() {
+		defer p.wg.Done()
+		p.run(ctx)
+	}()
+
+	logrus.Info("Queued transaction recovery processor started")
+}
+
+// Stop shuts down the background recovery loop and waits for the worker goroutine to exit.
+func (p *QueuedTransactionRecoveryProcessor) Stop() {
+	p.mu.Lock()
+	if !p.running {
+		p.mu.Unlock()
+		return
+	}
+	p.running = false
+	close(p.stopCh)
+	p.mu.Unlock()
+
+	p.wg.Wait()
+	logrus.Info("Queued transaction recovery processor stopped")
+}
+
+// IsRunning reports whether the recovery processor is currently active.
+func (p *QueuedTransactionRecoveryProcessor) IsRunning() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.running
+}
+
+// run executes the poll loop that periodically scans for stuck queued transactions.
+func (p *QueuedTransactionRecoveryProcessor) run(ctx context.Context) {
+	ticker := time.NewTicker(p.pollInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			logrus.Info("Queued transaction recovery processor context cancelled")
+			return
+		case <-p.stopCh:
+			logrus.Info("Queued transaction recovery processor stop signal received")
+			return
+		case <-ticker.C:
+			p.processBatch(ctx)
+		}
+	}
+}
+
+// processBatch performs one periodic stuck-queue recovery pass using the configured threshold.
+func (p *QueuedTransactionRecoveryProcessor) processBatch(ctx context.Context) {
+	recovered, err := p.recoverWithThreshold(ctx, p.stuckThreshold)
+	if err != nil {
+		logrus.Errorf("stuck queue recovery pass recovered %d with failures: %v", recovered, err)
+	}
+}
+
+// RecoverQueuedTransactions triggers an immediate recovery of stuck queued transactions
+// using the provided threshold. This is exposed for the manual trigger API endpoint.
+// recovered is the number of stuck rows successfully resolved; err is non-nil when
+// any row in the batch could not be recovered.
+func (b *Tract) RecoverQueuedTransactions(ctx context.Context, threshold time.Duration) (int, error) {
+	if threshold < 2*time.Minute {
+		threshold = 2 * time.Minute
+	}
+
+	processor := NewQueuedTransactionRecoveryProcessor(b)
+	return processor.recoverWithThreshold(ctx, threshold)
+}
+
+// recoverWithThreshold loads currently stuck queued transactions and reprocesses them serially.
+func (p *QueuedTransactionRecoveryProcessor) recoverWithThreshold(ctx context.Context, threshold time.Duration) (int, error) {
+	stuckTxns, err := p.tract.datasource.GetStuckQueuedTransactions(ctx, threshold, p.batchSize)
+	if err != nil {
+		logrus.Errorf("failed to get stuck queued transactions: %v", err)
+		return 0, err
+	}
+
+	if len(stuckTxns) == 0 {
+		return 0, nil
+	}
+
+	logrus.Infof("Processing %d stuck queued transactions with %d workers (threshold=%v)", len(stuckTxns), p.maxWorkers, threshold)
+
+	var recovered int
+	var failures []error
+	for _, txn := range stuckTxns {
+		if err := p.processStuckTransaction(ctx, txn); err != nil {
+			logrus.Errorf("failed to process stuck transaction %s: %v", txn.TransactionID, err)
+			failures = append(failures, fmt.Errorf("%s: %w", txn.TransactionID, err))
+			continue
+		}
+		recovered++
+	}
+
+	if len(failures) > 0 {
+		return recovered, fmt.Errorf("recovery failed for %d of %d stuck transactions: %w", len(failures), len(stuckTxns), errors.Join(failures...))
+	}
+	return recovered, nil
+}
+
+// processStuckTransaction replays one stuck queued transaction, preserving the existing recovery
+// attempt tracking and rejection semantics while preferring the shared queued executor path.
+// An item of a queued atomic bulk request is replayed under its batch lock, as the worker runs it.
+func (p *QueuedTransactionRecoveryProcessor) processStuckTransaction(ctx context.Context, stuckTxn *model.Transaction) error {
+	restoreTransactionFlagsFromMetadata(stuckTxn)
+	queueCopy := createQueueCopy(stuckTxn, stuckTxn.Reference)
+	return p.tract.WithQueuedAtomicBatch(ctx, queueCopy, func(batchFailed bool) error {
+		return p.recoverStuckTransaction(ctx, stuckTxn, queueCopy, batchFailed)
+	})
+}
+
+func (p *QueuedTransactionRecoveryProcessor) recoverStuckTransaction(ctx context.Context, stuckTxn, queueCopy *model.Transaction, batchFailed bool) error {
+	attempts := 0
+	if stuckTxn.MetaData != nil {
+		if v, ok := stuckTxn.MetaData["recovery_attempts"]; ok {
+			switch val := v.(type) {
+			case float64:
+				attempts = int(val)
+			case int:
+				attempts = val
+			}
+		}
+	}
+	attempts++
+
+	if isZeroPreciseAmount(stuckTxn) {
+		logrus.Warnf("Stuck transaction %s has a zero amount, rejecting", stuckTxn.TransactionID)
+		return p.rejectStuckTransaction(ctx, stuckTxn, "zero amount")
+	}
+
+	if attempts > p.maxRecoveryAttempts {
+		logrus.Warnf("Stuck transaction %s exceeded max recovery attempts (%d), rejecting", stuckTxn.TransactionID, p.maxRecoveryAttempts)
+		return p.rejectStuckTransaction(ctx, stuckTxn, "exceeded max queued recovery attempts")
+	}
+
+	if batchFailed {
+		logrus.Warnf("Stuck transaction %s belongs to a failed atomic batch, rejecting", stuckTxn.TransactionID)
+		return p.rejectStuckTransaction(ctx, stuckTxn, ErrAtomicBatchFailed.Error())
+	}
+
+	if stuckTxn.Atomic {
+		if parentID, ok := stuckTxn.MetaData["QUEUED_PARENT_TRANSACTION"].(string); ok && parentID != "" {
+			siblings, err := p.tract.datasource.GetTransactionsByParent(ctx, parentID, 100, 0)
+			if err != nil {
+				return err
+			}
+			for _, sibling := range siblings {
+				if sibling.Status == StatusRejected {
+					logrus.Infof("Skipping stuck transaction %s: sibling %s is REJECTED in atomic group", stuckTxn.TransactionID, sibling.TransactionID)
+					return nil
+				}
+			}
+		}
+	}
+
+	result, err := p.tryRecordRecoveredTransaction(ctx, queueCopy)
+	if err != nil {
+		if isReferenceAlreadyUsedError(err) {
+			logrus.Infof("Stuck transaction %s already processed (reference %s already used)", stuckTxn.TransactionID, queueCopy.Reference)
+			p.updateRecoveryMetadata(ctx, stuckTxn, attempts, recoveryStatusAlreadyProcessed)
+			return nil
+		}
+		// Same handling as the queue worker: the limit will not change on a
+		// retry, so reject instead of leaving the transaction QUEUED.
+		if errors.Is(err, model.ErrOverdraftLimitExceeded) {
+			logrus.Warnf("Stuck transaction %s exceeds its overdraft limit, rejecting", stuckTxn.TransactionID)
+			return p.rejectStuckTransaction(ctx, stuckTxn, err.Error())
+		}
+
+		p.updateRecoveryMetadata(ctx, stuckTxn, attempts, recoveryStatusFailed)
+		return err
+	}
+
+	if result.usedCoalescing() {
+		logrus.Infof("Successfully recovered stuck transaction %s via coalesced batch", stuckTxn.TransactionID)
+	} else {
+		logrus.Infof("Successfully recovered stuck transaction %s via queue copy %s", stuckTxn.TransactionID, queueCopy.TransactionID)
+	}
+	p.updateRecoveryMetadata(ctx, stuckTxn, attempts, recoveryStatusRecovered)
+	return nil
+}
+
+// rejectStuckTransaction writes a REJECTED child for a stuck QUEUED parent.
+// A failed write is returned so the parent stays in the stuck set (QUEUED,
+// no child) and recovery can retry. Do not metadata-exclude a parent that
+// still has no terminal child: that would leave it QUEUED forever with no
+// lineage and no automatic retry.
+func (p *QueuedTransactionRecoveryProcessor) rejectStuckTransaction(ctx context.Context, stuckTxn *model.Transaction, reason string) error {
+	rejectionCopy := createQueueCopy(stuckTxn, stuckTxn.Reference)
+	_, err := p.tract.RejectTransaction(ctx, rejectionCopy, reason)
+	if err != nil {
+		if isReferenceAlreadyUsedError(err) {
+			return nil
+		}
+		logrus.Errorf("failed to reject stuck transaction %s: %v; leaving QUEUED so recovery can retry", stuckTxn.TransactionID, err)
+		return err
+	}
+	return nil
+}
+
+// tryRecordRecoveredTransaction routes stuck-transaction replay through the shared queued
+// processing path, selecting hot-lane execution when the queued metadata requires it.
+func (p *QueuedTransactionRecoveryProcessor) tryRecordRecoveredTransaction(ctx context.Context, queueCopy *model.Transaction) (transactionExecutionResult, error) {
+	hotLane := hotpairs.QueueLaneFromMetadata(queueCopy.MetaData) == hotpairs.LaneHot
+	return p.processQueuedTransaction(ctx, queueCopy, hotLane)
+}
+
+// updateRecoveryMetadata stores recovery attempt and status information on the stuck parent
+// transaction so later recovery passes can make bounded retry decisions.
+func (p *QueuedTransactionRecoveryProcessor) updateRecoveryMetadata(ctx context.Context, txn *model.Transaction, attempts int, status string) {
+	// Write a new map. A post-commit webhook may still be encoding the map
+	// this transaction held when it was applied.
+	meta := cloneMetadata(txn.MetaData)
+	meta["recovery_attempts"] = attempts
+	meta["recovery_status"] = status
+	meta["recovery_last_attempt"] = time.Now().UTC().Format(time.RFC3339)
+	txn.MetaData = meta
+
+	if err := p.tract.datasource.UpdateTransactionMetadata(ctx, txn.TransactionID, meta); err != nil {
+		logrus.Errorf("failed to update recovery metadata for transaction %s: %v", txn.TransactionID, err)
+		return
+	}
+}
+
+func isReferenceAlreadyUsedError(err error) bool {
+	return IsDuplicateReferenceError(err)
+}
+
+func isZeroPreciseAmount(txn *model.Transaction) bool {
+	return txn != nil && txn.PreciseAmount != nil && txn.PreciseAmount.Sign() <= 0
+}

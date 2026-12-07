@@ -1,0 +1,141 @@
+# Copyright 2024 Tract Finance Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+version: "3.8"
+
+services:
+  init:
+    image: alpine:3.19
+    container_name: init
+    working_dir: /workspace
+    environment:
+      TRACT_PROJECT_NAME: ${TRACT_PROJECT_NAME:-Tract}
+      TRACT_DATA_SOURCE_DNS: ${TRACT_DATA_SOURCE_DNS:-}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
+    volumes:
+      - .:/workspace
+    entrypoint: ["/bin/sh", "/workspace/tract-init.sh"]
+    restart: "no"
+
+  server:
+    image: ${TRACT_IMAGE:-ghcr.io/miguellzzz72-source/tract:0.15.7}
+    container_name: server
+    restart: on-failure
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "tract migrate up && exec tract start"
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    ports:
+      - "5001:5001"
+    depends_on:
+      - init
+      - redis
+      - postgres
+    volumes:
+      - ./tract.json:/tract.json
+
+  worker:
+    image: ${TRACT_IMAGE:-ghcr.io/miguellzzz72-source/tract:0.15.7}
+    container_name: worker
+    restart: on-failure
+    entrypoint: ["tract", "workers"]
+    ports:
+      - "5004:5004"
+    depends_on:
+      - init
+      - redis
+      - postgres
+    volumes:
+      - ./tract.json:/tract.json
+
+  redis:
+    image: redis:7.2.4
+    container_name: redis
+    restart: on-failure
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    container_name: ${POSTGRES_CONTAINER:-postgres}
+    restart: on-failure
+    ports:
+      - "${POSTGRES_OUTER_PORT:-5432}:5432"
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-tract}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  typesense:
+    image: typesense/typesense:29.0
+    container_name: typesense
+    profiles:
+      - search
+    command:
+      ["--data-dir", "/data", "--api-key=tract-api-key", "--listen-port", "8108"]
+    environment:
+      TYPESENSE_MEMORY_USED_MAX_PERCENTAGE: "${TYPESENSE_MEMORY_USED_MAX_PERCENTAGE:-85}"
+    ports:
+      - "8108:8108"
+    volumes:
+      - typesense_data:/data
+    logging:
+      driver: "none"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8108/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: jaeger
+    profiles:
+      - tracing
+    ports:
+      - "16686:16686" # Jaeger UI
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "http://localhost:16686"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    profiles:
+      - monitoring
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    depends_on:
+      - server
+      - worker
+
+volumes:
+  pg_data:
+  typesense_data:
