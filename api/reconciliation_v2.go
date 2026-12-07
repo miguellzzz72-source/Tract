@@ -399,9 +399,9 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	if src.Kind != reconciliation.KindHTTP {
+	if src.Kind != reconciliation.KindHTTP && src.Kind != reconciliation.KindAbacatePay {
 		respondCode(c, apierror.ErrReconSourceKindMismatch,
-			"only http sources can be pulled; use upload or push for "+src.Kind, nil)
+			"only pull sources can be pulled; use upload or push for "+src.Kind, nil)
 		return
 	}
 	if !src.Active {

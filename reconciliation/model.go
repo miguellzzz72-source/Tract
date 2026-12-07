@@ -39,6 +39,12 @@ const (
 	KindHTTP = "http"
 	// KindPush is a webhook: the provider posts records to Tract.
 	KindPush = "push"
+	// KindAbacatePay is a provider connector: Tract knows the endpoint, the
+	// authentication, the pagination and the shape of the payload, so the client
+	// supplies a token and nothing else. A field map cannot express that API — its
+	// amounts are integer cents, its sign lives in a separate field, and one
+	// transaction carries several movements.
+	KindAbacatePay = "abacatepay"
 )
 
 // Ingest statuses.
@@ -187,6 +193,11 @@ type SourceConfig struct {
 	AmountFormat string `json:"amount_format,omitempty"`
 	// TimeoutSec bounds one fetch. Defaults to 30.
 	TimeoutSec int `json:"timeout_sec,omitempty"`
+	// WindowDays is how far back one pull reaches, in days. Defaults to 1:
+	// yesterday and today, which is what a daily pull needs. It is stored on the
+	// source because a backfill and a daily run want different answers, and the
+	// difference should not be a code change.
+	WindowDays int `json:"window_days,omitempty"`
 	// AllowedHosts restricts where a fetch may go. Required for kind=http so a
 	// misconfigured source cannot be pointed at internal infrastructure.
 	AllowedHosts []string `json:"allowed_hosts,omitempty"`
@@ -277,9 +288,9 @@ func (s *Source) Validate() error {
 		return fmt.Errorf("%w: name is required", ErrInvalidSource)
 	}
 	switch s.Kind {
-	case KindFile, KindHTTP, KindPush:
+	case KindFile, KindHTTP, KindPush, KindAbacatePay:
 	default:
-		return fmt.Errorf("%w: kind must be file, http or push", ErrInvalidSource)
+		return fmt.Errorf("%w: kind must be file, http, push or abacatepay", ErrInvalidSource)
 	}
 	if strings.TrimSpace(s.Currency) == "" {
 		return fmt.Errorf("%w: currency is required", ErrInvalidSource)
@@ -300,7 +311,40 @@ func (s *Source) Validate() error {
 			return fmt.Errorf("%w: http sources need allowed_hosts", ErrInvalidSource)
 		}
 	}
+	if s.Kind == KindAbacatePay {
+		// The connector knows the URL, the pagination and the payload. What it
+		// cannot know is the token, so that is the one thing required — and the
+		// fields that would silently do nothing are refused rather than ignored.
+		if !hasCredential(s.Config.Headers) {
+			return fmt.Errorf("%w: abacatepay sources need an Authorization header with the API key",
+				ErrInvalidSource)
+		}
+		if strings.TrimSpace(s.Config.URL) != "" {
+			return fmt.Errorf("%w: abacatepay sources use the provider's endpoint; drop url",
+				ErrInvalidSource)
+		}
+		if strings.TrimSpace(s.Config.RecordsPath) != "" || len(s.Config.FieldMap) > 0 {
+			return fmt.Errorf("%w: abacatepay sources parse the provider's own payload; "+
+				"drop records_path and field_map", ErrInvalidSource)
+		}
+	}
 	return nil
+}
+
+// hasCredential reports whether the headers carry something to authenticate with.
+//
+// The value is checked for presence, never for shape: the connector cannot know
+// whether AbacatePay's keys are prefixed, and rejecting a valid key because it
+// does not look like the documentation example is worse than letting the provider
+// answer 401.
+func hasCredential(headers map[string]string) bool {
+	for name, value := range headers {
+		if strings.EqualFold(strings.TrimSpace(name), "authorization") &&
+			strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // Ingest is one fetch or upload: a batch of records that arrived together.

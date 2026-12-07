@@ -69,8 +69,16 @@ func (s *Service) IngestPush(ctx context.Context, src *Source, payload []byte) (
 }
 
 // IngestHTTP pulls from the source's configured URL.
+//
+// The window is resolved here rather than left to the provider, because it is a
+// property of the ingest and not of the connector: a pull covers the last
+// WindowDays days up to today, and an ingest that names its own window in
+// window_start/window_end is one an operator can check afterwards.
 func (s *Service) IngestHTTP(ctx context.Context, src *Source) (*Ingest, error) {
-	ing, err := s.begin(ctx, src, time.Time{}, s.now())
+	to := s.now()
+	from := to.AddDate(0, 0, -windowDays(src.Config.WindowDays))
+
+	ing, err := s.begin(ctx, src, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +88,7 @@ func (s *Service) IngestHTTP(ctx context.Context, src *Source) (*Ingest, error) 
 		provider = &HTTPProvider{}
 	}
 
-	records, rowErrs, err := provider.Fetch(ctx, src)
+	records, rowErrs, err := provider.Fetch(ctx, src, from, to)
 	if err != nil {
 		return s.fail(ctx, ing, err)
 	}
@@ -88,6 +96,24 @@ func (s *Service) IngestHTTP(ctx context.Context, src *Source) (*Ingest, error) 
 		rec.IngestID = ing.ID
 	}
 	return s.finish(ctx, ing, records, rowErrs)
+}
+
+// windowDays is how far back one pull reaches, in days.
+//
+// One by default: yesterday and today, which is what a daily pull needs and what
+// keeps a retry cheap. Zero is not "no window" here — a provider asked for zero
+// days returns today, and a provider asked for nothing returns everything it has,
+// which for a two-year-old account is a very expensive surprise.
+func windowDays(configured int) int {
+	if configured <= 0 {
+		return 1
+	}
+	if configured > 90 {
+		// A quarter is already a backfill, not a daily pull. Bounding it keeps one
+		// request from turning into an unbounded crawl.
+		return 90
+	}
+	return configured
 }
 
 func (s *Service) options(src *Source, ingestID string) ParseOptions {
