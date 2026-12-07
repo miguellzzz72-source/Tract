@@ -169,7 +169,7 @@ Authentication uses the `X-Tract-Key` header. The master key is `server.secret_k
 ```
 tract start                 start the HTTP API
 tract workers               start the async worker + monitoring server
-tract migrate up|down       apply or roll back migrations (51 total)
+tract migrate up|down       apply or roll back migrations (52 total)
 tract verify-chain          replay and verify the transaction hash chain
 tract workflow run <file>   execute a definition once and print its journal
 tract workflow worker       claim and execute pending runs
@@ -202,7 +202,7 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
 ```
 
 - 122 REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, monitors, and workflows.
-- 51 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
+- 52 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
 - Observability is optional: OpenTelemetry traces, Prometheus metrics, and a Jaeger endpoint, all off unless configured.
 
 A durable workflow engine (`workflow/`, CLI `tract workflow`) runs on top of the ledger. See the design document below for the rationale and the build order.
@@ -438,6 +438,8 @@ The direction of the correction is derived, not configured, and `ledger_account`
 | `orphan_in_ledger` | the negation, reversing an entry the bank never showed |
 
 Two invariants are enforced twice, in code and in the schema, because both are about money moving twice: an entry must balance, and a finding may have **at most one draft that is not rejected** (a partial unique index). A rejection is history, not a lock — it frees the finding for a better draft, and the reason stays attached to it.
+
+A draft also records **which account the correction lands in** (`ledger_account`), rather than leaving it to be inferred from the first line. That matters downstream: a close finds the ledger side of each approved entry by account, so the sign of a correction — and therefore the residual of a signed record — cannot depend on the order two lines happened to be serialised in. An approved entry whose account matches no line blocks the close instead of contributing zero, because a residual that is wrong and looks authoritative is the one failure a signed record must not have.
 
 An approved draft is still not a posting. Turning it into a journal entry is a separate, deliberate act by a separate caller.
 
