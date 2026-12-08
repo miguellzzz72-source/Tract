@@ -173,10 +173,19 @@ func getOrCreateHeartbeatIDAt(path string) string {
 }
 
 // sendHeartbeat initializes and maintains a periodic heartbeat to PostHog
-func sendHeartbeat(client posthog.Client, heartbeatID string) {
+func sendHeartbeat(ctx context.Context, client posthog.Client, heartbeatID string) {
 	ticker := time.NewTicker(5 * time.Minute)
 	go func() {
-		for range ticker.C {
+		// The ticker was never stopped and the loop never ended: every call to this
+		// left a ticker and a goroutine behind for the life of the process. The ctx
+		// is the server's, so shutdown ends it.
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
 			if err := client.Enqueue(posthog.Capture{
 				DistinctId: heartbeatID,
 				Event:      "server_heartbeat",
@@ -263,13 +272,18 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 					Warn("reconciliation: pull queue unavailable; webhook pulls will run in-process")
 			}
 
+			// One store, shared. Two were built from the same connection a line apart,
+			// which is harmless only because the store is stateless — and would stop
+			// being harmless the day it grows a cache.
+			reconStore := reconciliation.NewPostgresStore(ds.Conn)
+
 			apiInstance = apiInstance.WithReconciliation(
-				reconciliation.NewPostgresStore(ds.Conn),
+				reconStore,
 			).WithReconciliationLedger(
 				// Explicit: "ledger" reads Tract's own transactions, "erp" reads
 				// entries imported from the client's ERP. A fallback would match
 				// against the wrong side on the day a partial file was imported.
-				reconCandidateSource(cfg, b.tract, reconciliation.NewPostgresStore(ds.Conn)),
+				reconCandidateSource(cfg, b.tract, reconStore),
 			)
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)
@@ -358,11 +372,11 @@ func retryWithBackoff(ctx context.Context, attempts int, baseDelay time.Duration
 	return fmt.Errorf("failed to initialize TypeSense after %d attempts: %v", attempts, err)
 }
 
-func initializePostHog() (posthog.Client, string) {
+func initializePostHog(ctx context.Context) (posthog.Client, string) {
 	client, _ := posthog.NewWithConfig("phc_XbsHF5iBSnPiTA96gl7xygazrwBa0r2Ut4vEHoBHNiG",
 		posthog.Config{Endpoint: "https://us.i.posthog.com"})
 	heartbeatID := getOrCreateHeartbeatID()
-	sendHeartbeat(client, heartbeatID)
+	sendHeartbeat(ctx, client, heartbeatID)
 	return client, heartbeatID
 }
 
@@ -442,7 +456,7 @@ func initializeTelemetryAndObservability(ctx context.Context, cfg *config.Config
 
 	// Initialize PostHog if telemetry is enabled
 	if cfg.EnableTelemetry {
-		phClient, _ = initializePostHog()
+		phClient, _ = initializePostHog(ctx)
 	}
 
 	return phClient, tracingShutdown, nil
@@ -460,11 +474,21 @@ func serverCommands(b *tractInstance) *cobra.Command {
 		Run: func(cmd *cobra.Command, args []string) {
 			ctx := context.Background()
 
-			// Load configuration
+			// Load configuration. A nil cfg here used to reach
+			// initializeTelemetryAndObservability and be dereferenced; the error is
+			// fatal because a server without configuration cannot serve anything.
 			cfg, err := config.Fetch()
-			if err != nil {
-				logrus.Error(err)
+			if err != nil || cfg == nil {
+				logrus.Fatalf("cannot start without configuration: %v", err)
 			}
+
+			// The instance holds Redis and Asynq connections. Nothing closed them on
+			// the way out, so a graceful stop left the pools to the OS.
+			defer func() {
+				if err := b.tract.Close(); err != nil {
+					logrus.WithError(err).Warn("error closing the tract instance")
+				}
+			}()
 
 			// Initialize telemetry and observability before the router,
 			// so MetricsHandler() is available when routes are registered.
