@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/config"
 
 	"github.com/hibiken/asynq"
 )

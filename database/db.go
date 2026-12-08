@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -8,10 +6,10 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/cache"
 	pgconn "github.com/miguellzzz72-source/tract/internal/pg-conn"
-	"github.com/sirupsen/logrus"
 )
 
 // Declare a package-level variable to hold the singleton instance.

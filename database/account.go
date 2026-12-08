@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/filter"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/sirupsen/logrus"
 )
 
 // CreateAccount inserts a new Account into the database.

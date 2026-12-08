@@ -22,15 +22,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // LineageOutboxProcessor processes pending lineage outbox entries.
 // It polls the database for pending entries and processes them asynchronously,
 // ensuring that lineage work is never lost even if Redis/queue operations fail.
 type LineageOutboxProcessor struct {
-	tract         *Tract
+	tract        *Tract
 	batchSize    int
 	pollInterval time.Duration
 	lockDuration time.Duration
@@ -49,7 +49,7 @@ type LineageOutboxProcessor struct {
 // - *LineageOutboxProcessor: The configured processor.
 func NewLineageOutboxProcessor(tract *Tract) *LineageOutboxProcessor {
 	return &LineageOutboxProcessor{
-		tract:         tract,
+		tract:        tract,
 		batchSize:    100,
 		pollInterval: 1 * time.Second,
 		lockDuration: 30 * time.Second,

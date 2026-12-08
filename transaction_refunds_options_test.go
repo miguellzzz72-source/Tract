@@ -3,9 +3,9 @@ package tract
 import (
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func originalForRefund() *model.Transaction {

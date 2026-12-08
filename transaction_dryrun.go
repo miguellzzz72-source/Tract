@@ -516,7 +516,7 @@ func (l *Tract) fetchBalanceForPreview(balanceID string) (*model.Balance, error)
 // kind of answer a caller is getting, only its precision within a window they
 // were told not to rely on.
 type previewBalanceSet struct {
-	tract  *Tract
+	tract *Tract
 	order []string
 	byID  map[string]*previewBalance
 }

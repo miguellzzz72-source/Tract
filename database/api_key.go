@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/lib/pq"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/model"
 	"golang.org/x/crypto/bcrypt"
 )
 

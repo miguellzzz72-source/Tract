@@ -1,5 +1,3 @@
-
-
 package main
 
 import (
@@ -23,7 +21,6 @@ import (
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
-	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/internal/reconnotify"
@@ -31,6 +28,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 	oteltrace "go.opentelemetry.io/otel/trace"

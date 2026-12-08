@@ -1,5 +1,3 @@
-
-
 package redlock
 
 import (

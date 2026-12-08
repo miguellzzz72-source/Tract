@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func TestCreateAccount_Success(t *testing.T) {

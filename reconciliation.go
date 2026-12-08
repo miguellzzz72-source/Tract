@@ -28,13 +28,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sirupsen/logrus"
+	"github.com/texttheater/golang-levenshtein/levenshtein"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/files"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/sirupsen/logrus"
-	"github.com/texttheater/golang-levenshtein/levenshtein"
 	"github.com/wacul/ptr"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -65,7 +65,7 @@ type transactionProcessor struct {
 	unmatched         int
 	datasource        database.IDataSource
 	progressSaveCount int
-	tract              *Tract
+	tract             *Tract
 	mu                sync.Mutex // guards matches, unmatched, and progress (process runs concurrently)
 }
 
@@ -441,7 +441,7 @@ func (s *Tract) createTransactionProcessor(reconciliation model.Reconciliation, 
 		reconciler:        reconciler,
 		datasource:        s.datasource,
 		progressSaveCount: conf.Reconciliation.ProgressInterval,
-		tract:              s,
+		tract:             s,
 	}
 }
 

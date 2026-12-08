@@ -23,12 +23,12 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/sirupsen/logrus"
 	tracthooks "github.com/miguellzzz72-source/tract/internal/hooks"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	redlock "github.com/miguellzzz72-source/tract/internal/lock"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"

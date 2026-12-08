@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 // MockConfigFetcher is a mock for the config fetching

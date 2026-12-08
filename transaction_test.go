@@ -29,14 +29,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-redis/redismock/v9"
+	"github.com/hibiken/asynq"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/database/mocks"
 	redlock "github.com/miguellzzz72-source/tract/internal/lock"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/go-redis/redismock/v9"
-	"github.com/hibiken/asynq"
 
 	"github.com/brianvoe/gofakeit/v6"
 
