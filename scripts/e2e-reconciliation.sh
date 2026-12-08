@@ -186,6 +186,47 @@ else
     bad "close: unexpected HTTP $CODE — $BODY"
 fi
 
+note "the ledger side, imported from an ERP"
+# The other half of the reconciliation: a payment provider has the statement, and
+# only the client has the ledger. Importing it is what turns "here is your
+# statement" into "here is what does not add up".
+cat > "$WORK/ledger.csv" <<CSV
+external_id,amount,date,reference,description
+led-$STAMP-1,100.00,2026-01-05,DOC-$STAMP-1,Pagamento PIX
+led-$STAMP-2,250.00,2026-01-05,DOC-$STAMP-2,Transferência
+CSV
+
+request POST /reconciliation/ledger/import \
+    -F "file=@$WORK/ledger.csv" -F "currency=BRL" -F "precision=100" -F "label=e2e"
+expect_code "import the ledger entries" 201
+expect_json "two entries stored" "imported" "2"
+
+# The same file again: a monthly export usually covers the month and a bit of the
+# one before, and re-importing must not double the ledger.
+request POST /reconciliation/ledger/import \
+    -F "file=@$WORK/ledger.csv" -F "currency=BRL" -F "precision=100" -F "label=e2e"
+expect_code "re-importing the same file is accepted" 201
+expect_json "and stores nothing new" "imported" "0"
+expect_json "and says both were already known" "skipped" "2"
+
+# Now the two lines that have a ledger entry should pair, and only the third should
+# still be reported. This is the assertion that proves the two halves connect.
+request POST "/reconciliation/sources/$SOURCE/match" \
+    -H 'Content-Type: application/json' -d '{"tolerance": "0.00"}'
+if [ "$CODE" = "201" ] || [ "$CODE" = "200" ]; then
+    LEDGER_RUN=$(json run_id)
+    MATCHED=$(json matched)
+    if [ "${MATCHED:-0}" -ge 2 ] 2>/dev/null; then
+        ok "the imported ledger produced $MATCHED pair(s)"
+    else
+        bad "matched = ${MATCHED:-0}, want at least 2 — the two halves did not connect"
+    fi
+    request GET "/reconciliation/runs/$LEDGER_RUN/exceptions"
+    expect_code "the run still lists what is left" 200
+else
+    bad "the match against the imported ledger failed: HTTP $CODE — $BODY"
+fi
+
 note "the webhook receiver"
 request POST /reconciliation/sources -H 'Content-Type: application/json' -d '{
   "name": "E2E provider", "kind": "abacatepay", "currency": "BRL", "precision": 100,

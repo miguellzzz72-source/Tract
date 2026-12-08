@@ -1,0 +1,173 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/tractfinance/tract/reconciliation"
+)
+
+// ledgerRouter builds a router that serves the ledger import route.
+func ledgerRouter(store *reconciliation.MemoryStore) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	apiInstance.registerReconciliationV2Routes(router)
+	apiInstance.registerReconciliationLedgerRoutes(router)
+	return router
+}
+
+// importLedger posts a ledger file with its units.
+func importLedger(t *testing.T, router *gin.Engine, filename, content string, fields map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", filename)
+	require.NoError(t, err)
+	_, err = part.Write([]byte(content))
+	require.NoError(t, err)
+	for k, v := range fields {
+		require.NoError(t, writer.WriteField(k, v))
+	}
+	require.NoError(t, writer.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/reconciliation/ledger/import", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+// TestLedgerImportAcceptsACsvFromAnyErp is the point of the route: an ERP that can
+// export CSV needs no adapter and no deployment.
+func TestLedgerImportAcceptsACsvFromAnyErp(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	const csv = `external_id,amount,date,reference,description
+led-1,100.00,2026-01-05,DOC-1,Venda PIX
+led-2,-42.42,2026-01-06,DOC-3,Taxa avulsa
+`
+	rec := importLedger(t, router, "livro.csv", csv, map[string]string{
+		"currency": "BRL", "precision": "100", "label": "omie",
+	})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var out struct {
+		Imported  int    `json:"imported"`
+		Skipped   int    `json:"skipped"`
+		Currency  string `json:"currency"`
+		Precision int    `json:"precision"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+	assert.Equal(t, 2, out.Imported)
+	assert.Equal(t, 0, out.Skipped)
+	assert.Equal(t, "BRL", out.Currency)
+	assert.Equal(t, 100, out.Precision)
+}
+
+// TestLedgerImportIsIdempotentOverHttp is what makes a monthly import safe: the
+// file usually covers the month and a bit of the one before.
+func TestLedgerImportIsIdempotentOverHttp(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	const csv = `external_id,amount,date,reference,description
+led-1,100.00,2026-01-05,DOC-1,Venda PIX
+`
+	fields := map[string]string{"currency": "BRL", "precision": "100"}
+
+	first := importLedger(t, router, "livro.csv", csv, fields)
+	require.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+
+	second := importLedger(t, router, "livro.csv", csv, fields)
+	require.Equal(t, http.StatusCreated, second.Code, second.Body.String())
+	assert.Contains(t, second.Body.String(), `"imported":0`)
+	assert.Contains(t, second.Body.String(), `"skipped":1`)
+}
+
+// TestLedgerImportRequiresTheUnits refuses to guess a unit: a ledger imported at
+// the wrong precision is off by a hundred on every row, and the result looks like a
+// systematic divergence rather than a unit mistake.
+func TestLedgerImportRequiresTheUnits(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	const csv = "external_id,amount,date\nled-1,100.00,2026-01-05\n"
+
+	for name, fields := range map[string]map[string]string{
+		"sem moeda":     {"precision": "100"},
+		"sem precisão":  {"currency": "BRL"},
+		"precisão má":   {"currency": "BRL", "precision": "abc"},
+		"precisão zero": {"currency": "BRL", "precision": "0"},
+	} {
+		rec := importLedger(t, router, "livro.csv", csv, fields)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s: %s", name, rec.Body.String())
+	}
+}
+
+// TestLedgerImportAcceptsTheFilesOwnColumns covers the ERP whose export uses none
+// of the known aliases.
+func TestLedgerImportAcceptsTheFilesOwnColumns(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	const csv = `NSU;Valor (R$);Data da venda;Histórico
+8881;1.234,56;05/01/2026;Recebimento
+`
+	fieldMap := `{"external_id":"NSU","amount":"Valor (R$)","date":"Data da venda","description":"Histórico"}`
+
+	rec := importLedger(t, router, "extrato-erp.csv", csv, map[string]string{
+		"currency": "BRL", "precision": "100", "amount_format": "br", "field_map": fieldMap,
+	})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"imported":1`)
+}
+
+// TestLedgerImportRejectsAMalformedFieldMap keeps a typo from becoming a silent
+// "imported nothing".
+func TestLedgerImportRejectsAMalformedFieldMap(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	rec := importLedger(t, router, "livro.csv", "a,b\n1,2\n", map[string]string{
+		"currency": "BRL", "precision": "100", "field_map": "{nao é json",
+	})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+// TestLedgerImportRouteIsRegistered pins the path a client's integration will call.
+func TestLedgerImportRouteIsRegistered(t *testing.T) {
+	router := ledgerRouter(reconciliation.NewMemoryStore())
+
+	got := map[string]bool{}
+	for _, r := range router.Routes() {
+		got[r.Method+" "+r.Path] = true
+	}
+	assert.True(t, got["POST /reconciliation/ledger/import"],
+		fmt.Sprintf("route not registered; have %v", got))
+}

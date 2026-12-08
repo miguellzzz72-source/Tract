@@ -266,7 +266,10 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			apiInstance = apiInstance.WithReconciliation(
 				reconciliation.NewPostgresStore(ds.Conn),
 			).WithReconciliationLedger(
-				api.LedgerCandidates{Ledger: b.tract},
+				// Explicit: "ledger" reads Tract's own transactions, "erp" reads
+				// entries imported from the client's ERP. A fallback would match
+				// against the wrong side on the day a partial file was imported.
+				reconCandidateSource(cfg, b.tract, reconciliation.NewPostgresStore(ds.Conn)),
 			)
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)

@@ -1023,3 +1023,106 @@ func nullString(s string) any {
 	}
 	return s
 }
+
+// AppendCandidates stores imported ledger entries, skipping known external ids.
+//
+// One transaction and one prepared statement: an import of a few thousand rows is
+// the normal case, and a statement per row without a transaction would be a few
+// thousand round trips. ON CONFLICT DO NOTHING reports zero rows affected for a
+// row already there, which is how the skip count is produced without a second
+// query per row.
+func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*StoredCandidate) (int, int, error) {
+	if len(candidates) == 0 {
+		return 0, 0, nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, fmt.Errorf("append candidates: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO tract.reconciliation_candidates
+			(id, external_id, amount_minor, currency, precision, occurred_at,
+			 reference, description, import_label)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (external_id) DO NOTHING`)
+	if err != nil {
+		return 0, 0, fmt.Errorf("append candidates: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+
+	stored, skipped := 0, 0
+	for _, c := range candidates {
+		if c == nil {
+			continue
+		}
+		if strings.TrimSpace(c.ExternalID) == "" {
+			return 0, 0, fmt.Errorf("%w: candidate without an external id", ErrInvalidSource)
+		}
+		res, err := stmt.ExecContext(ctx,
+			c.ID, c.ExternalID, amountString(c.Amount), c.Currency, c.Precision,
+			c.OccurredAt.UTC(), c.Reference, c.Description, c.ImportLabel)
+		if err != nil {
+			return 0, 0, fmt.Errorf("append candidates: %w", err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return 0, 0, fmt.Errorf("append candidates: %w", err)
+		}
+		if affected > 0 {
+			stored++
+		} else {
+			skipped++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, 0, fmt.Errorf("append candidates: %w", err)
+	}
+	return stored, skipped, nil
+}
+
+// CandidatesInWindow returns the imported entries the matcher reads.
+//
+// The precision filter is not decoration: comparing a ledger stored in hundredths
+// of a cent against a statement in cents would be off by a hundred on every row,
+// and the error would look like a systematic divergence rather than a unit
+// mismatch.
+func (s *PostgresStore) CandidatesInWindow(ctx context.Context, currency string, precision int, from, to time.Time) ([]*Candidate, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, amount_minor, currency, occurred_at, reference, description
+		FROM tract.reconciliation_candidates
+		WHERE currency = $1 AND precision = $2
+		  AND occurred_at >= $3 AND occurred_at <= $4
+		ORDER BY occurred_at`,
+		currency, precision, from.UTC(), to.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("candidates in window: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]*Candidate, 0, 64)
+	for rows.Next() {
+		var (
+			c      Candidate
+			amount string
+		)
+		if err := rows.Scan(&c.ID, &amount, &c.Currency, &c.OccurredAt,
+			&c.Reference, &c.Description); err != nil {
+			return nil, fmt.Errorf("candidates in window: %w", err)
+		}
+		v, ok := new(big.Int).SetString(amount, 10)
+		if !ok {
+			return nil, fmt.Errorf("candidates in window: unreadable amount %q", amount)
+		}
+		c.Amount = v
+		out = append(out, &c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("candidates in window: %w", err)
+	}
+	return out, nil
+}
+

@@ -212,6 +212,14 @@ type ReconciliationConfig struct {
 	// which is the definition of SSRF; an endpoint the operator configures at
 	// start-up sits at the same trust level as the database URL.
 	AbacatePayBaseURL string `json:"abacatepay_base_url" envconfig:"TRACT_RECONCILIATION_ABACATEPAY_BASE_URL"`
+	// CandidateSource is where the ledger side of the match comes from: "ledger"
+	// for Tract's own transaction ledger, "erp" for entries imported from the
+	// client's ERP.
+	//
+	// It is explicit rather than automatic. Falling back to whichever has rows
+	// would match against the wrong side of the reconciliation on the day somebody
+	// imports a partial file, and the result would look like a working run.
+	CandidateSource string `json:"candidate_source" envconfig:"TRACT_RECONCILIATION_CANDIDATE_SOURCE"`
 }
 
 type QueueConfig struct {
@@ -512,6 +520,9 @@ func (cnf *Configuration) setQueueDefaults() {
 	}
 	if cnf.Queue.ReconPullSchedule == "" {
 		cnf.Queue.ReconPullSchedule = defaultQueue.ReconPullSchedule
+	}
+	if cnf.Reconciliation.CandidateSource == "" {
+		cnf.Reconciliation.CandidateSource = "ledger"
 	}
 	if cnf.Queue.ReconPruneQueue == "" {
 		cnf.Queue.ReconPruneQueue = defaultQueue.ReconPruneQueue

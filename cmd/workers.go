@@ -656,7 +656,7 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 	}
 	svc.Notifier = reconNotifier(b.cnf)
 
-	report, err := svc.PullOne(ctx, src, api.LedgerCandidates{Ledger: b.tract})
+	report, err := svc.PullOne(ctx, src, reconCandidateSource(b.cnf, b.tract, store))
 	if err != nil {
 		// A provider failure is worth retrying: tokens expire, providers have bad
 		// minutes. The ingest row already recorded the reason.
@@ -697,7 +697,7 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 		HTTP:  &reconciliation.HTTPProvider{AbacatePayBaseURL: b.cnf.Reconciliation.AbacatePayBaseURL},
 	}
 	svc.Notifier = reconNotifier(b.cnf)
-	report, err := svc.PullAll(ctx, api.LedgerCandidates{Ledger: b.tract})
+	report, err := svc.PullAll(ctx, reconCandidateSource(b.cnf, b.tract, reconciliation.NewPostgresStore(ds.Conn)))
 	if err != nil {
 		return fmt.Errorf("reconciliation pull: %w", err)
 	}
@@ -938,6 +938,18 @@ func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context,
 		}
 		return nil
 	}, nil
+}
+
+// reconCandidateSource picks the ledger side of the match.
+//
+// Explicit configuration rather than a fallback: a deployment that imported a
+// partial ERP file and silently fell back to the internal ledger would match
+// against the wrong side and report a successful run.
+func reconCandidateSource(conf *config.Configuration, t *tract.Tract, store reconciliation.Store) reconciliation.CandidateSource {
+	if conf != nil && strings.EqualFold(strings.TrimSpace(conf.Reconciliation.CandidateSource), "erp") {
+		return reconciliation.ERPCandidates{Store: store}
+	}
+	return api.LedgerCandidates{Ledger: t}
 }
 
 // recordReconciliationMetrics turns a pull report into counters.
