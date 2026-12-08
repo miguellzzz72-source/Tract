@@ -513,7 +513,22 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 	}
 	client := p.Client
 	if client == nil {
-		client = &http.Client{Timeout: timeout}
+		// guardURL checks the URL the operator configured. Without CheckRedirect it
+		// checked only that one: a 302 to 127.0.0.1 or to the cloud metadata address
+		// was followed by the default policy, which is exactly the request the guard
+		// exists to stop. Every hop is checked, and the chain is bounded.
+		client = &http.Client{
+			Timeout: timeout,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 3 {
+					return fmt.Errorf("stopped after %d redirects", len(via))
+				}
+				if err := guardURL(req.URL, src.Config.AllowedHosts); err != nil {
+					return fmt.Errorf("redirect to %s refused: %w", req.URL.Hostname(), err)
+				}
+				return nil
+			},
+		}
 	}
 
 	method := strings.ToUpper(strings.TrimSpace(src.Config.Method))

@@ -60,7 +60,19 @@ func (a Api) requireReconStore(c *gin.Context) bool {
 
 // reconService builds the ingestion service on top of the store.
 func (a Api) reconService() *reconciliation.Service {
-	return &reconciliation.Service{Store: a.recon, HTTP: &reconciliation.HTTPProvider{}}
+	// The connector is injectable, and its endpoint is configurable, so a test or a
+	// sandbox can stand in for production without changing what the code asks for.
+	// Dropping this back to a bare provider silently sends every call to the real
+	// API — which is how the connect tests started getting a 401 from AbacatePay
+	// instead of an answer from their own stub.
+	provider := a.reconHTTP
+	if provider == nil {
+		provider = &reconciliation.HTTPProvider{}
+	}
+	if conf, err := config.Fetch(); err == nil && conf != nil && provider.AbacatePayBaseURL == "" {
+		provider.AbacatePayBaseURL = conf.Reconciliation.AbacatePayBaseURL
+	}
+	return &reconciliation.Service{Store: a.recon, HTTP: provider}
 }
 
 // respondReconError maps domain errors to catalog codes.
@@ -265,6 +277,12 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 
 	updated := req.ToSource()
 	updated.ID = existing.ID
+
+	// A client that read the source, renamed it and sent the whole object back is
+	// sending the mask where the credential was. A masked value means "unchanged";
+	// without this the stored credential becomes the literal "********" and the
+	// next pull fails with a 401 that reads like a revoked key.
+	updated.Config = updated.Config.MergeSecrets(existing.Config)
 	if err := updated.Validate(); err != nil {
 		a.respondReconError(c, err)
 		return
@@ -541,6 +559,24 @@ func (a Api) GetReconciliationIngestRecords(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, model2.NewRecordResponses(records))
+}
+
+// bindOptionalJSON decodes a body that may be absent.
+//
+// The previous check was ContentLength > 0, which is -1 for a chunked request —
+// every request through a proxy that streams, and any client that does not set
+// Content-Length. Those callers had their payload silently dropped: a close with a
+// note came back as "closed_by is required", which reads like a missing field and is
+// actually a missing body.
+//
+// io.EOF is the only error that means "no body". Everything else is the caller's
+// problem and must be reported.
+func bindOptionalJSON(c *gin.Context, dst any) error {
+	err := c.ShouldBindJSON(dst)
+	if err == nil || errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }
 
 // formatFromFilename maps an extension to a parser.

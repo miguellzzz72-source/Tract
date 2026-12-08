@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -75,12 +74,10 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 
 	var req model2.RunRequest
 	// An empty body is a valid request: it means "match with the defaults".
-	if c.Request.ContentLength > 0 {
-		if err := c.ShouldBindJSON(&req); err != nil {
-			respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil,
-				withLegacyKey("errors"))
-			return
-		}
+	if err := bindOptionalJSON(c, &req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil,
+			withLegacyKey("errors"))
+		return
 	}
 	if err := validateRunRequest(req); err != nil {
 		respondCode(c, apierror.ErrGenValidation, err.Error(), nil)

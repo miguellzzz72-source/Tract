@@ -51,7 +51,7 @@ func reconDo(t *testing.T, router *gin.Engine, method, path string, body []byte,
 }
 
 // reconErrorCode reads error_detail.code from an error response.
-func reconErrorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+func reconErrorCodeOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	var payload struct {
 		Detail struct {
@@ -147,7 +147,7 @@ func TestReconAnswers503WithoutStore(t *testing.T) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := reconDo(t, router, tc.method, tc.path, nil, "")
 			assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
-			assert.Equal(t, string(apierror.ErrReconUnavailable), reconErrorCode(t, rec))
+			assert.Equal(t, string(apierror.ErrReconUnavailable), reconErrorCodeOf(t, rec))
 		})
 	}
 }
@@ -170,7 +170,7 @@ func TestReconCreateSourceValidationRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources", []byte(body), "application/json")
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-			assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, rec))
+			assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, rec))
 		})
 	}
 }
@@ -268,7 +268,7 @@ func TestReconGetSourceNotFound(t *testing.T) {
 	router := reconTestRouter(reconciliation.NewMemoryStore())
 	rec := reconDo(t, router, http.MethodGet, "/reconciliation/sources/nope", nil, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 }
 
 // TestSourcesActiveFilterAndValidation covers the ?active= switch.
@@ -288,7 +288,7 @@ func TestReconSourcesActiveFilterAndValidation(t *testing.T) {
 
 	rec = reconDo(t, router, http.MethodGet, "/reconciliation/sources?active=maybe", nil, "")
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, rec))
 }
 
 // TestUploadBrazilianCSVKeepsMoneyExact is the heart of the module: a semicolon
@@ -394,7 +394,7 @@ func TestReconUploadToInactiveSourceIsRefused(t *testing.T) {
 	body, contentType := reconUpload(t, "extrato.csv", "date;amount;id\n2026-01-02;10,00;X\n")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconSourceInactive), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconSourceInactive), reconErrorCodeOf(t, rec))
 }
 
 // TestUploadWithNoUsableRowsIsUnprocessable checks the partial/failed split at
@@ -524,7 +524,7 @@ func TestReconPullRefusesNonHTTPSource(t *testing.T) {
 
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/pull", nil, "")
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconSourceKindMismatch), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconSourceKindMismatch), reconErrorCodeOf(t, rec))
 }
 
 // TestPullRefusesLoopbackHost is the SSRF guard seen from the outside: even with
@@ -633,7 +633,7 @@ func TestReconIngestListingAndFilters(t *testing.T) {
 
 	bogus := reconDo(t, router, http.MethodGet, "/reconciliation/ingests?status=half-done", nil, "")
 	assert.Equal(t, http.StatusBadRequest, bogus.Code, bogus.Body.String())
-	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, bogus))
+	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, bogus))
 }
 
 // TestIngestNotFound covers the missing-ingest path for both endpoints.
@@ -646,7 +646,7 @@ func TestReconIngestNotFound(t *testing.T) {
 	} {
 		rec := reconDo(t, router, http.MethodGet, path, nil, "")
 		assert.Equal(t, http.StatusNotFound, rec.Code, "%s: %s", path, rec.Body.String())
-		assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+		assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 	}
 }
 
@@ -662,7 +662,7 @@ func TestReconPaginationIsValidated(t *testing.T) {
 	} {
 		rec := reconDo(t, router, http.MethodGet, path, nil, "")
 		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s: %s", path, rec.Body.String())
-		assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, rec))
+		assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, rec))
 	}
 }
 
@@ -674,5 +674,5 @@ func TestReconUploadToMissingSourceIsNotFound(t *testing.T) {
 	body, ct := reconUpload(t, "extrato.csv", "data;valor\n02/01/2026;10,00\n")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/ghost/upload", body, ct)
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 }

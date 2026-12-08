@@ -132,6 +132,12 @@ func (s *TokenizationService) TokenizeWithMode(value string, mode TokenizationMo
 // - string: The original PII value.
 // - error: An error if detokenization fails.
 func (s *TokenizationService) Detokenize(token string) (string, error) {
+	// Same guard as tokenising. Without it, a deployment with no key reaches AES
+	// with a zero-length key and leaks "crypto/aes: invalid key size 0" instead of
+	// saying the feature is off.
+	if err := s.ensureEnabled(); err != nil {
+		return "", err
+	}
 	// Auto-detect the token type based on prefix
 	if strings.HasPrefix(token, "FPT:") {
 		// Format-preserving token
@@ -152,6 +158,9 @@ func (s *TokenizationService) Detokenize(token string) (string, error) {
 // - string: The original PII value.
 // - error: An error if detokenization fails.
 func (s *TokenizationService) DetokenizeWithMode(token string, mode TokenizationMode) (string, error) {
+	if err := s.ensureEnabled(); err != nil {
+		return "", err
+	}
 	if mode == FormatPreservingMode {
 		return s.formatPreservingDetokenize(token)
 	}
