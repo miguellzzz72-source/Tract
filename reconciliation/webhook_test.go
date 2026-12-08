@@ -210,3 +210,51 @@ func TestRecordWebhookEventRejectsAnEmptyID(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidWebhook", err)
 	}
 }
+
+// TestPruneWebhookEventsUsesTheRetentionWindow pins the cutoff: the store is asked
+// to drop everything older than now minus the retention, and the retention lives in
+// one place.
+func TestPruneWebhookEventsUsesTheRetentionWindow(t *testing.T) {
+	store := &pruneSpyStore{MemoryStore: NewMemoryStore()}
+	now := time.Date(2026, 12, 7, 4, 0, 0, 0, time.UTC)
+	svc := &Service{Store: store, Now: func() time.Time { return now }}
+
+	if _, err := svc.PruneWebhookEvents(context.Background(), DefaultWebhookRetention); err != nil {
+		t.Fatalf("prune: %v", err)
+	}
+
+	want := now.Add(-DefaultWebhookRetention)
+	if !store.before.Equal(want) {
+		t.Fatalf("cutoff = %s, want %s", store.before, want)
+	}
+}
+
+// TestPruneWebhookEventsFallsBackToTheDefault keeps a zero retention from deleting
+// everything, which is what "older than now" would mean.
+func TestPruneWebhookEventsFallsBackToTheDefault(t *testing.T) {
+	store := &pruneSpyStore{MemoryStore: NewMemoryStore()}
+	now := time.Date(2026, 12, 7, 4, 0, 0, 0, time.UTC)
+	svc := &Service{Store: store, Now: func() time.Time { return now }}
+
+	for _, retention := range []time.Duration{0, -time.Hour} {
+		store.before = time.Time{}
+		if _, err := svc.PruneWebhookEvents(context.Background(), retention); err != nil {
+			t.Fatalf("retention %s: %v", retention, err)
+		}
+		if !store.before.Equal(now.Add(-DefaultWebhookRetention)) {
+			t.Fatalf("retention %s produced cutoff %s, want the default window",
+				retention, store.before)
+		}
+	}
+}
+
+// pruneSpyStore records the cutoff it was asked to prune to.
+type pruneSpyStore struct {
+	*MemoryStore
+	before time.Time
+}
+
+func (p *pruneSpyStore) PruneWebhookEvents(_ context.Context, before time.Time) (int64, error) {
+	p.before = before
+	return 0, nil
+}

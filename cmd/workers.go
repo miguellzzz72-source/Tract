@@ -445,6 +445,16 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
 			"(expected five fields: minute hour day month weekday): %w", spec, err)
 	}
+
+	// The housekeeping job shares the scheduler: same durability, same visibility,
+	// and one place to look when a schedule did not fire.
+	if pruneSpec := strings.TrimSpace(conf.Queue.ReconPruneSchedule); pruneSpec != "" {
+		if _, err := scheduler.Register(pruneSpec,
+			asynq.NewTask(conf.Queue.ReconPruneQueue, nil)); err != nil {
+			return nil, fmt.Errorf("invalid reconciliation prune schedule %q "+
+				"(expected five fields: minute hour day month weekday): %w", pruneSpec, err)
+		}
+	}
 	return scheduler, nil
 }
 
@@ -560,6 +570,33 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc("new:index:batch", b.indexBatchData)
 	mux.HandleFunc(cfg.Queue.ReconPullQueue, b.pullReconciliation)
 	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
+	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
+}
+
+// pruneReconciliationWebhooks forgets old webhook deliveries.
+//
+// Without it the table grows with every payment forever. A prune that fails is
+// worth retrying: the alternative is a table that only ever grows, and the delete
+// is cheap while the row count is small — which is exactly the state a retry can
+// still restore.
+func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asynq.Task) error {
+	ds, err := database.GetDBConnection(b.cnf)
+	if err != nil || ds == nil {
+		return fmt.Errorf("reconciliation prune: no database: %w", err)
+	}
+
+	svc := &reconciliation.Service{Store: reconciliation.NewPostgresStore(ds.Conn)}
+	deleted, err := svc.PruneWebhookEvents(ctx, reconciliation.DefaultWebhookRetention)
+	if err != nil {
+		return fmt.Errorf("reconciliation prune: %w", err)
+	}
+	if deleted > 0 {
+		logrus.WithField("deleted", deleted).
+			Info("reconciliation: pruned old webhook deliveries")
+	} else {
+		logrus.Debug("reconciliation: no webhook deliveries to prune")
+	}
+	return nil
 }
 
 // reconPullSourceQueue carries a pull for one source, enqueued when a provider

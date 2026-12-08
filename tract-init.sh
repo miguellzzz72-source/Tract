@@ -80,6 +80,24 @@ fi
 PROJECT_NAME=$(json_escape "${TRACT_PROJECT_NAME:-Tract}")
 DATA_SOURCE_DNS=$(json_escape "${DATA_SOURCE_DNS}")
 
+# The API key is generated, not left empty.
+#
+# Without one, server.secure stays false and every route answers anyone who can
+# reach the port — a default that is convenient for a five-minute look and
+# indefensible for anything else. Generating it here means the safe configuration is
+# the one you get by not thinking about it, which is the only kind of default that
+# survives contact with a deadline.
+random_hex() {
+    if command -v openssl >/dev/null 2>&1; then
+        openssl rand -hex 32
+    else
+        # BusyBox od. 32 bytes rendered as hex, whitespace stripped.
+        od -An -tx1 -N32 /dev/urandom | tr -d ' \n'
+    fi
+}
+
+SECRET_KEY=$(random_hex)
+
 # The generated file contains the database password; keep it private from creation.
 umask 077
 cat > "${CONFIG_FILE}" <<EOF
@@ -92,10 +110,23 @@ cat > "${CONFIG_FILE}" <<EOF
     "dns": "redis:6379"
   },
   "server": {
-    "port": "5001"
+    "port": "5001",
+    "secure": true,
+    "secret_key": "${SECRET_KEY}"
   }
 }
 EOF
 
+# The umask above is the mechanism; this is the guarantee. The file holds the
+# database password and the API key, and a umask that the platform does not honour
+# would leave both readable.
+chmod 600 "${CONFIG_FILE}" 2>/dev/null || true
+
 echo "Created ${CONFIG_FILE} from the compose environment."
+echo ""
+echo "  API key (X-Tract-Key): ${SECRET_KEY}"
+echo ""
+echo "  Authentication is ON. Every request needs that header, and it is not"
+echo "  printed again — it lives in ${CONFIG_FILE}."
+echo ""
 echo "Edit ${CONFIG_FILE} to customize your Tract configuration."
