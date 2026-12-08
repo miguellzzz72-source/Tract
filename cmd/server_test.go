@@ -129,8 +129,8 @@ func TestNewHTTPServerAndGracefulShutdown(t *testing.T) {
 	router := gin.New()
 	router.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
 
-	server := newHTTPServer(router, "0")
-	assert.Equal(t, ":0", server.Addr)
+	server := newHTTPServer(router, "127.0.0.1:0")
+	assert.Equal(t, "127.0.0.1:0", server.Addr)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -170,10 +170,32 @@ func TestNewHTTPServerAndGracefulShutdown(t *testing.T) {
 // slowloris guard; WriteTimeout is what bounds an inline workflow run. The TLS
 // constructor builds through newHTTPServer too, so testing the shared builder
 // covers both paths.
-func TestHTTPServerCarriesConnectionTimeouts(t *testing.T) {
-	server := newHTTPServer(gin.New(), "5001")
+// listenAddr decides what the process is exposed to. The insecure default is
+// loopback on purpose: an unauthenticated ledger must not be reachable from the
+// network because nobody set a bind address.
+func TestListenAddr(t *testing.T) {
+	tests := []struct {
+		name string
+		conf config.ServerConfig
+		want string
+	}{
+		{"authenticated binds every interface", config.ServerConfig{Secure: true, Port: "5001"}, ":5001"},
+		{"insecure defaults to loopback", config.ServerConfig{Secure: false, Port: "5001"}, "127.0.0.1:5001"},
+		{"insecure with explicit wildcard", config.ServerConfig{Secure: false, BindAddress: "0.0.0.0", Port: "5001"}, "0.0.0.0:5001"},
+		{"explicit loopback wins", config.ServerConfig{Secure: true, BindAddress: "127.0.0.1", Port: "5001"}, "127.0.0.1:5001"},
+		{"ipv6 is bracketed", config.ServerConfig{Secure: false, BindAddress: "::1", Port: "5001"}, "[::1]:5001"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, listenAddr(tt.conf))
+		})
+	}
+}
 
-	assert.Equal(t, ":5001", server.Addr)
+func TestHTTPServerCarriesConnectionTimeouts(t *testing.T) {
+	server := newHTTPServer(gin.New(), "127.0.0.1:5001")
+
+	assert.Equal(t, "127.0.0.1:5001", server.Addr)
 	assert.Equal(t, httpReadHeaderTimeout, server.ReadHeaderTimeout)
 	assert.Equal(t, httpReadTimeout, server.ReadTimeout)
 	assert.Equal(t, httpWriteTimeout, server.WriteTimeout)
