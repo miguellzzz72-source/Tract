@@ -24,8 +24,9 @@ func storeNotificationConfig(t *testing.T, slackURL, webhookURL string) {
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
 		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 		Notification: config.Notification{
-			Slack:   config.SlackWebhook{WebhookUrl: slackURL},
-			Webhook: config.WebhookConfig{Url: webhookURL},
+			Slack:               config.SlackWebhook{WebhookUrl: slackURL},
+			Webhook:             config.WebhookConfig{Url: webhookURL},
+			AllowPrivateTargets: true,
 		},
 	})
 	// MockConfig silently refuses to store invalid configs; fail loudly instead.

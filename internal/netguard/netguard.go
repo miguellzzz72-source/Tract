@@ -51,8 +51,12 @@ func blockedIP(ip net.IP) bool {
 // endpoint the server cannot know in advance (a customer's webhook receiver),
 // but never where the URL itself could be chosen by a less trusted caller.
 //
+// allowPrivate opens loopback and private addresses. It exists for a local
+// receiver in development, and callers must take it from an explicit
+// configuration flag; it is never the default.
+//
 // The returned URL is the parsed form, so a caller does not parse it twice.
-func ValidateURL(raw string, allowedHosts []string) (*url.URL, error) {
+func ValidateURL(raw string, allowedHosts []string, allowPrivate bool) (*url.URL, error) {
 	target, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("parse url: %w", err)
@@ -68,7 +72,7 @@ func ValidateURL(raw string, allowedHosts []string) (*url.URL, error) {
 
 	// An IP literal can be checked now. A name cannot: it is checked at dial
 	// time, against the address it resolves to.
-	if ip := net.ParseIP(host); ip != nil && blockedIP(ip) {
+	if ip := net.ParseIP(host); ip != nil && !allowPrivate && blockedIP(ip) {
 		return nil, fmt.Errorf("host %s is not a public address", host)
 	}
 
@@ -87,7 +91,9 @@ func ValidateURL(raw string, allowedHosts []string) (*url.URL, error) {
 // whose resolved address is not public. The net package calls it after DNS
 // resolution and before connecting, so a public name that resolves to a private
 // address is refused at the last moment it can be.
-func DialControl() func(network, address string, _ syscall.RawConn) error {
+//
+// allowPrivate is the same explicit development escape hatch as ValidateURL.
+func DialControl(allowPrivate bool) func(network, address string, _ syscall.RawConn) error {
 	return func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -97,7 +103,7 @@ func DialControl() func(network, address string, _ syscall.RawConn) error {
 		if ip == nil {
 			return fmt.Errorf("%w: %s", ErrBlockedAddress, host)
 		}
-		if blockedIP(ip) {
+		if !allowPrivate && blockedIP(ip) {
 			return fmt.Errorf("%w: %s", ErrBlockedAddress, host)
 		}
 		return nil
@@ -114,6 +120,9 @@ type Options struct {
 	AllowedHosts []string
 	// MaxRedirects bounds the chain. Zero means DefaultMaxRedirects.
 	MaxRedirects int
+	// AllowPrivate opens loopback and private addresses for a local receiver.
+	// It comes from an explicit configuration flag, never from a default.
+	AllowPrivate bool
 }
 
 // NewClient returns an HTTP client that refuses private, loopback, link-local,
@@ -123,7 +132,7 @@ func NewClient(opts Options) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.DialContext = (&net.Dialer{
 		Timeout: 30 * time.Second,
-		Control: DialControl(),
+		Control: DialControl(opts.AllowPrivate),
 	}).DialContext
 
 	maxRedirects := opts.MaxRedirects
@@ -138,7 +147,7 @@ func NewClient(opts Options) *http.Client {
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("stopped after %d redirects", len(via))
 			}
-			if _, err := ValidateURL(req.URL.String(), opts.AllowedHosts); err != nil {
+			if _, err := ValidateURL(req.URL.String(), opts.AllowedHosts, opts.AllowPrivate); err != nil {
 				return fmt.Errorf("redirect to %s refused: %w", req.URL.Hostname(), err)
 			}
 			return nil

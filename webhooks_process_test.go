@@ -78,6 +78,7 @@ func storeWebhookTestConfig(url, secret string, headers map[string]string) (*con
 				Url:     url,
 				Headers: headers,
 			},
+			AllowPrivateTargets: true,
 		},
 	}
 	config.ConfigStore.Store(cnf)

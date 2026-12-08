@@ -389,7 +389,7 @@ func validateHook(hook *Hook) error {
 	}
 	// Fail at registration, when the operator can still fix the URL, rather
 	// than on every transaction with an error that only appears in a log.
-	if _, err := netguard.ValidateURL(hook.URL, nil); err != nil {
+	if _, err := netguard.ValidateURL(hook.URL, nil, false); err != nil {
 		return fmt.Errorf("invalid hook URL: %w", err)
 	}
 	if hook.Type != PreTransaction && hook.Type != PostTransaction {

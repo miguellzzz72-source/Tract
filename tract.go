@@ -30,6 +30,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/cache"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/internal/netguard"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -98,16 +99,23 @@ func initializeTokenizationService(config *config.Configuration) *tokenization.T
 	return tokenization.NewTokenizationService(key)
 }
 
-// initializeHTTPClient creates and configures the HTTP client for webhook requests
-func initializeHTTPClient() *http.Client {
-	return &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 10,
-			IdleConnTimeout:     90 * time.Second,
-		},
+// initializeHTTPClient creates and configures the HTTP client for webhook
+// requests.
+//
+// The target is configuration, but "configuration" here means a URL the
+// operator typed once and the server calls on every event — the shape of an
+// SSRF bug. netguard refuses loopback and private addresses unless the
+// operator explicitly opts in for a local receiver.
+func initializeHTTPClient(conf *config.Configuration) *http.Client {
+	allowPrivate := false
+	if conf != nil {
+		allowPrivate = conf.Notification.AllowPrivateTargets
 	}
+	return netguard.NewClient(netguard.Options{
+		Timeout:      30 * time.Second,
+		MaxRedirects: 3,
+		AllowPrivate: allowPrivate,
+	})
 }
 
 // NewTract initializes a new instance of Tract with the provided database datasource.
@@ -141,7 +149,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	newSearch := search.NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns}, search.DefaultTimeout)
 	hookManager := hooks.NewHookManager(redisClient, asynqClient)
 	tokenizer := initializeTokenizationService(configuration)
-	httpClient := initializeHTTPClient()
+	httpClient := initializeHTTPClient(configuration)
 
 	newCache := cache.NewCacheWithClient(redisClient)
 

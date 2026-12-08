@@ -59,6 +59,7 @@ func TestSendWebhook(t *testing.T) {
 			Webhook: config.WebhookConfig{
 				Url: "http://localhost:8080",
 			},
+			AllowPrivateTargets: true,
 		},
 	}
 	config.ConfigStore.Store(cnf)
@@ -121,6 +122,7 @@ func TestConnectionReuse(t *testing.T) {
 			Webhook: config.WebhookConfig{
 				Url: server.URL,
 			},
+			AllowPrivateTargets: true,
 		},
 	}
 	config.ConfigStore.Store(cnf)
@@ -236,6 +238,7 @@ func TestProcessWebhookWithReusedClient(t *testing.T) {
 			Webhook: config.WebhookConfig{
 				Url: server.URL,
 			},
+			AllowPrivateTargets: true,
 		},
 	}
 	config.ConfigStore.Store(cnf)

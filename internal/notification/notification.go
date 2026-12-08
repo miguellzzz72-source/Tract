@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/miguellzzz72-source/tract/internal/netguard"
 	"github.com/miguellzzz72-source/tract/internal/request"
 
 	"github.com/sirupsen/logrus"
@@ -68,6 +69,15 @@ func SlackNotification(err error) {
 		return
 	}
 
+	// The URL is configuration, but it is called on every error: check it now,
+	// and let the client refuse the resolved address at dial time too.
+	target, err := netguard.ValidateURL(
+		conf.Notification.Slack.WebhookUrl, nil, conf.Notification.AllowPrivateTargets)
+	if err != nil {
+		logrus.Error(err)
+		return
+	}
+
 	// Convert the Slack message to a JSON request payload
 	payload, err := request.ToJsonReq(&data)
 	if err != nil {
@@ -76,15 +86,20 @@ func SlackNotification(err error) {
 	}
 
 	// Create an HTTP request to send the Slack notification
-	req, err := http.NewRequest("POST", conf.Notification.Slack.WebhookUrl, payload)
+	req, err := http.NewRequest("POST", target.String(), payload)
 	if err != nil {
 		logrus.Error(err)
 		return
 	}
 
 	// Send the request and handle the response
+	client := netguard.NewClient(netguard.Options{
+		Timeout:      30 * time.Second,
+		MaxRedirects: 3,
+		AllowPrivate: conf.Notification.AllowPrivateTargets,
+	})
 	var response map[string]interface{}
-	_, err = request.Call(req, &response)
+	_, err = request.CallWithClient(client, req, &response)
 	if err != nil {
 		logrus.Error(err)
 	}

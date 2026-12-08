@@ -39,7 +39,7 @@ func (m *redisHookManager) executeHook(ctx context.Context, hook *Hook, payload 
 	// row stored before this guard existed, or a DNS name that now points
 	// somewhere else, still has to be refused. netguard also checks the
 	// resolved address at dial time and re-validates every redirect.
-	target, err := netguard.ValidateURL(hook.URL, nil)
+	target, err := netguard.ValidateURL(hook.URL, nil, false)
 	if err != nil {
 		return fmt.Errorf("hook URL refused: %w", err)
 	}
