@@ -99,82 +99,119 @@ func (s *Service) PullAll(ctx context.Context, cands CandidateSource) (*PullRepo
 	}
 
 	report := &PullReport{Failed: []PullFailure{}}
-
 	for _, src := range sources {
 		if !isPullable(src.Kind) {
 			continue
 		}
-		report.Attempted++
+		// One source's failure is merged, never propagated: an expired token on
+		// one connector must not stop the others from being pulled.
+		one, _ := s.PullOne(ctx, src, cands)
+		report.merge(one)
+	}
+	return report, nil
+}
 
-		ing, err := s.IngestHTTP(ctx, src)
-		if err != nil {
-			// The ingest row already records the reason; the report carries it
-			// too so a caller does not have to join the two to find out.
-			report.Failed = append(report.Failed, PullFailure{
-				SourceID: src.ID,
-				Name:     src.Name,
-				Error:    err.Error(),
-			})
-			continue
-		}
-		report.Pulled++
-		if ing != nil {
-			report.Records += ing.RecordCount
-			report.Skipped += ing.SkippedCount
-		}
+// PullOne pulls a single source, matches what arrived and notifies.
+//
+// It is the same work the scheduled run does, for one source, and it exists so
+// there is exactly one definition of "a pull". The scheduled run loops over it, and
+// the webhook-triggered pull calls it directly — two callers that must behave
+// identically, which is only true if they run the same code.
+//
+// The returned report describes one source. The error is the pull's own failure;
+// a failed match is reported inside the report and does not undo the ingest.
+func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSource) (*PullReport, error) {
+	report := &PullReport{Failed: []PullFailure{}}
+	if src == nil {
+		return report, ErrNoSource
+	}
+	if !isPullable(src.Kind) {
+		return report, fmt.Errorf("%w: source %s is %s, which cannot be pulled",
+			ErrInvalidSource, src.ID, src.Kind)
+	}
+	report.Attempted = 1
 
-		if cands == nil {
-			continue
-		}
-		// One pass over what was just ingested. An empty ingest is not worth a
-		// run: a run with no records would be stored as completed and would then
-		// block nothing but would also prove nothing.
-		if ing == nil || ing.RecordCount == 0 {
-			continue
-		}
-		run, merr := s.MatchRun(ctx, src, ing.ID, RunConfig{}, cands)
-		if merr != nil {
-			// A failed match does not un-pull the records. They are stored, the
-			// run carries the reason, and the next run will try again.
-			reason := merr.Error()
-			if run != nil && run.Error != "" {
-				reason = run.Error
-			}
-			report.Failed = append(report.Failed, PullFailure{
-				SourceID: src.ID,
-				Name:     src.Name,
-				Error:    "matching failed: " + reason,
-			})
-			continue
-		}
-		report.Matched++
-
-		// Telling somebody is part of the flow, not an afterthought: a scheduled
-		// run that ends in silence means nobody looks until month-end.
-		if s.Notifier == nil {
-			continue
-		}
-		notice := s.noticeFor(ctx, src, run, ing.RecordCount)
-		if notice == nil {
-			continue
-		}
-		// A quiet day is a good outcome and a bad notification. Sending every
-		// run would train the reader to ignore the ones that matter.
-		if !notice.NeedsAttention() {
-			continue
-		}
-		if nerr := s.Notifier.Notify(ctx, notice); nerr != nil {
-			report.Failed = append(report.Failed, PullFailure{
-				SourceID: src.ID,
-				Name:     src.Name,
-				Error:    "notification failed: " + nerr.Error(),
-			})
-			continue
-		}
-		report.Notified++
+	ing, err := s.IngestHTTP(ctx, src)
+	if err != nil {
+		// The ingest row already records the reason; the report carries it too so
+		// a caller does not have to join the two to find out.
+		report.Failed = append(report.Failed, PullFailure{
+			SourceID: src.ID,
+			Name:     src.Name,
+			Error:    err.Error(),
+		})
+		return report, err
+	}
+	report.Pulled = 1
+	if ing != nil {
+		report.Records = ing.RecordCount
+		report.Skipped = ing.SkippedCount
 	}
 
+	// An empty ingest is not worth a run: a run with no records would be stored as
+	// completed and would prove nothing. It is also what a webhook for an
+	// already-pulled payment looks like.
+	if cands == nil || ing == nil || ing.RecordCount == 0 {
+		return report, nil
+	}
+
+	// Scoped to this ingest. An empty id here would load the source's whole
+	// history and re-match old money on every event.
+	run, merr := s.MatchRun(ctx, src, ing.ID, RunConfig{}, cands)
+	if merr != nil {
+		// A failed match does not un-pull the records. They are stored, the run
+		// carries the reason, and the next run will try again.
+		reason := merr.Error()
+		if run != nil && run.Error != "" {
+			reason = run.Error
+		}
+		report.Failed = append(report.Failed, PullFailure{
+			SourceID: src.ID,
+			Name:     src.Name,
+			Error:    "matching failed: " + reason,
+		})
+		return report, nil
+	}
+	report.Matched = 1
+
+	// Telling somebody is part of the flow, not an afterthought: a run that ends
+	// in silence means nobody looks until month-end.
+	if s.Notifier == nil {
+		return report, nil
+	}
+	notice := s.noticeFor(ctx, src, run, ing.RecordCount)
+	if notice == nil {
+		return report, nil
+	}
+	// A quiet day is a good outcome and a bad notification. Sending every run
+	// would train the reader to ignore the ones that matter.
+	if !notice.NeedsAttention() {
+		return report, nil
+	}
+	if nerr := s.Notifier.Notify(ctx, notice); nerr != nil {
+		report.Failed = append(report.Failed, PullFailure{
+			SourceID: src.ID,
+			Name:     src.Name,
+			Error:    "notification failed: " + nerr.Error(),
+		})
+		return report, nil
+	}
+	report.Notified = 1
 	return report, nil
+}
+
+// merge folds one source's report into a run's.
+func (r *PullReport) merge(one *PullReport) {
+	if one == nil {
+		return
+	}
+	r.Attempted += one.Attempted
+	r.Pulled += one.Pulled
+	r.Records += one.Records
+	r.Skipped += one.Skipped
+	r.Matched += one.Matched
+	r.Notified += one.Notified
+	r.Failed = append(r.Failed, one.Failed...)
 }
 
 // noticeFor assembles the notice for a run, reading its findings.

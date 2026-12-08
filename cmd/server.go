@@ -253,11 +253,24 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 				logrus.Warn("reconciliation: " + warning)
 			}
 
+			// The pull triggered by a webhook goes through the queue rather than a
+			// goroutine per event: a burst of payments would otherwise open one
+			// fetch per event against the provider. If the queue cannot be built
+			// the receiver falls back to pulling in-process and says so.
+			pullQueue, qerr := newReconPullEnqueuer(cfg)
+			if qerr != nil {
+				logrus.WithError(qerr).
+					Warn("reconciliation: pull queue unavailable; webhook pulls will run in-process")
+			}
+
 			apiInstance = apiInstance.WithReconciliation(
 				reconciliation.NewPostgresStore(ds.Conn),
 			).WithReconciliationLedger(
 				api.LedgerCandidates{Ledger: b.tract},
 			)
+			if pullQueue != nil {
+				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)
+			}
 		} else if derr != nil {
 			logrus.WithError(derr).Warn("workflow routes disabled: database unavailable")
 		}

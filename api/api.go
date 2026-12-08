@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -38,9 +39,12 @@ type Api struct {
 	// field so a test can point the connector at a stub without touching the
 	// provider's own URL building.
 	reconHTTP *reconciliation.HTTPProvider
-	// reconWebhookPull starts the pull a webhook asked for. Nil means the default:
-	// a goroutine detached from the request. It is a field so a test can watch the
-	// trigger without reaching the network.
+	// reconPullQueue enqueues a pull for one source. It is a function rather than
+	// an Asynq client so this package does not depend on the queue: the API needs
+	// to ask for a pull, not to know how one is delivered.
+	reconPullQueue func(ctx context.Context, sourceID string) error
+	// reconWebhookPull overrides the fallback used when no queue is configured.
+	// It is a field so a test can watch the trigger without reaching the network.
 	reconWebhookPull func(src *reconciliation.Source)
 	// reconWebhookSecret resolves the shared secret. Nil means read it from the
 	// deployment configuration.
@@ -64,6 +68,16 @@ func (a *Api) WithWorkflow(store workflow.Store, activities map[string]workflow.
 // built without a database keeps serving every other route unchanged.
 func (a *Api) WithReconciliation(store reconciliation.Store) *Api {
 	a.recon = store
+	return a
+}
+
+// WithReconciliationPullQueue attaches the queue that carries per-source pulls.
+//
+// Without it the receiver falls back to pulling in-process, which is correct for a
+// single event and wrong for a burst: every delivery would open its own pull. With
+// it, the queue decides how many run at once and a burst collapses.
+func (a *Api) WithReconciliationPullQueue(enqueue func(ctx context.Context, sourceID string) error) *Api {
+	a.reconPullQueue = enqueue
 	return a
 }
 

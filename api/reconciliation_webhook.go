@@ -92,7 +92,10 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 	}
 
 	if outcome.TriggerPull {
-		a.triggerReconciliationPull(src)
+		// The request context is still alive here; the enqueue is a single Redis
+		// write, so doing it before answering costs milliseconds and keeps the
+		// trigger ordered with the response.
+		a.triggerReconciliationPull(ctx, src)
 	}
 
 	c.JSON(http.StatusAccepted, model2.NewWebhookOutcomeResponse(outcome))
@@ -134,51 +137,50 @@ func (a Api) respondWebhookError(c *gin.Context, err error) {
 	}
 }
 
-// triggerReconciliationPull starts the pull the event asked for.
+// triggerReconciliationPull asks for the pull the event announced.
 //
-// It runs detached from the request: the response is already on its way, and a
-// cancelled request context would abort the pull halfway through. The work is safe
-// to lose — the event is recorded and the daily schedule covers anything missed —
-// which is what makes "fire and forget" acceptable here and not in the ingest
-// path.
-func (a Api) triggerReconciliationPull(src *reconciliation.Source) {
+// Through the queue when one is configured, because a burst of payments must not
+// become a burst of pulls: a hundred events in a second would open a hundred
+// concurrent fetches against the provider, exhaust the connection pool and collect
+// the same window a hundred times. The queue decides how many run at once, and its
+// per-source deduplication collapses the burst into one pull.
+//
+// Without a queue it falls back to pulling here, detached from the request. That is
+// correct for one event and wrong for a burst, which is why the fallback says so in
+// the log rather than passing silently.
+func (a Api) triggerReconciliationPull(ctx context.Context, src *reconciliation.Source) {
 	if src == nil {
 		return
 	}
+
+	if a.reconPullQueue != nil {
+		if err := a.reconPullQueue(ctx, src.ID); err != nil {
+			// The event is already recorded and the daily schedule covers anything
+			// missed, so a failed enqueue is a delay, not a loss.
+			logrus.WithError(err).WithField("source_id", src.ID).
+				Warn("reconciliation: could not enqueue the pull for a webhook event")
+		}
+		return
+	}
+
 	if a.reconWebhookPull != nil {
 		a.reconWebhookPull(src)
 		return
 	}
 
-	run := func(ctx context.Context) {
-		svc := a.reconService()
-		ing, err := svc.IngestHTTP(ctx, src)
-		if err != nil {
-			logrus.WithError(err).WithField("source_id", src.ID).
-				Warn("reconciliation: pull triggered by webhook failed")
-			return
-		}
-		if a.reconLedger == nil || ing == nil {
-			return
-		}
-		// The match is scoped to what this pull stored, and skipped when it stored
-		// nothing. Passing an empty ingest id would load the source's entire
-		// history — every webhook would re-match every record the account ever
-		// had, creating a run and a set of findings over old money each time.
-		if ing.RecordCount == 0 {
-			return
-		}
-		if _, err := svc.MatchRun(ctx, src, ing.ID, reconciliation.RunConfig{}, a.reconLedger); err != nil {
-			logrus.WithError(err).WithField("source_id", src.ID).
-				Warn("reconciliation: match triggered by webhook failed")
-		}
-	}
+	logrus.WithField("source_id", src.ID).
+		Warn("reconciliation: no pull queue configured; pulling in-process for this event")
 
+	svc := a.reconService()
+	cands := a.reconLedger
 	go func() {
 		// WithoutCancel: the handler's context is cancelled the moment the
 		// response is written, which would kill the pull on its first query.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), webhookPullTimeout)
 		defer cancel()
-		run(ctx)
+		if _, err := svc.PullOne(ctx, src, cands); err != nil {
+			logrus.WithError(err).WithField("source_id", src.ID).
+				Warn("reconciliation: pull triggered by webhook failed")
+		}
 	}()
 }
