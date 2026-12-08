@@ -704,7 +704,7 @@ func TestCloseRunStoresOnceAndRefusesSecond(t *testing.T) {
 	store, runID := seedClosableRun(t)
 	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
 
-	c, err := svc.CloseRun(ctx, closeSource(), runID, "ana", "")
+	c, err := svc.CloseRun(ctx, closeSource(), runID, Actor{Name: "ana"}, "")
 	if err != nil {
 		t.Fatalf("close: %v", err)
 	}
@@ -723,7 +723,7 @@ func TestCloseRunStoresOnceAndRefusesSecond(t *testing.T) {
 		t.Fatalf("period end = %s, want %s", c.PeriodEnd, want)
 	}
 
-	if _, err := svc.CloseRun(ctx, closeSource(), runID, "bruno", ""); !errors.Is(err, ErrAlreadyClosed) {
+	if _, err := svc.CloseRun(ctx, closeSource(), runID, Actor{Name: "bruno"}, ""); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("second close: err = %v, want ErrAlreadyClosed", err)
 	}
 }
@@ -803,7 +803,7 @@ func TestCloseRunRefusesAnotherSource(t *testing.T) {
 	foreign := closeSource()
 	foreign.ID = "src_other"
 
-	if _, err := svc.CloseRun(ctx, foreign, runID, "ana", ""); !errors.Is(err, ErrInvalidSource) {
+	if _, err := svc.CloseRun(ctx, foreign, runID, Actor{Name: "ana"}, ""); !errors.Is(err, ErrInvalidSource) {
 		t.Fatalf("err = %v, want ErrInvalidSource", err)
 	}
 }
@@ -823,7 +823,7 @@ func TestCloseRunRefusesOpenHighFinding(t *testing.T) {
 	}
 
 	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
-	if _, err := svc.CloseRun(ctx, closeSource(), runID, "ana", ""); !errors.Is(err, ErrCloseBlocked) {
+	if _, err := svc.CloseRun(ctx, closeSource(), runID, Actor{Name: "ana"}, ""); !errors.Is(err, ErrCloseBlocked) {
 		t.Fatalf("err = %v, want ErrCloseBlocked", err)
 	}
 }

@@ -427,8 +427,10 @@ func (a Api) GetReconciliationException(c *gin.Context) {
 
 // ResolveReconciliationException closes a finding.
 //
-// A closure without a stated reason and a named reviewer is refused. This is the
-// record an auditor reads months later, and "resolved" alone answers nothing.
+// A closure without a stated reason and a named reviewer is refused. The name is
+// the declaration; the key that authenticated is recorded beside it, and a named
+// key stands in when the declaration is empty. This is the record an auditor
+// reads months later, and "resolved" alone answers nothing.
 func (a Api) ResolveReconciliationException(c *gin.Context) {
 	if !a.requireReconStore(c) {
 		return
@@ -457,14 +459,17 @@ func (a Api) ResolveReconciliationException(c *gin.Context) {
 			"resolution is required: say what was done, not just that it is done", nil)
 		return
 	}
-	reviewer := strings.TrimSpace(req.Reviewer)
-	if reviewer == "" {
-		respondCode(c, apierror.ErrGenValidation, "reviewer is required", nil)
+	// The name comes from the body or, when the key is named, from the key itself.
+	// The key is recorded alongside either way.
+	actor := actorFromContext(c, req.Reviewer)
+	if actor.Name == "" {
+		respondCode(c, apierror.ErrGenValidation,
+			"reviewer is required: a resolution without a name is not a record", nil)
 		return
 	}
 
 	e, err := a.recon.ResolveException(c.Request.Context(), id, status,
-		strings.TrimSpace(req.Resolution), reviewer, time.Now())
+		strings.TrimSpace(req.Resolution), actor, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)
 		return
