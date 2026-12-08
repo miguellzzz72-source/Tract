@@ -39,6 +39,27 @@ import (
 	"strings"
 )
 
+// SourceOutcome is what one pull did, for one source.
+type SourceOutcome struct {
+	SourceID string `json:"source_id"`
+	Name     string `json:"name"`
+	// Pulled is false when the ingest itself failed.
+	Pulled bool `json:"pulled"`
+	// Records and Skipped are the statement lines, stored and already known.
+	Records int `json:"records"`
+	Skipped int `json:"skipped"`
+	// Matched is 1 when a matching pass ran, 0 when there was nothing to match.
+	Matched  int `json:"matched"`
+	Notified int `json:"notified"`
+	// Findings is what the pass reported.
+	FindingsOpen   int `json:"findings_open"`
+	FindingsHigh   int `json:"findings_high"`
+	FindingsMedium int `json:"findings_medium"`
+	FindingsLow    int `json:"findings_low"`
+	// Error is why the pull or the match failed, if either did.
+	Error string `json:"error,omitempty"`
+}
+
 // PullFailure is one source that could not be pulled.
 type PullFailure struct {
 	SourceID string `json:"source_id"`
@@ -64,10 +85,21 @@ type PullReport struct {
 	Skipped int `json:"skipped"`
 	// Matched is how many runs were executed after the pull.
 	Matched int `json:"matched"`
+	// Findings is what the run reported, by severity, so a caller can emit
+	// metrics without re-reading the store. A dashboard that has to query the
+	// database to draw a line is a dashboard nobody builds.
+	FindingsOpen   int `json:"findings_open"`
+	FindingsHigh   int `json:"findings_high"`
+	FindingsMedium int `json:"findings_medium"`
+	FindingsLow    int `json:"findings_low"`
 	// Notified is how many notices were delivered. A notice that failed is
 	// recorded separately: the reconciliation still happened, and a bounced
 	// e-mail is not a failed close.
 	Notified int `json:"notified"`
+	// Outcomes is the same run, per source. The totals above are convenient for a
+	// log line; a metric needs to say which source, because "three pulls failed"
+	// does not tell an operator where to look.
+	Outcomes []SourceOutcome `json:"outcomes,omitempty"`
 	// Failed names every source that did not make it, with its reason.
 	Failed []PullFailure `json:"failed"`
 }
@@ -130,6 +162,7 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 			ErrInvalidSource, src.ID, src.Kind)
 	}
 	report.Attempted = 1
+	outcome := SourceOutcome{SourceID: src.ID, Name: src.Name}
 
 	ing, err := s.IngestHTTP(ctx, src)
 	if err != nil {
@@ -140,18 +173,24 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 			Name:     src.Name,
 			Error:    err.Error(),
 		})
+		outcome.Error = err.Error()
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, err
 	}
 	report.Pulled = 1
+	outcome.Pulled = true
 	if ing != nil {
 		report.Records = ing.RecordCount
 		report.Skipped = ing.SkippedCount
+		outcome.Records = ing.RecordCount
+		outcome.Skipped = ing.SkippedCount
 	}
 
 	// An empty ingest is not worth a run: a run with no records would be stored as
 	// completed and would prove nothing. It is also what a webhook for an
 	// already-pulled payment looks like.
 	if cands == nil || ing == nil || ing.RecordCount == 0 {
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, nil
 	}
 
@@ -170,22 +209,36 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 			Name:     src.Name,
 			Error:    "matching failed: " + reason,
 		})
+		outcome.Error = "matching failed: " + reason
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, nil
 	}
 	report.Matched = 1
+	outcome.Matched = 1
 
 	// Telling somebody is part of the flow, not an afterthought: a run that ends
 	// in silence means nobody looks until month-end.
 	if s.Notifier == nil {
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, nil
 	}
 	notice := s.noticeFor(ctx, src, run, ing.RecordCount)
 	if notice == nil {
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, nil
 	}
+	report.FindingsOpen = notice.FindingsOpen
+	report.FindingsHigh = notice.FindingsHigh
+	report.FindingsMedium = notice.FindingsMed
+	report.FindingsLow = notice.FindingsLow
+	outcome.FindingsOpen = notice.FindingsOpen
+	outcome.FindingsHigh = notice.FindingsHigh
+	outcome.FindingsMedium = notice.FindingsMed
+	outcome.FindingsLow = notice.FindingsLow
 	// A quiet day is a good outcome and a bad notification. Sending every run
 	// would train the reader to ignore the ones that matter.
 	if !notice.NeedsAttention() {
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, nil
 	}
 	if nerr := s.Notifier.Notify(ctx, notice); nerr != nil {
@@ -194,9 +247,13 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 			Name:     src.Name,
 			Error:    "notification failed: " + nerr.Error(),
 		})
+		outcome.Error = "notification failed: " + nerr.Error()
+		report.Outcomes = append(report.Outcomes, outcome)
 		return report, nil
 	}
 	report.Notified = 1
+	outcome.Notified = 1
+	report.Outcomes = append(report.Outcomes, outcome)
 	return report, nil
 }
 
@@ -210,7 +267,12 @@ func (r *PullReport) merge(one *PullReport) {
 	r.Records += one.Records
 	r.Skipped += one.Skipped
 	r.Matched += one.Matched
+	r.FindingsOpen += one.FindingsOpen
+	r.FindingsHigh += one.FindingsHigh
+	r.FindingsMedium += one.FindingsMedium
+	r.FindingsLow += one.FindingsLow
 	r.Notified += one.Notified
+	r.Outcomes = append(r.Outcomes, one.Outcomes...)
 	r.Failed = append(r.Failed, one.Failed...)
 }
 
