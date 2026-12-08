@@ -187,3 +187,25 @@ type WebhookEventRecord struct {
 	Event      string    `json:"event"`
 	ReceivedAt time.Time `json:"received_at"`
 }
+
+// DefaultWebhookRetention is how long a delivery is remembered.
+//
+// The provider retries for about eighteen hours, so a day would be enough to
+// deduplicate. A month is not for deduplication — it is for the question that
+// always comes later: "o pagamento do dia 12 chegou?". Keeping the rows answers it
+// without asking the provider, and the table stays small enough that the index
+// does the work.
+const DefaultWebhookRetention = 30 * 24 * time.Hour
+
+// PruneWebhookEvents forgets deliveries older than the retention window.
+//
+// Without this the table grows with every payment forever. It is the one part of
+// this module that gets worse on its own with time, which is why it is a scheduled
+// job and not a note in a comment.
+func (s *Service) PruneWebhookEvents(ctx context.Context, retention time.Duration) (int64, error) {
+	if retention <= 0 {
+		retention = DefaultWebhookRetention
+	}
+	before := s.now().Add(-retention)
+	return s.Store.PruneWebhookEvents(ctx, before)
+}

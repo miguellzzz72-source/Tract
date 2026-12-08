@@ -64,6 +64,8 @@ var (
 		InflightCommitQueue:             "new:inflight-commit",
 		ReconPullQueue:                  "new:recon-pull",
 		ReconPullSchedule:               "0 6 * * *",
+		ReconPruneQueue:                 "new:recon-prune",
+		ReconPruneSchedule:              "0 4 * * *",
 		NumberOfQueues:                  20,
 		EnableHotLane:                   false,
 		HotQueueName:                    "hot_transactions",
@@ -219,6 +221,11 @@ type QueueConfig struct {
 	// with "expected exactly 5 fields", and that failure is a startup crash, not a
 	// silent one — which is the right way round.
 	ReconPullSchedule string `json:"recon_pull_schedule"         envconfig:"TRACT_RECON_PULL_SCHEDULE"`
+	// ReconPruneQueue carries the job that forgets old webhook deliveries.
+	ReconPruneQueue string `json:"recon_prune_queue"            envconfig:"TRACT_QUEUE_RECON_PRUNE"`
+	// ReconPruneSchedule is its cron. Daily at 04:00: after the day is closed and
+	// before the pull, so the pull never competes with a delete.
+	ReconPruneSchedule string `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
 	NumberOfQueues                  int           `json:"number_of_queues"                   envconfig:"TRACT_QUEUE_NUMBER_OF_QUEUES"`
 	EnableHotLane                   bool          `json:"enable_hot_lane"                    envconfig:"TRACT_QUEUE_ENABLE_HOT_LANE"`
 	HotQueueName                    string        `json:"hot_queue_name"                     envconfig:"TRACT_QUEUE_HOT_QUEUE_NAME"`
@@ -496,6 +503,12 @@ func (cnf *Configuration) setQueueDefaults() {
 	}
 	if cnf.Queue.ReconPullSchedule == "" {
 		cnf.Queue.ReconPullSchedule = defaultQueue.ReconPullSchedule
+	}
+	if cnf.Queue.ReconPruneQueue == "" {
+		cnf.Queue.ReconPruneQueue = defaultQueue.ReconPruneQueue
+	}
+	if cnf.Queue.ReconPruneSchedule == "" {
+		cnf.Queue.ReconPruneSchedule = defaultQueue.ReconPruneSchedule
 	}
 	if cnf.Queue.InflightExpiryQueue == "" {
 		cnf.Queue.InflightExpiryQueue = defaultQueue.InflightExpiryQueue

@@ -478,6 +478,8 @@ The answer arrives **before** the pull runs. The provider allows 30 seconds and 
 | no secret configured | `503` | **asks for a retry**: the problem is ours, and once it is set the same delivery succeeds. A 4xx here would drop a real payment permanently |
 | unknown source | `404` | stops the retries against a URL that will never work |
 
+Old deliveries are pruned daily (`0 4 * * *`, sharing the same scheduler). Thirty days is not for deduplication — the provider retries for eighteen hours — it is for the question that always comes later: "did the payment on the 12th arrive?". Keeping the rows answers it without asking the provider. Without the job the table grows with every payment forever, which is the one part of this module that gets worse on its own with time.
+
 Deduplication is keyed on the envelope's `id`, which is stable across automatic retries — enforced by the primary key of `reconciliation_webhook_events`, so two concurrent deliveries of the same retry cannot both see "new". A **manual resend from the dashboard arrives with a new id**, so that case is covered by the pull's own idempotency instead. Two mechanisms for two problems, and both are needed.
 
 A rejected delivery is **not** recorded, so an attacker cannot pre-register event ids and make the real deliveries look like duplicates.
