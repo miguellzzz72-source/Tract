@@ -1,0 +1,92 @@
+package netguard
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestValidateURL(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		allowed []string
+		wantErr string
+	}{
+		{name: "public https", raw: "https://api.provedor.com/statement"},
+		{name: "allowlist is case-insensitive", raw: "https://api.provedor.com/statement", allowed: []string{"API.Provedor.com"}},
+		{name: "scheme must be http or https", raw: "ftp://api.provedor.com", wantErr: "unsupported scheme"},
+		{name: "host is required", raw: "https:///statement", wantErr: "url has no host"},
+		{name: "loopback literal", raw: "http://127.0.0.1:8080/x", wantErr: "not a public address"},
+		{name: "private literal", raw: "http://10.0.0.5/x", wantErr: "not a public address"},
+		{name: "cloud metadata literal", raw: "http://169.254.169.254/latest/meta-data", wantErr: "not a public address"},
+		{name: "ipv6 loopback literal", raw: "http://[::1]:8080/x", wantErr: "not a public address"},
+		{name: "host outside the allowlist", raw: "https://evil.example/x", allowed: []string{"api.provedor.com"}, wantErr: "not in allowed_hosts"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, err := ValidateURL(tt.raw, tt.allowed)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				assert.NotNil(t, u)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+}
+
+// The dial check runs after DNS resolution, which is what makes it different
+// from the URL check: a public name that resolves to a private address reaches
+// this point and is refused there.
+func TestDialControlRefusesNonPublicAddresses(t *testing.T) {
+	control := DialControl()
+
+	require.NoError(t, control("tcp", "93.184.216.34:443", nil))
+
+	for _, address := range []string{
+		"127.0.0.1:80",
+		"10.1.2.3:80",
+		"172.16.0.1:80",
+		"192.168.1.1:80",
+		"169.254.169.254:80",
+		"0.0.0.0:80",
+		"[::1]:80",
+		"[fe80::1]:80",
+	} {
+		err := control("tcp", address, nil)
+		require.Error(t, err, address)
+		assert.ErrorIs(t, err, ErrBlockedAddress, address)
+	}
+}
+
+func TestClientRevalidatesEveryRedirect(t *testing.T) {
+	client := NewClient(Options{AllowedHosts: []string{"api.provedor.com"}})
+
+	// A redirect to a loopback address is refused even though the original URL
+	// passed, because the guard is applied to every hop.
+	private, err := http.NewRequest(http.MethodGet, "http://127.0.0.1/admin", nil)
+	require.NoError(t, err)
+	err = client.CheckRedirect(private, []*http.Request{{}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "refused")
+
+	// A public host outside the allowlist is refused on the redirect too.
+	foreign, err := http.NewRequest(http.MethodGet, "https://evil.example/x", nil)
+	require.NoError(t, err)
+	err = client.CheckRedirect(foreign, []*http.Request{{}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "allowed_hosts")
+
+	// The configured host is allowed until the chain is too long.
+	allowed, err := http.NewRequest(http.MethodGet, "https://api.provedor.com/x", nil)
+	require.NoError(t, err)
+	require.NoError(t, client.CheckRedirect(allowed, []*http.Request{{}}))
+	err = client.CheckRedirect(allowed, []*http.Request{{}, {}, {}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stopped after")
+}
