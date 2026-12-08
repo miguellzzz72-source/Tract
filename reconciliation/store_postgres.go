@@ -304,6 +304,24 @@ func (s *PostgresStore) RecordWebhookEvent(ctx context.Context, eventID, sourceI
 	return affected > 0, nil
 }
 
+// PruneWebhookEvents drops deliveries received before the cutoff.
+//
+// The cutoff is passed in rather than computed here so the retention policy lives
+// in one place — the caller — and the store stays a store.
+func (s *PostgresStore) PruneWebhookEvents(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM tract.reconciliation_webhook_events WHERE received_at < $1`,
+		before.UTC())
+	if err != nil {
+		return 0, fmt.Errorf("prune webhook events: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("prune webhook events: %w", err)
+	}
+	return n, nil
+}
+
 func (s *PostgresStore) CountRecords(ctx context.Context, ingestID string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx,

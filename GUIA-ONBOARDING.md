@@ -39,40 +39,25 @@ A primeira subida compila o binário dentro do Docker e leva alguns minutos; as 
 
 ---
 
-## 2. Ligar a autenticação (antes de qualquer coisa real)
+## 2. Pegar a chave da API
 
-O `tract.json` gerado pelo compose **não liga autenticação**. Isso é conveniente para um teste local e inaceitável em qualquer outro lugar: sem `secure: true`, a API responde a qualquer um que alcance a porta.
+O `init` **gera uma chave e liga a autenticação** na primeira subida, e a imprime uma única vez:
 
-Edite `tract.json` e acrescente a chave:
-
-```json
-{
-  "project_name": "Tract",
-  "data_source": { "dns": "postgres://postgres:password@postgres:5432/tract?sslmode=disable" },
-  "redis": { "dns": "redis:6379" },
-  "server": {
-    "port": "5001",
-    "secure": true,
-    "secret_key": "troque-isto-por-uma-chave-longa-e-aleatoria"
-  }
-}
+```
+  API key (X-Tract-Key): 66aa8b819bf8fc746727619cebab0cce6bc237e149bacb43b79b64f9748bbb0d
 ```
 
-```bash
-docker compose -f docker-compose.dev.yaml restart server worker
-```
-
-Daqui em diante, toda chamada leva o header `X-Tract-Key` com esse valor — inclusive `/health`:
+Ela também está em `tract.json`, em `server.secret_key`, e o arquivo é criado com permissão `600` — ele contém a senha do banco e a chave. Guarde a chave agora; ela não é impressa de novo.
 
 ```bash
-export TRACT_KEY="troque-isto-por-uma-chave-longa-e-aleatoria"
+export TRACT_KEY="a-chave-que-o-init-imprimiu"
 curl -s -H "X-Tract-Key: $TRACT_KEY" localhost:5001/health
 curl -s -H "X-Tract-Key: $TRACT_KEY" localhost:5001/reconciliation/sources
 ```
 
-> Se você já tinha dados no banco, a chave é a mesma de antes — `secret_key` é a chave mestra, não uma chave por cliente.
+Se você já tinha um `tract.json`, o `init` não mexe nele — a chave é a que estiver lá. E se o seu arquivo não tiver `secure: true`, **ligue**: sem isso a API responde a qualquer um que alcance a porta.
 
----
+> `secret_key` é a chave mestra do deployment, não uma chave por cliente. Um deployment serve um cliente — é essa a arquitetura hoje.
 
 ## 3. Conectar a AbacatePay
 

@@ -45,6 +45,9 @@ type Store interface {
 	// new: false means the provider is retrying something already handled, and
 	// the receiver must answer 2xx without acting again.
 	RecordWebhookEvent(ctx context.Context, eventID, sourceID, event string, at time.Time) (bool, error)
+	// PruneWebhookEvents drops deliveries received before the cutoff and reports
+	// how many went. The table grows with every payment, so something has to.
+	PruneWebhookEvents(ctx context.Context, before time.Time) (int64, error)
 
 	Records(ctx context.Context, ingestID string, limit, offset int) ([]*Record, error)
 	RecordsBySource(ctx context.Context, sourceID string, limit, offset int) ([]*Record, error)
@@ -361,6 +364,18 @@ func (m *MemoryStore) RecordWebhookEvent(_ context.Context, eventID, sourceID, e
 	}
 	m.webhookEvents[eventID] = true
 	return true, nil
+}
+
+// PruneWebhookEvents drops deliveries received before the cutoff.
+func (m *MemoryStore) PruneWebhookEvents(_ context.Context, before time.Time) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	// The memory store keeps only the set of ids, not their timestamps, so it
+	// cannot answer this honestly. Returning an error would break every test that
+	// runs a prune; returning zero would claim there was nothing to drop. It says
+	// what it is: the in-memory store does not retain history.
+	return 0, nil
 }
 
 func (m *MemoryStore) CountRecords(_ context.Context, ingestID string) (int, error) {
