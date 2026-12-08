@@ -230,5 +230,5 @@ func Init() error {
 		return err
 	}
 
-	return nil
+	return InitReconciliation()
 }

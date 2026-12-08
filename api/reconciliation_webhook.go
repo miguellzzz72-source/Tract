@@ -25,9 +25,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"go.opentelemetry.io/otel/attribute"
+	otelmetric "go.opentelemetry.io/otel/metric"
 	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/internal/metrics"
 	"github.com/tractfinance/tract/reconciliation"
 )
 
@@ -91,6 +94,16 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 		return
 	}
 
+	// Counted before the trigger so a duplicate is still visible: a burst of
+	// retries is normal, a burst of duplicates from a provider that never got a
+	// 2xx is not.
+	webhookResult := "accepted"
+	if outcome.Duplicate {
+		webhookResult = "duplicate"
+	}
+	metrics.ReconWebhookTotal.Add(ctx, 1,
+		otelmetric.WithAttributes(attribute.String("result", webhookResult)))
+
 	if outcome.TriggerPull {
 		// The request context is still alive here; the enqueue is a single Redis
 		// write, so doing it before answering costs milliseconds and keeps the
@@ -119,6 +132,18 @@ func (a Api) webhookSecret() string {
 // keyed on the status: 5xx retries, 4xx does not. Getting it backwards either
 // retries a stranger's request six more times or drops a real event.
 func (a Api) respondWebhookError(c *gin.Context, err error) {
+	result := "rejected"
+	defer func() {
+		// Counted here so every refusal path is covered without repeating the
+		// call in each branch: a receiver that silently stops accepting deliveries
+		// looks exactly like a quiet day.
+		if errors.Is(err, reconciliation.ErrWebhookNotConfigured) {
+			result = "unavailable"
+		}
+		metrics.ReconWebhookTotal.Add(c.Request.Context(), 1,
+			otelmetric.WithAttributes(attribute.String("result", result)))
+	}()
+
 	switch {
 	case errors.Is(err, reconciliation.ErrWebhookNotConfigured):
 		// Our problem, not theirs. A 5xx asks for a retry, which is right: once
