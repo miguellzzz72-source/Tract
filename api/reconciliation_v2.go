@@ -78,6 +78,9 @@ func (a Api) reconService() *reconciliation.Service {
 	if provider == nil {
 		provider = &reconciliation.HTTPProvider{}
 	}
+	if conf, err := config.Fetch(); err == nil && conf != nil && provider.AbacatePayBaseURL == "" {
+		provider.AbacatePayBaseURL = conf.Reconciliation.AbacatePayBaseURL
+	}
 	return &reconciliation.Service{Store: a.recon, HTTP: provider}
 }
 

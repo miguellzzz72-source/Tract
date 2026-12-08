@@ -365,6 +365,10 @@ Three properties of that API are why a field map cannot express it, and each one
 
 The statement window is sent as `YYYY-MM-DD` and interpreted by AbacatePay in **America/Sao_Paulo**. Sending a UTC date would shift the period for every transaction between 21:00 and midnight local time. `window_days` (default 1) decides how far back one pull reaches and is stored on the source, because a backfill and a daily run want different answers.
 
+The endpoint is configurable (`TRACT_RECONCILIATION_ABACATEPAY_BASE_URL`) so a sandbox or a stub can stand in for production. It is a **deployment** setting and not a per-source one: a URL a client could choose would be a request the server makes to wherever the client says, which is the definition of SSRF. An endpoint the operator sets at start-up sits at the same trust level as the database URL.
+
+`scripts/abacatepay-stub.py` replays the documented response — integer cents, a sign in `balanceEffect`, two movements per transaction, and a second page behind a cursor — so the pull can be driven end to end without an account. What that proves is that this code does the right thing with the contract it was written against. What it cannot prove is that the contract still matches their API today; only a real key does that.
+
 Pagination is not optional: the API returns at most 100 transactions per page, so a connector that reads one page silently drops the rest of a busy day — and "40 lines" is indistinguishable from "100 lines and 60 lost".
 
 A `200` with `success: false` is treated as a failure, not an empty statement: otherwise an expired token would report "no movement today".
