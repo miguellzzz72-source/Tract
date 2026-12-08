@@ -501,6 +501,12 @@ That is not a weakness in their design, it is a division of labour: the signatur
 
 The signature is computed over the **raw body**, before any JSON parsing. Parsing and re-encoding changes spacing and key order, and the signature stops matching — which is the failure the provider's own FAQ leads with, because it is the one everybody hits.
 
+### There is a screen
+
+`GET /reconciliation/ui` serves one page: the open findings, each with what happened and what to do about it, a resolve button that demands a reason and a name, and a close button that refuses while something grave is open and says which.
+
+It is a single embedded HTML file with no build step and no framework, because the point is that a finance person can use this without a terminal — and because a page that has to be built is a page that can be missing from a release. It is served without a key (a browser cannot set a header) and carries no data: every number on it comes from the authenticated endpoints.
+
 ### The module is observable
 
 A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5004/metrics`:

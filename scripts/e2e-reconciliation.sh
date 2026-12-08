@@ -375,6 +375,24 @@ else
     ok "the provider token is not in the response"
 fi
 
+note "the page a finance person uses"
+# No key, because a browser navigation cannot set a header. The page carries no
+# data: everything it shows comes from the authenticated endpoints below it.
+PAGE_CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/reconciliation/ui")
+if [ "$PAGE_CODE" = "200" ]; then
+    ok "the page is served without a key (HTTP $PAGE_CODE)"
+else
+    bad "the page answered $PAGE_CODE; a browser cannot send X-Tract-Key"
+fi
+
+# And the bypass is exactly one path: the API still refuses an anonymous caller.
+NOAUTH_CODE=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/reconciliation/sources")
+if [ "$NOAUTH_CODE" = "401" ]; then
+    ok "the API still refuses an anonymous caller (HTTP 401)"
+else
+    bad "an unauthenticated API call answered $NOAUTH_CODE, want 401 — the bypass leaked"
+fi
+
 note "result"
 printf '  %d passed, %d failed\n' "$PASS" "$FAIL"
 if [ "$FAIL" -gt 0 ]; then
