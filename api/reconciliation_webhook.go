@@ -152,15 +152,23 @@ func (a Api) triggerReconciliationPull(src *reconciliation.Source) {
 
 	run := func(ctx context.Context) {
 		svc := a.reconService()
-		if _, err := svc.IngestHTTP(ctx, src); err != nil {
+		ing, err := svc.IngestHTTP(ctx, src)
+		if err != nil {
 			logrus.WithError(err).WithField("source_id", src.ID).
 				Warn("reconciliation: pull triggered by webhook failed")
 			return
 		}
-		if a.reconLedger == nil {
+		if a.reconLedger == nil || ing == nil {
 			return
 		}
-		if _, err := svc.MatchRun(ctx, src, "", reconciliation.RunConfig{}, a.reconLedger); err != nil {
+		// The match is scoped to what this pull stored, and skipped when it stored
+		// nothing. Passing an empty ingest id would load the source's entire
+		// history — every webhook would re-match every record the account ever
+		// had, creating a run and a set of findings over old money each time.
+		if ing.RecordCount == 0 {
+			return
+		}
+		if _, err := svc.MatchRun(ctx, src, ing.ID, reconciliation.RunConfig{}, a.reconLedger); err != nil {
 			logrus.WithError(err).WithField("source_id", src.ID).
 				Warn("reconciliation: match triggered by webhook failed")
 		}
