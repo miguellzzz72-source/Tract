@@ -501,6 +501,19 @@ That is not a weakness in their design, it is a division of labour: the signatur
 
 The signature is computed over the **raw body**, before any JSON parsing. Parsing and re-encoding changes spacing and key order, and the signature stops matching — which is the failure the provider's own FAQ leads with, because it is the one everybody hits.
 
+### Two facts about who decided
+
+A resolution and a close carry two names, and the record keeps them apart:
+
+| Field | What it is | Who can check it |
+|---|---|---|
+| `resolved_by` / `closed_by` | the person's declaration — "I checked this" | nobody; it is an attestation, like a signature on paper |
+| `resolved_by_key` / `closed_by_key` | the API key that authenticated the call | the deployment, from its own key list |
+
+Neither replaces the other. A credential proves the call happened; a declaration expresses intent, which no credential can carry. Storing only the first is anonymous automation; storing only the second is a claim. Both together are an audit trail, and an auditor can see which is which — including the case where they disagree.
+
+When the key is named and the caller declares nothing, the key's name is used: a per-person key already identifies the person, and retyping it is friction that buys nothing. With the **master key** there is no name to fall back on, so the declaration stays required and stays unverified — that key belongs to the operator and names nobody, and an empty `*_key` says so in the row instead of hiding behind a plausible name.
+
 ### There is a screen
 
 `GET /reconciliation/ui` serves one page: the open findings, each with what happened and what to do about it, a resolve button that demands a reason and a name, and a close button that refuses while something grave is open and says which.

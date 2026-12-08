@@ -396,7 +396,7 @@ func (m *MemoryStore) Exception(_ context.Context, id string) (*Exception, error
 //
 // Like a pair review, the decision is final: an exception is a finding, and
 // re-deciding it would erase who cleared it and why.
-func (m *MemoryStore) ResolveException(_ context.Context, id, status, resolution, actor string, at time.Time) (*Exception, error) {
+func (m *MemoryStore) ResolveException(_ context.Context, id, status, resolution string, actor Actor, at time.Time) (*Exception, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.exceptions[id]
@@ -414,7 +414,8 @@ func (m *MemoryStore) ResolveException(_ context.Context, id, status, resolution
 	}
 	e.Status = status
 	e.Resolution = resolution
-	e.ResolvedBy = actor
+	e.ResolvedBy = strings.TrimSpace(actor.Name)
+	e.ResolvedByKey = strings.TrimSpace(actor.Key)
 	e.ResolvedAt = &at
 	return e.clone(), nil
 }

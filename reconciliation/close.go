@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // A close is the moment a reconciliation stops being a working document and
@@ -77,10 +75,13 @@ type Close struct {
 	OpenExceptionIDs      []string `json:"open_exception_ids"`
 	ApprovedAdjustmentIDs []string `json:"approved_adjustment_ids"`
 
-	Note     string    `json:"note,omitempty"`
-	ClosedBy string    `json:"closed_by"`
-	ClosedAt time.Time `json:"closed_at"`
-	Status   string    `json:"status"`
+	Note     string `json:"note,omitempty"`
+	ClosedBy string `json:"closed_by"`
+	// ClosedByKey is the API key that signed, when the deployment uses named keys.
+	// See Actor for why the two are kept apart.
+	ClosedByKey string    `json:"closed_by_key,omitempty"`
+	ClosedAt    time.Time `json:"closed_at"`
+	Status      string    `json:"status"`
 }
 
 // CloseInput is everything a close is computed from. One run's outcome, in full.
@@ -92,6 +93,7 @@ type CloseInput struct {
 	Exceptions  []*Exception
 	Adjustments []*AdjustmentDraft
 	ClosedBy    string
+	ClosedByKey string
 	Note        string
 	Now         time.Time
 }
@@ -114,14 +116,15 @@ func ComputeClose(in CloseInput) (*Close, error) {
 	}
 
 	close := &Close{
-		ID:        newID("cls_"),
-		RunID:     in.Run.ID,
-		SourceID:  in.Run.SourceID,
-		Precision: precision,
-		ClosedBy:  strings.TrimSpace(in.ClosedBy),
-		Note:      strings.TrimSpace(in.Note),
-		ClosedAt:  in.Now,
-		Status:    CloseClosed,
+		ID:          newID("cls_"),
+		RunID:       in.Run.ID,
+		SourceID:    in.Run.SourceID,
+		Precision:   precision,
+		ClosedBy:    strings.TrimSpace(in.ClosedBy),
+		ClosedByKey: strings.TrimSpace(in.ClosedByKey),
+		Note:        strings.TrimSpace(in.Note),
+		ClosedAt:    in.Now,
+		Status:      CloseClosed,
 	}
 	if in.Source != nil {
 		close.Currency = in.Source.Currency
@@ -329,7 +332,7 @@ func (d *AdjustmentDraft) LedgerDelta() *big.Int {
 // The order matters: the blockers are checked against the run as it is now, and
 // the close is written once. A second call finds the run already closed and says
 // so instead of overwriting a signed statement.
-func (s *Service) CloseRun(ctx context.Context, src *Source, runID, actor, note string) (*Close, error) {
+func (s *Service) CloseRun(ctx context.Context, src *Source, runID string, actor Actor, note string) (*Close, error) {
 	if src == nil {
 		return nil, ErrNoSource
 	}
@@ -376,7 +379,8 @@ func (s *Service) CloseRun(ctx context.Context, src *Source, runID, actor, note 
 		Pairs:       pairs,
 		Exceptions:  exceptions,
 		Adjustments: adjustments,
-		ClosedBy:    actor,
+		ClosedBy:    strings.TrimSpace(actor.Name),
+		ClosedByKey: strings.TrimSpace(actor.Key),
 		Note:        note,
 		Now:         s.now(),
 	})

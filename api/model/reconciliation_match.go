@@ -1,4 +1,3 @@
-
 package model
 
 import (
@@ -166,38 +165,42 @@ type ExceptionResponse struct {
 	// OccurredAt is when the money moved, which is what dates a prepared
 	// adjustment. A panel that only knows when the run happened cannot answer
 	// "which period does this belong to?".
-	OccurredAt  time.Time  `json:"occurred_at"`
-	Explanation string     `json:"explanation"`
-	Suggestion  string     `json:"suggestion"`
-	Status      string     `json:"status"`
-	Resolution  string     `json:"resolution,omitempty"`
-	ResolvedBy  string     `json:"resolved_by,omitempty"`
-	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	Explanation string    `json:"explanation"`
+	Suggestion  string    `json:"suggestion"`
+	Status      string    `json:"status"`
+	Resolution  string    `json:"resolution,omitempty"`
+	ResolvedBy  string    `json:"resolved_by,omitempty"`
+	// ResolvedByKey is the credential that authenticated the resolution. Empty
+	// means the master key, which names nobody.
+	ResolvedByKey string     `json:"resolved_by_key,omitempty"`
+	ResolvedAt    *time.Time `json:"resolved_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 // NewExceptionResponse converts an exception for output.
 func NewExceptionResponse(e *reconciliation.Exception) ExceptionResponse {
 	out := ExceptionResponse{
-		ExceptionID: e.ID,
-		RunID:       e.RunID,
-		SourceID:    e.SourceID,
-		Kind:        e.Kind,
-		Severity:    e.Severity,
-		RecordID:    e.RecordID,
-		ExternalID:  e.ExternalID,
-		InternalIDs: e.InternalIDs,
-		Amount:      reconciliation.FormatAmount(e.Amount, e.Precision),
-		Currency:    e.Currency,
-		Precision:   e.Precision,
-		OccurredAt:  e.OccurredAt,
-		Explanation: e.Explanation,
-		Suggestion:  e.Suggestion,
-		Status:      e.Status,
-		Resolution:  e.Resolution,
-		ResolvedBy:  e.ResolvedBy,
-		ResolvedAt:  e.ResolvedAt,
-		CreatedAt:   e.CreatedAt,
+		ExceptionID:   e.ID,
+		RunID:         e.RunID,
+		SourceID:      e.SourceID,
+		Kind:          e.Kind,
+		Severity:      e.Severity,
+		RecordID:      e.RecordID,
+		ExternalID:    e.ExternalID,
+		InternalIDs:   e.InternalIDs,
+		Amount:        reconciliation.FormatAmount(e.Amount, e.Precision),
+		Currency:      e.Currency,
+		Precision:     e.Precision,
+		OccurredAt:    e.OccurredAt,
+		Explanation:   e.Explanation,
+		Suggestion:    e.Suggestion,
+		Status:        e.Status,
+		Resolution:    e.Resolution,
+		ResolvedBy:    e.ResolvedBy,
+		ResolvedByKey: e.ResolvedByKey,
+		ResolvedAt:    e.ResolvedAt,
+		CreatedAt:     e.CreatedAt,
 	}
 	if e.Amount != nil {
 		out.AmountMinor = e.Amount.String()
@@ -218,7 +221,9 @@ func NewExceptionResponses(list []*reconciliation.Exception) []ExceptionResponse
 //
 // Resolution is required and must say what was done. "Resolved" with no
 // explanation is indistinguishable from "ignored without looking", and this
-// record is what an auditor reads.
+// record is what an auditor reads. Reviewer is the declaration; the API key
+// that authenticated is recorded beside it, and a named key stands in when the
+// declaration is empty.
 type ResolveExceptionRequest struct {
 	// Status is "resolved" or "ignored".
 	Status     string `json:"status"`
