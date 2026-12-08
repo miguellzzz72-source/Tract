@@ -614,6 +614,7 @@ These are written in Portuguese. They are working documents, not vendored depend
 
 - [ROADMAP-EXPANSAO-DIFERENCIAL.md](ROADMAP-EXPANSAO-DIFERENCIAL.md) — expansion roadmap, competitive positioning, and how the four product layers turn into revenue.
 - [TRABALHO-ARQUITETURA.md](TRABALHO-ARQUITETURA.md) — architecture decisions for the workflow engine, DSL, connectivity, and AI layers.
+- [GUIA-ONBOARDING.md](GUIA-ONBOARDING.md) — customer onboarding: from `docker compose` to a first reconciliation and a signed close, with the error codes each failure produces.
 - [COMO-RODAR-TRACT.md](COMO-RODAR-TRACT.md) — local run guide, including the Windows-specific pitfalls.
 - [relatorio-tract.html](relatorio-tract.html) — technical and economic due diligence snapshot (06/12/2026).
 
