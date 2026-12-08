@@ -490,7 +490,16 @@ A rejected delivery is **not** recorded, so an attacker cannot pre-register even
 
 The secret is compared in constant time, from either `X-Webhook-Secret` or `?webhookSecret=` — the provider sends both, and refusing a delivery over which field the transport kept would be a lost event nobody sees. With no secret configured the receiver **fails closed**: an endpoint that accepts anything when unconfigured is a public reconciliation trigger.
 
-**Not implemented: `X-Webhook-Signature`.** The signature is computed with a key that belongs to the provider, and the algorithm is on a page that was not available when this was written. Verifying it wrong is worse than not verifying it — one version accepts any POST, the other rejects real payments — so the gap is named instead of guessed. Until it is filled, the shared secret over HTTPS is the authentication.
+Both proofs are required, and each covers what the other cannot:
+
+| Proof | What it proves | Why it is not enough alone |
+|---|---|---|
+| `X-Webhook-Secret` (header or query) | the request came from the provider — only they and you know it | says nothing about the body: a proxy or a middlebox can alter it in transit |
+| `X-Webhook-Signature` | the body arrived intact — HMAC-SHA256 over the raw bytes, base64 | the key is **public and the same for every account**, so anyone can compute it |
+
+That is not a weakness in their design, it is a division of labour: the signature is an integrity check, the secret is the authentication. A receiver that checked only one of them would be open to a different forgery.
+
+The signature is computed over the **raw body**, before any JSON parsing. Parsing and re-encoding changes spacing and key order, and the signature stops matching — which is the failure the provider's own FAQ leads with, because it is the one everybody hits.
 
 ### The module is observable
 

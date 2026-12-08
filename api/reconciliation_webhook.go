@@ -25,13 +25,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
-	"go.opentelemetry.io/otel/attribute"
-	otelmetric "go.opentelemetry.io/otel/metric"
 	model2 "github.com/tractfinance/tract/api/model"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/tractfinance/tract/internal/metrics"
 	"github.com/tractfinance/tract/reconciliation"
+	"go.opentelemetry.io/otel/attribute"
+	otelmetric "go.opentelemetry.io/otel/metric"
 )
 
 // webhookBodyLimit bounds one delivery. A statement event is a few kilobytes; a
@@ -87,8 +87,12 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 		return
 	}
 
-	outcome, err := a.reconService().HandleWebhook(ctx, src, body,
-		c.GetHeader("X-Webhook-Secret"), c.Query("webhookSecret"), a.webhookSecret())
+	outcome, err := a.reconService().HandleWebhook(ctx, src, reconciliation.WebhookRequest{
+		Body:         body,
+		SecretHeader: c.GetHeader("X-Webhook-Secret"),
+		SecretQuery:  c.Query("webhookSecret"),
+		Signature:    c.GetHeader("X-Webhook-Signature"),
+	}, a.webhookSecret())
 	if err != nil {
 		a.respondWebhookError(c, err)
 		return
@@ -155,6 +159,12 @@ func (a Api) respondWebhookError(c *gin.Context, err error) {
 		// Somebody else's traffic, or a rotated secret. Retrying will not help.
 		respondCode(c, apierror.ErrReconWebhookUnauthorized,
 			"webhook secret does not match", nil)
+	case errors.Is(err, reconciliation.ErrWebhookSignature):
+		// The body changed on the way, or the delivery did not come from a v2
+		// webhook. Same 401 and no retry, and a message that says which check
+		// failed — an operator debugging a proxy that rewrites bodies needs to know
+		// it is not their secret.
+		respondCode(c, apierror.ErrReconWebhookSignature, err.Error(), nil)
 	case errors.Is(err, reconciliation.ErrInvalidWebhook):
 		respondCode(c, apierror.ErrGenMalformedRequest, err.Error(), nil)
 	default:

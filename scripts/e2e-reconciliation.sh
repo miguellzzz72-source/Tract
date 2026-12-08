@@ -33,6 +33,10 @@ BASE="${1:-http://127.0.0.1:5001}"
 KEY="${2:-${TRACT_KEY:-}}"
 WEBHOOK_SECRET="${TRACT_RECONCILIATION_WEBHOOK_SECRET:-}"
 
+# The key the provider signs deliveries with. It is published and the same for every
+# account, which is why the signature proves integrity and the secret proves origin.
+ABACATEPAY_PUBLIC_KEY="t9dXRhHHo3yDEj5pVDYz0frf7q6bMKyMRmxxCPIPp3RCplBfXRxqlC6ZpiWmOqj4L63qEaeUOtrCI8P0VMUgo6iIga2ri9ogaHFs0WIIywSMg0q7RmBfybe1E5XJcfC4IW3alNqym0tXoAKkzvfEjZxV6bE0oG2zJrNNYmUCKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1JhNHDX9"
+
 PASS=0
 FAIL=0
 declare -a FAILURES=()
@@ -40,6 +44,10 @@ declare -a FAILURES=()
 ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 bad()  { FAIL=$((FAIL + 1)); FAILURES+=("$1"); printf '  FAIL %s\n' "$1"; }
 note() { printf '\n== %s\n' "$1"; }
+
+# sign BODY — the X-Webhook-Signature the provider would send: HMAC-SHA256 over the
+# raw body, base64. Computed over the exact bytes, never over a re-serialised JSON.
+sign() { printf '%s' "$1" | openssl dgst -sha256 -hmac "$ABACATEPAY_PUBLIC_KEY" -binary | base64; }
 
 # request METHOD PATH [curl args...] — sets CODE and BODY.
 request() {
@@ -187,26 +195,40 @@ PROVIDER=$(json source_id)
 
 EVENT="{\"id\":\"log_e2e_$STAMP\",\"event\":\"checkout.completed\",\"apiVersion\":2,\"devMode\":false,\"data\":{\"amount\":10000}}"
 
+SIG=$(sign "$EVENT")
+
 request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
-    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d "$EVENT"
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H "X-Webhook-Signature: $SIG" \
+    -H 'Content-Type: application/json' -d "$EVENT"
 expect_code "a new delivery is accepted" 202
 expect_json "and asks for a pull" "pull" "scheduled"
 
 request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
-    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d "$EVENT"
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H "X-Webhook-Signature: $SIG" \
+    -H 'Content-Type: application/json' -d "$EVENT"
 expect_code "a retry is accepted too (the provider must not be told to repeat it)" 202
 expect_json "and is recognised as a duplicate" "duplicate" "True"
 
 request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
-    -H "X-Webhook-Secret: segredo-errado" -H 'Content-Type: application/json' -d "$EVENT"
+    -H "X-Webhook-Secret: segredo-errado" -H "X-Webhook-Signature: $SIG" \
+    -H 'Content-Type: application/json' -d "$EVENT"
 expect_code "a wrong secret is refused" 401
 
+request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H "X-Webhook-Signature: $SIG" \
+    -H 'Content-Type: application/json' \
+    -d '{"id":"log_e2e_tampered","event":"checkout.completed","apiVersion":2,"data":{"amount":99999}}'
+expect_code "a valid signature over a different body is refused" 401
+
 request POST "/reconciliation/webhooks/abacatepay/src_inexistente" \
-    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d "$EVENT"
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H "X-Webhook-Signature: $SIG" \
+    -H 'Content-Type: application/json' -d "$EVENT"
 expect_code "an unknown source is refused" 404
 
+NO_ID='{"event":"x"}'
 request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
-    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d '{"event":"x"}'
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H "X-Webhook-Signature: $(sign "$NO_ID")" \
+    -H 'Content-Type: application/json' -d "$NO_ID"
 expect_code "an envelope with no id is refused" 400
 
 note "the provider pull, against a stub that replays their documentation"
