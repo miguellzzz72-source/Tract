@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -39,6 +40,11 @@ type Store interface {
 	// already known. It reports both counts so an ingest can say "412 stored,
 	// 8 already known" instead of pretending it wrote everything.
 	AppendRecords(ctx context.Context, records []*Record) (stored int, skipped int, err error)
+
+	// RecordWebhookEvent remembers one delivery. It reports whether the event is
+	// new: false means the provider is retrying something already handled, and
+	// the receiver must answer 2xx without acting again.
+	RecordWebhookEvent(ctx context.Context, eventID, sourceID, event string, at time.Time) (bool, error)
 
 	Records(ctx context.Context, ingestID string, limit, offset int) ([]*Record, error)
 	RecordsBySource(ctx context.Context, sourceID string, limit, offset int) ([]*Record, error)
@@ -127,6 +133,9 @@ type MemoryStore struct {
 	closes          map[string]*Close
 	closeByRun      map[string]string
 	closeOrder      []string
+	// webhookEvents is the set of deliveries already handled. It is keyed by the
+	// provider's event id, which is stable across automatic retries.
+	webhookEvents map[string]bool
 }
 
 // NewMemoryStore returns an empty store.
@@ -334,6 +343,24 @@ func (m *MemoryStore) Records(_ context.Context, ingestID string, limit, offset 
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].OccurredAt.Before(out[j].OccurredAt) })
 	return paginate(out, limit, offset), nil
+}
+
+// RecordWebhookEvent stores one delivery and reports whether it is new.
+func (m *MemoryStore) RecordWebhookEvent(_ context.Context, eventID, sourceID, event string, at time.Time) (bool, error) {
+	if strings.TrimSpace(eventID) == "" {
+		return false, fmt.Errorf("%w: empty event id", ErrInvalidWebhook)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.webhookEvents == nil {
+		m.webhookEvents = map[string]bool{}
+	}
+	if m.webhookEvents[eventID] {
+		return false, nil
+	}
+	m.webhookEvents[eventID] = true
+	return true, nil
 }
 
 func (m *MemoryStore) CountRecords(_ context.Context, ingestID string) (int, error) {

@@ -38,6 +38,13 @@ type Api struct {
 	// field so a test can point the connector at a stub without touching the
 	// provider's own URL building.
 	reconHTTP *reconciliation.HTTPProvider
+	// reconWebhookPull starts the pull a webhook asked for. Nil means the default:
+	// a goroutine detached from the request. It is a field so a test can watch the
+	// trigger without reaching the network.
+	reconWebhookPull func(src *reconciliation.Source)
+	// reconWebhookSecret resolves the shared secret. Nil means read it from the
+	// deployment configuration.
+	reconWebhookSecret func() string
 }
 
 // WithWorkflow attaches the durable workflow engine.
@@ -171,6 +178,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationAdjustmentRoutes(router)
 	a.registerReconciliationCloseRoutes(router)
 	a.registerReconciliationConnectRoutes(router)
+	a.registerReconciliationWebhookRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

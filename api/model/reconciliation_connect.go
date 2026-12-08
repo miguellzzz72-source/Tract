@@ -46,3 +46,34 @@ func NewConnectProviderResponse(src *reconciliation.Source, notice *reconciliati
 		FirstPull: notice,
 	}
 }
+
+// WebhookOutcomeResponse is what the provider receives.
+//
+// The body is ignored by the provider — only the status matters — but a human
+// reading the delivery log in their dashboard will see it, so it says whether the
+// event was new and whether a pull was started.
+type WebhookOutcomeResponse struct {
+	EventID   string `json:"event_id"`
+	Event     string `json:"event"`
+	Duplicate bool   `json:"duplicate"`
+	Pull      string `json:"pull"`
+}
+
+// NewWebhookOutcomeResponse converts the outcome for output.
+func NewWebhookOutcomeResponse(o *reconciliation.WebhookOutcome) WebhookOutcomeResponse {
+	if o == nil {
+		return WebhookOutcomeResponse{Pull: "ignored"}
+	}
+	pull := "ignored"
+	if o.Duplicate {
+		pull = "skipped: duplicate"
+	} else if o.TriggerPull {
+		pull = "scheduled"
+	}
+	return WebhookOutcomeResponse{
+		EventID:   o.EventID,
+		Event:     o.Event,
+		Duplicate: o.Duplicate,
+		Pull:      pull,
+	}
+}

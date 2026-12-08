@@ -451,6 +451,37 @@ curl -X POST localhost:5001/reconciliation/connect/abacatepay -H "X-Tract-Key: $
 
 The provider-rejected error is a **separate sentinel** from the one used when a person is not authorised to approve an adjustment. Sharing it made the client read "approver is not authorised by the rule" when their token was wrong — a message that sends them looking in the wrong system. That was found by calling the real AbacatePay API with a bad token, not by a unit test: a stub always agrees with you.
 
+### A webhook triggers a pull; it does not write records
+
+`POST /reconciliation/webhooks/abacatepay/:source_id` accepts the provider's delivery, authenticates it, remembers it and starts a pull.
+
+Refusing to write the money from the event is the design, not a shortcut:
+
+| Reason | What goes wrong otherwise |
+|---|---|
+| **The same payment arrives twice by two routes** | the pull stores it under the identity the statement gives it (`tran_x#0`); the webhook would store it under the event's identity. Two records for one movement of money, and a reconciliation wrong in the direction nobody checks |
+| **The event payload is a different shape per event** | and the provider explicitly extends it. A pull reads the one endpoint whose shape is documented and already tested |
+
+The answer arrives **before** the pull runs. The provider allows 30 seconds and stops retrying after a 4xx; processing the statement inline would risk a timeout, and a timeout would be retried six more times over eighteen hours for an event already recorded. The pull runs detached, and losing it is safe: the event is stored and the daily schedule covers anything missed.
+
+**The status code is the retry policy.** The provider retries 5xx and stops on 4xx, so the choice is about what happens next, not about taste:
+
+| Case | Answer | Consequence |
+|---|---|---|
+| new event | `202` | pull scheduled |
+| duplicate (same `id`) | `202` | **success on purpose**: answering "error" to something already handled means the provider retries forever and eventually disables the webhook |
+| wrong or missing secret | `401` | no retry — somebody else's traffic, or a rotated secret |
+| no secret configured | `503` | **asks for a retry**: the problem is ours, and once it is set the same delivery succeeds. A 4xx here would drop a real payment permanently |
+| unknown source | `404` | stops the retries against a URL that will never work |
+
+Deduplication is keyed on the envelope's `id`, which is stable across automatic retries — enforced by the primary key of `reconciliation_webhook_events`, so two concurrent deliveries of the same retry cannot both see "new". A **manual resend from the dashboard arrives with a new id**, so that case is covered by the pull's own idempotency instead. Two mechanisms for two problems, and both are needed.
+
+A rejected delivery is **not** recorded, so an attacker cannot pre-register event ids and make the real deliveries look like duplicates.
+
+The secret is compared in constant time, from either `X-Webhook-Secret` or `?webhookSecret=` — the provider sends both, and refusing a delivery over which field the transport kept would be a lost event nobody sees. With no secret configured the receiver **fails closed**: an endpoint that accepts anything when unconfigured is a public reconciliation trigger.
+
+**Not implemented: `X-Webhook-Signature`.** The signature is computed with a key that belongs to the provider, and the algorithm is on a page that was not available when this was written. Verifying it wrong is worse than not verifying it — one version accepts any POST, the other rejects real payments — so the gap is named instead of guessed. Until it is filled, the shared secret over HTTPS is the authentication.
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.
