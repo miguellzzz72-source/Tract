@@ -277,6 +277,49 @@ else
     bad "the match against the imported ledger failed: HTTP $CODE — $BODY"
 fi
 
+note "the ERP pushing an entry as it is booked"
+# The same table and the same matcher as the file import; only the transport
+# differs. This is the path an ERP uses when it knows an invoice was booked the
+# moment it was booked, instead of exporting a file at month-end.
+request POST /reconciliation/ledger/entries -H 'Content-Type: application/json' -d "{
+  \"currency\": \"BRL\", \"precision\": 100, \"label\": \"erp-push\",
+  \"entries\": [{
+    \"external_id\": \"push-$STAMP-3\",
+    \"amount\": \"42.42\",
+    \"occurred_at\": \"2026-01-06T12:00:00Z\",
+    \"reference\": \"DOC-$STAMP-3\",
+    \"description\": \"Taxa avulsa\"
+  }]
+}"
+expect_code "the push is accepted" 201
+expect_json "one entry stored" "imported" "1"
+
+# A retry after a timeout must not book the entry twice.
+request POST /reconciliation/ledger/entries -H 'Content-Type: application/json' -d "{
+  \"currency\": \"BRL\", \"precision\": 100, \"label\": \"erp-push\",
+  \"entries\": [{
+    \"external_id\": \"push-$STAMP-3\", \"amount\": \"42.42\",
+    \"occurred_at\": \"2026-01-06T12:00:00Z\", \"reference\": \"DOC-$STAMP-3\"
+  }]
+}"
+expect_code "a retry is accepted" 201
+expect_json "and books nothing new" "imported" "0"
+expect_json "and reports it as already known" "skipped" "1"
+
+# The third statement line now has a ledger entry, so nothing should be left.
+request POST "/reconciliation/sources/$SOURCE/match" \
+    -H 'Content-Type: application/json' -d '{"tolerance": "0.00"}'
+if [ "$CODE" = "201" ] || [ "$CODE" = "200" ]; then
+    ALL_MATCHED=$(json matched)
+    if [ "${ALL_MATCHED:-0}" -ge 3 ] 2>/dev/null; then
+        ok "the pushed entry completed the match ($ALL_MATCHED pairs)"
+    else
+        bad "matched = ${ALL_MATCHED:-0} after the push, want 3"
+    fi
+else
+    bad "the match after the push failed: HTTP $CODE — $BODY"
+fi
+
 note "the webhook receiver"
 request POST /reconciliation/sources -H 'Content-Type: application/json' -d '{
   "name": "E2E provider", "kind": "abacatepay", "currency": "BRL", "precision": 100,

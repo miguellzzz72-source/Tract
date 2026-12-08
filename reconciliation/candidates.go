@@ -185,3 +185,101 @@ func (e ERPCandidates) Candidates(ctx context.Context, currency string, precisio
 	}
 	return e.Store.CandidatesInWindow(ctx, currency, precision, from, to)
 }
+
+// LedgerEntryInput is one entry an ERP pushes over HTTP.
+//
+// It is the real-time sibling of the file import: the same five facts, delivered as
+// they happen instead of in a monthly export. Amount is a signed decimal because a
+// ledger entry carries its direction in its sign — unlike a statement line, where
+// the direction is a separate column and the amount is a magnitude.
+type LedgerEntryInput struct {
+	ExternalID  string
+	Amount      string
+	Currency    string
+	OccurredAt  time.Time
+	Reference   string
+	Description string
+}
+
+// PushLedgerEntries stores entries an ERP sent over HTTP.
+//
+// external_id is required here, and that is stricter than the file import, which
+// derives one when the file has none. A monthly file is a closed set that gets
+// re-sent whole; a push is an unbounded stream where a repeated entry is
+// indistinguishable from a new one unless it carries an identity. Deriving an id
+// from the fields would silently merge two identical charges on the same day.
+func (s *Service) PushLedgerEntries(ctx context.Context, entries []LedgerEntryInput, opts ImportOptions) (*ImportResult, error) {
+	if strings.TrimSpace(opts.Currency) == "" {
+		return nil, fmt.Errorf("%w: currency is required", ErrInvalidSource)
+	}
+	if opts.Precision <= 0 {
+		return nil, fmt.Errorf("%w: precision is required", ErrInvalidSource)
+	}
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("%w: no entries to import", ErrInvalidSource)
+	}
+
+	result := &ImportResult{Currency: opts.Currency, Precision: opts.Precision}
+	candidates := make([]*StoredCandidate, 0, len(entries))
+
+	for i, e := range entries {
+		externalID := strings.TrimSpace(e.ExternalID)
+		if externalID == "" {
+			result.Rejected = append(result.Rejected,
+				fmt.Sprintf("entry %d: external_id is required to make a push idempotent", i))
+			continue
+		}
+
+		currency := strings.ToUpper(strings.TrimSpace(e.Currency))
+		if currency == "" {
+			currency = opts.Currency
+		}
+		if currency != opts.Currency {
+			// Mixing currencies in one push would import rows the matcher can never
+			// pair, because it queries a single currency per run.
+			result.Rejected = append(result.Rejected,
+				fmt.Sprintf("entry %s: currency %s does not match the import currency %s",
+					externalID, currency, opts.Currency))
+			continue
+		}
+
+		amount, err := ParseAmount(e.Amount, opts.Precision, opts.AmountFormat)
+		if err != nil {
+			result.Rejected = append(result.Rejected,
+				fmt.Sprintf("entry %s: %v", externalID, err))
+			continue
+		}
+		if e.OccurredAt.IsZero() {
+			result.Rejected = append(result.Rejected,
+				fmt.Sprintf("entry %s: occurred_at is required", externalID))
+			continue
+		}
+
+		candidates = append(candidates, &StoredCandidate{
+			ID:          "cand_" + hashCandidateID(opts.Label, externalID),
+			ExternalID:  externalID,
+			Amount:      amount,
+			Currency:    currency,
+			Precision:   opts.Precision,
+			OccurredAt:  e.OccurredAt,
+			Reference:   e.Reference,
+			Description: e.Description,
+			ImportLabel: opts.Label,
+		})
+	}
+
+	stored, skipped, err := s.Store.AppendCandidates(ctx, candidates)
+	if err != nil {
+		return nil, err
+	}
+	result.Imported = stored
+	result.Skipped = skipped
+	return result, nil
+}
+
+// hashCandidateID builds the row key from the import label and the external id.
+func hashCandidateID(label, externalID string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%s", strings.TrimSpace(label), externalID)
+	return hex.EncodeToString(h.Sum(nil))[:32]
+}

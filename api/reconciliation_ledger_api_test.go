@@ -22,6 +22,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -169,5 +170,90 @@ func TestLedgerImportRouteIsRegistered(t *testing.T) {
 		got[r.Method+" "+r.Path] = true
 	}
 	assert.True(t, got["POST /reconciliation/ledger/import"],
+		fmt.Sprintf("route not registered; have %v", got))
+}
+
+// pushEntries posts the real-time body.
+func pushEntries(t *testing.T, router *gin.Engine, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/reconciliation/ledger/entries", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+// TestLedgerPushAcceptsOneEntryAtATime is the ERP integration: an entry as it is
+// booked, not a monthly file.
+func TestLedgerPushAcceptsOneEntryAtATime(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	rec := pushEntries(t, router, `{
+		"currency": "BRL", "precision": 100, "label": "omie",
+		"entries": [{"external_id":"nf-1","amount":"100.00","occurred_at":"2026-01-05T12:00:00Z",
+		             "reference":"DOC-1","description":"Venda"}]
+	}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"imported":1`)
+}
+
+// TestLedgerPushIsIdempotentOnRetry is why a client can retry a timeout safely.
+func TestLedgerPushIsIdempotentOnRetry(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	body := `{"currency":"BRL","precision":100,"entries":[
+		{"external_id":"nf-1","amount":"100.00","occurred_at":"2026-01-05T12:00:00Z"}]}`
+
+	first := pushEntries(t, router, body)
+	require.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+
+	second := pushEntries(t, router, body)
+	require.Equal(t, http.StatusCreated, second.Code, second.Body.String())
+	assert.Contains(t, second.Body.String(), `"imported":0`)
+	assert.Contains(t, second.Body.String(), `"skipped":1`)
+}
+
+// TestLedgerPushValidatesTheContract covers the four ways a client can get it wrong.
+func TestLedgerPushValidatesTheContract(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	for name, body := range map[string]string{
+		"sem moeda":      `{"precision":100,"entries":[{"external_id":"a","amount":"1","occurred_at":"2026-01-05T12:00:00Z"}]}`,
+		"sem precisão":   `{"currency":"BRL","entries":[{"external_id":"a","amount":"1","occurred_at":"2026-01-05T12:00:00Z"}]}`,
+		"sem entries":    `{"currency":"BRL","precision":100,"entries":[]}`,
+		"data inválida":  `{"currency":"BRL","precision":100,"entries":[{"external_id":"a","amount":"1","occurred_at":"05/01/2026"}]}`,
+		"corpo inválido": `nao e json`,
+	} {
+		rec := pushEntries(t, router, body)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s: %s", name, rec.Body.String())
+	}
+}
+
+// TestLedgerPushReportsRejectedEntriesWithoutFailingTheBatch keeps a single bad row
+// from hiding the good ones, and keeps the count honest.
+func TestLedgerPushReportsRejectedEntriesWithoutFailingTheBatch(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	rec := pushEntries(t, router, `{"currency":"BRL","precision":100,"entries":[
+		{"external_id":"ok-1","amount":"100.00","occurred_at":"2026-01-05T12:00:00Z"},
+		{"amount":"50.00","occurred_at":"2026-01-05T12:00:00Z"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"imported":1`)
+	assert.Contains(t, rec.Body.String(), "external_id")
+}
+
+// TestLedgerPushRouteIsRegistered pins the path an ERP integration will call.
+func TestLedgerPushRouteIsRegistered(t *testing.T) {
+	router := ledgerRouter(reconciliation.NewMemoryStore())
+
+	got := map[string]bool{}
+	for _, r := range router.Routes() {
+		got[r.Method+" "+r.Path] = true
+	}
+	assert.True(t, got["POST /reconciliation/ledger/entries"],
 		fmt.Sprintf("route not registered; have %v", got))
 }
