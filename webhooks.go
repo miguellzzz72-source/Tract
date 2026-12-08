@@ -28,6 +28,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/netguard"
 
 	"github.com/hibiken/asynq"
 )
@@ -86,9 +87,18 @@ func processHTTP(data NewWebhook, client *http.Client) error {
 
 	secret := conf.Server.SecretKey
 
+	// The client already refuses private addresses at dial time; checking the
+	// URL here fails with a message about the configuration instead of a dial
+	// error, and covers a hook stored before the policy existed.
+	target, err := netguard.ValidateURL(
+		conf.Notification.Webhook.Url, nil, conf.Notification.AllowPrivateTargets)
+	if err != nil {
+		return fmt.Errorf("webhook URL refused: %w", err)
+	}
+
 	req, err := http.NewRequest(
 		"POST",
-		conf.Notification.Webhook.Url,
+		target.String(),
 		bytes.NewBuffer(payloadBytes),
 	)
 	if err != nil {

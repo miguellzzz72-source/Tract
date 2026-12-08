@@ -569,6 +569,6 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 // URL an operator types once and the server calls forever, which makes it a
 // standing request from inside the network — exactly the shape of an SSRF bug.
 func guardURL(target *url.URL, allowed []string) error {
-	_, err := netguard.ValidateURL(target.String(), allowed)
+	_, err := netguard.ValidateURL(target.String(), allowed, false)
 	return err
 }

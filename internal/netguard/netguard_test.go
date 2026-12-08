@@ -10,10 +10,11 @@ import (
 
 func TestValidateURL(t *testing.T) {
 	tests := []struct {
-		name    string
-		raw     string
-		allowed []string
-		wantErr string
+		name         string
+		raw          string
+		allowed      []string
+		allowPrivate bool
+		wantErr      string
 	}{
 		{name: "public https", raw: "https://api.provedor.com/statement"},
 		{name: "allowlist is case-insensitive", raw: "https://api.provedor.com/statement", allowed: []string{"API.Provedor.com"}},
@@ -24,11 +25,12 @@ func TestValidateURL(t *testing.T) {
 		{name: "cloud metadata literal", raw: "http://169.254.169.254/latest/meta-data", wantErr: "not a public address"},
 		{name: "ipv6 loopback literal", raw: "http://[::1]:8080/x", wantErr: "not a public address"},
 		{name: "host outside the allowlist", raw: "https://evil.example/x", allowed: []string{"api.provedor.com"}, wantErr: "not in allowed_hosts"},
+		{name: "local receiver with the explicit opt-in", raw: "http://127.0.0.1:8080/x", allowPrivate: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			u, err := ValidateURL(tt.raw, tt.allowed)
+			u, err := ValidateURL(tt.raw, tt.allowed, tt.allowPrivate)
 			if tt.wantErr == "" {
 				require.NoError(t, err)
 				assert.NotNil(t, u)
@@ -44,7 +46,7 @@ func TestValidateURL(t *testing.T) {
 // from the URL check: a public name that resolves to a private address reaches
 // this point and is refused there.
 func TestDialControlRefusesNonPublicAddresses(t *testing.T) {
-	control := DialControl()
+	control := DialControl(false)
 
 	require.NoError(t, control("tcp", "93.184.216.34:443", nil))
 
@@ -62,6 +64,12 @@ func TestDialControlRefusesNonPublicAddresses(t *testing.T) {
 		require.Error(t, err, address)
 		assert.ErrorIs(t, err, ErrBlockedAddress, address)
 	}
+
+	// The explicit opt-in is what lets a local receiver work; it is a separate
+	// control function, never a global switch.
+	permissive := DialControl(true)
+	require.NoError(t, permissive("tcp", "127.0.0.1:8080", nil))
+	require.NoError(t, permissive("tcp", "10.0.0.5:8080", nil))
 }
 
 func TestClientRevalidatesEveryRedirect(t *testing.T) {

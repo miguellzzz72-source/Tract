@@ -307,6 +307,7 @@ func setupMetadataQueuesTract(t *testing.T, mockDS *mocks.MockDataSource, webhoo
 			Webhook: config.WebhookConfig{
 				Url: webhookURL,
 			},
+			AllowPrivateTargets: true,
 		},
 		TokenizationSecret: "0123456789abcdef0123456789abcdef",
 	}

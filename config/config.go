@@ -178,6 +178,11 @@ type WebhookConfig struct {
 type Notification struct {
 	Slack   SlackWebhook  `json:"slack"`
 	Webhook WebhookConfig `json:"webhook"`
+	// AllowPrivateTargets lets notification and webhook URLs point at loopback
+	// or private addresses. It exists for a local receiver in development;
+	// leaving it on in production reopens the SSRF path that the public-address
+	// check closes.
+	AllowPrivateTargets bool `json:"allow_private_targets" envconfig:"TRACT_NOTIFICATION_ALLOW_PRIVATE_TARGETS"`
 }
 
 type TransactionConfig struct {
@@ -379,6 +384,12 @@ func (cnf *Configuration) validateAndAddDefaults() error {
 	if !cnf.Server.Secure {
 		logrus.Warn(
 			"SECURITY: server.secure is false — API authentication is DISABLED. Do not use this configuration in production.",
+		)
+	}
+
+	if cnf.Notification.AllowPrivateTargets {
+		logrus.Warn(
+			"SECURITY: notification.allow_private_targets is true — notification and webhook URLs may point at loopback or private addresses. Use it only for a local receiver.",
 		)
 	}
 

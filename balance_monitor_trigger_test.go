@@ -51,7 +51,10 @@ func newMonitorHarness(t *testing.T) *monitorHarness {
 		TokenizationSecret: "12345678901234567890123456789012",
 		// A configured URL is what makes SendWebhook enqueue rather than
 		// return early; nothing ever delivers to it in these tests.
-		Notification: config.Notification{Webhook: config.WebhookConfig{Url: "http://127.0.0.1:1/webhook"}},
+		Notification: config.Notification{
+			Webhook:             config.WebhookConfig{Url: "http://127.0.0.1:1/webhook"},
+			AllowPrivateTargets: true,
+		},
 	})
 
 	ds := new(mocks.MockDataSource)
