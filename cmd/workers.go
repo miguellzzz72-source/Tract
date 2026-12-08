@@ -863,13 +863,14 @@ func setupWorkerServers(b *tractInstance, conf *config.Configuration) (*asynq.Se
 
 func startMonitoringServer(conf *config.Configuration) *http.Server {
 	connOpt, err := workerRedisConnOpt(conf)
-	if err != nil {
-		logrus.Errorf("monitoring server redis setup failed: %v", err)
+	dashboardOK := err == nil
+	if !dashboardOK {
+		// Without a valid connection option the Asynq dashboard is a page that
+		// answers 500 for every request. Serving health and metrics and leaving the
+		// queue panel out is honest; serving a broken panel is not.
+		logrus.WithError(err).
+			Warn("monitoring: queue dashboard disabled, redis options unavailable")
 	}
-	asynqmonHandler := asynqmon.New(asynqmon.Options{
-		RootPath:     "/monitoring",
-		RedisConnOpt: connOpt,
-	})
 
 	monitoringMux := http.NewServeMux()
 
@@ -879,7 +880,13 @@ func startMonitoringServer(conf *config.Configuration) *http.Server {
 		_, _ = fmt.Fprintf(w, `{"status": "UP", "service": "worker"}`)
 	})
 
-	monitoringMux.Handle("/monitoring/", middleware.MetricsAuthHandler(conf.Server.Secure, conf.Server.MetricsBearerToken, asynqmonHandler))
+	if dashboardOK {
+		asynqmonHandler := asynqmon.New(asynqmon.Options{
+			RootPath:     "/monitoring",
+			RedisConnOpt: connOpt,
+		})
+		monitoringMux.Handle("/monitoring/", middleware.MetricsAuthHandler(conf.Server.Secure, conf.Server.MetricsBearerToken, asynqmonHandler))
+	}
 	if h := trace.MetricsHandler(); h != nil {
 		monitoringMux.Handle("/metrics", middleware.MetricsAuthHandler(conf.Server.Secure, conf.Server.MetricsBearerToken, h))
 	}
