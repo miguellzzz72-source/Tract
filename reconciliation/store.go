@@ -41,6 +41,12 @@ type Store interface {
 	// 8 already known" instead of pretending it wrote everything.
 	AppendRecords(ctx context.Context, records []*Record) (stored int, skipped int, err error)
 
+	// AppendCandidates stores imported ledger entries, skipping any whose external
+	// id is already known, and reports both counts.
+	AppendCandidates(ctx context.Context, candidates []*StoredCandidate) (stored int, skipped int, err error)
+	// CandidatesInWindow returns the imported entries the matcher reads.
+	CandidatesInWindow(ctx context.Context, currency string, precision int, from, to time.Time) ([]*Candidate, error)
+
 	// RecordWebhookEvent remembers one delivery. It reports whether the event is
 	// new: false means the provider is retrying something already handled, and
 	// the receiver must answer 2xx without acting again.
@@ -136,6 +142,10 @@ type MemoryStore struct {
 	closes          map[string]*Close
 	closeByRun      map[string]string
 	closeOrder      []string
+	// candidates is the imported ledger side, and candidateSeen is the external id
+	// index that makes re-importing a file idempotent.
+	candidates    []*StoredCandidate
+	candidateSeen map[string]bool
 	// webhookEvents is the set of deliveries already handled. It is keyed by the
 	// provider's event id, which is stable across automatic retries.
 	webhookEvents map[string]bool
@@ -364,6 +374,58 @@ func (m *MemoryStore) RecordWebhookEvent(_ context.Context, eventID, sourceID, e
 	}
 	m.webhookEvents[eventID] = true
 	return true, nil
+}
+
+// AppendCandidates stores imported ledger entries, skipping known external ids.
+func (m *MemoryStore) AppendCandidates(_ context.Context, candidates []*StoredCandidate) (int, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.candidateSeen == nil {
+		m.candidateSeen = map[string]bool{}
+	}
+	stored, skipped := 0, 0
+	for _, c := range candidates {
+		if c == nil {
+			continue
+		}
+		if strings.TrimSpace(c.ExternalID) == "" {
+			return stored, skipped, fmt.Errorf("%w: candidate without an external id", ErrInvalidSource)
+		}
+		if m.candidateSeen[c.ExternalID] {
+			skipped++
+			continue
+		}
+		m.candidateSeen[c.ExternalID] = true
+		m.candidates = append(m.candidates, c)
+		stored++
+	}
+	return stored, skipped, nil
+}
+
+// CandidatesInWindow returns the imported entries in a window.
+func (m *MemoryStore) CandidatesInWindow(_ context.Context, currency string, precision int, from, to time.Time) ([]*Candidate, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := make([]*Candidate, 0, len(m.candidates))
+	for _, c := range m.candidates {
+		if c.Currency != currency || c.Precision != precision {
+			continue
+		}
+		if c.OccurredAt.Before(from) || c.OccurredAt.After(to) {
+			continue
+		}
+		out = append(out, &Candidate{
+			ID:          c.ID,
+			Amount:      c.Amount,
+			Currency:    c.Currency,
+			OccurredAt:  c.OccurredAt,
+			Reference:   c.Reference,
+			Description: c.Description,
+		})
+	}
+	return out, nil
 }
 
 // PruneWebhookEvents drops deliveries received before the cutoff.
