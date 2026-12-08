@@ -21,7 +21,7 @@ Hoje a api de um fintech típica é uma colagem: ledger + fila + orquestrador + 
 | Motor de partidas dobradas | Pronto — `big.Int`, precisão explícita, ~41k LOC de produção |
 | Correção e durabilidade | Fuzz de invariantes, immutability trigger, hash chain opcional, locking ordenado, optimistic version |
 | Domínio já coberto | Ledgers, balances, identities, transactions, inflight, refunds, reconciliation, lineage, monitors, webhooks, search |
-| API e operação | 70 rotas REST, CLI Cobra, 41 migrações, Asynq/Redis, OTel/Prometheus, manifests K8s |
+| API e operação | API REST completa (contrato em `openapi/tract.yaml`), CLI Cobra, migrações em `sql/`, Asynq/Redis, OTel/Prometheus, manifests K8s |
 | Modelo de negócio | Apache-2.0 no core; Cloud e Support como camadas comerciais (ainda a construir neste repositório) |
 | **Financial Workflow Engine** | Fases 1a–1d **implementadas** — tipos, validador de grafo, executor durável, journal, retry, compensação, `PostgresStore`, CLI, 16 rotas HTTP e editor visual em `/studio`. Endurecido em 07/12 (ver §4.1). |
 | **Reconciliação automática** | Fases 5a–5e **implementadas** — ingestão universal, casamento com explicação, exceções, resolução com lançamento preparado e fechamento assinado. 34 rotas, 4 tabelas, aditiva: não toca no pipeline de reconciliação que já existia (ver §4.2–4.6). |

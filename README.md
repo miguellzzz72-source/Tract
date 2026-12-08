@@ -172,7 +172,7 @@ Authentication uses the `X-Tract-Key` header. The master key is `server.secret_k
 ```
 tract start                 start the HTTP API
 tract workers               start the async worker + monitoring server
-tract migrate up|down       apply or roll back migrations (52 total)
+tract migrate up|down       apply or roll back migrations (all files in sql/)
 tract verify-chain          replay and verify the transaction hash chain
 tract workflow run <file>   execute a definition once and print its journal
 tract workflow worker       claim and execute pending runs
@@ -204,8 +204,8 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
                truth)         keyed by source balance)
 ```
 
-- 122 REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, monitors, and workflows.
-- 52 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
+- REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, monitors, and workflows. The full, current contract — paths, methods, auth and request/response schemas — is in [openapi/tract.yaml](openapi/tract.yaml), and a test fails if a route and the spec disagree.
+- SQL migrations live in `sql/`, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
 - Observability is optional: OpenTelemetry traces, Prometheus metrics, and a Jaeger endpoint, all off unless configured.
 
 A durable workflow engine (`workflow/`, CLI `tract workflow`) runs on top of the ledger. See the design document below for the rationale and the build order.
