@@ -159,6 +159,7 @@ Notes that cost time to discover:
 - `server.secure: false` (the default) disables authentication entirely — convenient locally, never in production. Insecure mode binds to **127.0.0.1** by default; exposing it on the network requires `server.bind_address` (e.g. `"0.0.0.0"`) and is logged as a warning at start-up.
 - When `secure` is on, `metrics_bearer_token` is **mandatory**, otherwise `/monitoring` and `/metrics` return `AUTH_METRICS_DISABLED`.
 - Durations are **nanoseconds as integers** (`2s` → `2000000000`). A string like `"2s"` fails to parse.
+- Outbound webhooks (`/hooks`) must target a public http(s) host. Loopback, private, link-local, multicast and unspecified addresses are refused at registration and again at dial time, and every redirect hop is re-validated. A webhook URL is stored once and called forever, which is the shape of an SSRF bug.
 - Typesense is optional. Leave `typesense.dns` empty and search features are skipped.
 - Redis must run with `maxmemory-policy noeviction`; Asynq depends on it.
 
