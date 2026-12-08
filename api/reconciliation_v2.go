@@ -1,19 +1,4 @@
-/*
-Copyright 2024 Blnk Finance Authors.
-Copyright 2024-2026 Tract Finance Authors.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
 package api
 
 import (
@@ -75,32 +60,25 @@ func (a Api) requireReconStore(c *gin.Context) bool {
 
 // reconService builds the ingestion service on top of the store.
 func (a Api) reconService() *reconciliation.Service {
-	provider := a.reconHTTP
-	if provider == nil {
-		provider = &reconciliation.HTTPProvider{}
-	}
-	if conf, err := config.Fetch(); err == nil && conf != nil && provider.AbacatePayBaseURL == "" {
-		provider.AbacatePayBaseURL = conf.Reconciliation.AbacatePayBaseURL
-	}
-	return &reconciliation.Service{Store: a.recon, HTTP: provider}
+	return &reconciliation.Service{Store: a.recon, HTTP: &reconciliation.HTTPProvider{}}
 }
 
 // respondReconError maps domain errors to catalog codes.
 func (a Api) respondReconError(c *gin.Context, err error) {
-	if code, ok := reconCode(err); ok {
+	if code, ok := reconErrorCode(err); ok {
 		respondCode(c, code, err.Error(), nil)
 		return
 	}
 	respondError(c, err)
 }
 
-// reconCode resolves a reconciliation error to a catalog code.
+// reconErrorCode resolves a reconciliation error to a catalog code.
 //
 // It is a function of its own rather than a switch that writes the response,
 // because one endpoint cannot use the writer: a failed matching pass answers
 // with the run alongside the error, and the caller still needs a stable code to
 // branch on instead of parsing a message.
-func reconCode(err error) (apierror.ErrorCode, bool) {
+func reconErrorCode(err error) (apierror.ErrorCode, bool) {
 	switch {
 	case errors.Is(err, reconciliation.ErrNoSource),
 		errors.Is(err, reconciliation.ErrNoIngest),
@@ -287,11 +265,6 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 
 	updated := req.ToSource()
 	updated.ID = existing.ID
-	// A caller that read the source, changed its name and sent the whole object
-	// back is sending masked headers, not new ones. Treating the mask as a value
-	// would overwrite the credential with "********" and the next pull would fail
-	// with a token that looks configured.
-	updated.Config = updated.Config.MergeSecrets(existing.Config)
 	if err := updated.Validate(); err != nil {
 		a.respondReconError(c, err)
 		return
@@ -407,9 +380,9 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	if src.Kind != reconciliation.KindHTTP && src.Kind != reconciliation.KindAbacatePay {
+	if src.Kind != reconciliation.KindHTTP {
 		respondCode(c, apierror.ErrReconSourceKindMismatch,
-			"only pull sources can be pulled; use upload or push for "+src.Kind, nil)
+			"only http sources can be pulled; use upload or push for "+src.Kind, nil)
 		return
 	}
 	if !src.Active {

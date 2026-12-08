@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2024 Blnk Finance Authors.
+# Copyright 2024 Tract Finance Authors.
 # Copyright 2024-2026 Tract Finance Authors.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

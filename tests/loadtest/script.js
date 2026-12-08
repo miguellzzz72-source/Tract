@@ -1,5 +1,5 @@
 /*
-Copyright 2024 Blnk Finance Authors.
+Copyright 2024 Tract Finance Authors.
 Copyright 2024-2026 Tract Finance Authors.
 Apache 2.0
 */

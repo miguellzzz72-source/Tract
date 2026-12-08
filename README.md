@@ -742,7 +742,7 @@ Stated plainly, because they matter when evaluating this for production:
 
 ## Provenance
 
-Tract is a derivative work of the Apache-2.0 Blnk Finance ledger. The original
+Tract is a derivative work of the Apache-2.0 Tract Finance ledger. The original
 copyright notices are preserved in the individual source files, and the
 modifications are credited to the Tract Finance Authors. See [NOTICE](NOTICE)
 for the full attribution statement.
