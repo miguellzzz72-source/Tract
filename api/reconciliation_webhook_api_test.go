@@ -18,6 +18,9 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -66,12 +69,22 @@ func webhookRouter(t *testing.T, store *reconciliation.MemoryStore, sourceID str
 	return router, pulled
 }
 
-// webhookDo posts a delivery with the secret in the header, which is how the
-// provider sends it.
+// signBody computes the signature the provider sends: HMAC-SHA256 over the raw
+// body with the published key, base64.
+func signBody(body []byte) string {
+	mac := hmac.New(sha256.New, []byte(reconciliation.AbacatePayPublicKey))
+	mac.Write(body)
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// webhookDo posts a delivery as the provider sends it: secret in the header and a
+// signature over the body. Both are required now, so a test that omitted the
+// signature would be testing the refusal path instead of the happy one.
 func webhookDo(t *testing.T, router *gin.Engine, path string, body []byte, secret string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Webhook-Signature", signBody(body))
 	if secret != "" {
 		req.Header.Set("X-Webhook-Secret", secret)
 	}
@@ -151,9 +164,11 @@ func TestWebhookAcceptsTheSecretInTheQuery(t *testing.T) {
 	store := reconciliation.NewMemoryStore()
 	router, pulled := webhookRouter(t, store, "src_abacate")
 
-	rec := reconDo(t, router, http.MethodPost,
+	// The secret in the query and none in the header: the provider sends both, but a
+	// proxy may drop one, and refusing over that would be a lost event.
+	rec := webhookDo(t, router,
 		"/reconciliation/webhooks/abacatepay/src_abacate?webhookSecret="+testWebhookSecret,
-		webhookEvent("log_1"), "application/json")
+		webhookEvent("log_1"), "")
 	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 	assert.Equal(t, []string{"src_abacate"}, *pulled)
 }

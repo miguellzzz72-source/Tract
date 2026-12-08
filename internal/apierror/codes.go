@@ -115,16 +115,17 @@ const (
 	ErrReconSourceKindMismatch     ErrorCode = "RECON_SOURCE_KIND_MISMATCH"
 	ErrReconSourcePrecisionLocked  ErrorCode = "RECON_SOURCE_PRECISION_LOCKED"
 	// A provider connector refused the credential, or could not be reached.
-	ErrReconProviderRejected    ErrorCode = "RECON_PROVIDER_REJECTED"
+	ErrReconProviderRejected ErrorCode = "RECON_PROVIDER_REJECTED"
 	// Webhook receiver outcomes. The status code decides whether the provider
 	// retries, so these are chosen for the retry policy, not for aesthetics.
 	ErrReconWebhookUnauthorized ErrorCode = "RECON_WEBHOOK_UNAUTHORIZED"
+	ErrReconWebhookSignature    ErrorCode = "RECON_WEBHOOK_SIGNATURE"
 	ErrReconWebhookUnavailable  ErrorCode = "RECON_WEBHOOK_UNAVAILABLE"
 	ErrReconProviderUnreachable ErrorCode = "RECON_PROVIDER_UNREACHABLE"
-	ErrReconPrecisionMismatch      ErrorCode = "RECON_PRECISION_MISMATCH"
-	ErrReconInvalidDecision        ErrorCode = "RECON_INVALID_DECISION"
-	ErrReconAlreadyReviewed        ErrorCode = "RECON_ALREADY_REVIEWED"
-	ErrReconSelectionTooLarge      ErrorCode = "RECON_SELECTION_TOO_LARGE"
+	ErrReconPrecisionMismatch   ErrorCode = "RECON_PRECISION_MISMATCH"
+	ErrReconInvalidDecision     ErrorCode = "RECON_INVALID_DECISION"
+	ErrReconAlreadyReviewed     ErrorCode = "RECON_ALREADY_REVIEWED"
+	ErrReconSelectionTooLarge   ErrorCode = "RECON_SELECTION_TOO_LARGE"
 	// Adjustment preparation.
 	ErrReconRuleAmbiguous        ErrorCode = "RECON_RULE_AMBIGUOUS"
 	ErrReconAdjustmentNotAllowed ErrorCode = "RECON_ADJUSTMENT_NOT_ALLOWED"
@@ -259,24 +260,25 @@ var statusByCode = map[ErrorCode]int{
 	// secret deserves — but the code tells the operator it is a credential, not a
 	// malformed request.
 	ErrReconWebhookUnauthorized: http.StatusUnauthorized,
+	ErrReconWebhookSignature:    http.StatusUnauthorized,
 	// 503 so a deployment with no secret configured asks for a retry: once the
 	// secret is set, the same delivery succeeds. Answering 4xx here would drop a
 	// real payment permanently.
-	ErrReconWebhookUnavailable: http.StatusServiceUnavailable,
-	ErrReconProviderUnreachable:    http.StatusBadGateway,
-	ErrReconPrecisionMismatch:      http.StatusUnprocessableEntity,
-	ErrReconInvalidDecision:        http.StatusBadRequest,
-	ErrReconAlreadyReviewed:        http.StatusConflict,
-	ErrReconSelectionTooLarge:      http.StatusUnprocessableEntity,
-	ErrReconRuleAmbiguous:          http.StatusConflict,
-	ErrReconAdjustmentNotAllowed:   http.StatusConflict,
-	ErrReconAdjustmentTooLarge:     http.StatusUnprocessableEntity,
-	ErrReconAdjustmentExists:       http.StatusConflict,
-	ErrReconNotAuthorized:          http.StatusForbidden,
-	ErrReconCloseNotFound:          http.StatusNotFound,
-	ErrReconAlreadyClosed:          http.StatusConflict,
-	ErrReconCloseBlocked:           http.StatusConflict,
-	ErrReconCloseNeedsNote:         http.StatusUnprocessableEntity,
+	ErrReconWebhookUnavailable:   http.StatusServiceUnavailable,
+	ErrReconProviderUnreachable:  http.StatusBadGateway,
+	ErrReconPrecisionMismatch:    http.StatusUnprocessableEntity,
+	ErrReconInvalidDecision:      http.StatusBadRequest,
+	ErrReconAlreadyReviewed:      http.StatusConflict,
+	ErrReconSelectionTooLarge:    http.StatusUnprocessableEntity,
+	ErrReconRuleAmbiguous:        http.StatusConflict,
+	ErrReconAdjustmentNotAllowed: http.StatusConflict,
+	ErrReconAdjustmentTooLarge:   http.StatusUnprocessableEntity,
+	ErrReconAdjustmentExists:     http.StatusConflict,
+	ErrReconNotAuthorized:        http.StatusForbidden,
+	ErrReconCloseNotFound:        http.StatusNotFound,
+	ErrReconAlreadyClosed:        http.StatusConflict,
+	ErrReconCloseBlocked:         http.StatusConflict,
+	ErrReconCloseNeedsNote:       http.StatusUnprocessableEntity,
 
 	ErrMetaEntityNotFound:    http.StatusNotFound,
 	ErrMetaUnsupportedEntity: http.StatusBadRequest,

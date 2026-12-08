@@ -287,6 +287,8 @@ reconciliation pull: 1 source(s): 1 pulled, 12 record(s) stored, 0 already known
 
 Pronto e verificado contra a API real da AbacatePay: conectar, importar com paginação, casar contra o ledger, listar divergências com explicação, resolver com assinatura, fechar o período, agendar e notificar.
 
-Não está pronto: adaptadores para outros provedores (o segundo custa cerca de um dia, porque o contrato já existe) e a verificação de `X-Webhook-Signature`. A assinatura é calculada com uma chave da AbacatePay e o algoritmo não estava disponível quando isto foi escrito; verificar errado é pior que não verificar — uma versão aceita qualquer POST, a outra recusa pagamento real. Até lá, o segredo compartilhado sobre HTTPS é a autenticação.
+O receptor confere **as duas provas** que a AbacatePay envia: o `secret` (origem) e a assinatura HMAC-SHA256 sobre o corpo bruto (integridade). A chave da assinatura é pública e igual para todas as contas, então ela não substitui o secret — as duas juntas é que fecham.
+
+Não está pronto: adaptadores para outros provedores. O segundo custa cerca de um dia, porque o contrato já existe.
 
 Se algo neste guia não funcionar como descrito, o problema é do guia e vale abrir uma issue.
