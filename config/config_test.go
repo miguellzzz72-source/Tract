@@ -1,4 +1,3 @@
-
 package config
 
 import (
@@ -48,6 +47,7 @@ func TestValidateAndAddDefaults_InsecureWarning(t *testing.T) {
 
 		cnf := baseConfig()
 		cnf.Server.Secure = true
+		cnf.Server.SecretKey = "master-key"
 		if err := cnf.validateAndAddDefaults(); err != nil {
 			t.Fatalf("Expected no error, got %v", err)
 		}
@@ -56,6 +56,19 @@ func TestValidateAndAddDefaults_InsecureWarning(t *testing.T) {
 			if strings.Contains(entry.Message, "authentication is DISABLED") {
 				t.Errorf("Did not expect a SECURITY warning when server.secure is true")
 			}
+		}
+	})
+
+	// Without a master key there is no credential that can create the first API
+	// key on a fresh database, so "secure" would mean locked out, not safe.
+	t.Run("refuses secure without a master key", func(t *testing.T) {
+		cnf := baseConfig()
+		cnf.Server.Secure = true
+		cnf.Server.SecretKey = "  "
+
+		err := cnf.validateAndAddDefaults()
+		if err == nil || !strings.Contains(err.Error(), "server.secret_key is required") {
+			t.Fatalf("Expected the secret_key validation, got %v", err)
 		}
 	})
 }

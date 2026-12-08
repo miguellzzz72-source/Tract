@@ -143,6 +143,7 @@ Tract reads `./tract.json` by default (`--config` to change it). Every field als
     "port": "5001",
     "secure": true,
     "secret_key": "change-me",
+    "bind_address": "",
     "metrics_bearer_token": "change-me-too"
   },
   "transaction": {
@@ -154,7 +155,8 @@ Tract reads `./tract.json` by default (`--config` to change it). Every field als
 Notes that cost time to discover:
 
 - `data_source.dns` and `redis.dns` are **required**; the server refuses to start without them.
-- `server.secure: false` (the default) disables authentication entirely — convenient locally, never in production.
+- `server.secure: true` requires `server.secret_key`: it is the master key, and on a fresh database it is the only credential that can create the first API key. Starting without it is refused rather than leaving the deployment locked out.
+- `server.secure: false` (the default) disables authentication entirely — convenient locally, never in production. Insecure mode binds to **127.0.0.1** by default; exposing it on the network requires `server.bind_address` (e.g. `"0.0.0.0"`) and is logged as a warning at start-up.
 - When `secure` is on, `metrics_bearer_token` is **mandatory**, otherwise `/monitoring` and `/metrics` return `AUTH_METRICS_DISABLED`.
 - Durations are **nanoseconds as integers** (`2s` → `2000000000`). A string like `"2s"` fails to parse.
 - Typesense is optional. Leave `typesense.dns` empty and search features are skipped.

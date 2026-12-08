@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -107,9 +108,24 @@ func newTLSServer(r *gin.Engine, conf config.ServerConfig) (*http.Server, error)
 			domains, err, certmagic.HTTPPort, certmagic.HTTPSPort, conf.Port)
 	}
 
-	server := newHTTPServer(r, conf.Port)
+	server := newHTTPServer(r, listenAddr(conf))
 	server.TLSConfig = cfg.TLSConfig() // TLS configuration from CertMagic
 	return server, nil
+}
+
+// listenAddr returns the address the API listens on.
+//
+// With authentication disabled the default is loopback: an unauthenticated
+// ledger reachable from the network is one forgotten configuration away from an
+// incident, so exposing it has to be asked for with server.bind_address. With
+// authentication enabled the default stays every interface, which is what a
+// deployment behind a proxy expects.
+func listenAddr(conf config.ServerConfig) string {
+	host := conf.BindAddress
+	if host == "" && !conf.Secure {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, conf.Port)
 }
 
 /*
@@ -391,8 +407,15 @@ func startServer(router *gin.Engine, conf config.ServerConfig) error {
 		server, scheme = tlsServer, "https"
 		serve = func() error { return server.ListenAndServeTLS("", "") }
 	} else {
-		server, scheme = newHTTPServer(router, conf.Port), "http"
+		server, scheme = newHTTPServer(router, listenAddr(conf)), "http"
 		serve = server.ListenAndServe
+	}
+
+	if !conf.Secure {
+		logrus.Warnf(
+			"SECURITY: server.secure is false — authentication is disabled; listening on %s",
+			server.Addr,
+		)
 	}
 
 	// Start server in goroutine
@@ -430,14 +453,15 @@ const (
 	httpIdleTimeout       = 2 * time.Minute
 )
 
-// newHTTPServer builds the API HTTP server for the given router and port.
+// newHTTPServer builds the API HTTP server for the given router and listen
+// address.
 //
 // Both listeners (plaintext and TLS) go through here so the timeouts cannot be
 // applied to one and forgotten on the other.
-func newHTTPServer(router *gin.Engine, port string) *http.Server {
+func newHTTPServer(router *gin.Engine, addr string) *http.Server {
 	return &http.Server{
-		Addr:              ":" + port, // Server address and port
-		Handler:           router,     // Handler for HTTP requests (gin router)
+		Addr:              addr,   // Server address and port
+		Handler:           router, // Handler for HTTP requests (gin router)
 		ReadHeaderTimeout: httpReadHeaderTimeout,
 		ReadTimeout:       httpReadTimeout,
 		WriteTimeout:      httpWriteTimeout,
