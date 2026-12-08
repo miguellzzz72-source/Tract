@@ -613,7 +613,7 @@ With `allow_groups`, a record that no single transaction explains is matched aga
 
 ### A pair is a proposal, never a posting
 
-Nothing in the matching path touches the ledger. `POST /reconciliation/pairs/:id/review` records a human decision — `confirmed` or `rejected` — together with a **required** reviewer name, because an approval that does not say who gave it is not an audit trail. A pair that already carries a decision refuses a second one with `409 RECON_ALREADY_REVIEWED`; the guard lives in the `WHERE` clause so two reviewers clicking at once cannot both succeed.
+Nothing in the matching path touches the ledger. `POST /reconciliation/pairs/:id/review` records a human decision — `confirmed` or `rejected` — together with a **required** reviewer name, because an approval that does not say who gave it is not an audit trail. The authenticated key is recorded beside the name (`reviewed_by_key`), the same two facts a resolution and a close carry: the declaration says who claims to have checked, the key says what actually authenticated the call. A pair that already carries a decision refuses a second one with `409 RECON_ALREADY_REVIEWED`; the guard lives in the `WHERE` clause so two reviewers clicking at once cannot both succeed.
 
 ### Precision is part of the contract
 

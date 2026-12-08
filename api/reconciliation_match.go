@@ -252,14 +252,18 @@ func (a Api) ReviewReconciliationPair(c *gin.Context) {
 			"decision must be confirmed or rejected", nil)
 		return
 	}
-	reviewer := strings.TrimSpace(req.Reviewer)
-	if reviewer == "" {
-		respondCode(c, apierror.ErrGenValidation, "reviewer is required", nil)
+	// The name comes from the body or, when the key is named, from the key
+	// itself. The key is recorded alongside either way, so the record says which
+	// part is a declaration and which part is a fact.
+	actor := actorFromContext(c, req.Reviewer)
+	if actor.Name == "" {
+		respondCode(c, apierror.ErrGenValidation,
+			"reviewer is required: an approval without a name is not an audit trail", nil)
 		return
 	}
 
 	ctx := c.Request.Context()
-	pair, err := a.recon.ReviewPair(ctx, id, decision, reviewer, time.Now())
+	pair, err := a.recon.ReviewPair(ctx, id, decision, actor, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)
 		return
