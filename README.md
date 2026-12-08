@@ -462,6 +462,10 @@ Refusing to write the money from the event is the design, not a shortcut:
 | **The same payment arrives twice by two routes** | the pull stores it under the identity the statement gives it (`tran_x#0`); the webhook would store it under the event's identity. Two records for one movement of money, and a reconciliation wrong in the direction nobody checks |
 | **The event payload is a different shape per event** | and the provider explicitly extends it. A pull reads the one endpoint whose shape is documented and already tested |
 
+The pull goes through the **queue**, not through a goroutine per event. A hundred payments in a second would otherwise open a hundred concurrent fetches against the provider, exhaust the connection pool and collect the same window a hundred times. The task id is bucketed by minute, so a burst collapses into one pull and the next minute is a fresh one; a `TaskID` conflict means the pull is already queued, which is the desired outcome, not a failure. A failed enqueue is a delay rather than a loss: the event is recorded and the daily schedule covers it.
+
+Without a queue the receiver falls back to pulling in-process, detached from the request. That is correct for one event and wrong for a burst, so the fallback says so in the log instead of passing silently.
+
 The answer arrives **before** the pull runs. The provider allows 30 seconds and stops retrying after a 4xx; processing the statement inline would risk a timeout, and a timeout would be retried six more times over eighteen hours for an event already recorded. The pull runs detached, and losing it is safe: the event is stored and the daily schedule covers anything missed.
 
 **The status code is the retry policy.** The provider retries 5xx and stops on 4xx, so the choice is about what happens next, not about taste:

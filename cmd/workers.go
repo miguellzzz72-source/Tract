@@ -559,6 +559,75 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
 	mux.HandleFunc("new:index:batch", b.indexBatchData)
 	mux.HandleFunc(cfg.Queue.ReconPullQueue, b.pullReconciliation)
+	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
+}
+
+// reconPullSourceQueue carries a pull for one source, enqueued when a provider
+// webhook announces a payment.
+//
+// A fixed name rather than a config field: it is not a knob an operator needs, and
+// the API and the worker have to agree on it — a configurable name that one side
+// set and the other did not would be a silent no-op.
+const reconPullSourceQueue = "new:recon-pull-source"
+
+// reconPullTask is the payload of a per-source pull.
+type reconPullTask struct {
+	SourceID string `json:"source_id"`
+}
+
+// pullReconciliationSource pulls one source and matches what arrived.
+//
+// The queue is what keeps a burst of payments from becoming a burst of pulls: the
+// enqueue side deduplicates per source and this side runs with the worker's
+// concurrency, instead of one goroutine per event inside the API process.
+func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.Task) error {
+	var payload reconPullTask
+	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
+		// A payload this task cannot read will never be readable on a retry.
+		// Returning nil would hide it; returning the error makes Asynq retry a
+		// task that can only fail. The honest middle: log it and drop it.
+		logrus.WithError(err).Error("reconciliation: unreadable pull task payload")
+		return nil
+	}
+	if strings.TrimSpace(payload.SourceID) == "" {
+		logrus.Error("reconciliation: pull task without a source id")
+		return nil
+	}
+
+	ds, err := database.GetDBConnection(b.cnf)
+	if err != nil || ds == nil {
+		return fmt.Errorf("reconciliation pull: no database: %w", err)
+	}
+
+	store := reconciliation.NewPostgresStore(ds.Conn)
+	src, err := store.Source(ctx, payload.SourceID)
+	if err != nil {
+		// The source was deleted between the event and the task. Nothing to do,
+		// and retrying will not bring it back.
+		if errors.Is(err, reconciliation.ErrNoSource) {
+			logrus.WithField("source_id", payload.SourceID).
+				Info("reconciliation: pull task for a source that no longer exists")
+			return nil
+		}
+		return fmt.Errorf("reconciliation pull: %w", err)
+	}
+
+	svc := &reconciliation.Service{Store: store}
+	svc.Notifier = reconNotifier(b.cnf)
+
+	report, err := svc.PullOne(ctx, src, api.LedgerCandidates{Ledger: b.tract})
+	if err != nil {
+		// A provider failure is worth retrying: tokens expire, providers have bad
+		// minutes. The ingest row already recorded the reason.
+		return fmt.Errorf("reconciliation pull of %s: %w", payload.SourceID, err)
+	}
+
+	if len(report.Failed) > 0 {
+		logrus.Warn("reconciliation pull: " + report.Summary())
+	} else {
+		logrus.Info("reconciliation pull: " + report.Summary())
+	}
+	return nil
 }
 
 // pullReconciliation pulls every provider connector and matches what arrived.
@@ -781,4 +850,44 @@ func startMonitoringServer(conf *config.Configuration) *http.Server {
 	}()
 
 	return srv
+}
+
+// newReconPullEnqueuer builds the function that enqueues a per-source pull.
+//
+// The task id is bucketed by minute, which is the deduplication: a burst of
+// payments in the same minute collapses into one pull, and the next minute is a
+// fresh pull. Without it, fifty checkouts in a minute would be fifty pulls of the
+// same window.
+//
+// A conflict is success, not failure: it means the pull is already queued, which is
+// exactly what the caller wanted.
+func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context, sourceID string) error, error) {
+	if conf == nil {
+		return nil, fmt.Errorf("no configuration")
+	}
+	connOpt, err := workerRedisConnOpt(conf)
+	if err != nil {
+		return nil, err
+	}
+	client := asynq.NewClient(connOpt)
+
+	return func(ctx context.Context, sourceID string) error {
+		payload, err := json.Marshal(reconPullTask{SourceID: sourceID})
+		if err != nil {
+			return err
+		}
+		bucket := time.Now().Unix() / 60
+		task := asynq.NewTask(reconPullSourceQueue, payload,
+			asynq.TaskID(fmt.Sprintf("recon-pull:%s:%d", sourceID, bucket)),
+			asynq.MaxRetry(5),
+		)
+		if _, err := client.EnqueueContext(ctx, task); err != nil {
+			if errors.Is(err, asynq.ErrTaskIDConflict) {
+				// Already queued for this minute: the pull will happen.
+				return nil
+			}
+			return err
+		}
+		return nil
+	}, nil
 }

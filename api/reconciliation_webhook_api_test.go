@@ -17,7 +17,9 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -222,4 +224,75 @@ func TestWebhookRouteIsRegistered(t *testing.T) {
 	}
 	assert.True(t, got["POST /reconciliation/webhooks/abacatepay/:source_id"],
 		"the webhook route is not registered")
+}
+
+// TestWebhookEnqueuesInsteadOfPullingInProcess is the property that makes a burst
+// safe: with a queue configured, the receiver asks for a pull and does not open one
+// itself. A hundred payments in a second must not become a hundred concurrent
+// fetches against the provider.
+func TestWebhookEnqueuesInsteadOfPullingInProcess(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+
+	var (
+		enqueued  []string
+		fallbacks int
+	)
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{
+		recon:              store,
+		reconLedger:        stubCandidates{},
+		reconWebhookSecret: func() string { return testWebhookSecret },
+		reconPullQueue: func(_ context.Context, sourceID string) error {
+			enqueued = append(enqueued, sourceID)
+			return nil
+		},
+		reconWebhookPull: func(*reconciliation.Source) { fallbacks++ },
+	}
+	apiInstance.registerReconciliationV2Routes(router)
+	apiInstance.registerReconciliationWebhookRoutes(router)
+
+	src := &reconciliation.Source{
+		ID: "src_abacate", Name: "AbacatePay", Kind: reconciliation.KindAbacatePay,
+		Currency: "BRL", Precision: 100, Active: true,
+	}
+	require.NoError(t, store.SaveSource(t.Context(), src))
+
+	rec := webhookDo(t, router, "/reconciliation/webhooks/abacatepay/src_abacate",
+		webhookEvent("log_q1"), testWebhookSecret)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+
+	assert.Equal(t, []string{"src_abacate"}, enqueued)
+	assert.Zero(t, fallbacks, "a queue was configured, so nothing should pull in-process")
+}
+
+// TestWebhookSurvivesAFailedEnqueue checks that a queue outage delays the pull
+// instead of losing the event: the delivery is already recorded and the daily
+// schedule covers what the queue dropped.
+func TestWebhookSurvivesAFailedEnqueue(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{
+		recon:              store,
+		reconLedger:        stubCandidates{},
+		reconWebhookSecret: func() string { return testWebhookSecret },
+		reconPullQueue: func(context.Context, string) error {
+			return errors.New("redis is down")
+		},
+	}
+	apiInstance.registerReconciliationV2Routes(router)
+	apiInstance.registerReconciliationWebhookRoutes(router)
+
+	src := &reconciliation.Source{
+		ID: "src_abacate", Name: "AbacatePay", Kind: reconciliation.KindAbacatePay,
+		Currency: "BRL", Precision: 100, Active: true,
+	}
+	require.NoError(t, store.SaveSource(t.Context(), src))
+
+	rec := webhookDo(t, router, "/reconciliation/webhooks/abacatepay/src_abacate",
+		webhookEvent("log_q2"), testWebhookSecret)
+	// Still 202: the provider must not retry an event we have already recorded.
+	assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 }
