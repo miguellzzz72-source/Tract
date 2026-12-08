@@ -18,11 +18,33 @@ package reconciliation
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 )
+
+// signBody computes the signature the provider sends, exactly as their
+// documentation describes: HMAC-SHA256 over the raw body with the public key,
+// base64.
+func signBody(body []byte) string {
+	mac := hmac.New(sha256.New, []byte(AbacatePayPublicKey))
+	mac.Write(body)
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// delivery builds a request as the provider sends it: a body, a secret and a
+// signature over that exact body.
+func delivery(body []byte, secret string) WebhookRequest {
+	return WebhookRequest{
+		Body:         body,
+		SecretHeader: secret,
+		Signature:    signBody(body),
+	}
+}
 
 // webhookBody is a delivery envelope as the provider documents it.
 func webhookBody(id, event string) []byte {
@@ -125,7 +147,7 @@ func TestHandleWebhookTriggersOncePerEvent(t *testing.T) {
 	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
 	const secret = "segredo-de-teste"
 
-	first, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), secret, "", secret)
+	first, err := svc.HandleWebhook(ctx, src, delivery(webhookBody("log_1", "checkout.completed"), secret), secret)
 	if err != nil {
 		t.Fatalf("first: %v", err)
 	}
@@ -134,7 +156,7 @@ func TestHandleWebhookTriggersOncePerEvent(t *testing.T) {
 	}
 
 	// The same id again: a retry.
-	second, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), secret, "", secret)
+	second, err := svc.HandleWebhook(ctx, src, delivery(webhookBody("log_1", "checkout.completed"), secret), secret)
 	if err != nil {
 		t.Fatalf("retry must not be an error: %v", err)
 	}
@@ -143,7 +165,7 @@ func TestHandleWebhookTriggersOncePerEvent(t *testing.T) {
 	}
 
 	// A different event with a different id is new again.
-	third, err := svc.HandleWebhook(ctx, src, webhookBody("log_2", "checkout.completed"), secret, "", secret)
+	third, err := svc.HandleWebhook(ctx, src, delivery(webhookBody("log_2", "checkout.completed"), secret), secret)
 	if err != nil {
 		t.Fatalf("third: %v", err)
 	}
@@ -166,13 +188,13 @@ func TestHandleWebhookDoesNotRecordARejectedDelivery(t *testing.T) {
 	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
 	const secret = "segredo-de-teste"
 
-	_, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), "errado", "", secret)
+	_, err := svc.HandleWebhook(ctx, src, delivery(webhookBody("log_1", "checkout.completed"), "errado"), secret)
 	if !errors.Is(err, ErrWebhookUnauthorized) {
 		t.Fatalf("err = %v, want ErrWebhookUnauthorized", err)
 	}
 
 	// The legitimate delivery of the same id must still be treated as new.
-	ok, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), secret, "", secret)
+	ok, err := svc.HandleWebhook(ctx, src, delivery(webhookBody("log_1", "checkout.completed"), secret), secret)
 	if err != nil {
 		t.Fatalf("legitimate: %v", err)
 	}
@@ -195,7 +217,7 @@ func TestHandleWebhookRefusesASourceThatCannotBePulled(t *testing.T) {
 	}
 
 	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
-	_, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), "s", "", "s")
+	_, err := svc.HandleWebhook(ctx, src, delivery(webhookBody("log_1", "checkout.completed"), "s"), "s")
 	if !errors.Is(err, ErrInvalidSource) {
 		t.Fatalf("err = %v, want ErrInvalidSource", err)
 	}
@@ -257,4 +279,85 @@ type pruneSpyStore struct {
 func (p *pruneSpyStore) PruneWebhookEvents(_ context.Context, before time.Time) (int64, error) {
 	p.before = before
 	return 0, nil
+}
+
+// TestVerifyAbacatePaySignatureAcceptsTheProvidersSignature pins the recipe: HMAC
+// SHA-256 over the raw body with the published key, base64.
+func TestVerifyAbacatePaySignatureAcceptsTheProvidersSignature(t *testing.T) {
+	body := webhookBody("log_sig", "checkout.completed")
+	if err := VerifyAbacatePaySignature(body, signBody(body)); err != nil {
+		t.Fatalf("the provider's own signature was rejected: %v", err)
+	}
+}
+
+// TestVerifyAbacatePaySignatureRejectsATamperedBody is the property the check
+// exists for: the body changed on the way.
+func TestVerifyAbacatePaySignatureRejectsATamperedBody(t *testing.T) {
+	body := webhookBody("log_sig", "checkout.completed")
+	signature := signBody(body)
+
+	tampered := []byte(strings.Replace(string(body), `"amount":10000`, `"amount":90000`, 1))
+	if err := VerifyAbacatePaySignature(tampered, signature); !errors.Is(err, ErrWebhookSignature) {
+		t.Fatalf("err = %v, want ErrWebhookSignature", err)
+	}
+}
+
+// TestVerifyAbacatePaySignatureRejectsAMissingHeader fails closed: accepting a
+// delivery with no signature would make the check optional in practice.
+func TestVerifyAbacatePaySignatureRejectsAMissingHeader(t *testing.T) {
+	body := webhookBody("log_sig", "checkout.completed")
+	for _, signature := range []string{"", "   "} {
+		if err := VerifyAbacatePaySignature(body, signature); !errors.Is(err, ErrWebhookSignature) {
+			t.Fatalf("signature %q: err = %v, want ErrWebhookSignature", signature, err)
+		}
+	}
+}
+
+// TestHandleWebhookNeedsBothProofs is the point of having two.
+//
+// The signing key is public, so a valid signature proves nothing about origin —
+// anyone can produce one. The secret proves origin but says nothing about the body.
+// A receiver that checked only one of them would be open to a different forgery.
+func TestHandleWebhookNeedsBothProofs(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+	src := abacatePaySource()
+	if err := store.SaveSource(ctx, src); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+	const secret = "segredo-de-teste"
+	body := webhookBody("log_both", "checkout.completed")
+
+	t.Run("assinatura válida, segredo errado", func(t *testing.T) {
+		req := WebhookRequest{Body: body, SecretHeader: "errado", Signature: signBody(body)}
+		if _, err := svc.HandleWebhook(ctx, src, req, secret); !errors.Is(err, ErrWebhookUnauthorized) {
+			t.Fatalf("err = %v, want ErrWebhookUnauthorized", err)
+		}
+	})
+
+	t.Run("segredo válido, sem assinatura", func(t *testing.T) {
+		req := WebhookRequest{Body: body, SecretHeader: secret}
+		if _, err := svc.HandleWebhook(ctx, src, req, secret); !errors.Is(err, ErrWebhookSignature) {
+			t.Fatalf("err = %v, want ErrWebhookSignature", err)
+		}
+	})
+
+	t.Run("segredo válido, corpo alterado", func(t *testing.T) {
+		req := WebhookRequest{Body: []byte(`{"id":"log_x","event":"x"}`), SecretHeader: secret,
+			Signature: signBody(body)}
+		if _, err := svc.HandleWebhook(ctx, src, req, secret); !errors.Is(err, ErrWebhookSignature) {
+			t.Fatalf("err = %v, want ErrWebhookSignature", err)
+		}
+	})
+
+	t.Run("os dois válidos", func(t *testing.T) {
+		out, err := svc.HandleWebhook(ctx, src, delivery(body, secret), secret)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if !out.TriggerPull {
+			t.Fatalf("outcome = %+v, want a pull", out)
+		}
+	})
 }

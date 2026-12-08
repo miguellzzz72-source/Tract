@@ -35,7 +35,10 @@ package reconciliation
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +48,35 @@ import (
 
 // ErrWebhookUnauthorized reports a delivery whose secret did not match.
 var ErrWebhookUnauthorized = errors.New("reconciliation: webhook secret does not match")
+
+// ErrWebhookSignature reports a body that does not match its signature.
+var ErrWebhookSignature = errors.New("reconciliation: webhook signature does not match")
+
+// AbacatePayPublicKey is the key the provider signs deliveries with.
+//
+// It is published in their documentation and is the same for every account, which
+// is the whole point: a signature made with a public key proves the body arrived
+// intact, not that it came from them. Anyone can compute it. Origin is proven by
+// the shared secret, and that is why both checks are required — dropping either one
+// leaves a different hole.
+const AbacatePayPublicKey = "t9dXRhHHo3yDEj5pVDYz0frf7q6bMKyMRmxxCPIPp3RCplBfXRxqlC6ZpiWmOqj4L63qEaeUOtrCI8P0VMUgo6iIga2ri9ogaHFs0WIIywSMg0q7RmBfybe1E5XJcfC4IW3alNqym0tXoAKkzvfEjZxV6bE0oG2zJrNNYmUCKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1JhNHDX9"
+
+// WebhookRequest is one delivery, already read off the wire.
+//
+// A struct rather than five arguments: the receiver needs four pieces of the
+// request, and a caller that passes them positionally will eventually pass the
+// secret where the signature goes.
+type WebhookRequest struct {
+	// Body is the raw bytes. The signature is computed over these, never over a
+	// re-serialised payload: parsing and re-encoding changes spacing and key order,
+	// and the signature stops matching.
+	Body []byte
+	// SecretHeader and SecretQuery are the two places the provider sends the secret.
+	SecretHeader string
+	SecretQuery  string
+	// Signature is the X-Webhook-Signature header, base64.
+	Signature string
+}
 
 // ErrWebhookNotConfigured reports a receiver with no secret set.
 //
@@ -121,6 +153,29 @@ func VerifyWebhookSecret(configured, header, query string) error {
 	return nil
 }
 
+// VerifyAbacatePaySignature checks the body against the signature header.
+//
+// HMAC-SHA256 over the raw body, base64, compared in constant time. The comparison
+// is constant time for the same reason the secret one is: a comparison that returns
+// early on the first differing byte tells an attacker how much of a guess was right.
+func VerifyAbacatePaySignature(rawBody []byte, signature string) error {
+	signature = strings.TrimSpace(signature)
+	if signature == "" {
+		// Fail closed. A delivery with no signature is not a delivery from a v2
+		// webhook, and accepting it would make the check optional in practice.
+		return fmt.Errorf("%w: no signature header", ErrWebhookSignature)
+	}
+
+	mac := hmac.New(sha256.New, []byte(AbacatePayPublicKey))
+	mac.Write(rawBody)
+	expected := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+
+	if subtle.ConstantTimeCompare([]byte(expected), []byte(signature)) != 1 {
+		return ErrWebhookSignature
+	}
+	return nil
+}
+
 // ParseWebhookEvent decodes the envelope and checks the parts that must exist.
 func ParseWebhookEvent(body []byte) (*WebhookEvent, error) {
 	if len(body) == 0 {
@@ -147,13 +202,21 @@ func ParseWebhookEvent(body []byte) (*WebhookEvent, error) {
 // The pull is left to the caller so this stays a decision and not a side effect:
 // the HTTP handler answers the provider first and pulls after, because the
 // provider gives 30 seconds and a slow pull would turn into a retry.
-func (s *Service) HandleWebhook(ctx context.Context, src *Source, body []byte, secretHeader, secretQuery, configuredSecret string) (*WebhookOutcome, error) {
+func (s *Service) HandleWebhook(ctx context.Context, src *Source, req WebhookRequest, configuredSecret string) (*WebhookOutcome, error) {
 	if src == nil {
 		return nil, ErrNoSource
 	}
-	if err := VerifyWebhookSecret(configuredSecret, secretHeader, secretQuery); err != nil {
+	// Both proofs, in this order: the secret says the request came from the
+	// provider, the signature says the body arrived intact. Checking only the
+	// secret would accept a body altered in transit; checking only the signature
+	// would accept a forgery, because the signing key is public.
+	if err := VerifyWebhookSecret(configuredSecret, req.SecretHeader, req.SecretQuery); err != nil {
 		return nil, err
 	}
+	if err := VerifyAbacatePaySignature(req.Body, req.Signature); err != nil {
+		return nil, err
+	}
+	body := req.Body
 	if src.Kind != KindAbacatePay && src.Kind != KindHTTP {
 		// A webhook on an upload source has nothing to pull.
 		return nil, fmt.Errorf("%w: source %s is %s, which cannot be pulled",
