@@ -263,3 +263,106 @@ led-9,-77.77,2026-01-05,DOC-9,Despesa
 		t.Fatalf("orphans = %d, want the led-9 entry reported", orphans)
 	}
 }
+
+// TestPushLedgerEntriesStoresWhatTheErpSent is the real-time path: one entry, as it
+// is booked.
+func TestPushLedgerEntriesStoresWhatTheErpSent(t *testing.T) {
+	store := NewMemoryStore()
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+
+	res, err := svc.PushLedgerEntries(context.Background(), []LedgerEntryInput{{
+		ExternalID:  "nf-8812",
+		Amount:      "-42.42",
+		OccurredAt:  time.Date(2026, 1, 6, 10, 0, 0, 0, time.UTC),
+		Reference:   "DOC-3",
+		Description: "Taxa avulsa",
+	}}, importOptions())
+	if err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if res.Imported != 1 || len(res.Rejected) != 0 {
+		t.Fatalf("result = %+v", res)
+	}
+
+	got, err := store.CandidatesInWindow(context.Background(), "BRL", 100,
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("window: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("candidates = %d", len(got))
+	}
+	// The sign is the direction for a ledger entry, and it must survive the parse.
+	if FormatAmount(got[0].Amount, 100) != "-42.42" {
+		t.Fatalf("amount = %s, want -42.42", FormatAmount(got[0].Amount, 100))
+	}
+}
+
+// TestPushLedgerEntriesIsIdempotent is what lets an ERP retry a push without
+// doubling the ledger — a network timeout is not a reason to book an entry twice.
+func TestPushLedgerEntriesIsIdempotent(t *testing.T) {
+	store := NewMemoryStore()
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+	entry := LedgerEntryInput{
+		ExternalID: "nf-1", Amount: "100.00",
+		OccurredAt: time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC),
+	}
+
+	first, err := svc.PushLedgerEntries(context.Background(), []LedgerEntryInput{entry}, importOptions())
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if first.Imported != 1 {
+		t.Fatalf("imported = %d", first.Imported)
+	}
+
+	second, err := svc.PushLedgerEntries(context.Background(), []LedgerEntryInput{entry}, importOptions())
+	if err != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if second.Imported != 0 || second.Skipped != 1 {
+		t.Fatalf("second = %+v, want nothing new and one already known", second)
+	}
+}
+
+// TestPushLedgerEntriesRequiresAnIdentity refuses an entry it could not deduplicate.
+//
+// Deriving an id from the fields would merge two identical charges booked the same
+// day, and the client would see one entry where it sent two — a silent loss, which
+// is the worst failure mode for a ledger.
+func TestPushLedgerEntriesRequiresAnIdentity(t *testing.T) {
+	store := NewMemoryStore()
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+
+	res, err := svc.PushLedgerEntries(context.Background(), []LedgerEntryInput{{
+		Amount:     "100.00",
+		OccurredAt: time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC),
+	}}, importOptions())
+	if err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if res.Imported != 0 {
+		t.Fatalf("imported = %d, want the entry refused", res.Imported)
+	}
+	if len(res.Rejected) != 1 || !strings.Contains(res.Rejected[0], "external_id") {
+		t.Fatalf("rejected = %v", res.Rejected)
+	}
+}
+
+// TestPushLedgerEntriesRejectsACurrencyMix keeps one push from importing rows the
+// matcher will never look at, because it queries a single currency per run.
+func TestPushLedgerEntriesRejectsACurrencyMix(t *testing.T) {
+	store := NewMemoryStore()
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+
+	res, err := svc.PushLedgerEntries(context.Background(), []LedgerEntryInput{{
+		ExternalID: "nf-usd", Amount: "100.00", Currency: "USD",
+		OccurredAt: time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC),
+	}}, importOptions())
+	if err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if res.Imported != 0 || len(res.Rejected) != 1 {
+		t.Fatalf("result = %+v, want the USD entry refused", res)
+	}
+}
