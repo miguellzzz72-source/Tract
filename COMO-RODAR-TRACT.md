@@ -69,7 +69,7 @@ Dashboard da fila: `http://127.0.0.1:5004/monitoring`
 
 1. **`go build .` gera uma biblioteca, não um executável.**
    A raiz do repositório é `package tract` (biblioteca). O `main` está em `./cmd`.
-   → Correto: `go build -o tract.exe ./cmd` (é o que o `makefile` faz).
+   → Correto: `go build -o tract.exe ./cmd` (o comando completo está na seção 6).
 
 2. **`error obtaining VCS status`**
    A pasta não é um repositório git.
@@ -191,7 +191,7 @@ export GOGC=20 GOMAXPROCS=2
 go build -p 1 -buildvcs=false -o /c/Users/davif/tract-runtime/tract.exe ./cmd
 ```
 
-Migrations (idempotente, já aplicadas — 41 no total):
+Migrations (idempotente; aplica todo o diretório `sql/`):
 
 ```bash
 cd /c/Users/davif/tract-runtime

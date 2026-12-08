@@ -21,4 +21,6 @@ RUN chmod +x /usr/local/bin/tract
 
 CMD ["tract", "start"]
 
-EXPOSE 8080
+# API (5001) and worker monitoring (5004). With server.ssl enabled, ACME also
+# needs 80/443 reachable from the internet; publish those separately.
+EXPOSE 5001 5004
