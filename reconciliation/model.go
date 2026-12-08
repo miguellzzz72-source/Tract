@@ -670,3 +670,20 @@ func Sign(minor *big.Int) int {
 	}
 	return minor.Sign()
 }
+
+// StoredCandidate is one imported ledger entry, as the matcher will read it.
+//
+// It is not a transaction. A double-entry ledger carries accounts, batches, a hash
+// chain and a lifecycle; the match needs five facts about an entry and nothing
+// else. Modelling somebody else's ledger here would mean maintaining their product.
+type StoredCandidate struct {
+	ID          string
+	ExternalID  string
+	Amount      *big.Int
+	Currency    string
+	Precision   int
+	OccurredAt  time.Time
+	Reference   string
+	Description string
+	ImportLabel string
+}

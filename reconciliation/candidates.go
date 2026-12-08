@@ -1,0 +1,187 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package reconciliation
+
+// The ledger side, when the ledger is somebody else's.
+//
+// The matcher needs a CandidateSource and does not care where it comes from. Until
+// now the only implementation read Tract's own transaction ledger, which serves a
+// client who keeps the books here — and not the much larger group who keeps them in
+// an ERP.
+//
+// This is the generic side of the seam: any ERP that can export entries to CSV, or
+// call an HTTP endpoint with them, becomes a candidate source without a line of
+// provider-specific code. It is also the strategically interesting half, because a
+// payment provider has the statement and only the client has the ledger.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+// ImportOptions describes one import of ledger entries.
+type ImportOptions struct {
+	// Currency and Precision must match the statement source being reconciled.
+	// They are not inferred from the file: a file with no currency column would
+	// otherwise silently import under whatever default, and every comparison after
+	// that would be between two different units.
+	Currency  string
+	Precision int
+	// Label records which import produced a row, for the day somebody has to work
+	// out where a number came from.
+	Label string
+	// FieldMap maps canonical field names to the file's own columns, exactly as it
+	// does for a statement. Same machinery, different side of the reconciliation.
+	FieldMap map[string]string
+	// AmountFormat is the separator convention of the file: plain, br or us.
+	AmountFormat string
+}
+
+// ImportResult is what one import did.
+type ImportResult struct {
+	// Imported is how many entries were stored.
+	Imported int `json:"imported"`
+	// Skipped is how many were already known. A file that covers two months gets
+	// sent every month, so a high number here is the normal case, not a problem.
+	Skipped int `json:"skipped"`
+	// Rejected is how many rows could not be read, with the reasons.
+	Rejected []string `json:"rejected,omitempty"`
+	// Currency and Precision are echoed so a caller can see what it imported
+	// under, which is the first thing to check when the numbers look wrong.
+	Currency  string `json:"currency"`
+	Precision int    `json:"precision"`
+}
+
+// ImportLedgerEntries reads ledger entries and stores them as match candidates.
+//
+// It reuses the statement parser rather than writing a second one. The canonical
+// fields are the same — identity, amount, date, reference, description — because a
+// ledger entry and a statement line are the same shape of fact seen from two sides.
+// A second parser would be a second place for the amount convention to be got
+// wrong.
+func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format string, opts ImportOptions) (*ImportResult, error) {
+	if strings.TrimSpace(opts.Currency) == "" {
+		return nil, fmt.Errorf("%w: currency is required", ErrInvalidSource)
+	}
+	if opts.Precision <= 0 {
+		return nil, fmt.Errorf("%w: precision is required", ErrInvalidSource)
+	}
+
+	parseOpts := ParseOptions{
+		SourceID:     "ledger-import",
+		Currency:     opts.Currency,
+		Precision:    opts.Precision,
+		FieldMap:     opts.FieldMap,
+		AmountFormat: opts.AmountFormat,
+	}
+
+	var (
+		records []*Record
+		rowErrs []error
+	)
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "csv", "":
+		records, rowErrs = ParseCSV(r, parseOpts)
+	case "json":
+		records, rowErrs = ParseJSON(r, parseOpts)
+	default:
+		return nil, fmt.Errorf("%w: format must be csv or json", ErrInvalidSource)
+	}
+
+	result := &ImportResult{
+		Currency:  opts.Currency,
+		Precision: opts.Precision,
+	}
+	for _, e := range rowErrs {
+		result.Rejected = append(result.Rejected, e.Error())
+	}
+
+	candidates := make([]*StoredCandidate, 0, len(records))
+	for _, rec := range records {
+		if rec == nil || rec.Amount == nil {
+			continue
+		}
+		candidates = append(candidates, &StoredCandidate{
+			ID:          candidateID(rec, opts.Label),
+			ExternalID:  candidateExternalID(rec),
+			Amount:      rec.Amount,
+			Currency:    rec.Currency,
+			Precision:   opts.Precision,
+			OccurredAt:  rec.OccurredAt,
+			Reference:   rec.Reference,
+			Description: rec.Description,
+			ImportLabel: opts.Label,
+		})
+	}
+
+	stored, skipped, err := s.Store.AppendCandidates(ctx, candidates)
+	if err != nil {
+		return nil, err
+	}
+	result.Imported = stored
+	result.Skipped = skipped
+	return result, nil
+}
+
+// candidateExternalID is the ERP's own identifier for the entry.
+//
+// When the file has none, one is derived from the entry itself, deterministically:
+// importing the same file twice must not double the ledger, and a random id would
+// make every row new on every import. Two genuinely identical entries on the same
+// day would collide — the price of deduplicating files that carry no id, and the
+// right way round: a duplicate is visible in the totals, a doubled ledger is not.
+func candidateExternalID(rec *Record) string {
+	if id := strings.TrimSpace(rec.ExternalID); id != "" {
+		return id
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%s|%s|%s",
+		rec.OccurredAt.UTC().Format(time.RFC3339Nano),
+		rec.Amount.String(),
+		rec.Currency,
+		strings.TrimSpace(rec.Reference+"|"+rec.Description),
+	)
+	return "derived_" + hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+// candidateID is the row's own key, namespaced by import label.
+func candidateID(rec *Record, label string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%s", strings.TrimSpace(label), candidateExternalID(rec))
+	return "cand_" + hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+// ERPCandidates reads the ledger side from imported entries.
+//
+// It implements CandidateSource, so the matcher cannot tell whether the ledger
+// lives here or in the client's ERP — which is the point.
+type ERPCandidates struct {
+	Store Store
+}
+
+// Candidates returns the imported entries in a window.
+func (e ERPCandidates) Candidates(ctx context.Context, currency string, precision int, from, to time.Time) ([]*Candidate, error) {
+	if e.Store == nil {
+		return nil, fmt.Errorf("%w: no store for imported ledger entries", ErrInvalidSource)
+	}
+	return e.Store.CandidatesInWindow(ctx, currency, precision, from, to)
+}

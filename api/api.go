@@ -193,6 +193,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationCloseRoutes(router)
 	a.registerReconciliationConnectRoutes(router)
 	a.registerReconciliationWebhookRoutes(router)
+	a.registerReconciliationLedgerRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 
