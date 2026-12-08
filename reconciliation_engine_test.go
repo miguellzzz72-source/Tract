@@ -138,7 +138,9 @@ func TestRecon_UploadExternalData_CSVMissingRequiredColumn(t *testing.T) {
 	csvData := "ID,Amount,Currency,Reference,Description\next-1,10,USD,r1,d1\n"
 	_, _, err := b.UploadExternalData(context.Background(), "bank-one", strings.NewReader(csvData), "statement.csv")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "required column 'Date' not found")
+	// %q, not '%s': the column name is quoted and escaped, which matters for the
+	// header names real exports carry.
+	assert.Contains(t, err.Error(), `required column "Date" not found`)
 	reconAssertNoCall(t, mockDS, "RecordExternalTransaction")
 }
 
