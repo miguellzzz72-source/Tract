@@ -278,6 +278,32 @@ func (s *PostgresStore) Records(ctx context.Context, ingestID string, limit, off
 	return out, rows.Err()
 }
 
+// RecordWebhookEvent stores one delivery and reports whether it is new.
+//
+// The insert is the check: ON CONFLICT DO NOTHING reports zero rows affected when
+// the id is already there, so two concurrent deliveries of the same retry cannot
+// both see "new". A SELECT followed by an INSERT would have that race, and the
+// consequence would be two pulls for one event.
+func (s *PostgresStore) RecordWebhookEvent(ctx context.Context, eventID, sourceID, event string, at time.Time) (bool, error) {
+	if strings.TrimSpace(eventID) == "" {
+		return false, fmt.Errorf("%w: empty event id", ErrInvalidWebhook)
+	}
+
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO tract.reconciliation_webhook_events (id, source_id, event, received_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (id) DO NOTHING`,
+		eventID, sourceID, event, at.UTC())
+	if err != nil {
+		return false, fmt.Errorf("record webhook event: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("record webhook event: %w", err)
+	}
+	return affected > 0, nil
+}
+
 func (s *PostgresStore) CountRecords(ctx context.Context, ingestID string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx,

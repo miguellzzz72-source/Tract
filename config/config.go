@@ -192,6 +192,15 @@ type ReconciliationConfig struct {
 	ProgressInterval int           `json:"progress_interval" envconfig:"TRACT_RECONCILIATION_PROGRESS_INTERVAL"`
 	MaxRetries       int           `json:"max_retries"       envconfig:"TRACT_RECONCILIATION_MAX_RETRIES"`
 	RetryDelay       time.Duration `json:"retry_delay"       envconfig:"TRACT_RECONCILIATION_RETRY_DELAY"`
+	// WebhookSecret is the shared secret the provider sends on every webhook
+	// delivery. Empty means the receiver refuses every event rather than
+	// accepting unauthenticated ones: a payment webhook with no secret is an
+	// endpoint anyone who guesses the URL can post to.
+	//
+	// It lives on the deployment rather than on each source because one
+	// deployment serves one client: the same assumption that made tenant columns
+	// unnecessary.
+	WebhookSecret string `json:"webhook_secret" envconfig:"TRACT_RECONCILIATION_WEBHOOK_SECRET"`
 }
 
 type QueueConfig struct {
