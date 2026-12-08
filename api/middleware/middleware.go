@@ -174,7 +174,18 @@ func SecurityHeaders() gin.HandlerFunc {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
-		c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		// The API answers JSON: nothing may be loaded or executed. The Workflow
+		// Studio is a single-page app served from this same router, and
+		// default-src 'none' blocks its own script and stylesheet — which is why it
+		// rendered a blank page in a browser while every test passed, because a test
+		// does not run a CSP.
+		policy := "default-src 'none'; frame-ancestors 'none'"
+		if p := c.Request.URL.Path; p == "/studio" || strings.HasPrefix(p, "/studio/") {
+			policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+				"img-src 'self' data:; connect-src 'self'; font-src 'self'; " +
+				"base-uri 'none'; frame-ancestors 'none'"
+		}
+		c.Header("Content-Security-Policy", policy)
 		c.Header("Cache-Control", "no-store")
 		isTLS := c.Request.TLS != nil
 		if !isTLS {

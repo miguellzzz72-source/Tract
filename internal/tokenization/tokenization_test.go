@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -659,5 +660,22 @@ func TestGenerateTokenWithFormat_UTF8(t *testing.T) {
 				t.Errorf("Generated token is not valid UTF-8: %q", token)
 			}
 		})
+	}
+}
+
+// TestDetokenizeRefusesWhenDisabled keeps a deployment with no key from reaching
+// AES with a zero-length key.
+//
+// The failure used to be "crypto/aes: invalid key size 0" — an internal detail
+// leaking through an API that has a perfectly good error for this, and one that
+// reads like a bug in the caller.
+func TestDetokenizeRefusesWhenDisabled(t *testing.T) {
+	svc := NewTokenizationService(nil)
+
+	if _, err := svc.Detokenize("qualquer-token"); !errors.Is(err, ErrTokenizationDisabled) {
+		t.Fatalf("Detokenize err = %v, want ErrTokenizationDisabled", err)
+	}
+	if _, err := svc.DetokenizeWithMode("qualquer-token", StandardMode); !errors.Is(err, ErrTokenizationDisabled) {
+		t.Fatalf("DetokenizeWithMode err = %v, want ErrTokenizationDisabled", err)
 	}
 }
