@@ -398,9 +398,12 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	if src.Kind != reconciliation.KindHTTP {
+	// Pullable is the module's own definition, not a list repeated here. The
+	// provider connector is pullable too, and duplicating the rule in the handler
+	// is how the route came to refuse the connector it was built for.
+	if !reconciliation.IsPullable(src.Kind) {
 		respondCode(c, apierror.ErrReconSourceKindMismatch,
-			"only http sources can be pulled; use upload or push for "+src.Kind, nil)
+			"only http and provider sources can be pulled; use upload or push for "+src.Kind, nil)
 		return
 	}
 	if !src.Active {
