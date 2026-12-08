@@ -123,24 +123,18 @@ type Options struct {
 	// AllowPrivate opens loopback and private addresses for a local receiver.
 	// It comes from an explicit configuration flag, never from a default.
 	AllowPrivate bool
+	// MaxIdleConnsPerHost controls the idle connection pool per host. Zero
+	// uses the net/http default.
+	MaxIdleConnsPerHost int
 }
 
 // NewClient returns an HTTP client that refuses private, loopback, link-local,
 // multicast and unspecified addresses, at the URL and again at dial time, and
 // re-validates every redirect hop.
 func NewClient(opts Options) *http.Client {
-	// The transport is built here instead of cloned from http.DefaultTransport.
-	//
-	// DefaultTransport is a package-level variable, and any imported package may
-	// replace it — testify's httpmock does exactly that, to intercept every
-	// request in a test binary. Asserting it is a *http.Transport turns that
-	// substitution into a panic, in tests that have nothing to do with this
-	// package.
-	//
-	// Building our own also keeps the guard honest: a transport inherited from
-	// the variable could carry a dialer that never calls DialControl, and the
-	// SSRF check would be gone without a single line of this package changing.
-	// The settings below mirror http.DefaultTransport.
+	// Build an independent transport: HTTP mocking libraries can replace
+	// http.DefaultTransport with a different RoundTripper. Do not assume its
+	// type or inherit connection functions that bypass the guarded dialer.
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: (&net.Dialer{
@@ -149,6 +143,7 @@ func NewClient(opts Options) *http.Client {
 		}).DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   opts.MaxIdleConnsPerHost,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,

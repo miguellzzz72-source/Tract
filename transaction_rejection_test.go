@@ -69,9 +69,10 @@ func TestRejectTransaction_QueuesPostTransactionHook(t *testing.T) {
 	t.Cleanup(func() { _ = b.Close() })
 
 	ctx := context.Background()
+	// Only enqueue the hook; no worker sends an HTTP request in this test.
 	require.NoError(t, b.Hooks.RegisterHook(ctx, &hooks.Hook{
 		Name:       "flexo-visa-settlement",
-		URL:        "http://127.0.0.1:3000/webhooks/visa",
+		URL:        "https://hooks.example.invalid/webhooks/visa",
 		Type:       hooks.PostTransaction,
 		Active:     true,
 		Timeout:    30,

@@ -112,9 +112,10 @@ func initializeHTTPClient(conf *config.Configuration) *http.Client {
 		allowPrivate = conf.Notification.AllowPrivateTargets
 	}
 	return netguard.NewClient(netguard.Options{
-		Timeout:      30 * time.Second,
-		MaxRedirects: 3,
-		AllowPrivate: allowPrivate,
+		Timeout:             30 * time.Second,
+		MaxRedirects:        3,
+		AllowPrivate:        allowPrivate,
+		MaxIdleConnsPerHost: 10,
 	})
 }
 
