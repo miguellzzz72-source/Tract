@@ -300,6 +300,12 @@ func isPullable(kind string) bool {
 	return kind == KindHTTP || kind == KindAbacatePay
 }
 
+// IsPullable reports whether a source kind can be fetched from a provider.
+//
+// Exported because the API needs the same answer, and a second copy of the rule is
+// how the pull route ended up refusing the connector it exists for.
+func IsPullable(kind string) bool { return isPullable(kind) }
+
 // Summary renders the report for a log line.
 func (r *PullReport) Summary() string {
 	if r == nil {
