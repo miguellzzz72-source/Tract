@@ -46,7 +46,7 @@ func dslCommand(verb, short string, output func(io.Writer, *workflow.Definition)
 			if err != nil {
 				return err
 			}
-			defer f.Close()
+			defer func() { _ = f.Close() }()
 			source, err := io.ReadAll(io.LimitReader(f, dsl.MaxSourceBytes+1))
 			if err != nil {
 				return fmt.Errorf("read %s: %w", path, err)
