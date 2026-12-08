@@ -203,6 +203,15 @@ type ReconciliationConfig struct {
 	// deployment serves one client: the same assumption that made tenant columns
 	// unnecessary.
 	WebhookSecret string `json:"webhook_secret" envconfig:"TRACT_RECONCILIATION_WEBHOOK_SECRET"`
+	// AbacatePayBaseURL points the provider connector at something other than
+	// production: a sandbox, or a stub that replays the documented responses. Empty
+	// means https://api.abacatepay.com.
+	//
+	// It is a deployment setting and not a per-source one on purpose. A URL a client
+	// could choose would be a request the server makes to wherever the client says,
+	// which is the definition of SSRF; an endpoint the operator configures at
+	// start-up sits at the same trust level as the database URL.
+	AbacatePayBaseURL string `json:"abacatepay_base_url" envconfig:"TRACT_RECONCILIATION_ABACATEPAY_BASE_URL"`
 }
 
 type QueueConfig struct {

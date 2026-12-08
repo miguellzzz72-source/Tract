@@ -58,10 +58,12 @@ import (
 )
 
 const (
-	// abacatePayHost is the only host this connector will talk to. The generic
-	// source requires allowed_hosts because an operator types the URL; here the
-	// URL is ours, so the allowlist is a constant and cannot be misconfigured.
+	// abacatePayHost is the production host. The generic source requires
+	// allowed_hosts because an operator types the URL; here the URL is ours, so the
+	// allowlist is a constant and cannot be misconfigured.
 	abacatePayHost = "api.abacatepay.com"
+	// abacatePayDefaultBase is the endpoint used when nothing overrides it.
+	abacatePayDefaultBase = "https://" + abacatePayHost
 	// abacatePayStatementPath is the balance statement: the transactions that
 	// moved the account, with their movements.
 	abacatePayStatementPath = "/v2/bank-statement/list"
@@ -119,6 +121,21 @@ type abacatePayStatement struct {
 // before being formatted, because the API interprets them there: a window built
 // in UTC would ask for a different set of transactions than the operator meant.
 func AbacatePayStatementURL(from, to time.Time, cursor string) string {
+	return AbacatePayStatementURLAt(abacatePayDefaultBase, from, to, cursor)
+}
+
+// AbacatePayStatementURLAt builds one page request against a given endpoint.
+//
+// The endpoint is a parameter so a test can point the connector at a stub that
+// replays the documented responses, and so a deployment can point it at a sandbox.
+// It is not reachable from a source: only the operator sets it, which is the same
+// trust level as the database URL. A URL a client could choose would be an SSRF
+// hole; an endpoint an operator configures at start-up is not.
+func AbacatePayStatementURLAt(base string, from, to time.Time, cursor string) string {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if base == "" {
+		base = abacatePayDefaultBase
+	}
 	q := url.Values{}
 	q.Set("limit", fmt.Sprint(abacatePayPageLimit))
 	if !from.IsZero() {
@@ -130,7 +147,7 @@ func AbacatePayStatementURL(from, to time.Time, cursor string) string {
 	if cursor != "" {
 		q.Set("after", cursor)
 	}
-	return "https://" + abacatePayHost + abacatePayStatementPath + "?" + q.Encode()
+	return base + abacatePayStatementPath + "?" + q.Encode()
 }
 
 // ParseAbacatePayStatement turns a statement response into records.
@@ -304,7 +321,7 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 	)
 
 	for page := 0; page < abacatePayMaxPages; page++ {
-		target := AbacatePayStatementURL(from, to, cursor)
+		target := AbacatePayStatementURLAt(p.AbacatePayBaseURL, from, to, cursor)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
 			return nil, nil, fmt.Errorf("build request: %w", err)

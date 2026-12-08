@@ -209,6 +209,49 @@ request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
     -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d '{"event":"x"}'
 expect_code "an envelope with no id is refused" 400
 
+note "the provider pull, against a stub that replays their documentation"
+# The connector is pointed at scripts/abacatepay-stub.py through
+# TRACT_RECONCILIATION_ABACATEPAY_BASE_URL. Without an account there is no other
+# way to drive this path, and a provider connector that has never pulled is a
+# module with an untested half.
+request POST /reconciliation/sources -H 'Content-Type: application/json' -d '{
+  "name": "E2E pull", "kind": "abacatepay", "currency": "BRL", "precision": 100,
+  "config": {"headers": {"Authorization": "Bearer tok_stub"}, "window_days": 1}
+}'
+expect_code "create the pull source" 201
+PULL_SOURCE=$(json source_id)
+
+request POST "/reconciliation/sources/$PULL_SOURCE/pull"
+if [ "$CODE" = "200" ] || [ "$CODE" = "201" ]; then
+    ok "the pull completed (HTTP $CODE)"
+    # Two transactions, three movements: the payment and its fee are separate
+    # records. A connector that collapsed them would report 2 here.
+    expect_json "three movements stored" "record_count" "3"
+else
+    bad "the pull failed: HTTP $CODE — $BODY"
+fi
+
+request POST "/reconciliation/sources/$PULL_SOURCE/match" -H 'Content-Type: application/json' -d '{"tolerance": "0.00"}'
+if [ "$CODE" = "201" ] || [ "$CODE" = "200" ]; then
+    PULL_RUN=$(json run_id)
+    request GET "/reconciliation/runs/$PULL_RUN/exceptions"
+    # The cents and the direction: 10000 cents is 100.00, and the 199-cent fee is a
+    # debit, so it must read -1.99. Getting either wrong is how a reconciliation
+    # becomes quietly, expensively wrong.
+    if printf '%s' "$BODY" | grep -q '"amount":"100.00"'; then
+        ok "10000 cents read as 100.00"
+    else
+        bad "the credit is not 100.00 — $BODY"
+    fi
+    if printf '%s' "$BODY" | grep -q '"amount":"-1.99"'; then
+        ok "199 cents with balanceEffect=debit read as -1.99"
+    else
+        bad "the fee is not -1.99 (sign or cents wrong) — $BODY"
+    fi
+else
+    bad "the match after the pull failed: HTTP $CODE — $BODY"
+fi
+
 note "the credential is never returned"
 request GET "/reconciliation/sources/$PROVIDER"
 expect_code "read the provider source" 200
