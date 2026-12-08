@@ -1,5 +1,3 @@
-
-
 package main
 
 import (
@@ -109,11 +107,9 @@ func newTLSServer(r *gin.Engine, conf config.ServerConfig) (*http.Server, error)
 			domains, err, certmagic.HTTPPort, certmagic.HTTPSPort, conf.Port)
 	}
 
-	return &http.Server{
-		Addr:      ":" + conf.Port, // Server address and port
-		Handler:   r,               // Handler for HTTP requests (gin router)
-		TLSConfig: cfg.TLSConfig(), // TLS configuration from CertMagic
-	}, nil
+	server := newHTTPServer(r, conf.Port)
+	server.TLSConfig = cfg.TLSConfig() // TLS configuration from CertMagic
+	return server, nil
 }
 
 /*
@@ -413,11 +409,39 @@ func startServer(router *gin.Engine, conf config.ServerConfig) error {
 	return gracefulShutdown(server, quit, 30*time.Second)
 }
 
+// Connection timeouts for the API listeners.
+//
+// ReadHeaderTimeout is the one that matters for exposure: without it a client
+// can hold a connection open one byte at a time, and enough of them exhaust the
+// process without ever sending a request. It is short because a header is small
+// and every legitimate client sends one immediately.
+//
+// ReadTimeout covers the body, including the multipart uploads the
+// request-size limit accepts. WriteTimeout starts once the headers are read, so
+// it also bounds the handler: five minutes is long enough for an inline
+// workflow run and for a reconciliation over a large statement — the two slow
+// paths that are legitimate — while still refusing a client that reads the
+// response one byte at a time. IdleTimeout closes keep-alive connections that
+// stop being used.
+const (
+	httpReadHeaderTimeout = 10 * time.Second
+	httpReadTimeout       = 60 * time.Second
+	httpWriteTimeout      = 5 * time.Minute
+	httpIdleTimeout       = 2 * time.Minute
+)
+
 // newHTTPServer builds the API HTTP server for the given router and port.
+//
+// Both listeners (plaintext and TLS) go through here so the timeouts cannot be
+// applied to one and forgotten on the other.
 func newHTTPServer(router *gin.Engine, port string) *http.Server {
 	return &http.Server{
-		Addr:    ":" + port,
-		Handler: router,
+		Addr:              ":" + port, // Server address and port
+		Handler:           router,     // Handler for HTTP requests (gin router)
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+		ReadTimeout:       httpReadTimeout,
+		WriteTimeout:      httpWriteTimeout,
+		IdleTimeout:       httpIdleTimeout,
 	}
 }
 

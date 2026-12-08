@@ -1,5 +1,3 @@
-
-
 package main
 
 import (
@@ -166,6 +164,24 @@ func TestNewHTTPServerAndGracefulShutdown(t *testing.T) {
 	// After shutdown the server must refuse new connections.
 	_, err = http.Get("http://" + addr + "/ping")
 	require.Error(t, err, "server must not accept requests after shutdown")
+}
+
+// Both listeners must carry the connection timeouts. ReadHeaderTimeout is the
+// slowloris guard; WriteTimeout is what bounds an inline workflow run. The TLS
+// constructor builds through newHTTPServer too, so testing the shared builder
+// covers both paths.
+func TestHTTPServerCarriesConnectionTimeouts(t *testing.T) {
+	server := newHTTPServer(gin.New(), "5001")
+
+	assert.Equal(t, ":5001", server.Addr)
+	assert.Equal(t, httpReadHeaderTimeout, server.ReadHeaderTimeout)
+	assert.Equal(t, httpReadTimeout, server.ReadTimeout)
+	assert.Equal(t, httpWriteTimeout, server.WriteTimeout)
+	assert.Equal(t, httpIdleTimeout, server.IdleTimeout)
+	assert.Positive(t, server.ReadHeaderTimeout)
+	assert.Positive(t, server.ReadTimeout)
+	assert.Positive(t, server.WriteTimeout)
+	assert.Positive(t, server.IdleTimeout)
 }
 
 func TestHealthCheckHandler(t *testing.T) {
