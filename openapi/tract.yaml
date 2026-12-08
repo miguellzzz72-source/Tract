@@ -65,21 +65,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/MetadataRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/MetadataResponse'
         default:
           $ref: '#/components/responses/Error'
   /accounts:
     get:
       tags: [Accounts]
       summary: Get All Accounts
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
       operationId: getAllAccounts
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
       responses:
         '200':
           description: OK
@@ -120,6 +125,7 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Include'
       responses:
         '200':
           description: OK
@@ -139,14 +145,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/FilterRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/FilterResponse'
         default:
           $ref: '#/components/responses/Error'
   /api-keys:
@@ -154,6 +160,8 @@ paths:
       tags: [API keys]
       summary: List API Keys
       operationId: listAPIKeys
+      parameters:
+        - $ref: '#/components/parameters/Owner'
       responses:
         '200':
           description: OK
@@ -352,7 +360,12 @@ paths:
     get:
       tags: [Balances]
       summary: Get Balances
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
       operationId: getBalances
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
       responses:
         '200':
           description: OK
@@ -388,6 +401,8 @@ paths:
       tags: [Balances]
       summary: Take Balance Snapshots
       operationId: takeBalanceSnapshots
+      parameters:
+        - $ref: '#/components/parameters/BatchSize'
       requestBody:
         required: true
         content:
@@ -413,6 +428,8 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Include'
+        - $ref: '#/components/parameters/WithQueued'
       responses:
         '200':
           description: OK
@@ -432,6 +449,8 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/FromSource'
       responses:
         '200':
           description: OK
@@ -495,14 +514,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/FilterRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/FilterResponse'
         default:
           $ref: '#/components/responses/Error'
   /balances/indicator/{indicator}/currency/{currency}:
@@ -533,6 +552,8 @@ paths:
       tags: [Hooks]
       summary: List Hooks
       operationId: listHooks
+      parameters:
+        - $ref: '#/components/parameters/HookType'
       responses:
         '200':
           description: OK
@@ -628,7 +649,12 @@ paths:
     get:
       tags: [Identities]
       summary: Get All Identities
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
       operationId: getAllIdentities
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
       responses:
         '200':
           description: OK
@@ -853,21 +879,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/FilterRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/FilterResponse'
         default:
           $ref: '#/components/responses/Error'
   /ledgers:
     get:
       tags: [Ledgers]
       summary: Get All Ledgers
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
       operationId: getAllLedgers
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
       responses:
         '200':
           description: OK
@@ -951,14 +982,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/FilterRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/FilterResponse'
         default:
           $ref: '#/components/responses/Error'
   /mocked-account:
@@ -985,14 +1016,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/MultiSearchRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/MultiSearchResponse'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/{id}:
@@ -1011,7 +1042,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/LegacyReconciliation'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/adjustment-rules:
@@ -1019,6 +1050,12 @@ paths:
       tags: [Reconciliation]
       summary: Get Reconciliation Adjustment Rules
       operationId: getReconciliationAdjustmentRules
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Active'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1085,7 +1122,7 @@ paths:
             schema:
               $ref: '#/components/schemas/GenericObject'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
@@ -1098,6 +1135,11 @@ paths:
       tags: [Reconciliation]
       summary: Get Reconciliation Adjustments
       operationId: getReconciliationAdjustments
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1183,6 +1225,10 @@ paths:
       tags: [Reconciliation]
       summary: Get Reconciliation Closes
       operationId: getReconciliationCloses
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1328,6 +1374,11 @@ paths:
       tags: [Reconciliation]
       summary: Get Reconciliation Ingests
       operationId: getReconciliationIngests
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1368,6 +1419,8 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1429,14 +1482,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/MatchingRuleRequest'
       responses:
         '201':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/MatchingRule'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/matching-rules/{id}:
@@ -1472,14 +1525,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/MatchingRuleRequest'
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/MatchingRule'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/pairs/{id}:
@@ -1531,6 +1584,11 @@ paths:
       tags: [Reconciliation]
       summary: Get Reconciliation Runs
       operationId: getReconciliationRuns
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1614,6 +1672,10 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1654,6 +1716,9 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1670,6 +1735,10 @@ paths:
       tags: [Reconciliation]
       summary: Get Reconciliation Sources
       operationId: getReconciliationSources
+      parameters:
+        - $ref: '#/components/parameters/Active'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -1790,7 +1859,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/Ingest'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/sources/{id}/records:
@@ -1815,7 +1884,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/Ingest'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/sources/{id}/upload:
@@ -1840,7 +1909,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/Ingest'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/start:
@@ -1853,7 +1922,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/StartReconciliationRequest'
       responses:
         '200':
           description: OK
@@ -1873,7 +1942,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/InstantReconciliationRequest'
       responses:
         '200':
           description: OK
@@ -1906,16 +1975,16 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/UploadRequest'
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/UploadResponse'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/webhooks/abacatepay/{source_id}:
@@ -1984,14 +2053,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/SearchRequest'
       responses:
         '201':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/SearchResponse'
         default:
           $ref: '#/components/responses/Error'
   /search/reindex:
@@ -2031,7 +2100,12 @@ paths:
     get:
       tags: [Transactions]
       summary: Get All Transactions
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
       operationId: getAllTransactions
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
       responses:
         '200':
           description: OK
@@ -2130,14 +2204,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/FilterRequest'
       responses:
-        '201':
+        '200':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/FilterResponse'
         default:
           $ref: '#/components/responses/Error'
   /transactions/inflight/{txID}:
@@ -2210,6 +2284,8 @@ paths:
       tags: [Transactions]
       summary: Recover Queued Transactions
       operationId: recoverQueuedTransactions
+      parameters:
+        - $ref: '#/components/parameters/Threshold'
       requestBody:
         required: true
         content:
@@ -2265,6 +2341,11 @@ paths:
       tags: [Workflows]
       summary: Get Workflow Runs
       operationId: getWorkflowRuns
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -2371,6 +2452,10 @@ paths:
       tags: [Workflows]
       summary: Get Workflows
       operationId: getWorkflows
+      parameters:
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
       responses:
         '200':
           description: OK
@@ -2411,6 +2496,7 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - $ref: '#/components/parameters/Version'
       responses:
         '200':
           description: OK
@@ -2598,6 +2684,91 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1 }
+      description: Page size. The default is endpoint-specific (10 or 20).
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    LogicalOperator:
+      name: logical_operator
+      in: query
+      schema: { type: string, enum: [and, or], default: and }
+      description: How multiple field_operator filters combine.
+    Include:
+      name: include
+      in: query
+      style: form
+      explode: true
+      schema: { type: array, items: { type: string } }
+      description: Related entities to embed, e.g. ledger or identity.
+    WithQueued:
+      name: with_queued
+      in: query
+      schema: { type: boolean, default: false }
+      description: Include balances held by queued transactions.
+    Timestamp:
+      name: timestamp
+      in: query
+      schema: { type: string, format: date-time }
+      description: Instant to reconstruct the balance at.
+    FromSource:
+      name: from_source
+      in: query
+      schema: { type: string }
+      description: Reconstruct lineage from this balance instead of the source.
+    BatchSize:
+      name: batch_size
+      in: query
+      schema: { type: integer, default: 1000 }
+    Threshold:
+      name: threshold
+      in: query
+      schema: { type: string }
+      description: Decimal amount above which queued transactions are recovered.
+    HookType:
+      name: type
+      in: query
+      schema: { type: string, enum: [PRE_TRANSACTION, POST_TRANSACTION] }
+    Owner:
+      name: owner
+      in: query
+      schema: { type: string }
+      description: Filter API keys by owner. The master key may read any owner.
+    Status:
+      name: status
+      in: query
+      schema: { type: string }
+    Version:
+      name: version
+      in: query
+      schema: { type: integer, minimum: 1 }
+      description: Definition version. Omitted means the newest active version.
+    WorkflowId:
+      name: workflow_id
+      in: query
+      schema: { type: string }
+    SourceId:
+      name: source_id
+      in: query
+      schema: { type: string }
+    Kind:
+      name: kind
+      in: query
+      schema: { type: string }
+    Active:
+      name: active
+      in: query
+      schema: { type: string, enum: ['true', 'false'] }
+      description: Filter by active flag; omitted means both.
+    RunId:
+      name: run_id
+      in: query
+      schema: { type: string }
   schemas:
 
     GenericObject:
@@ -3274,4 +3445,136 @@ components:
       properties:
         closed_by: { type: string, description: The declaration; a named key stands in when empty. }
         note: { type: string, description: Required when the residual is not zero. }
+    QueryFilter:
+      type: object
+      required: [field, operator]
+      properties:
+        field: { type: string }
+        operator: { type: string, enum: [eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull] }
+        value: { description: Scalar or list, depending on the operator. }
+        values: { type: array, items: { type: string } }
+    FilterRequest:
+      type: object
+      properties:
+        filters: { type: array, items: { $ref: '#/components/schemas/QueryFilter' } }
+        logical_operator: { type: string, enum: [and, or] }
+        limit: { type: integer }
+        offset: { type: integer }
+        sort_by: { type: string }
+        sort_order: { type: string, enum: [asc, desc] }
+        include_count: { type: boolean }
+    FilterResponse:
+      type: object
+      properties:
+        data: { description: The filtered rows, typed by the endpoint. }
+        total_count: { type: integer, nullable: true }
+    SearchRequest:
+      type: object
+      description: Typesense search parameters; only the common fields are modeled.
+      properties:
+        q: { type: string }
+        query_by: { type: string }
+        filter_by: { type: string }
+        sort_by: { type: string }
+        facet_by: { type: string }
+        max_facet_values: { type: integer }
+        per_page: { type: integer }
+        page: { type: integer }
+        prefix: { type: boolean }
+        num_typos: { type: integer }
+    SearchResponse:
+      type: object
+      properties:
+        found: { type: integer }
+        out_of: { type: integer }
+        page: { type: integer }
+        search_time_ms: { type: integer }
+        hits: { type: array, items: { type: object, additionalProperties: true } }
+    MultiSearchRequest:
+      type: object
+      required: [searches]
+      properties:
+        searches: { type: array, items: { $ref: '#/components/schemas/SearchRequest' } }
+    MultiSearchResponse:
+      type: object
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/SearchResponse' } }
+    MetadataRequest:
+      type: object
+      required: [meta_data]
+      properties:
+        meta_data: { type: object, additionalProperties: true }
+    MetadataResponse:
+      type: object
+      properties:
+        meta_data: { type: object, additionalProperties: true }
+    BackupResponse:
+      type: string
+      example: backup successful
+    LegacyReconciliation:
+      type: object
+      properties:
+        reconciliation_id: { type: string }
+        upload_id: { type: string }
+        status: { type: string }
+        matched_transactions: { type: integer }
+        unmatched_transactions: { type: integer }
+        is_dry_run: { type: boolean }
+        started_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time, nullable: true }
+    MatchingRuleCriteria:
+      type: object
+      properties:
+        field: { type: string }
+        operator: { type: string }
+        value: { type: string }
+        pattern: { type: string }
+        allowable_drift: { type: number }
+    MatchingRule:
+      type: object
+      properties:
+        rule_id: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        name: { type: string }
+        description: { type: string }
+        criteria: { type: array, items: { $ref: '#/components/schemas/MatchingRuleCriteria' } }
+    MatchingRuleRequest:
+      type: object
+      required: [name, criteria]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        criteria: { type: array, items: { $ref: '#/components/schemas/MatchingRuleCriteria' } }
+    UploadRequest:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, description: Bank or provider name the statement came from. }
+        file: { type: string, format: binary }
+        url: { type: string, format: uri, description: Alternative to file; must match the upload domain whitelist. }
+    UploadResponse:
+      type: object
+      properties:
+        upload_id: { type: string }
+        record_count: { type: integer }
+        source: { type: string }
+    StartReconciliationRequest:
+      type: object
+      required: [upload_id, strategy, matching_rule_ids]
+      properties:
+        upload_id: { type: string }
+        strategy: { type: string }
+        grouping_criteria: { type: string }
+        dry_run: { type: boolean }
+        matching_rule_ids: { type: array, items: { type: string } }
+    InstantReconciliationRequest:
+      type: object
+      required: [external_transactions, strategy, matching_rule_ids]
+      properties:
+        external_transactions: { type: array, items: { type: object, additionalProperties: true } }
+        strategy: { type: string }
+        grouping_criteria: { type: string }
+        dry_run: { type: boolean }
+        matching_rule_ids: { type: array, items: { type: string } }
 
