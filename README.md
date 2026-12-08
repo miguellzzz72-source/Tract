@@ -488,6 +488,25 @@ The secret is compared in constant time, from either `X-Webhook-Secret` or `?web
 
 **Not implemented: `X-Webhook-Signature`.** The signature is computed with a key that belongs to the provider, and the algorithm is on a page that was not available when this was written. Verifying it wrong is worse than not verifying it — one version accepts any POST, the other rejects real payments — so the gap is named instead of guessed. Until it is filled, the shared secret over HTTPS is the authentication.
 
+### The module is observable
+
+A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5004/metrics`:
+
+| Metric | Attributes |
+|---|---|
+| `tract_reconciliation_pull_total` | `source`, `result` |
+| `tract_reconciliation_pull_duration` | — |
+| `tract_reconciliation_records_total` | `source`, `kind` (stored, already_known) |
+| `tract_reconciliation_match_total` | `source`, `result` (matched, not_run) |
+| `tract_reconciliation_findings_total` | `source`, `severity` |
+| `tract_reconciliation_notification_total` | `result` |
+| `tract_reconciliation_webhook_total` | `result` (accepted, duplicate, rejected, unavailable) |
+| `tract_reconciliation_prune_deleted_total` | — |
+
+Two choices worth naming. The attribute is the source **id**, not its name: a name is editable, and renaming one would split a series in two. And `match_total` counts `not_run` separately from `matched` — records arriving with no matching pass is either a missing ledger or a failed match, and both are worth seeing without reading logs.
+
+The domain does not emit these. It returns a report with a per-source breakdown, and the edges turn that into counters. A reconciliation package that imported a metrics library would be a package that cannot be tested without one.
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.

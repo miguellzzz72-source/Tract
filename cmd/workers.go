@@ -591,6 +591,7 @@ func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asyn
 		return fmt.Errorf("reconciliation prune: %w", err)
 	}
 	if deleted > 0 {
+		metrics.ReconPruneDeletedTotal.Add(ctx, deleted)
 		logrus.WithField("deleted", deleted).
 			Info("reconciliation: pruned old webhook deliveries")
 	} else {
@@ -659,6 +660,8 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 		return fmt.Errorf("reconciliation pull of %s: %w", payload.SourceID, err)
 	}
 
+	recordReconciliationMetrics(ctx, report)
+
 	if len(report.Failed) > 0 {
 		logrus.Warn("reconciliation pull: " + report.Summary())
 	} else {
@@ -692,6 +695,8 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 	if err != nil {
 		return fmt.Errorf("reconciliation pull: %w", err)
 	}
+
+	recordReconciliationMetrics(ctx, report)
 
 	if report.Empty() {
 		logrus.Debug("reconciliation pull: " + report.Summary())
@@ -927,4 +932,61 @@ func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context,
 		}
 		return nil
 	}, nil
+}
+
+// recordReconciliationMetrics turns a pull report into counters.
+//
+// Emitted here and not in the domain: the reconciliation package returns a report,
+// and this is the edge that knows a metrics library exists. A domain that imported
+// one would be a domain that cannot be tested without it.
+//
+// Per source, not aggregate. "Three pulls failed" tells an operator that something
+// is wrong; "src_abacate failed three times" tells them where to look.
+func recordReconciliationMetrics(ctx context.Context, report *reconciliation.PullReport) {
+	if report == nil {
+		return
+	}
+	for _, o := range report.Outcomes {
+		src := metrics.ReconSource(o.SourceID)
+
+		result := "pulled"
+		if !o.Pulled {
+			result = "failed"
+		}
+		metrics.ReconPullTotal.Add(ctx, 1, otelmetric.WithAttributes(src,
+			attribute.String("result", result)))
+
+		if o.Records > 0 {
+			metrics.ReconRecordsTotal.Add(ctx, int64(o.Records), otelmetric.WithAttributes(src,
+				attribute.String("kind", "stored")))
+		}
+		if o.Skipped > 0 {
+			metrics.ReconRecordsTotal.Add(ctx, int64(o.Skipped), otelmetric.WithAttributes(src,
+				attribute.String("kind", "already_known")))
+		}
+
+		if o.Matched > 0 {
+			metrics.ReconMatchTotal.Add(ctx, 1, otelmetric.WithAttributes(src,
+				attribute.String("result", "matched")))
+		} else if o.Pulled && o.Records > 0 {
+			// Records arrived and no run happened: either the ledger is missing or
+			// the match failed. Both are worth a counter of their own.
+			metrics.ReconMatchTotal.Add(ctx, 1, otelmetric.WithAttributes(src,
+				attribute.String("result", "not_run")))
+		}
+
+		for severity, count := range map[string]int{
+			"high": o.FindingsHigh, "medium": o.FindingsMedium, "low": o.FindingsLow,
+		} {
+			if count > 0 {
+				metrics.ReconFindingsTotal.Add(ctx, int64(count), otelmetric.WithAttributes(src,
+					attribute.String("severity", severity)))
+			}
+		}
+
+		if o.Notified > 0 {
+			metrics.ReconNotificationTotal.Add(ctx, 1, otelmetric.WithAttributes(
+				attribute.String("result", "sent")))
+		}
+	}
 }
