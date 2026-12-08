@@ -373,8 +373,8 @@ func TestFetchAbacatePayReportsRejectedCredential(t *testing.T) {
 	_, _, err := provider.fetchAbacatePay(context.Background(), abacatePaySource(),
 		time.Now().AddDate(0, 0, -1), time.Now())
 
-	if !errors.Is(err, ErrNotAuthorized) {
-		t.Fatalf("err = %v, want ErrNotAuthorized", err)
+	if !errors.Is(err, ErrProviderRejected) {
+		t.Fatalf("err = %v, want ErrProviderRejected", err)
 	}
 }
 
