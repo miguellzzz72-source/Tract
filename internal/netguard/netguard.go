@@ -129,11 +129,30 @@ type Options struct {
 // multicast and unspecified addresses, at the URL and again at dial time, and
 // re-validates every redirect hop.
 func NewClient(opts Options) *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.DialContext = (&net.Dialer{
-		Timeout: 30 * time.Second,
-		Control: DialControl(opts.AllowPrivate),
-	}).DialContext
+	// The transport is built here instead of cloned from http.DefaultTransport.
+	//
+	// DefaultTransport is a package-level variable, and any imported package may
+	// replace it — testify's httpmock does exactly that, to intercept every
+	// request in a test binary. Asserting it is a *http.Transport turns that
+	// substitution into a panic, in tests that have nothing to do with this
+	// package.
+	//
+	// Building our own also keeps the guard honest: a transport inherited from
+	// the variable could carry a dialer that never calls DialControl, and the
+	// SSRF check would be gone without a single line of this package changing.
+	// The settings below mirror http.DefaultTransport.
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout: 30 * time.Second,
+			Control: DialControl(opts.AllowPrivate),
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
 
 	maxRedirects := opts.MaxRedirects
 	if maxRedirects <= 0 {

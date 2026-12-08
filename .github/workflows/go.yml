@@ -25,7 +25,10 @@ jobs:
         run: go mod tidy
 
       - name: Build
-        run: go build ./cmd/*.go
+        # -o with an explicit path, not ./cmd/*.go: the file list makes the go
+        # command name the binary after the first source file, and cmd/dsl.go
+        # would produce "dsl" — which is already a directory in the repository.
+        run: go build -o "$RUNNER_TEMP/tract" ./cmd
 
   test:
     runs-on: ubuntu-latest
