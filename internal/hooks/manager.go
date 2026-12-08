@@ -112,6 +112,13 @@ func (m *redisHookManager) UpdateHook(ctx context.Context, hookID string, hook *
 		return fmt.Errorf("hook not found: %s", hookID)
 	}
 
+	// The same rules as registration. Without them an update could save an empty
+	// URL or an unknown type — a hook that never fires and never errors, which is
+	// worse than a rejected request.
+	if err := validateHook(hook); err != nil {
+		return err
+	}
+
 	// Update fields while preserving metadata
 	hook.ID = existing.ID
 	hook.CreatedAt = existing.CreatedAt
