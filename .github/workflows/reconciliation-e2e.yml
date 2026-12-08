@@ -78,6 +78,10 @@ jobs:
       TRACT_SERVER_SECRET_KEY: ci_secret_key_for_the_e2e_run_only
       TRACT_RECONCILIATION_WEBHOOK_SECRET: ci_webhook_secret_for_the_e2e_run_only
       TRACT_KEY: ci_secret_key_for_the_e2e_run_only
+      # The connector talks to a stub instead of api.abacatepay.com. Without an
+      # account there is no key, and a provider connector that has never pulled is
+      # a module with an untested half.
+      TRACT_RECONCILIATION_ABACATEPAY_BASE_URL: http://127.0.0.1:8099
 
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +99,20 @@ jobs:
 
       - name: Build
         run: go build -o /tmp/tract ./cmd/*.go
+
+      # Replays the documented statement: integer cents, a sign in balanceEffect,
+      # two movements per transaction, and a second page behind a cursor.
+      - name: Start the provider stub
+        run: |
+          python3 scripts/abacatepay-stub.py --port 8099 > /tmp/stub.log 2>&1 &
+          for _ in $(seq 1 40); do
+            if curl -sf -o /dev/null http://127.0.0.1:8099/v2/bank-statement/list; then
+              break
+            fi
+            sleep 0.25
+          done
+          curl -s -o /dev/null -w 'stub answered %{http_code}\n' \
+            -H 'Authorization: Bearer tok' http://127.0.0.1:8099/v2/bank-statement/list
 
       # Started in the background and checked by polling, because the process
       # either answers /health or it does not — and when it does not, the log is
@@ -121,3 +139,7 @@ jobs:
       - name: Server log
         if: failure()
         run: tail -100 /tmp/tract-server.log
+
+      - name: Stub log
+        if: failure()
+        run: cat /tmp/stub.log || true

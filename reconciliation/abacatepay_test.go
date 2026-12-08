@@ -431,3 +431,86 @@ func TestAbacatePayAmountsAreNeverFloats(t *testing.T) {
 		t.Fatalf("err = %v, want ErrAmountRange", err)
 	}
 }
+
+// TestFetchAbacatePayAgainstABaseURL drives the connector through a real HTTP
+// round trip to a stub, with the endpoint overridden instead of the transport.
+//
+// This is the shape a sandbox uses, and it is stronger than rewriting the transport:
+// the request is built, sent and parsed exactly as in production, so a wrong query
+// parameter or a missing header fails here too.
+func TestFetchAbacatePayAgainstABaseURL(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Header.Get("Authorization") != "Bearer tok_stub" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprint(w, `{"success":false,"error":"sem token"}`)
+			return
+		}
+		if r.URL.Path != "/v2/bank-statement/list" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.URL.Query().Get("after") == "" {
+			_, _ = fmt.Fprint(w, `{"data":[{"id":"tran_a","currency":"BRL",
+				"createdAt":"2026-01-05T12:00:00Z","checkoutId":"bill_a","movements":[
+				{"amount":10000,"kind":"DEPOSIT","description":"Pagamento PIX","balanceEffect":"credit"},
+				{"amount":199,"kind":"FEE","description":"Taxa","balanceEffect":"debit"}]}],
+				"success":true,"pagination":{"hasMore":true,"next":"c2"}}`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"data":[{"id":"tran_b","currency":"BRL",
+			"createdAt":"2026-01-05T13:30:00Z","checkoutId":"bill_b","movements":[
+			{"amount":25000,"kind":"DEPOSIT","description":"Transferência","balanceEffect":"credit"}]}],
+			"success":true,"pagination":{"hasMore":false,"next":null}}`)
+	}))
+	defer srv.Close()
+
+	src := abacatePaySource()
+	src.Config.Headers = map[string]string{"Authorization": "Bearer tok_stub"}
+
+	provider := &HTTPProvider{AbacatePayBaseURL: srv.URL}
+	records, rowErrs, err := provider.fetchAbacatePay(context.Background(), src,
+		time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 1, 5, 23, 59, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if len(rowErrs) != 0 {
+		t.Fatalf("row errors: %v", rowErrs)
+	}
+	if len(records) != 3 {
+		t.Fatalf("records = %d, want three movements across two pages", len(records))
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d, want both pages", calls)
+	}
+
+	if got := FormatAmount(records[0].Amount, 100); got != "100.00" {
+		t.Fatalf("credit = %s, want 100.00", got)
+	}
+	if got := FormatAmount(records[1].Amount, 100); got != "-1.99" {
+		t.Fatalf("fee = %s, want -1.99", got)
+	}
+	if got := FormatAmount(records[2].Amount, 100); got != "250.00" {
+		t.Fatalf("second page = %s, want 250.00", got)
+	}
+}
+
+// TestAbacatePayStatementURLAtDefaultsToProduction keeps the override from becoming
+// a way to lose the real endpoint by accident.
+func TestAbacatePayStatementURLAtDefaultsToProduction(t *testing.T) {
+	for _, base := range []string{"", "   "} {
+		got := AbacatePayStatementURLAt(base, time.Time{}, time.Time{}, "")
+		if !strings.HasPrefix(got, "https://api.abacatepay.com/v2/bank-statement/list") {
+			t.Fatalf("base %q produced %s, want production", base, got)
+		}
+	}
+
+	// A trailing slash must not produce a double slash: the stub and the real API
+	// both treat //v2 as a different path.
+	got := AbacatePayStatementURLAt("https://exemplo.test/", time.Time{}, time.Time{}, "")
+	if !strings.HasPrefix(got, "https://exemplo.test/v2/bank-statement/list") {
+		t.Fatalf("url = %s", got)
+	}
+}

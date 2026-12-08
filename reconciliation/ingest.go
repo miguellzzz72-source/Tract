@@ -476,6 +476,11 @@ func detectDelimiter(br *bufio.Reader) (rune, error) {
 // part of supporting a new provider is learning its shape, not writing a
 // client, and a mapping covers the shape.
 type HTTPProvider struct {
+	// AbacatePayBaseURL overrides the provider endpoint. Empty means production.
+	// It exists so a test or a sandbox can point the connector at a stub without
+	// changing the code that decides what to ask for — and it is set by the
+	// operator, never by a source, which keeps it out of reach of a client.
+	AbacatePayBaseURL string
 	// Client is injectable so tests do not need a network.
 	Client *http.Client
 }

@@ -650,7 +650,10 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 		return fmt.Errorf("reconciliation pull: %w", err)
 	}
 
-	svc := &reconciliation.Service{Store: store}
+	svc := &reconciliation.Service{
+		Store: store,
+		HTTP:  &reconciliation.HTTPProvider{AbacatePayBaseURL: b.cnf.Reconciliation.AbacatePayBaseURL},
+	}
 	svc.Notifier = reconNotifier(b.cnf)
 
 	report, err := svc.PullOne(ctx, src, api.LedgerCandidates{Ledger: b.tract})
@@ -689,7 +692,10 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 		return fmt.Errorf("reconciliation pull: no database: %w", err)
 	}
 
-	svc := &reconciliation.Service{Store: reconciliation.NewPostgresStore(ds.Conn)}
+	svc := &reconciliation.Service{
+		Store: reconciliation.NewPostgresStore(ds.Conn),
+		HTTP:  &reconciliation.HTTPProvider{AbacatePayBaseURL: b.cnf.Reconciliation.AbacatePayBaseURL},
+	}
 	svc.Notifier = reconNotifier(b.cnf)
 	report, err := svc.PullAll(ctx, api.LedgerCandidates{Ledger: b.tract})
 	if err != nil {
