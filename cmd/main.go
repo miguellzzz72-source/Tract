@@ -139,6 +139,7 @@ func NewCLI() *Tract {
 	rootCmd.AddCommand(migrateCommands(b))     // Command for database/schema migrations
 	rootCmd.AddCommand(verifyChainCommands(b)) // Command for verifying the transaction hash chain
 	rootCmd.AddCommand(workflowCommands())     // Command for durable financial workflows
+	rootCmd.AddCommand(dslCommands())          // Offline compiler for financial workflows
 
 	return &Tract{cmd: rootCmd}
 }
