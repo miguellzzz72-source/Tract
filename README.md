@@ -423,6 +423,34 @@ Each finding in the text carries its identifier (`exc_1`), because whoever reads
 
 A deployment with neither a webhook nor Slack configured gets `nil`: the run happens, the report is logged, and the API is the way to see it. That is a valid configuration, not an error.
 
+### Onboarding is a token, and it proves itself
+
+The generic source route asks for six fields, and a client who gets the amount format or the sign convention wrong does not get an error — they get a reconciliation that is quietly wrong, conclude the product does not work, and leave. Onboarding removes the step: one token, and everything else is a property of the provider rather than a decision they have to make.
+
+```bash
+curl -X POST localhost:5001/reconciliation/connect/abacatepay -H "X-Tract-Key: $KEY" \
+  -H 'Content-Type: application/json' -d '{"token": "SUA_CHAVE"}'
+```
+
+`201` returns the source plus `first_pull` — the same `Notice` the scheduled run would send, so onboarding and the daily run cannot describe the same result differently:
+
+```json
+{ "source": { "source_id": "src_...", "kind": "abacatepay", "currency": "BRL", "precision": 100 },
+  "first_pull": { "records": 12, "matched": 10, "unmatched": 2, "findings_high": 1, "run_id": "run_..." } }
+```
+
+**The order is the point.** The provider is probed *before* anything is stored. A connector that saved first and pulled later would leave behind a source that fails every morning at 06:00, and the client would discover it by noticing that nothing ever arrived — the worst possible way to learn that a token was pasted with a trailing space. A rejected token answers `422 RECON_PROVIDER_REJECTED` and creates nothing.
+
+| Failure | Answer | Why that code |
+|---|---|---|
+| empty or missing token | `400` | the caller's own input, and it never reaches the network |
+| provider refused the credential | `422 RECON_PROVIDER_REJECTED` | send them to their provider dashboard |
+| provider unreachable (5xx, timeout) | `502 RECON_PROVIDER_UNREACHABLE` | not their key; a 4xx would have them regenerate one that was fine |
+
+`currency` and `precision` are not configurable here: AbacatePay counts in centavos and quotes in BRL, and letting those be set would reintroduce the factor-of-a-hundred error the connector exists to prevent. A pasted token is also trimmed of a `Bearer` prefix and stray whitespace, because both produce a `401` that reads like a wrong key.
+
+The provider-rejected error is a **separate sentinel** from the one used when a person is not authorised to approve an adjustment. Sharing it made the client read "approver is not authorised by the rule" when their token was wrong — a message that sends them looking in the wrong system. That was found by calling the real AbacatePay API with a bad token, not by a unit test: a stub always agrees with you.
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.

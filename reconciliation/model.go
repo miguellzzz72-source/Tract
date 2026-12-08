@@ -136,6 +136,17 @@ var (
 	// this module exists to prevent, and it is silent — the total looks like a
 	// total.
 	ErrPrecisionMismatch = errors.New("reconciliation: data is expressed at more than one precision")
+	// ErrProviderRejected reports that a provider connector refused the
+	// credential.
+	//
+	// It is separate from ErrNotAuthorized, which is about a person approving an
+	// adjustment under a rule. Sharing one sentinel made the client read
+	// "approver is not authorised by the rule" when their AbacatePay token was
+	// wrong — a message that sends them looking in the wrong system.
+	ErrProviderRejected = errors.New("reconciliation: the provider rejected the credential")
+	// ErrProviderUnreachable reports that the provider could not be reached at all:
+	// a bad host, a 5xx, a timeout. Not the client's key.
+	ErrProviderUnreachable = errors.New("reconciliation: the provider could not be reached")
 	// ErrSourcePrecisionLocked reports an attempt to change a source's precision
 	// after records have been ingested under it. Changing it re-scales nothing:
 	// stored rows keep the units they were parsed into, so the next sum would

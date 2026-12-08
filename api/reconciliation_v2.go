@@ -74,7 +74,11 @@ func (a Api) requireReconStore(c *gin.Context) bool {
 
 // reconService builds the ingestion service on top of the store.
 func (a Api) reconService() *reconciliation.Service {
-	return &reconciliation.Service{Store: a.recon, HTTP: &reconciliation.HTTPProvider{}}
+	provider := a.reconHTTP
+	if provider == nil {
+		provider = &reconciliation.HTTPProvider{}
+	}
+	return &reconciliation.Service{Store: a.recon, HTTP: provider}
 }
 
 // respondReconError maps domain errors to catalog codes.
