@@ -295,28 +295,33 @@ func TestExceptionLifecycle(t *testing.T) {
 	id := list[0].ID
 
 	// A closure without a stated reason is refused.
-	if _, err := store.ResolveException(ctx, id, ExcResolved, "  ", "ana", time.Now()); !errors.Is(err, ErrInvalidDecision) {
+	if _, err := store.ResolveException(ctx, id, ExcResolved, "  ", Actor{Name: "ana"}, time.Now()); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("err = %v, want ErrInvalidDecision", err)
 	}
 	// So is a status that is not a closure.
-	if _, err := store.ResolveException(ctx, id, ExcOpen, "x", "ana", time.Now()); !errors.Is(err, ErrInvalidDecision) {
+	if _, err := store.ResolveException(ctx, id, ExcOpen, "x", Actor{Name: "ana"}, time.Now()); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("err = %v, want ErrInvalidDecision", err)
 	}
 
 	closed, err := store.ResolveException(ctx, id, ExcResolved,
-		"posted the missing entry as TX-99", "ana@finance", time.Now())
+		"posted the missing entry as TX-99", Actor{Name: "ana@finance", Key: "ana-notebook"}, time.Now())
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
 	if closed.Status != ExcResolved || closed.ResolvedBy != "ana@finance" || closed.ResolvedAt == nil {
 		t.Fatalf("closure not recorded: %+v", closed)
 	}
+	// The credential is stored beside the declaration, so the record says which is
+	// which: "ana@finance" is what she typed, "ana-notebook" is what authenticated.
+	if closed.ResolvedByKey != "ana-notebook" {
+		t.Fatalf("resolved_by_key = %q, want the credential", closed.ResolvedByKey)
+	}
 	if closed.Resolution == "" {
 		t.Fatalf("the resolution text was not kept")
 	}
 
 	// A closed finding cannot be re-decided.
-	if _, err := store.ResolveException(ctx, id, ExcIgnored, "changed my mind", "bia", time.Now()); !errors.Is(err, ErrExceptionClosed) {
+	if _, err := store.ResolveException(ctx, id, ExcIgnored, "changed my mind", Actor{Name: "bia"}, time.Now()); !errors.Is(err, ErrExceptionClosed) {
 		t.Fatalf("err = %v, want ErrExceptionClosed", err)
 	}
 }
@@ -343,7 +348,7 @@ func TestCountExceptionsIgnoresClosed(t *testing.T) {
 	}
 
 	list, _ := store.Exceptions(ctx, run.ID, "", "", 10, 0)
-	if _, err := store.ResolveException(ctx, list[0].ID, ExcIgnored, "expected", "ana", time.Now()); err != nil {
+	if _, err := store.ResolveException(ctx, list[0].ID, ExcIgnored, "expected", Actor{Name: "ana"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

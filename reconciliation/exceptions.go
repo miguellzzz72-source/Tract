@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // Exceptions are the reason a reconciliation is a product rather than a report.
@@ -81,14 +79,33 @@ type Exception struct {
 	// transaction the finding is about. It is what dates a prepared adjustment:
 	// a correction belongs to the period of the transaction it corrects, not to
 	// the day someone reconciled it.
-	OccurredAt  time.Time  `json:"occurred_at"`
-	Explanation string     `json:"explanation"`
-	Suggestion  string     `json:"suggestion"`
-	Status      string     `json:"status"`
-	Resolution  string     `json:"resolution,omitempty"`
-	ResolvedBy  string     `json:"resolved_by,omitempty"`
-	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	Explanation string    `json:"explanation"`
+	Suggestion  string    `json:"suggestion"`
+	Status      string    `json:"status"`
+	Resolution  string    `json:"resolution,omitempty"`
+	ResolvedBy  string    `json:"resolved_by,omitempty"`
+	// ResolvedByKey is the API key that authenticated the resolution, when the
+	// deployment uses named keys. Empty means the caller used the master key, which
+	// names nobody — and an empty value says so instead of hiding behind a plausible
+	// name.
+	ResolvedByKey string     `json:"resolved_by_key,omitempty"`
+	ResolvedAt    *time.Time `json:"resolved_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
+// Actor is who stands behind a decision.
+//
+// Two facts, because each answers a different question. Name is the declaration:
+// the person saying "I checked this", which no credential can express. Key is the
+// credential that made the call, which is the only part an auditor can verify. A
+// record that carries only the first is a claim; only the second is anonymous
+// automation. Both together are an audit trail.
+type Actor struct {
+	Name string
+	// Key is the API key's name. Empty when the caller authenticated with the
+	// master key, which belongs to the operator and names no individual.
+	Key string
 }
 
 // ExceptionInput is everything detection needs, so the rules stay a pure

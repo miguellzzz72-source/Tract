@@ -14,9 +14,10 @@ import (
 //
 // Two properties are enforced here rather than trusted to the caller:
 //
-//   - A close is signed. closed_by is required, and it is not taken from the API
-//     key: the key says which application is calling, the signature says which
-//     person is willing to put their name on the numbers.
+//   - A close is signed. closed_by is the declaration — the person willing to
+//     put their name on the numbers — and the authenticated key is recorded
+//     beside it. A named key stands in when the declaration is empty; the
+//     master key names nobody, so there the declaration is required.
 //   - A close happens once. A second POST answers 409 RECON_ALREADY_CLOSED with
 //     the identifier of the close that exists, so the caller can read it instead
 //     of trying again — because trying again would mean overwriting a signature.
@@ -48,8 +49,8 @@ func (a Api) CloseReconciliationRun(c *gin.Context) {
 		return
 	}
 
-	actor := strings.TrimSpace(req.ClosedBy)
-	if actor == "" {
+	actor := actorFromContext(c, req.ClosedBy)
+	if actor.Name == "" {
 		respondCode(c, apierror.ErrGenValidation,
 			"closed_by is required: a close that does not say who signed it is not a record", nil)
 		return

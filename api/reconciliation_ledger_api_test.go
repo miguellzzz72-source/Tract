@@ -17,6 +17,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -28,6 +29,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tractfinance/tract/model"
 	"github.com/tractfinance/tract/reconciliation"
 )
 
@@ -277,4 +279,126 @@ func TestReconciliationPageIsServedWithoutAKey(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "<title>Conciliação")
 	// The page must not carry data: it is the same bytes for every caller.
 	assert.NotContains(t, rec.Body.String(), "run_id=")
+}
+
+// TestResolveRecordsTheCredentialBehindTheName is the whole point of the two
+// columns: the record keeps the declaration and the proof apart.
+func TestResolveRecordsTheCredentialBehindTheName(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	ctx := context.Background()
+
+	src := &reconciliation.Source{ID: "src_x", Name: "Extrato", Kind: reconciliation.KindFile,
+		Currency: "BRL", Precision: 100, Active: true}
+	require.NoError(t, store.SaveSource(ctx, src))
+
+	svc := &reconciliation.Service{Store: store}
+	ing, err := svc.IngestFile(ctx, src, strings.NewReader("external_id,amount,date\nx1,10.00,2026-01-05\n"), "csv")
+	require.NoError(t, err)
+	run, err := svc.MatchRun(ctx, src, ing.ID, reconciliation.RunConfig{}, stubCandidates{})
+	require.NoError(t, err)
+
+	list, err := store.Exceptions(ctx, run.ID, "", "", 0, 0)
+	require.NoError(t, err)
+	require.NotEmpty(t, list)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	// A named key, as a deployment with one key per person would have. The
+	// middleware goes on before the route: gin snapshots the handler chain at
+	// registration, so a Use afterwards silently does nothing.
+	keyName := "ana-notebook"
+	router.Use(func(c *gin.Context) {
+		c.Set("apiKey", &model.APIKey{APIKeyID: "key_1", Name: keyName})
+		c.Next()
+	})
+	apiInstance.registerReconciliationExceptionRoutes(router)
+
+	body := `{"status":"resolved","resolution":"conferido no extrato","reviewer":"Ana Silva"}`
+	req := httptest.NewRequest(http.MethodPost,
+		"/reconciliation/exceptions/"+list[0].ID+"/resolve", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	stored, err := store.Exception(ctx, list[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Ana Silva", stored.ResolvedBy, "the declaration is kept as typed")
+	assert.Equal(t, keyName, stored.ResolvedByKey, "and the credential that authenticated is kept beside it")
+}
+
+// TestResolveFallsBackToTheKeyName covers the ergonomics: a per-person key already
+// identifies the person, so making them retype the name is friction that buys
+// nothing.
+func TestResolveFallsBackToTheKeyName(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	ctx := context.Background()
+
+	src := &reconciliation.Source{ID: "src_y", Name: "Extrato", Kind: reconciliation.KindFile,
+		Currency: "BRL", Precision: 100, Active: true}
+	require.NoError(t, store.SaveSource(ctx, src))
+	svc := &reconciliation.Service{Store: store}
+	ing, err := svc.IngestFile(ctx, src, strings.NewReader("external_id,amount,date\ny1,10.00,2026-01-05\n"), "csv")
+	require.NoError(t, err)
+	run, err := svc.MatchRun(ctx, src, ing.ID, reconciliation.RunConfig{}, stubCandidates{})
+	require.NoError(t, err)
+	list, err := store.Exceptions(ctx, run.ID, "", "", 0, 0)
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	router.Use(func(c *gin.Context) {
+		c.Set("apiKey", &model.APIKey{APIKeyID: "key_2", Name: "ana-notebook"})
+		c.Next()
+	})
+	apiInstance.registerReconciliationExceptionRoutes(router)
+
+	// No reviewer in the body.
+	body := `{"status":"resolved","resolution":"conferido"}`
+	req := httptest.NewRequest(http.MethodPost,
+		"/reconciliation/exceptions/"+list[0].ID+"/resolve", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	stored, err := store.Exception(ctx, list[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, "ana-notebook", stored.ResolvedBy)
+	assert.Equal(t, "ana-notebook", stored.ResolvedByKey)
+}
+
+// TestResolveStillNeedsANameWithoutANamedKey keeps the honest gap visible: the
+// master key belongs to the operator and names nobody, so the declaration is
+// required and stays unverified.
+func TestResolveStillNeedsANameWithoutANamedKey(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	ctx := context.Background()
+
+	src := &reconciliation.Source{ID: "src_z", Name: "Extrato", Kind: reconciliation.KindFile,
+		Currency: "BRL", Precision: 100, Active: true}
+	require.NoError(t, store.SaveSource(ctx, src))
+	svc := &reconciliation.Service{Store: store}
+	ing, err := svc.IngestFile(ctx, src, strings.NewReader("external_id,amount,date\nz1,10.00,2026-01-05\n"), "csv")
+	require.NoError(t, err)
+	run, err := svc.MatchRun(ctx, src, ing.ID, reconciliation.RunConfig{}, stubCandidates{})
+	require.NoError(t, err)
+	list, err := store.Exceptions(ctx, run.ID, "", "", 0, 0)
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	apiInstance.registerReconciliationExceptionRoutes(router)
+	// Master key: nothing in the context, as the middleware leaves it.
+
+	body := `{"status":"resolved","resolution":"conferido"}`
+	req := httptest.NewRequest(http.MethodPost,
+		"/reconciliation/exceptions/"+list[0].ID+"/resolve", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 }

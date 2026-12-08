@@ -25,6 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/model"
 	"github.com/tractfinance/tract/reconciliation"
 )
 
@@ -191,4 +192,29 @@ func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, result)
+}
+
+// actorFromContext names who is behind a decision.
+//
+// Two facts, and the record keeps them apart: the declared name is what the person
+// says, the key name is what authenticated. Neither replaces the other — a
+// credential proves the call, a declaration expresses intent — so an auditor sees
+// both and can tell a claim from a fact.
+//
+// When the key is named and the caller declared nothing, the key's name is used: a
+// per-person key already identifies the person, and making them type it again is
+// friction that buys nothing. With the master key there is no name to fall back on,
+// so the declaration stays required — which is the honest outcome, because that key
+// belongs to the operator and names nobody.
+func actorFromContext(c *gin.Context, declared string) reconciliation.Actor {
+	actor := reconciliation.Actor{Name: strings.TrimSpace(declared)}
+	if v, ok := c.Get("apiKey"); ok {
+		if k, ok := v.(*model.APIKey); ok && k != nil {
+			actor.Key = strings.TrimSpace(k.Name)
+		}
+	}
+	if actor.Name == "" {
+		actor.Name = actor.Key
+	}
+	return actor
 }

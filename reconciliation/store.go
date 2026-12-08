@@ -77,7 +77,7 @@ type Store interface {
 	SaveExceptions(ctx context.Context, runID string, list []*Exception) error
 	Exceptions(ctx context.Context, runID, status, kind string, limit, offset int) ([]*Exception, error)
 	Exception(ctx context.Context, id string) (*Exception, error)
-	ResolveException(ctx context.Context, id, status, resolution, actor string, at time.Time) (*Exception, error)
+	ResolveException(ctx context.Context, id, status, resolution string, actor Actor, at time.Time) (*Exception, error)
 	CountExceptions(ctx context.Context, runID string) (map[string]int, error)
 
 	// Adjustments. A rule is the explicit permission to prepare one kind of

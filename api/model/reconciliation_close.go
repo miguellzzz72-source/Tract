@@ -1,4 +1,3 @@
-
 package model
 
 import (
@@ -9,9 +8,11 @@ import (
 
 // CloseRunRequest signs a run closed.
 //
-// ClosedBy is the signature, so it is required and it is not defaulted from the
-// API key. The key says which application is calling; the signature says which
-// person is willing to put their name on the numbers.
+// ClosedBy is the declaration: the person willing to put their name on the
+// numbers. It is not the credential, and the two are stored apart. When the
+// caller authenticated with a named key and declared nothing, the key's name is
+// used, because it already identifies a person; with the master key there is no
+// name to fall back on, so the declaration is required.
 type CloseRunRequest struct {
 	ClosedBy string `json:"closed_by"`
 	// Note is required when the residual is not zero, and ignored otherwise.
@@ -70,10 +71,12 @@ type CloseResponse struct {
 	OpenExceptionIDs      []string `json:"open_exception_ids"`
 	ApprovedAdjustmentIDs []string `json:"approved_adjustment_ids"`
 
-	Note     string    `json:"note,omitempty"`
-	ClosedBy string    `json:"closed_by"`
-	ClosedAt time.Time `json:"closed_at"`
-	Status   string    `json:"status"`
+	Note     string `json:"note,omitempty"`
+	ClosedBy string `json:"closed_by"`
+	// ClosedByKey is the credential that signed. Empty means the master key.
+	ClosedByKey string    `json:"closed_by_key,omitempty"`
+	ClosedAt    time.Time `json:"closed_at"`
+	Status      string    `json:"status"`
 }
 
 // NewCloseResponse converts a close for output.
@@ -113,10 +116,11 @@ func NewCloseResponse(c *reconciliation.Close) CloseResponse {
 		OpenExceptionIDs:      emptyIfNil(c.OpenExceptionIDs),
 		ApprovedAdjustmentIDs: emptyIfNil(c.ApprovedAdjustmentIDs),
 
-		Note:     c.Note,
-		ClosedBy: c.ClosedBy,
-		ClosedAt: c.ClosedAt,
-		Status:   c.Status,
+		Note:        c.Note,
+		ClosedBy:    c.ClosedBy,
+		ClosedByKey: c.ClosedByKey,
+		ClosedAt:    c.ClosedAt,
+		Status:      c.Status,
 	}
 }
 
