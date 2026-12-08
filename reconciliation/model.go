@@ -47,6 +47,15 @@ const (
 	KindAbacatePay = "abacatepay"
 )
 
+// Adding a kind here is not enough.
+//
+// reconciliation_sources.kind has a CHECK constraint, and a new value that exists
+// in this file but not in the database fails at insert with a 500 — after every
+// unit test has passed, because the tests use the in-memory store, which has no
+// constraints. That is exactly how abacatepay shipped broken: the Go validation
+// accepted it, the table did not. The constraint lives in sql/1794300000.sql and is
+// widened by sql/1795200000.sql.
+
 // Ingest statuses.
 const (
 	IngestPending   = "pending"
