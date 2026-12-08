@@ -83,6 +83,10 @@ jobs:
       # account there is no key, and a provider connector that has never pulled is
       # a module with an untested half.
       TRACT_RECONCILIATION_ABACATEPAY_BASE_URL: http://127.0.0.1:8099
+      # The ledger side comes from imported entries rather than Tract's own
+      # transaction ledger. The e2e imports a file and checks that the two halves
+      # pair, which is the whole product in one assertion.
+      TRACT_RECONCILIATION_CANDIDATE_SOURCE: erp
 
     steps:
       - uses: actions/checkout@v4
