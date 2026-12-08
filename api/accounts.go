@@ -117,13 +117,15 @@ func (a Api) GetAllAccounts(c *gin.Context) {
 		return
 	}
 
-	// Fall back to the legacy method when no filters are present
-	accounts, err := a.tract.GetAllAccounts()
+	// No filters, but still paginated. The legacy call returned the whole table
+	// with limitInt and offsetInt parsed just above and never used — an account with
+	// two hundred thousand rows answered with two hundred thousand rows.
+	resp, err := a.tract.GetAllAccountsWithFilter(c.Request.Context(), nil, limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accounts)
+	c.JSON(http.StatusOK, resp)
 }
 
 // FilterAccounts filters accounts using a JSON request body.

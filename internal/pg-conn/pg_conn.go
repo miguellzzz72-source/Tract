@@ -2,6 +2,8 @@ package pgconn
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
 	"time"
 
 	_ "github.com/lib/pq" // Import the postgres driver
@@ -18,6 +20,14 @@ const (
 // It retries the initial ping up to maxConnRetries times with exponential backoff
 // to handle transient network issues during startup.
 func ConnectDB(dsConfig config.DataSourceConfig) (*sql.DB, error) {
+	// An empty DSN cannot succeed on a later attempt, so retrying it five times with
+	// exponential backoff spends fifteen seconds to produce the same error the first
+	// ping produced. Failing immediately turns a misconfigured start into a one-second
+	// failure with a message that names the problem.
+	if strings.TrimSpace(dsConfig.Dns) == "" {
+		return nil, fmt.Errorf("database DSN is empty: set data_source.dns or TRACT_DATA_SOURCE_DNS")
+	}
+
 	db, err := sql.Open("postgres", dsConfig.Dns)
 	if err != nil {
 		return nil, err
