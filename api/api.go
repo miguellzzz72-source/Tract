@@ -34,6 +34,10 @@ type Api struct {
 	// reconLedger supplies the ledger side of the match. It is separate from
 	// recon because ingestion works without a ledger and matching does not.
 	reconLedger reconciliation.CandidateSource
+	// reconHTTP is the pull connector. Nil means the default client; it is a
+	// field so a test can point the connector at a stub without touching the
+	// provider's own URL building.
+	reconHTTP *reconciliation.HTTPProvider
 }
 
 // WithWorkflow attaches the durable workflow engine.
@@ -166,6 +170,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationExceptionRoutes(router)
 	a.registerReconciliationAdjustmentRoutes(router)
 	a.registerReconciliationCloseRoutes(router)
+	a.registerReconciliationConnectRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

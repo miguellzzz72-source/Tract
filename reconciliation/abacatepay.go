@@ -324,13 +324,14 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 			// operator looking at the network instead of at the token.
 			_, _ = io.CopyN(io.Discard, resp.Body, 4096)
 			_ = resp.Body.Close()
-			return nil, nil, fmt.Errorf("%w: abacatepay rejected the credential (status %d)",
-				ErrNotAuthorized, resp.StatusCode)
+			return nil, nil, fmt.Errorf("%w (status %d)", ErrProviderRejected, resp.StatusCode)
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			_, _ = io.CopyN(io.Discard, resp.Body, 4096)
 			_ = resp.Body.Close()
-			return nil, nil, fmt.Errorf("fetch %s: unexpected status %d", abacatePayHost, resp.StatusCode)
+			// A 5xx is the provider being unavailable, not the client's key. The two
+			// send them to different places.
+			return nil, nil, fmt.Errorf("%w: unexpected status %d", ErrProviderUnreachable, resp.StatusCode)
 		}
 
 		records, errs, next, perr := ParseAbacatePayStatement(resp.Body, opts)

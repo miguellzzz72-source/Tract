@@ -114,6 +114,9 @@ const (
 	ErrReconSourceInactive         ErrorCode = "RECON_SOURCE_INACTIVE"
 	ErrReconSourceKindMismatch     ErrorCode = "RECON_SOURCE_KIND_MISMATCH"
 	ErrReconSourcePrecisionLocked  ErrorCode = "RECON_SOURCE_PRECISION_LOCKED"
+	// A provider connector refused the credential, or could not be reached.
+	ErrReconProviderRejected    ErrorCode = "RECON_PROVIDER_REJECTED"
+	ErrReconProviderUnreachable ErrorCode = "RECON_PROVIDER_UNREACHABLE"
 	ErrReconPrecisionMismatch      ErrorCode = "RECON_PRECISION_MISMATCH"
 	ErrReconInvalidDecision        ErrorCode = "RECON_INVALID_DECISION"
 	ErrReconAlreadyReviewed        ErrorCode = "RECON_ALREADY_REVIEWED"
@@ -247,6 +250,8 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconSourceInactive:         http.StatusConflict,
 	ErrReconSourceKindMismatch:     http.StatusBadRequest,
 	ErrReconSourcePrecisionLocked:  http.StatusConflict,
+	ErrReconProviderRejected:       http.StatusUnprocessableEntity,
+	ErrReconProviderUnreachable:    http.StatusBadGateway,
 	ErrReconPrecisionMismatch:      http.StatusUnprocessableEntity,
 	ErrReconInvalidDecision:        http.StatusBadRequest,
 	ErrReconAlreadyReviewed:        http.StatusConflict,
