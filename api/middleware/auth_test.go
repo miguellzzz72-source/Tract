@@ -1405,3 +1405,42 @@ func TestAuthenticateSkipsStudioAssetsButNotTheAPI(t *testing.T) {
 		t.Fatalf("the API must still require a key, got %d", api.Code)
 	}
 }
+
+// TestAuthenticateLetsProviderWebhooksThrough is the regression that broke
+// production before it broke anything else.
+//
+// A payment provider cannot send X-Tract-Key: it has no key and no way to obtain
+// one. With the global middleware applying to every route, every real delivery got
+// a 401 — and the end-to-end run missed it because its own client sent the key on
+// every request, which is the one thing the provider will never do.
+func TestAuthenticateLetsProviderWebhooksThrough(t *testing.T) {
+	// No database: both paths decide before the middleware would look up an API
+	// key. The bypass returns early, and the guarded route aborts on the missing
+	// header. A test that needed Postgres here would be a test that skips wherever
+	// Postgres is not running — which is most places somebody runs it.
+	router := gin.New()
+	authMiddleware := NewAuthMiddleware(nil)
+	config.ConfigStore.Store(&config.Configuration{
+		Server: config.ServerConfig{Secure: true, SecretKey: "master-key"},
+	})
+	router.Any("/reconciliation/webhooks/abacatepay/:source_id", authMiddleware.Authenticate(), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+	router.Any("/reconciliation/sources", authMiddleware.Authenticate(), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	// No header: the receiver's own two proofs decide, not this middleware.
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, "/reconciliation/webhooks/abacatepay/src_1", nil)
+	router.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusOK, w.Code,
+		"a provider delivery was refused before reaching the receiver")
+
+	// Everything else still needs the key.
+	w = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodGet, "/reconciliation/sources", nil)
+	router.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusUnauthorized, w.Code,
+		"the bypass leaked beyond the webhook prefix")
+}

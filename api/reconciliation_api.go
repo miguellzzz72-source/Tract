@@ -116,7 +116,14 @@ func resolveUploadURL(c *gin.Context) (rawURL, source string) {
 // configurable GET timeout, and the existing MaxUploadSizeMB body cap via
 // io.LimitReader. On failure it writes the error response and returns ok=false.
 func (a Api) downloadAndUpload(c *gin.Context, source, rawURL string) (uploadID string, total int, ok bool) {
-	cfg, _ := config.Fetch()
+	cfg, cfgErr := config.Fetch()
+	if cfgErr != nil || cfg == nil {
+		// The whitelist lives in the configuration. Without it there is nothing to
+		// check the host against, and "no whitelist" must mean "no remote upload"
+		// rather than a nil dereference.
+		respondCode(c, apierror.ErrReconUploadFailed, "configuration unavailable", nil)
+		return "", 0, false
+	}
 
 	u, err := url.Parse(rawURL)
 	if err != nil || u == nil {

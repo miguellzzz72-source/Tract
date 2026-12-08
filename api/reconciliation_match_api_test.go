@@ -86,14 +86,14 @@ func TestReconMatchNeedsStoreAndLedger(t *testing.T) {
 		router := reconMatchRouter(nil, stubCandidates{})
 		rec := reconDo(t, router, http.MethodGet, "/reconciliation/runs", nil, "")
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
-		assert.Equal(t, string(apierror.ErrReconUnavailable), reconErrorCode(t, rec))
+		assert.Equal(t, string(apierror.ErrReconUnavailable), reconErrorCodeOf(t, rec))
 	})
 
 	t.Run("no ledger", func(t *testing.T) {
 		router := reconMatchRouter(reconciliation.NewMemoryStore(), nil)
 		rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/abc/match", nil, "")
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
-		assert.Equal(t, string(apierror.ErrReconUnavailable), reconErrorCode(t, rec))
+		assert.Equal(t, string(apierror.ErrReconUnavailable), reconErrorCodeOf(t, rec))
 	})
 }
 
@@ -234,7 +234,7 @@ func TestStartMatchValidatesTheConfig(t *testing.T) {
 			rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/match",
 				[]byte(body), "application/json")
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-			assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, rec))
+			assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, rec))
 		})
 	}
 }
@@ -248,7 +248,7 @@ func TestStartMatchOnInactiveSourceIsRefused(t *testing.T) {
 
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/match", nil, "")
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconSourceInactive), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconSourceInactive), reconErrorCodeOf(t, rec))
 }
 
 // TestStartMatchRecordsLedgerFailure checks a broken ledger leaves a run that
@@ -305,7 +305,7 @@ func TestRunListingAndFilters(t *testing.T) {
 
 	bogus := reconDo(t, router, http.MethodGet, "/reconciliation/runs?status=maybe", nil, "")
 	assert.Equal(t, http.StatusBadRequest, bogus.Code, bogus.Body.String())
-	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, bogus))
+	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, bogus))
 }
 
 // TestRunNotFound covers the missing-run path.
@@ -317,7 +317,7 @@ func TestRunNotFound(t *testing.T) {
 	} {
 		rec := reconDo(t, router, http.MethodGet, path, nil, "")
 		assert.Equal(t, http.StatusNotFound, rec.Code, "%s: %s", path, rec.Body.String())
-		assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+		assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 	}
 }
 
@@ -356,14 +356,14 @@ func TestPairReviewIsSignedAndFinal(t *testing.T) {
 		r := reconDo(t, router, http.MethodPost, "/reconciliation/pairs/"+pairID+"/review",
 			[]byte(`{"decision":"confirmed"}`), "application/json")
 		assert.Equal(t, http.StatusBadRequest, r.Code, r.Body.String())
-		assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, r))
+		assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, r))
 	})
 
 	t.Run("decision must be a verdict", func(t *testing.T) {
 		r := reconDo(t, router, http.MethodPost, "/reconciliation/pairs/"+pairID+"/review",
 			[]byte(`{"decision":"maybe","reviewer":"ana"}`), "application/json")
 		assert.Equal(t, http.StatusBadRequest, r.Code, r.Body.String())
-		assert.Equal(t, string(apierror.ErrReconInvalidDecision), reconErrorCode(t, r))
+		assert.Equal(t, string(apierror.ErrReconInvalidDecision), reconErrorCodeOf(t, r))
 	})
 
 	t.Run("confirm", func(t *testing.T) {
@@ -386,7 +386,7 @@ func TestPairReviewIsSignedAndFinal(t *testing.T) {
 		r := reconDo(t, router, http.MethodPost, "/reconciliation/pairs/"+pairID+"/review",
 			[]byte(`{"decision":"rejected","reviewer":"bia@finance"}`), "application/json")
 		assert.Equal(t, http.StatusConflict, r.Code, r.Body.String())
-		assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCode(t, r))
+		assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCodeOf(t, r))
 	})
 
 	t.Run("the decision survives a re-read", func(t *testing.T) {
@@ -407,7 +407,7 @@ func TestPairNotFound(t *testing.T) {
 	router := reconMatchRouter(reconciliation.NewMemoryStore(), stubCandidates{})
 	rec := reconDo(t, router, http.MethodGet, "/reconciliation/pairs/missing", nil, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 }
 
 // TestPairsFilterRejectsUnknownStatus checks the pair filter is validated.
@@ -425,7 +425,7 @@ func TestPairsFilterRejectsUnknownStatus(t *testing.T) {
 
 	bad := reconDo(t, router, http.MethodGet, "/reconciliation/runs/"+run.RunID+"/pairs?status=nope", nil, "")
 	assert.Equal(t, http.StatusBadRequest, bad.Code, bad.Body.String())
-	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, bad))
+	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, bad))
 
 	review := reconDo(t, router, http.MethodGet, "/reconciliation/runs/"+run.RunID+"/pairs?status=review", nil, "")
 	assert.Equal(t, http.StatusOK, review.Code, review.Body.String())
@@ -493,7 +493,7 @@ func TestExceptionPanelOverHTTP(t *testing.T) {
 		bad := reconDo(t, router, http.MethodGet,
 			"/reconciliation/runs/"+run.RunID+"/exceptions?kind=weird", nil, "")
 		assert.Equal(t, http.StatusBadRequest, bad.Code, bad.Body.String())
-		assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, bad))
+		assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, bad))
 	})
 
 	t.Run("summary counts only open findings", func(t *testing.T) {
@@ -553,7 +553,7 @@ func TestExceptionPanelOverHTTP(t *testing.T) {
 			[]byte(`{"status":"ignored","resolution":"changed my mind","reviewer":"bia"}`),
 			"application/json")
 		assert.Equal(t, http.StatusConflict, r.Code, r.Body.String())
-		assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCode(t, r))
+		assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCodeOf(t, r))
 	})
 
 	t.Run("a closed finding leaves the open summary", func(t *testing.T) {
@@ -573,5 +573,5 @@ func TestExceptionNotFound(t *testing.T) {
 	router := reconMatchRouter(reconciliation.NewMemoryStore(), stubCandidates{})
 	rec := reconDo(t, router, http.MethodGet, "/reconciliation/exceptions/missing", nil, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 }

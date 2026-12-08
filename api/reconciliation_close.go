@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -43,12 +42,10 @@ func (a Api) CloseReconciliationRun(c *gin.Context) {
 	}
 
 	var req model2.CloseRunRequest
-	if c.Request.ContentLength > 0 {
-		if err := c.ShouldBindJSON(&req); err != nil {
-			respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil,
-				withLegacyKey("errors"))
-			return
-		}
+	if err := bindOptionalJSON(c, &req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil,
+			withLegacyKey("errors"))
+		return
 	}
 
 	actor := strings.TrimSpace(req.ClosedBy)

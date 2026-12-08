@@ -214,3 +214,39 @@ func TestVerifyChain(t *testing.T) {
 		assert.Contains(t, res.Reason, "non-contiguous")
 	})
 }
+
+// TestVerifyChainRejectsATruncatedChain is the case the head comparison alone
+// missed: delete the last rows and the replay ends earlier, the head check is
+// skipped because the lengths differ, and the chain reported itself intact.
+//
+// A tamper-evident log that certifies a truncated log is worse than no log, because
+// it says so with authority.
+func TestVerifyChainRejectsATruncatedChain(t *testing.T) {
+	genesis := model.ChainGenesisHash
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rows := []model.ChainRow{
+		{TransactionID: "t1", Source: "a", Destination: "b", Amount: "10", PreciseAmount: "1000", Currency: "USD", Status: "APPLIED", Reference: "r1", CreatedAt: at},
+		{TransactionID: "t2", Source: "b", Destination: "c", Amount: "20", PreciseAmount: "2000", Currency: "USD", Status: "APPLIED", Reference: "r2", CreatedAt: at},
+	}
+	head := genesis
+	var full []model.ChainedTransaction
+	for i, r := range rows {
+		h := model.ComputeChainHash(head, r)
+		full = append(full, model.ChainedTransaction{Row: r, ChainSeq: int64(i + 1), ChainPrevHash: head, ChainHash: h})
+		head = h
+	}
+
+	// The state says two links; the table only has the first.
+	ds := new(mocks.MockDataSource)
+	ds.On("GetChainState", mock.Anything).Return(
+		&model.ChainState{ChainKey: "global", GenesisHash: genesis, HeadHash: head, LastSeq: 2}, nil)
+	ds.On("GetChainedTransactionsAfter", mock.Anything, int64(0), mock.Anything).
+		Return(full[:1], nil)
+	ds.On("GetChainedTransactionsAfter", mock.Anything, int64(1), mock.Anything).
+		Return([]model.ChainedTransaction{}, nil)
+
+	res, err := (&Tract{datasource: ds}).VerifyChain(context.Background(), nil)
+	require.NoError(t, err)
+	assert.False(t, res.Verified, "a chain missing its last link verified as intact")
+	assert.Contains(t, res.Reason, "last_seq")
+}

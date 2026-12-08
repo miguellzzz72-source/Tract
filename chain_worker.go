@@ -195,8 +195,21 @@ func (l *Tract) VerifyChain(ctx context.Context, progress func(seq int64)) (Chai
 		}
 	}
 
-	// The replayed head must match the recorded head at the recorded length.
-	if lastSeq == state.LastSeq && head != state.HeadHash {
+	// The replay must reach the recorded length before the head is compared.
+	//
+	// This check is not decoration. With only the head comparison, a chain whose
+	// last rows were deleted replayed to a shorter lastSeq, skipped the comparison,
+	// and returned Verified — reporting an intact chain for exactly the tampering
+	// the chain exists to reveal. The state row is written in the same transaction
+	// as the links, so a mismatch here is not a race: it is missing or extra rows.
+	if lastSeq != state.LastSeq {
+		return ChainVerifyResult{
+			BrokenSeq: lastSeq,
+			Reason: fmt.Sprintf("replayed last_seq %d does not match chain_state last_seq %d",
+				lastSeq, state.LastSeq),
+		}, nil
+	}
+	if head != state.HeadHash {
 		return ChainVerifyResult{BrokenSeq: lastSeq, Reason: "replayed head does not match chain_state head_hash"}, nil
 	}
 

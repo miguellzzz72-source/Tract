@@ -173,7 +173,7 @@ func TestCreateAdjustmentRuleValidates(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rec := reconDo(t, f.router, http.MethodPost, "/reconciliation/adjustment-rules", []byte(body), "application/json")
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-			assert.Equal(t, string(apierror.ErrReconRuleInvalid), reconErrorCode(t, rec))
+			assert.Equal(t, string(apierror.ErrReconRuleInvalid), reconErrorCodeOf(t, rec))
 		})
 	}
 
@@ -228,7 +228,7 @@ func TestPrepareAdjustmentNeedsARule(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, "/reconciliation/exceptions/"+f.exceptionID+"/adjustment", nil, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconRuleNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconRuleNotFound), reconErrorCodeOf(t, rec))
 	assert.Contains(t, rec.Body.String(), "create one with the accounts")
 }
 
@@ -245,7 +245,7 @@ func TestPrepareAdjustmentRefusesAmbiguousRules(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, "/reconciliation/exceptions/"+f.exceptionID+"/adjustment", nil, "")
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconRuleAmbiguous), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconRuleAmbiguous), reconErrorCodeOf(t, rec))
 	body := rec.Body.String()
 	assert.Contains(t, body, first)
 	assert.Contains(t, body, second)
@@ -265,7 +265,7 @@ func TestPrepareAdjustmentEnforcesCeiling(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, "/reconciliation/exceptions/"+f.exceptionID+"/adjustment", nil, "")
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconAdjustmentTooLarge), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconAdjustmentTooLarge), reconErrorCodeOf(t, rec))
 	assert.Contains(t, rec.Body.String(), "2.00")
 	assert.Contains(t, rec.Body.String(), "1.00")
 }
@@ -279,7 +279,7 @@ func TestPrepareAdjustmentRefusesSecondDraft(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, "/reconciliation/exceptions/"+f.exceptionID+"/adjustment", nil, "")
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconAdjustmentExists), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconAdjustmentExists), reconErrorCodeOf(t, rec))
 	assert.Contains(t, rec.Body.String(), first.AdjustmentID)
 }
 
@@ -295,7 +295,7 @@ func TestPrepareAdjustmentRefusesClosedFinding(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, "/reconciliation/exceptions/"+f.exceptionID+"/adjustment", nil, "")
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCodeOf(t, rec))
 }
 
 // TestApproveAdjustmentOverHTTP walks the authorisation gate end to end.
@@ -308,11 +308,11 @@ func TestApproveAdjustmentOverHTTP(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, path, []byte(`{}`), "application/json")
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, rec))
 
 	rec = reconDo(t, f.router, http.MethodPost, path, []byte(`{"approver":"carol"}`), "application/json")
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconNotAuthorized), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconNotAuthorized), reconErrorCodeOf(t, rec))
 
 	rec = reconDo(t, f.router, http.MethodPost, path, []byte(`{"approver":"ana"}`), "application/json")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -325,7 +325,7 @@ func TestApproveAdjustmentOverHTTP(t *testing.T) {
 	// A signature is final.
 	rec = reconDo(t, f.router, http.MethodPost, path, []byte(`{"approver":"bruno"}`), "application/json")
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconAlreadyReviewed), reconErrorCodeOf(t, rec))
 }
 
 // TestRejectAdjustmentOverHTTP covers the refusal path and the retry it enables.
@@ -338,7 +338,7 @@ func TestRejectAdjustmentOverHTTP(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodPost, path, []byte(`{"reviewer":"ana"}`), "application/json")
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrGenValidation), reconErrorCodeOf(t, rec))
 
 	rec = reconDo(t, f.router, http.MethodPost, path,
 		[]byte(`{"reviewer":"ana","reason":"wrong fee account for this acquirer"}`), "application/json")
@@ -409,7 +409,7 @@ func TestDeactivatedRuleStopsPreparation(t *testing.T) {
 
 	rec = reconDo(t, f.router, http.MethodPost, "/reconciliation/exceptions/"+f.exceptionID+"/adjustment", nil, "")
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconAdjustmentNotAllowed), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconAdjustmentNotAllowed), reconErrorCodeOf(t, rec))
 }
 
 // TestAdjustmentNotFound covers the identifiers that do not resolve.
@@ -418,11 +418,11 @@ func TestAdjustmentNotFound(t *testing.T) {
 
 	rec := reconDo(t, f.router, http.MethodGet, "/reconciliation/adjustments/adj_nope", nil, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconNotFound), reconErrorCodeOf(t, rec))
 
 	rec = reconDo(t, f.router, http.MethodGet, "/reconciliation/adjustment-rules/arule_nope", nil, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	assert.Equal(t, string(apierror.ErrReconRuleNotFound), reconErrorCode(t, rec))
+	assert.Equal(t, string(apierror.ErrReconRuleNotFound), reconErrorCodeOf(t, rec))
 
 	rec = reconDo(t, f.router, http.MethodPost, "/reconciliation/adjustments/adj_nope/approve",
 		[]byte(`{"approver":"ana"}`), "application/json")

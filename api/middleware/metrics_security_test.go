@@ -608,3 +608,37 @@ func TestRateLimitMiddleware_NilCleanupIntervalDoesNotPanic(t *testing.T) {
 		router.ServeHTTP(httptest.NewRecorder(), req)
 	})
 }
+
+// TestSecurityHeadersRelaxThePolicyOnlyForTheStudio is the fix for a blank page.
+//
+// The API answers JSON, so default-src 'none' is right for it. The Workflow Studio
+// is a single-page app served by this same router, and that policy blocks its own
+// script and stylesheet — which no unit test noticed, because a test does not run a
+// content security policy.
+func TestSecurityHeadersRelaxThePolicyOnlyForTheStudio(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(SecurityHeaders())
+	router.GET("/studio", func(c *gin.Context) { c.String(http.StatusOK, "app") })
+	router.GET("/studio/assets/app.js", func(c *gin.Context) { c.String(http.StatusOK, "js") })
+	router.GET("/ledgers", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	studio := httptest.NewRecorder()
+	router.ServeHTTP(studio, httptest.NewRequest(http.MethodGet, "/studio", nil))
+	studioPolicy := studio.Header().Get("Content-Security-Policy")
+	assert.Contains(t, studioPolicy, "script-src 'self'",
+		"the studio cannot load its own script under default-src 'none'")
+	assert.Contains(t, studioPolicy, "connect-src 'self'")
+	assert.Contains(t, studioPolicy, "frame-ancestors 'none'",
+		"relaxing the policy must not allow framing")
+
+	asset := httptest.NewRecorder()
+	router.ServeHTTP(asset, httptest.NewRequest(http.MethodGet, "/studio/assets/app.js", nil))
+	assert.Contains(t, asset.Header().Get("Content-Security-Policy"), "script-src 'self'")
+
+	api := httptest.NewRecorder()
+	router.ServeHTTP(api, httptest.NewRequest(http.MethodGet, "/ledgers", nil))
+	assert.Equal(t, "default-src 'none'; frame-ancestors 'none'",
+		api.Header().Get("Content-Security-Policy"),
+		"the API policy must stay locked down")
+}

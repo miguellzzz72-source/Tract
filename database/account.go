@@ -61,6 +61,10 @@ func (d Datasource) GetAccountByID(id string, include []string) (*model.Account,
 	if err != nil {
 		return nil, err
 	}
+	// Rollback on every path out. Without it, any error — including the ordinary
+	// "not found" — held the transaction and its connection until the one-minute
+	// context expired, and a handful of misses could exhaust the pool.
+	defer func() { _ = tx.Rollback() }()
 
 	// Prepare the query with additional includes if needed
 	var queryBuilder strings.Builder

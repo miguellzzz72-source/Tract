@@ -515,3 +515,26 @@ func TestAbacatePayStatementURLAtDefaultsToProduction(t *testing.T) {
 		t.Fatalf("url = %s", got)
 	}
 }
+
+// TestAbacatePaySignedAmountRefusesANegativeMagnitude pins the sign convention:
+// the magnitude comes from the API and the direction from balanceEffect.
+//
+// "-100" with balanceEffect "debit" used to come out as +100 — the negation applied
+// to a value that already carried a sign turned money out into money in, and the
+// reconciliation would have balanced against a ledger that says the opposite.
+func TestAbacatePaySignedAmountRefusesANegativeMagnitude(t *testing.T) {
+	for _, effect := range []string{"credit", "debit"} {
+		if _, err := abacatePaySignedAmount("-100", effect, 100); !errors.Is(err, ErrAmountSign) {
+			t.Fatalf("balanceEffect %q: err = %v, want ErrAmountSign", effect, err)
+		}
+	}
+
+	// The documented shape still works.
+	got, err := abacatePaySignedAmount("100", "debit", 100)
+	if err != nil {
+		t.Fatalf("debit: %v", err)
+	}
+	if FormatAmount(got, 100) != "-1.00" {
+		t.Fatalf("debit = %s, want -1.00", FormatAmount(got, 100))
+	}
+}

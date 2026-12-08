@@ -247,6 +247,14 @@ func abacatePaySignedAmount(raw, balanceEffect string, precision int) (*big.Int,
 	if !ok {
 		return nil, fmt.Errorf("%w: %q is not an integer number of cents", ErrNotANumber, raw)
 	}
+	// The magnitude is what the provider sends; the direction comes from
+	// balanceEffect. A negative raw would therefore be negated twice on a debit —
+	// -100 with "debit" would come out as +100, turning money out into money in.
+	// Refusing is the only safe reading: it is not clear which of the two the
+	// provider meant.
+	if cents.Sign() < 0 {
+		return nil, fmt.Errorf("%w: %q is negative, but the direction belongs in balanceEffect", ErrAmountSign, raw)
+	}
 
 	normalized, ok := NormalizeMinor(cents, abacatePayPrecision, precision)
 	if !ok {
@@ -306,7 +314,16 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 		if timeout <= 0 {
 			timeout = 30 * time.Second
 		}
-		client = &http.Client{Timeout: timeout}
+		client = &http.Client{
+			Timeout: timeout,
+			// The API answers this endpoint directly; a redirect is never part of
+			// the contract. Following one would take the request wherever the
+			// response said — including an internal address — with the operator's
+			// credential attached.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return fmt.Errorf("%w: the provider redirected the statement request", ErrProviderUnreachable)
+			},
+		}
 	}
 
 	opts := ParseOptions{
