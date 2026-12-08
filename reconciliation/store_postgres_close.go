@@ -41,7 +41,7 @@ const closeColumns = `id, run_id, source_id, currency, precision,
 	exceptions_total, exceptions_open, exceptions_high, exceptions_medium, exceptions_low,
 	adjustments_draft, adjustments_approved, adjustments_rejected,
 	open_exception_ids, approved_adjustment_ids,
-	COALESCE(note, ''), closed_by, closed_at, status`
+	COALESCE(note, ''), closed_by, COALESCE(closed_by_key, ''), closed_at, status`
 
 // CreateClose stores a signed close.
 func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
@@ -65,14 +65,14 @@ func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
 			 exceptions_total, exceptions_open, exceptions_high, exceptions_medium,
 			 exceptions_low, adjustments_draft, adjustments_approved, adjustments_rejected,
 			 open_exception_ids, approved_adjustment_ids,
-			 note, closed_by, closed_at, status)
+			 note, closed_by, closed_by_key, closed_at, status)
 		VALUES ($1,$2,$3,$4,$5,
 			$6::date,$7::date,
 			$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12::numeric,
 			$13,$14,$15,$16,
 			$17,$18,$19,$20,$21,$22,$23,$24,
 			$25::text[],$26::text[],
-			$27,$28,$29,$30)`,
+			$27,$28,$29,$30,$31)`,
 		c.ID, c.RunID, c.SourceID, c.Currency, c.Precision,
 		c.PeriodStart.UTC().Format("2006-01-02"), c.PeriodEnd.UTC().Format("2006-01-02"),
 		amountString(c.StatementTotal), amountString(c.LedgerTotal),
@@ -83,7 +83,7 @@ func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
 		c.ExceptionsLow, c.AdjustmentsDraft, c.AdjustmentsApproved,
 		c.AdjustmentsRejected,
 		pqStringArray(c.OpenExceptionIDs), pqStringArray(c.ApprovedAdjustmentIDs),
-		c.Note, c.ClosedBy, c.ClosedAt, c.Status)
+		c.Note, c.ClosedBy, c.ClosedByKey, c.ClosedAt, c.Status)
 	if err != nil {
 		if isUniqueViolationOn(err, closeRunIndex) {
 			return fmt.Errorf("%w: %s", ErrAlreadyClosed, c.RunID)
@@ -157,7 +157,7 @@ func scanClose(row scanner) (*Close, error) {
 		&c.ExceptionsTotal, &c.ExceptionsOpen, &c.ExceptionsHigh, &c.ExceptionsMedium,
 		&c.ExceptionsLow, &c.AdjustmentsDraft, &c.AdjustmentsApproved,
 		&c.AdjustmentsRejected, &openIDs, &approvedIDs,
-		&c.Note, &c.ClosedBy, &c.ClosedAt, &c.Status)
+		&c.Note, &c.ClosedBy, &c.ClosedByKey, &c.ClosedAt, &c.Status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoClose
 	}

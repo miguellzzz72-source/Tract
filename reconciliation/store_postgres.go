@@ -894,7 +894,8 @@ func (s *PostgresStore) Exceptions(ctx context.Context, runID, status, kind stri
 		SELECT id, run_id, source_id, kind, severity, COALESCE(record_id, ''),
 		       COALESCE(external_id, ''), internal_ids, amount_minor, currency,
 		       precision, occurred_at, explanation, suggestion, status,
-		       COALESCE(resolution, ''), COALESCE(resolved_by, ''), resolved_at,
+		       COALESCE(resolution, ''), COALESCE(resolved_by, ''),
+		       COALESCE(resolved_by_key, ''), resolved_at,
 		       created_at
 		FROM tract.reconciliation_exceptions
 		WHERE run_id = $1
@@ -925,7 +926,8 @@ func (s *PostgresStore) Exception(ctx context.Context, id string) (*Exception, e
 		SELECT id, run_id, source_id, kind, severity, COALESCE(record_id, ''),
 		       COALESCE(external_id, ''), internal_ids, amount_minor, currency,
 		       precision, occurred_at, explanation, suggestion, status,
-		       COALESCE(resolution, ''), COALESCE(resolved_by, ''), resolved_at,
+		       COALESCE(resolution, ''), COALESCE(resolved_by, ''),
+		       COALESCE(resolved_by_key, ''), resolved_at,
 		       created_at
 		FROM tract.reconciliation_exceptions
 		WHERE id = $1`, id)
@@ -933,7 +935,7 @@ func (s *PostgresStore) Exception(ctx context.Context, id string) (*Exception, e
 }
 
 // ResolveException records a decision, refusing to overwrite an earlier one.
-func (s *PostgresStore) ResolveException(ctx context.Context, id, status, resolution, actor string, at time.Time) (*Exception, error) {
+func (s *PostgresStore) ResolveException(ctx context.Context, id, status, resolution string, actor Actor, at time.Time) (*Exception, error) {
 	if status != ExcResolved && status != ExcIgnored {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidDecision, status)
 	}
@@ -943,9 +945,11 @@ func (s *PostgresStore) ResolveException(ctx context.Context, id, status, resolu
 
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_exceptions
-		SET status = $2, resolution = $3, resolved_by = $4, resolved_at = $5
+		SET status = $2, resolution = $3, resolved_by = $4, resolved_by_key = $5,
+		    resolved_at = $6
 		WHERE id = $1 AND status = 'open'`,
-		id, status, resolution, actor, at)
+		id, status, resolution, strings.TrimSpace(actor.Name),
+		strings.TrimSpace(actor.Key), at)
 	if err != nil {
 		return nil, fmt.Errorf("resolve exception: %w", err)
 	}
@@ -999,7 +1003,7 @@ func scanException(row scanner) (*Exception, error) {
 	err := row.Scan(&e.ID, &e.RunID, &e.SourceID, &e.Kind, &e.Severity, &e.RecordID,
 		&e.ExternalID, &internals, &minor, &e.Currency, &e.Precision, &e.OccurredAt,
 		&e.Explanation, &e.Suggestion, &e.Status, &e.Resolution, &e.ResolvedBy,
-		&resolvedAt, &e.CreatedAt)
+		&e.ResolvedByKey, &resolvedAt, &e.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoException
 	}
