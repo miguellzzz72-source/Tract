@@ -154,7 +154,7 @@ func candidateExternalID(rec *Record) string {
 		return id
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s|%s|%s",
+	_, _ = fmt.Fprintf(h, "%s|%s|%s|%s",
 		rec.OccurredAt.UTC().Format(time.RFC3339Nano),
 		rec.Amount.String(),
 		rec.Currency,
@@ -166,7 +166,7 @@ func candidateExternalID(rec *Record) string {
 // candidateID is the row's own key, namespaced by import label.
 func candidateID(rec *Record, label string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s", strings.TrimSpace(label), candidateExternalID(rec))
+	_, _ = fmt.Fprintf(h, "%s|%s", strings.TrimSpace(label), candidateExternalID(rec))
 	return "cand_" + hex.EncodeToString(h.Sum(nil))[:32]
 }
 
@@ -280,6 +280,8 @@ func (s *Service) PushLedgerEntries(ctx context.Context, entries []LedgerEntryIn
 // hashCandidateID builds the row key from the import label and the external id.
 func hashCandidateID(label, externalID string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%s", strings.TrimSpace(label), externalID)
+	// Hash.Write never returns an error; the assignment says so at the call site
+	// instead of disabling the check for the project.
+	_, _ = fmt.Fprintf(h, "%s|%s", strings.TrimSpace(label), externalID)
 	return hex.EncodeToString(h.Sum(nil))[:32]
 }
