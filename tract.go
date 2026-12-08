@@ -19,6 +19,7 @@ package tract
 
 import (
 	"embed"
+	"errors"
 	"net/http"
 	"time"
 
@@ -34,8 +35,8 @@ import (
 	"github.com/tractfinance/tract/internal/search"
 	"github.com/tractfinance/tract/internal/tokenization"
 
-	"github.com/tractfinance/tract/model"
 	"github.com/redis/go-redis/v9"
+	"github.com/tractfinance/tract/model"
 )
 
 // Tract represents the main struct for the Tract application.
@@ -76,6 +77,10 @@ func initializeRedisClients(config *config.Configuration) (redis.UniversalClient
 
 	connOpt, err := redis_db.NewConnOpt(config.Redis.Dns, config.Redis.SkipTLSVerify, pool)
 	if err != nil {
+		// The client above is already connected. Returning here without closing it
+		// leaked a pool of connections for a process that is about to exit with an
+		// error anyway — but the exit path is exactly where leaks are invisible.
+		_ = redisClient.Client().Close()
 		return nil, nil, err
 	}
 	asynqClient := asynq.NewClient(connOpt)
@@ -166,11 +171,25 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 }
 
 // Close properly closes all connections and resources used by the Tract instance.
+// Close releases every connection the instance opened.
+//
+// It used to close only the Asynq client, leaving the Redis client and the queue
+// inspector open — three of the four handles, and the ones that hold the most
+// connections. In a long-lived process this is invisible; in a test that builds an
+// instance per case it is a file-descriptor leak that surfaces as a timeout
+// somewhere unrelated.
 func (b *Tract) Close() error {
+	var errs []error
 	if b.asynqClient != nil {
-		return b.asynqClient.Close()
+		errs = append(errs, b.asynqClient.Close())
 	}
-	return nil
+	if b.queue != nil && b.queue.Inspector != nil {
+		errs = append(errs, b.queue.Inspector.Close())
+	}
+	if b.redis != nil {
+		errs = append(errs, b.redis.Close())
+	}
+	return errors.Join(errs...)
 }
 
 // Config returns the cached configuration for the Tract instance.
