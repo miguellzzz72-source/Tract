@@ -116,6 +116,10 @@ const (
 	ErrReconSourcePrecisionLocked  ErrorCode = "RECON_SOURCE_PRECISION_LOCKED"
 	// A provider connector refused the credential, or could not be reached.
 	ErrReconProviderRejected    ErrorCode = "RECON_PROVIDER_REJECTED"
+	// Webhook receiver outcomes. The status code decides whether the provider
+	// retries, so these are chosen for the retry policy, not for aesthetics.
+	ErrReconWebhookUnauthorized ErrorCode = "RECON_WEBHOOK_UNAUTHORIZED"
+	ErrReconWebhookUnavailable  ErrorCode = "RECON_WEBHOOK_UNAVAILABLE"
 	ErrReconProviderUnreachable ErrorCode = "RECON_PROVIDER_UNREACHABLE"
 	ErrReconPrecisionMismatch      ErrorCode = "RECON_PRECISION_MISMATCH"
 	ErrReconInvalidDecision        ErrorCode = "RECON_INVALID_DECISION"
@@ -251,6 +255,14 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconSourceKindMismatch:     http.StatusBadRequest,
 	ErrReconSourcePrecisionLocked:  http.StatusConflict,
 	ErrReconProviderRejected:       http.StatusUnprocessableEntity,
+	// 401 and not 403: the provider retries nothing on 4xx, which is what a wrong
+	// secret deserves — but the code tells the operator it is a credential, not a
+	// malformed request.
+	ErrReconWebhookUnauthorized: http.StatusUnauthorized,
+	// 503 so a deployment with no secret configured asks for a retry: once the
+	// secret is set, the same delivery succeeds. Answering 4xx here would drop a
+	// real payment permanently.
+	ErrReconWebhookUnavailable: http.StatusServiceUnavailable,
 	ErrReconProviderUnreachable:    http.StatusBadGateway,
 	ErrReconPrecisionMismatch:      http.StatusUnprocessableEntity,
 	ErrReconInvalidDecision:        http.StatusBadRequest,

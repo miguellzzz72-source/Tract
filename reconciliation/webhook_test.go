@@ -1,0 +1,212 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package reconciliation
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+// webhookBody is a delivery envelope as the provider documents it.
+func webhookBody(id, event string) []byte {
+	return []byte(`{"id":"` + id + `","event":"` + event + `","apiVersion":2,
+		"devMode":false,"data":{"checkout":{"id":"bill_1"},"amount":10000}}`)
+}
+
+// TestVerifyWebhookSecretAcceptsHeaderAndQuery covers both places the provider
+// sends the secret. Refusing a delivery because it arrived in the query instead of
+// the header would be a lost event that nobody sees.
+func TestVerifyWebhookSecretAcceptsHeaderAndQuery(t *testing.T) {
+	const secret = "f72179170ec5a0c845c0fcd18457e241006d09363b2d2a7d296d7bffbcd027c4"
+
+	if err := VerifyWebhookSecret(secret, secret, ""); err != nil {
+		t.Fatalf("header: %v", err)
+	}
+	if err := VerifyWebhookSecret(secret, "", secret); err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	if err := VerifyWebhookSecret(secret, "  "+secret+"  ", ""); err != nil {
+		t.Fatalf("surrounding whitespace must not fail the comparison: %v", err)
+	}
+}
+
+// TestVerifyWebhookSecretRejectsMismatch covers the obvious case, and the one that
+// matters: a prefix of the real secret must not pass.
+func TestVerifyWebhookSecretRejectsMismatch(t *testing.T) {
+	const secret = "f72179170ec5a0c845c0fcd18457e241006d09363b2d2a7d296d7bffbcd027c4"
+
+	for name, presented := range map[string]string{
+		"errado":    "outro-valor-qualquer",
+		"prefixo":   secret[:32],
+		"sufixo":    secret[16:],
+		"vazio":     "",
+		"maiusculo": strings.ToUpper(secret),
+	} {
+		if err := VerifyWebhookSecret(secret, presented, ""); !errors.Is(err, ErrWebhookUnauthorized) {
+			t.Fatalf("%s: err = %v, want ErrWebhookUnauthorized", name, err)
+		}
+	}
+}
+
+// TestVerifyWebhookSecretFailsClosedWithoutConfiguration is the property that keeps
+// an unconfigured deployment from being a public reconciliation trigger.
+func TestVerifyWebhookSecretFailsClosedWithoutConfiguration(t *testing.T) {
+	for _, configured := range []string{"", "   "} {
+		if err := VerifyWebhookSecret(configured, "qualquer", ""); !errors.Is(err, ErrWebhookNotConfigured) {
+			t.Fatalf("configured %q: err = %v, want ErrWebhookNotConfigured", configured, err)
+		}
+	}
+}
+
+// TestParseWebhookEventRequiresIdentity is what makes deduplication possible: an
+// event with no id cannot be told apart from a retry of itself.
+func TestParseWebhookEventRequiresIdentity(t *testing.T) {
+	ev, err := ParseWebhookEvent(webhookBody("log_1", "checkout.completed"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if ev.ID != "log_1" || ev.Event != "checkout.completed" || ev.APIVersion != 2 {
+		t.Fatalf("envelope = %+v", ev)
+	}
+	if string(ev.Data) == "" {
+		t.Fatalf("data was dropped")
+	}
+
+	for name, body := range map[string]string{
+		"sem id":      `{"event":"checkout.completed","data":{}}`,
+		"id vazio":    `{"id":"  ","event":"checkout.completed","data":{}}`,
+		"sem evento":  `{"id":"log_1","data":{}}`,
+		"corpo vazio": ``,
+		"nao e json":  `not json`,
+	} {
+		if _, err := ParseWebhookEvent([]byte(body)); !errors.Is(err, ErrInvalidWebhook) {
+			t.Fatalf("%s: err = %v, want ErrInvalidWebhook", name, err)
+		}
+	}
+}
+
+// TestParseWebhookEventIgnoresUnknownFields is the provider's own instruction: do
+// not validate the whole payload with a rigid schema, because fields get added.
+func TestParseWebhookEventIgnoresUnknownFields(t *testing.T) {
+	body := `{"id":"log_2","event":"checkout.completed","apiVersion":2,
+		"campoNovo":"qualquer coisa","data":{"mais":{"fundo":true}}}`
+	if _, err := ParseWebhookEvent([]byte(body)); err != nil {
+		t.Fatalf("a new provider field broke the receiver: %v", err)
+	}
+}
+
+// TestHandleWebhookTriggersOncePerEvent is the core behaviour: the first delivery
+// asks for a pull, and the retries do not.
+func TestHandleWebhookTriggersOncePerEvent(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+	src := abacatePaySource()
+	if err := store.SaveSource(ctx, src); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+	const secret = "segredo-de-teste"
+
+	first, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), secret, "", secret)
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if first.Duplicate || !first.TriggerPull {
+		t.Fatalf("first = %+v, want a new event that triggers a pull", first)
+	}
+
+	// The same id again: a retry.
+	second, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), secret, "", secret)
+	if err != nil {
+		t.Fatalf("retry must not be an error: %v", err)
+	}
+	if !second.Duplicate || second.TriggerPull {
+		t.Fatalf("retry = %+v, want a duplicate that triggers nothing", second)
+	}
+
+	// A different event with a different id is new again.
+	third, err := svc.HandleWebhook(ctx, src, webhookBody("log_2", "checkout.completed"), secret, "", secret)
+	if err != nil {
+		t.Fatalf("third: %v", err)
+	}
+	if !third.TriggerPull {
+		t.Fatalf("a new id must trigger a pull")
+	}
+}
+
+// TestHandleWebhookDoesNotRecordARejectedDelivery keeps a stranger's traffic out of
+// the table: otherwise an attacker could pre-register event ids and make the real
+// deliveries look like duplicates.
+func TestHandleWebhookDoesNotRecordARejectedDelivery(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+	src := abacatePaySource()
+	if err := store.SaveSource(ctx, src); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+	const secret = "segredo-de-teste"
+
+	_, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), "errado", "", secret)
+	if !errors.Is(err, ErrWebhookUnauthorized) {
+		t.Fatalf("err = %v, want ErrWebhookUnauthorized", err)
+	}
+
+	// The legitimate delivery of the same id must still be treated as new.
+	ok, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), secret, "", secret)
+	if err != nil {
+		t.Fatalf("legitimate: %v", err)
+	}
+	if ok.Duplicate {
+		t.Fatalf("a rejected delivery consumed the event id")
+	}
+}
+
+// TestHandleWebhookRefusesASourceThatCannotBePulled keeps a webhook on an upload
+// source from looking like it worked.
+func TestHandleWebhookRefusesASourceThatCannotBePulled(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+	src := &Source{
+		ID: "src_upload", Name: "Upload", Kind: KindFile,
+		Currency: "BRL", Precision: 100, Active: true,
+	}
+	if err := store.SaveSource(ctx, src); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	svc := &Service{Store: store, Now: func() time.Time { return day0 }}
+	_, err := svc.HandleWebhook(ctx, src, webhookBody("log_1", "checkout.completed"), "s", "", "s")
+	if !errors.Is(err, ErrInvalidSource) {
+		t.Fatalf("err = %v, want ErrInvalidSource", err)
+	}
+}
+
+// TestRecordWebhookEventRejectsAnEmptyID keeps the store from accepting a row that
+// can never be deduplicated.
+func TestRecordWebhookEventRejectsAnEmptyID(t *testing.T) {
+	store := NewMemoryStore()
+	_, err := store.RecordWebhookEvent(context.Background(), "  ", "src", "evt", day0)
+	if !errors.Is(err, ErrInvalidWebhook) {
+		t.Fatalf("err = %v, want ErrInvalidWebhook", err)
+	}
+}

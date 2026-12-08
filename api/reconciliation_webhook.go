@@ -1,0 +1,176 @@
+/*
+Copyright 2024 Tract Finance Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+package api
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
+	model2 "github.com/tractfinance/tract/api/model"
+	"github.com/tractfinance/tract/config"
+	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/tractfinance/tract/reconciliation"
+)
+
+// webhookBodyLimit bounds one delivery. A statement event is a few kilobytes; a
+// megabyte is generous and still keeps an anonymous POST from being a way to make
+// the process allocate.
+const webhookBodyLimit = 1 << 20
+
+// webhookPullTimeout bounds the pull triggered by a delivery.
+//
+// The provider allows 30 seconds for the answer and we answer before pulling, so
+// this bound is not about their timeout — it is about not leaving a goroutine
+// stuck forever on a provider that stopped responding.
+const webhookPullTimeout = 2 * time.Minute
+
+func (a Api) registerReconciliationWebhookRoutes(router *gin.Engine) {
+	router.POST("/reconciliation/webhooks/abacatepay/:source_id", a.ReceiveAbacatePayWebhook)
+}
+
+// ReceiveAbacatePayWebhook accepts one delivery and triggers a pull.
+//
+// It answers before pulling, deliberately. The provider gives 30 seconds and stops
+// retrying after a 4xx; processing the statement inline would risk a timeout on a
+// slow provider, and a timeout would be retried six more times over eighteen hours
+// for an event we already recorded.
+//
+// The answer is 202 for a new event and 202 for a duplicate. A duplicate must also
+// be a success: the provider retries on failure, and answering "error" to something
+// already handled means it retries forever.
+func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
+	if !a.requireReconStore(c) {
+		return
+	}
+
+	sourceID, ok := c.Params.Get("source_id")
+	if !ok || strings.TrimSpace(sourceID) == "" {
+		respondCode(c, apierror.ErrGenMissingParameter, "source_id is required", nil)
+		return
+	}
+
+	body, err := io.ReadAll(io.LimitReader(c.Request.Body, webhookBodyLimit))
+	if err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, "could not read the event body", nil)
+		return
+	}
+
+	ctx := c.Request.Context()
+	src, err := a.recon.Source(ctx, sourceID)
+	if err != nil {
+		// A webhook pointing at a source that no longer exists must answer 4xx:
+		// a 5xx would have the provider retry for eighteen hours against a URL
+		// that will never work, and then disable the webhook.
+		a.respondReconError(c, err)
+		return
+	}
+
+	outcome, err := a.reconService().HandleWebhook(ctx, src, body,
+		c.GetHeader("X-Webhook-Secret"), c.Query("webhookSecret"), a.webhookSecret())
+	if err != nil {
+		a.respondWebhookError(c, err)
+		return
+	}
+
+	if outcome.TriggerPull {
+		a.triggerReconciliationPull(src)
+	}
+
+	c.JSON(http.StatusAccepted, model2.NewWebhookOutcomeResponse(outcome))
+}
+
+// webhookSecret resolves the shared secret from the deployment configuration.
+func (a Api) webhookSecret() string {
+	if a.reconWebhookSecret != nil {
+		return a.reconWebhookSecret()
+	}
+	conf, err := config.Fetch()
+	if err != nil || conf == nil {
+		return ""
+	}
+	return conf.Reconciliation.WebhookSecret
+}
+
+// respondWebhookError maps a receiver failure to the status the provider acts on.
+//
+// The choice matters more than usual here, because the provider's retry policy is
+// keyed on the status: 5xx retries, 4xx does not. Getting it backwards either
+// retries a stranger's request six more times or drops a real event.
+func (a Api) respondWebhookError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, reconciliation.ErrWebhookNotConfigured):
+		// Our problem, not theirs. A 5xx asks for a retry, which is right: once
+		// the secret is configured the same delivery succeeds.
+		logrus.Warn("reconciliation webhook received but no secret is configured; refusing")
+		respondCode(c, apierror.ErrReconWebhookUnavailable,
+			"webhook secret is not configured on this deployment", nil)
+	case errors.Is(err, reconciliation.ErrWebhookUnauthorized):
+		// Somebody else's traffic, or a rotated secret. Retrying will not help.
+		respondCode(c, apierror.ErrReconWebhookUnauthorized,
+			"webhook secret does not match", nil)
+	case errors.Is(err, reconciliation.ErrInvalidWebhook):
+		respondCode(c, apierror.ErrGenMalformedRequest, err.Error(), nil)
+	default:
+		a.respondReconError(c, err)
+	}
+}
+
+// triggerReconciliationPull starts the pull the event asked for.
+//
+// It runs detached from the request: the response is already on its way, and a
+// cancelled request context would abort the pull halfway through. The work is safe
+// to lose — the event is recorded and the daily schedule covers anything missed —
+// which is what makes "fire and forget" acceptable here and not in the ingest
+// path.
+func (a Api) triggerReconciliationPull(src *reconciliation.Source) {
+	if src == nil {
+		return
+	}
+	if a.reconWebhookPull != nil {
+		a.reconWebhookPull(src)
+		return
+	}
+
+	run := func(ctx context.Context) {
+		svc := a.reconService()
+		if _, err := svc.IngestHTTP(ctx, src); err != nil {
+			logrus.WithError(err).WithField("source_id", src.ID).
+				Warn("reconciliation: pull triggered by webhook failed")
+			return
+		}
+		if a.reconLedger == nil {
+			return
+		}
+		if _, err := svc.MatchRun(ctx, src, "", reconciliation.RunConfig{}, a.reconLedger); err != nil {
+			logrus.WithError(err).WithField("source_id", src.ID).
+				Warn("reconciliation: match triggered by webhook failed")
+		}
+	}
+
+	go func() {
+		// WithoutCancel: the handler's context is cancelled the moment the
+		// response is written, which would kill the pull on its first query.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), webhookPullTimeout)
+		defer cancel()
+		run(ctx)
+	}()
+}

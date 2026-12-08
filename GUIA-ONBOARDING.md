@@ -188,6 +188,25 @@ environment:
 
 São cinco campos, não seis: o agendador rejeita um sexto com `expected exactly 5 fields`, e a recusa acontece na subida — o worker não inicia com um cron inválido.
 
+**Tempo real (opcional)** — para não esperar o cron, cadastre um webhook na AbacatePay apontando para:
+
+```
+https://seu-dominio/reconciliation/webhooks/abacatepay/<SOURCE_ID>?webhookSecret=<SEGREDO>
+```
+
+Marque os eventos `checkout.completed`, `checkout.refunded` e `transparent.completed`. E configure o mesmo segredo no Tract:
+
+```json
+// tract.json
+"reconciliation": { "webhook_secret": "o-mesmo-segredo-do-webhook" }
+```
+
+O evento **não grava o registro**: ele dispara um pull. É de propósito — o mesmo pagamento chegaria duas vezes, uma pelo pull com a identidade do extrato (`tran_x#0`) e outra pelo evento com a identidade da entrega, e a conciliação ficaria errada na direção que ninguém confere.
+
+A URL precisa ser **HTTPS e pública** — a AbacatePay recusa `http://`, `localhost` e IPs privados na criação. Para testar na sua máquina, use `abacatepay listen` ou um túnel.
+
+Sem segredo configurado o receptor **recusa tudo** (`503`). Isso é proposital: um endpoint que aceita qualquer coisa quando não está configurado é um gatilho público de conciliação.
+
 **Notificação** — o Tract usa os mesmos canais das notificações de sistema, então não há nada de novo para configurar se você já tem um:
 
 ```json
@@ -283,6 +302,6 @@ reconciliation pull: 1 source(s): 1 pulled, 12 record(s) stored, 0 already known
 
 Pronto e verificado contra a API real da AbacatePay: conectar, importar com paginação, casar contra o ledger, listar divergências com explicação, resolver com assinatura, fechar o período, agendar e notificar.
 
-Não está pronto: adaptadores para outros provedores (o segundo custa cerca de um dia, porque o contrato já existe), e o webhook `checkout.completed` da AbacatePay — hoje a latência é a do cron, não a do evento.
+Não está pronto: adaptadores para outros provedores (o segundo custa cerca de um dia, porque o contrato já existe) e a verificação de `X-Webhook-Signature`. A assinatura é calculada com uma chave da AbacatePay e o algoritmo não estava disponível quando isto foi escrito; verificar errado é pior que não verificar — uma versão aceita qualquer POST, a outra recusa pagamento real. Até lá, o segredo compartilhado sobre HTTPS é a autenticação.
 
 Se algo neste guia não funcionar como descrito, o problema é do guia e vale abrir uma issue.
