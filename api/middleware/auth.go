@@ -149,6 +149,14 @@ func injectAPIKeyToMetadata(c *gin.Context, apiKeyID string) error {
 		return nil
 	}
 
+	// Only JSON carries a metadata object. Reading a multipart upload into memory
+	// to fail json.Unmarshal on it logged an error for every file upload and, on a
+	// large one, allocated the whole body for nothing.
+	if ct := c.GetHeader("Content-Type"); ct != "" &&
+		!strings.Contains(strings.ToLower(ct), "application/json") {
+		return nil
+	}
+
 	// Read the request body
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {

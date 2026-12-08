@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tractfinance/tract/config"
@@ -27,8 +28,31 @@ import (
 	"github.com/tractfinance/tract/reconciliation"
 )
 
+// ledgerPushRequest is the body of a real-time push.
+//
+// Entries is an array so a client can send one or a thousand with the same shape.
+// Pushing one at a time — the way an ERP does it as invoices are booked — is an
+// array of one, and a batch is the same request with more in it.
+type ledgerPushRequest struct {
+	Currency  string            `json:"currency"`
+	Precision int               `json:"precision"`
+	Label     string            `json:"label"`
+	Entries   []ledgerPushEntry `json:"entries"`
+}
+
+// ledgerPushEntry is one entry, in the canonical vocabulary.
+type ledgerPushEntry struct {
+	ExternalID  string `json:"external_id"`
+	Amount      string `json:"amount"`
+	Currency    string `json:"currency"`
+	OccurredAt  string `json:"occurred_at"`
+	Reference   string `json:"reference"`
+	Description string `json:"description"`
+}
+
 func (a Api) registerReconciliationLedgerRoutes(router *gin.Engine) {
 	router.POST("/reconciliation/ledger/import", a.ImportReconciliationLedger)
+	router.POST("/reconciliation/ledger/entries", a.PushReconciliationLedgerEntries)
 }
 
 // ImportReconciliationLedger loads the client's ledger entries from a file.
@@ -96,6 +120,72 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 	}
 
 	result, err := a.reconService().ImportLedgerEntries(c.Request.Context(), file, format, opts)
+	if err != nil {
+		a.respondReconError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, result)
+}
+
+// PushReconciliationLedgerEntries accepts ledger entries as they happen.
+//
+// The file import exists for a monthly close; this exists for the ERP that knows an
+// invoice was booked the moment it was booked. Same table, same matcher, same
+// idempotency — only the transport differs.
+func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
+	if !a.requireReconStore(c) {
+		return
+	}
+
+	var req ledgerPushRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, "invalid body: "+err.Error(), nil)
+		return
+	}
+
+	currency := strings.ToUpper(strings.TrimSpace(req.Currency))
+	if currency == "" {
+		respondCode(c, apierror.ErrGenValidation,
+			"currency is required: the ledger has to be imported in the same unit as the statement", nil)
+		return
+	}
+	if req.Precision <= 0 {
+		respondCode(c, apierror.ErrGenValidation,
+			"precision is required and must be positive, e.g. 100 for cents", nil)
+		return
+	}
+	if len(req.Entries) == 0 {
+		respondCode(c, apierror.ErrGenValidation, "entries is required", nil)
+		return
+	}
+
+	entries := make([]reconciliation.LedgerEntryInput, 0, len(req.Entries))
+	for i, e := range req.Entries {
+		occurredAt, perr := time.Parse(time.RFC3339, strings.TrimSpace(e.OccurredAt))
+		if perr != nil {
+			// Rejected as a whole rather than partially: a client that sent a bad
+			// date has a bug, and importing the rest would hide it behind a count
+			// that looks almost right.
+			respondCode(c, apierror.ErrGenValidation,
+				"entry "+strconv.Itoa(i)+": occurred_at must be RFC3339, e.g. 2026-01-05T12:00:00Z", nil)
+			return
+		}
+		entries = append(entries, reconciliation.LedgerEntryInput{
+			ExternalID:  e.ExternalID,
+			Amount:      e.Amount,
+			Currency:    e.Currency,
+			OccurredAt:  occurredAt,
+			Reference:   e.Reference,
+			Description: e.Description,
+		})
+	}
+
+	result, err := a.reconService().PushLedgerEntries(c.Request.Context(), entries,
+		reconciliation.ImportOptions{
+			Currency:  currency,
+			Precision: req.Precision,
+			Label:     strings.TrimSpace(req.Label),
+		})
 	if err != nil {
 		a.respondReconError(c, err)
 		return

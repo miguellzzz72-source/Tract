@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -8,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/tractfinance/tract/config"
 	"github.com/tractfinance/tract/internal/apierror"
 	"github.com/tractfinance/tract/internal/filter"
 	"github.com/tractfinance/tract/internal/metrics"
 	"github.com/tractfinance/tract/internal/notification"
 	"github.com/tractfinance/tract/model"
-	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -236,10 +234,12 @@ func (l *Tract) getOrCreateBalanceByIndicator(ctx context.Context, indicator, cu
 // - ctx context.Context: The context for the operation.
 // - balance *model.Balance: A pointer to the newly created Balance model.
 func (l *Tract) postBalanceActions(ctx context.Context, balance *model.Balance) {
-	_, span := balanceTracer.Start(ctx, "PostBalanceActions")
-	defer span.End()
-
 	go func() {
+		// Same reason as postTransactionActions: a span ended by the caller's return
+		// cannot record what the goroutine did.
+		_, span := balanceTracer.Start(ctx, "PostBalanceActions")
+		defer span.End()
+
 		err := l.queue.queueIndexData(balance.BalanceID, "balances", balance)
 		if err != nil {
 			span.RecordError(err)

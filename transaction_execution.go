@@ -25,6 +25,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+	"github.com/sirupsen/logrus"
 	tracthooks "github.com/tractfinance/tract/internal/hooks"
 	"github.com/tractfinance/tract/internal/hotpairs"
 	redlock "github.com/tractfinance/tract/internal/lock"
@@ -32,8 +34,6 @@ import (
 	"github.com/tractfinance/tract/internal/notification"
 	"github.com/tractfinance/tract/internal/search"
 	"github.com/tractfinance/tract/model"
-	"github.com/lib/pq"
-	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -223,9 +223,14 @@ func (l *Tract) updateTransactionDetails(ctx context.Context, transaction *model
 // - sourceBalance *model.Balance: The source balance (can be nil for rejected transactions).
 // - destinationBalance *model.Balance: The destination balance (can be nil for rejected transactions).
 func (l *Tract) postTransactionActions(ctx context.Context, transaction *model.Transaction, sourceBalance, destinationBalance *model.Balance) {
-	_, span := tracer.Start(ctx, "Post Transaction Actions")
-	defer span.End()
 	go func() {
+		// The span is created here, not in the caller. Ending it on the caller's
+		// return measured the handoff instead of the work, and every error and event
+		// recorded afterwards went to a span that had already been exported — so the
+		// trace showed a fast, clean operation that had actually failed.
+		_, span := tracer.Start(ctx, "Post Transaction Actions")
+		defer span.End()
+
 		// Create an index batch to ensure balances are indexed before the transaction
 		batch := search.NewIndexBatch(transaction.TransactionID)
 

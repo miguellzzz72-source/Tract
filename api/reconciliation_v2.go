@@ -492,7 +492,9 @@ func (a Api) GetReconciliationIngests(c *gin.Context) {
 		return
 	}
 
-	status := c.Query("status")
+	// Normalised like the exception filters. Without it, "Completed" or
+	// "completed " was a validation error instead of a filter.
+	status := strings.ToLower(strings.TrimSpace(c.Query("status")))
 	if status != "" && status != reconciliation.IngestPending &&
 		status != reconciliation.IngestRunning && status != reconciliation.IngestCompleted &&
 		status != reconciliation.IngestFailed {

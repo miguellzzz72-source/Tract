@@ -520,6 +520,16 @@ Two choices worth naming. The attribute is the source **id**, not its name: a na
 
 The domain does not emit these. It returns a report with a per-source breakdown, and the edges turn that into counters. A reconciliation package that imported a metrics library would be a package that cannot be tested without one.
 
+### The ledger side, by file or by push
+
+`POST /reconciliation/ledger/import` takes a CSV or JSON file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
+
+The push is stricter about identity: `external_id` is **required**, while the file import derives one when the file has none. A monthly file is a closed set that gets re-sent whole; a push is an unbounded stream where a repeated entry is indistinguishable from a new one without an identity. Deriving one would silently merge two identical charges booked on the same day — the client would see one entry where it sent two.
+
+Amounts in a push are **signed decimals**, because a ledger entry carries its direction in its sign. A statement line is the opposite: the direction is a separate column and the amount is a magnitude. Getting that backwards is how money out becomes money in.
+
+A bad row is rejected with its reason and the rest of the batch is stored, so one malformed entry cannot hide a hundred good ones. A bad `occurred_at` rejects the whole request instead: that is a client bug, and importing the rest would hide it behind a count that looks almost right.
+
 ### A source's credential is never returned
 
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.

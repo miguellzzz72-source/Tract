@@ -315,6 +315,7 @@ func loadConfigFromFile(file string) error {
 		if err != nil {
 			return err
 		}
+		defer func() { _ = f.Close() }()
 		err = json.NewDecoder(f).Decode(&cnf)
 		if err != nil {
 			return err

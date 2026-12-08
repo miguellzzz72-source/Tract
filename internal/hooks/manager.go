@@ -347,13 +347,16 @@ func (m *redisHookManager) queueHook(ctx context.Context, hook *Hook, payload Ho
 		return fmt.Errorf("failed to marshal hook task payload: %w", err)
 	}
 
+	// No caching assignment here. m.config was written from every goroutine that
+	// enqueued a hook while client.go read it, which is a data race the detector
+	// would catch and the scheduler would not. Fetch is an atomic.Value load: the
+	// cache bought nothing worth a race.
 	conf := m.config
 	if conf == nil {
 		conf, err = config.Fetch()
 		if err != nil {
 			return fmt.Errorf("failed to fetch config: %w", err)
 		}
-		m.config = conf
 	}
 
 	// Use webhook queue from config

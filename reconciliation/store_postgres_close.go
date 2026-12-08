@@ -123,7 +123,13 @@ func (s *PostgresStore) Closes(ctx context.Context, sourceID string, limit, offs
 	}
 	defer func() { _ = rows.Close() }()
 
-	out := make([]*Close, 0, limit)
+	// make with a negative capacity panics. limit is a caller's parameter, so it is
+	// a caller's mistake to survive, not to crash on.
+	capHint := limit
+	if capHint < 0 {
+		capHint = 0
+	}
+	out := make([]*Close, 0, capHint)
 	for rows.Next() {
 		c, err := scanClose(rows)
 		if err != nil {
