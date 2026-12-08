@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -9,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 )
 
 const testRedisAddr = "localhost:6379"

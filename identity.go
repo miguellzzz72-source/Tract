@@ -24,11 +24,11 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract/internal/filter"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	"github.com/miguellzzz72-source/tract/internal/tokenization"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/sirupsen/logrus"
 )
 
 // postIdentityActions performs actions after an identity has been created.

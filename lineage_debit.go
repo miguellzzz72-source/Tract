@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -7,9 +5,9 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/sirupsen/logrus"
 	redlock "github.com/miguellzzz72-source/tract/internal/lock"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

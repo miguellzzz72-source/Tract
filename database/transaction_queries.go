@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -8,10 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/miguellzzz72-source/tract/internal/apierror"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/lib/pq"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

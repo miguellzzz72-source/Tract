@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/internal/filter"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/internal/filter"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 const defaultRealTestDSN = "postgres://postgres:@localhost:5432/tract?sslmode=disable"

@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	dbmocks "github.com/miguellzzz72-source/tract/database/mocks"
-	"github.com/miguellzzz72-source/tract/internal/hotpairs"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	dbmocks "github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func positiveStuckTxn() *model.Transaction {

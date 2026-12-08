@@ -11,14 +11,14 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/database/mocks"
-	"github.com/miguellzzz72-source/tract/internal/search"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func TestGetEntityTypeFromID(t *testing.T) {

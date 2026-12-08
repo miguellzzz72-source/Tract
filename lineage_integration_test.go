@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // pollForLineageMappings polls the database until the expected number of lineage mappings appear

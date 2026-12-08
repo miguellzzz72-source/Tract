@@ -86,10 +86,10 @@ func TestWebhookPostsTheNoticeAsJSON(t *testing.T) {
 	}
 
 	var payload struct {
-		Event  string                 `json:"event"`
-		Subject string                `json:"subject"`
-		Text   string                 `json:"text"`
-		Notice *reconciliation.Notice `json:"notice"`
+		Event   string                 `json:"event"`
+		Subject string                 `json:"subject"`
+		Text    string                 `json:"text"`
+		Notice  *reconciliation.Notice `json:"notice"`
 	}
 	if err := json.Unmarshal(gotBody, &payload); err != nil {
 		t.Fatalf("payload is not JSON: %v\n%s", err, gotBody)

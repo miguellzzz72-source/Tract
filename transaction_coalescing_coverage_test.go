@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -9,15 +7,15 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/miguellzzz72-source/tract/config"
-	"github.com/miguellzzz72-source/tract/database"
-	"github.com/miguellzzz72-source/tract/database/mocks"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // eligibleQueuedTxn returns a transaction that passes every coalescing

@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -34,7 +32,7 @@ func (noopCache) Delete(_ context.Context, _ string) error                      
 // so an enqueued balance.monitor webhook is observable through the queue rather
 // than inferred.
 type monitorHarness struct {
-	tract      *Tract
+	tract     *Tract
 	ds        *mocks.MockDataSource
 	inspector *asynq.Inspector
 	queue     string

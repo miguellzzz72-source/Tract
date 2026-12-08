@@ -21,10 +21,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/miguellzzz72-source/tract/config"
 	"github.com/go-redis/redismock/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 func TestParseRedisMemoryInfo(t *testing.T) {

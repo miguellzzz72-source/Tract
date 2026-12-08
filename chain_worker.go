@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -8,9 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/sirupsen/logrus"
 )
 
 // maxBatchesPerTick bounds how much a single tick chains so a large backfill
@@ -21,7 +19,7 @@ const maxBatchesPerTick = 50
 // hot path. It polls for unchained rows and links them in a single DB
 // transaction per batch — modeled on LineageOutboxProcessor.
 type ChainProcessor struct {
-	tract          *Tract
+	tract         *Tract
 	pollInterval  time.Duration
 	batchSize     int
 	trailingDelay time.Duration
@@ -48,7 +46,7 @@ func NewChainProcessor(tract *Tract) *ChainProcessor {
 		trailingDelay = 30 * time.Second
 	}
 	return &ChainProcessor{
-		tract:          tract,
+		tract:         tract,
 		pollInterval:  pollInterval,
 		batchSize:     batchSize,
 		trailingDelay: trailingDelay,

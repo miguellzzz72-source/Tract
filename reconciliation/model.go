@@ -1,4 +1,3 @@
-
 // Package reconciliation is the automatic reconciliation layer: it ingests
 // records from payment providers and banks, matches them against the ledger,
 // reports only the divergences that need a human, and closes the day.

@@ -23,8 +23,8 @@ import (
 	"math/big"
 	"sync"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/model"
 	"go.opentelemetry.io/otel/attribute"
 )
 

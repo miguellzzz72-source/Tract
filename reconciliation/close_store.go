@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // The in-memory half of the close store.

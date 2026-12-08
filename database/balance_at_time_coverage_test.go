@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -8,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/internal/apierror"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // insertSnapshot writes a balance snapshot row directly so the snapshot branch

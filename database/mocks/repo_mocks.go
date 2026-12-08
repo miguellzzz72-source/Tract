@@ -1,4 +1,3 @@
-
 package mocks
 
 import (
@@ -7,9 +6,9 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/miguellzzz72-source/tract/internal/filter"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/stretchr/testify/mock"
 )
 
 // MockDataSource is a mock implementation of the IDataSource interface

@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,10 +8,10 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"github.com/miguellzzz72-source/tract/internal/apierror"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func TestCreateLedger_Success(t *testing.T) {

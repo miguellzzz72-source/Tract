@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -7,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func (l *Tract) updateFundAllocationMetadata(ctx context.Context, txn *model.Transaction, allocations []Allocation, mappings []model.LineageMapping) {

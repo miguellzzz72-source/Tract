@@ -1,13 +1,11 @@
-
-
 package tract
 
 import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func TestSetTransactionMetadata_ExecutionFlagsFollowStruct(t *testing.T) {

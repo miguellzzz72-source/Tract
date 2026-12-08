@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -12,9 +10,9 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/stretchr/testify/assert"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/stretchr/testify/assert"
 )
 
 type mockCacheRecon struct {

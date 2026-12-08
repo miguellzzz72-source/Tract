@@ -25,10 +25,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"go.opentelemetry.io/otel/attribute"
 	otelmetric "go.opentelemetry.io/otel/metric"
 )

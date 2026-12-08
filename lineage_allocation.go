@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -8,8 +6,8 @@ import (
 	"math/big"
 	"sort"
 
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func (l *Tract) getLineageSources(ctx context.Context, mappings []model.LineageMapping) ([]LineageSource, error) {

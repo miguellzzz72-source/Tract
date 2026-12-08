@@ -1,5 +1,3 @@
-
-
 // Package workflowactivities is the bridge between the durable workflow engine
 // and the ledger.
 //

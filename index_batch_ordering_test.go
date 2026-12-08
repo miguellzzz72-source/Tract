@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/miguellzzz72-source/tract/database/mocks"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
 )
 
 // Each read returns its own snapshot, as a Postgres query does.

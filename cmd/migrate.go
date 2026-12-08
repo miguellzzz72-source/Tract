@@ -1,5 +1,3 @@
-
-
 /*
 Package main provides the CLI commands for managing database migrations in the Tract application.
 This includes commands for applying and rolling back migrations.

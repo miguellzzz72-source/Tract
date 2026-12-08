@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -10,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database/mocks"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/stretchr/testify/mock"
 )
 
 // setupBenchmarkConfig creates and stores a test configuration

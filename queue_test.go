@@ -24,10 +24,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/config"
-	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
+	"github.com/miguellzzz72-source/tract/config"
+	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 )
 
 func TestEnqueueImmediateTransactionSuccess(t *testing.T) {

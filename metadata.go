@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/miguellzzz72-source/tract/internal/notification"
-	"github.com/miguellzzz72-source/tract/model"
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
+	"github.com/miguellzzz72-source/tract/internal/notification"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // ErrEntityNotFound is returned by UpdateMetadata when the target entity
