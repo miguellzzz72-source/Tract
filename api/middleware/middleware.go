@@ -180,7 +180,8 @@ func SecurityHeaders() gin.HandlerFunc {
 		// rendered a blank page in a browser while every test passed, because a test
 		// does not run a CSP.
 		policy := "default-src 'none'; frame-ancestors 'none'"
-		if p := c.Request.URL.Path; p == "/studio" || strings.HasPrefix(p, "/studio/") {
+		if p := c.Request.URL.Path; p == "/studio" || strings.HasPrefix(p, "/studio/") ||
+			p == "/reconciliation/ui" {
 			policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
 				"img-src 'self' data:; connect-src 'self'; font-src 'self'; " +
 				"base-uri 'none'; frame-ancestors 'none'"

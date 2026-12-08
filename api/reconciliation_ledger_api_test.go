@@ -257,3 +257,24 @@ func TestLedgerPushRouteIsRegistered(t *testing.T) {
 	assert.True(t, got["POST /reconciliation/ledger/entries"],
 		fmt.Sprintf("route not registered; have %v", got))
 }
+
+// TestReconciliationPageIsServedWithoutAKey pins the one unauthenticated path.
+//
+// A browser navigation cannot set X-Tract-Key, and asking for a key before showing
+// a form is a chicken-and-egg the user would have to solve with curl. The page
+// carries no data — every number it shows comes from the authenticated endpoints.
+func TestReconciliationPageIsServedWithoutAKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	apiInstance := Api{recon: reconciliation.NewMemoryStore(), reconLedger: stubCandidates{}}
+	apiInstance.registerReconciliationUIRoutes(router)
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, ReconciliationUIPath, nil))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
+	assert.Contains(t, rec.Body.String(), "<title>Conciliação")
+	// The page must not carry data: it is the same bytes for every caller.
+	assert.NotContains(t, rec.Body.String(), "run_id=")
+}

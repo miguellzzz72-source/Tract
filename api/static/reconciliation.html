@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conciliação — Tract</title>
+<style>
+  :root {
+    --bg: #fbfbfa; --card: #ffffff; --ink: #1a1a1a; --muted: #6b6b6b;
+    --line: #e6e4df; --accent: #1f5f4f;
+    --high: #b3261e; --medium: #8a6100; --low: #4a5568;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 20px; margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .stat { flex: 1 1 150px; }
+  .stat .n { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .stat .l { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-weight: 500; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--line); padding: 8px 8px 8px 0;
+  }
+  td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .chip {
+    display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid currentColor;
+  }
+  .high { color: var(--high); } .medium { color: var(--medium); } .low { color: var(--low); }
+  .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; padding: 6px 12px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, textarea {
+    font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff;
+  }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  .err { color: var(--high); font-size: 13px; margin-top: 12px; white-space: pre-wrap; }
+  .ok { color: var(--accent); font-size: 13px; margin-top: 12px; }
+  .hidden { display: none; }
+  .dialog {
+    position: fixed; inset: 0; background: rgba(0,0,0,.28);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .dialog .card { max-width: 520px; width: 100%; margin: 0; }
+  .muted { color: var(--muted); }
+  code { font-size: 12px; background: #f2f0ec; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Conciliação</h1>
+  <div class="sub" id="sub">Carregando…</div>
+
+  <div class="card" id="authCard">
+    <div style="font-weight:500;margin-bottom:6px">Chave da API</div>
+    <div class="muted" style="font-size:13px;margin-bottom:10px">
+      A mesma do <code>tract.json</code> (<code>server.secret_key</code>). Fica só nesta aba.
+    </div>
+    <input id="keyInput" type="password" placeholder="X-Tract-Key" autocomplete="off">
+    <div style="margin-top:12px"><button class="primary" id="keyBtn">Entrar</button></div>
+    <div class="err hidden" id="authErr"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div class="stat"><div class="n" id="nMatched">–</div><div class="l">conciliados</div></div>
+        <div class="stat"><div class="n" id="nOpen">–</div><div class="l">em aberto</div></div>
+        <div class="stat"><div class="n" id="nHigh">–</div><div class="l">graves</div></div>
+        <div class="stat"><div class="n" id="nState" style="font-size:18px">–</div><div class="l">período</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div style="font-weight:500">Divergências em aberto</div>
+        <button id="reload">Recarregar</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th style="width:110px">Gravidade</th><th style="width:120px">Valor</th>
+              <th>O que aconteceu</th><th style="width:100px"></th></tr>
+        </thead>
+        <tbody id="findings">
+          <tr><td colspan="4" class="muted">Nada em aberto.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:500;margin-bottom:6px">Fechar o período</div>
+      <div class="muted" style="font-size:13px">
+        O fechamento recusa enquanto houver divergência grave em aberto, e diz quais.
+        Ele guarda o número, a aritmética e quem assinou.
+      </div>
+      <div style="margin-top:12px"><button class="primary" id="closeBtn">Fechar período</button></div>
+      <div class="ok hidden" id="closeOk"></div>
+      <div class="err hidden" id="closeErr"></div>
+    </div>
+  </div>
+</div>
+
+<div class="dialog hidden" id="dialog">
+  <div class="card">
+    <div style="font-weight:500" id="dlgTitle">Resolver divergência</div>
+    <div class="muted" style="font-size:13px;margin-top:4px" id="dlgWhat"></div>
+    <label>O que foi feito</label>
+    <textarea id="dlgReason" rows="3" placeholder="Conferido no extrato do banco; taxa da plataforma."></textarea>
+    <label>Quem está resolvendo</label>
+    <input id="dlgName" placeholder="Seu nome">
+    <div class="err hidden" id="dlgErr"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button id="dlgCancel">Cancelar</button>
+      <button class="primary" id="dlgOk">Resolver</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KEY_STORE = "tract.key";
+let key = sessionStorage.getItem(KEY_STORE) || "";
+let runId = "";
+let pending = null;
+
+const $ = (id) => document.getElementById(id);
+const show = (el, on) => el.classList.toggle("hidden", !on);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "X-Tract-Key": key, "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch (_) { body = { error: text }; }
+  if (!res.ok) {
+    const detail = body && body.error_detail ? body.error_detail.message : "";
+    throw new Error([body && body.error, detail].filter(Boolean).join(" — ") || ("HTTP " + res.status));
+  }
+  return body;
+}
+
+function money(amount, currency) {
+  if (amount === undefined || amount === null || amount === "") return "–";
+  const n = Number(amount);
+  if (Number.isNaN(n)) return amount;
+  return n.toLocaleString("pt-BR", { style: "currency", currency: currency || "BRL" });
+}
+
+function severityClass(s) {
+  return s === "high" ? "high" : s === "medium" ? "medium" : "low";
+}
+
+async function load() {
+  try {
+    const list = await api("/reconciliation/runs?limit=1");
+    const runs = Array.isArray(list) ? list : (list.items || []);
+    if (!runs.length) {
+      $("sub").textContent = "Nenhuma conciliação ainda. Suba um extrato ou conecte um provedor.";
+      show($("app"), true);
+      return;
+    }
+    const run = runs[0];
+    runId = run.run_id;
+
+    const [summary, exceptions, closeState] = await Promise.all([
+      api(`/reconciliation/runs/${runId}/exceptions/summary`),
+      api(`/reconciliation/runs/${runId}/exceptions?status=open&limit=200`),
+      api(`/reconciliation/runs/${runId}/close`).catch(() => null),
+    ]);
+
+    $("sub").textContent =
+      `Fonte ${run.source_id} · ${run.record_count || 0} linhas no extrato · ${run.candidate_count || 0} no livro`;
+    $("nMatched").textContent = run.matched ?? 0;
+    $("nOpen").textContent = summary.open ?? 0;
+    $("nHigh").textContent = (summary.by_severity && summary.by_severity.high) || 0;
+    $("nState").textContent = closeState ? "fechado" : "aberto";
+
+    const items = Array.isArray(exceptions) ? exceptions : (exceptions.items || []);
+    const tbody = $("findings");
+    tbody.innerHTML = "";
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">Nada em aberto.</td></tr>';
+    }
+    for (const e of items) {
+      const tr = document.createElement("tr");
+      const sev = severityClass(e.severity);
+      tr.innerHTML = `
+        <td><span class="chip ${sev}">${e.severity || "–"}</span></td>
+        <td class="amt">${money(e.amount, e.currency)}</td>
+        <td>${escapeHtml(e.kind || "")}
+            <div class="why">${escapeHtml(e.explanation || "")}</div></td>
+        <td></td>`;
+      const btn = document.createElement("button");
+      btn.textContent = "Resolver";
+      btn.onclick = () => openResolve(e);
+      tr.lastElementChild.appendChild(btn);
+      tbody.appendChild(tr);
+    }
+    show($("app"), true);
+    show($("authCard"), false);
+  } catch (err) {
+    if (String(err.message).match(/401|API key|Authentication/i)) {
+      show($("authCard"), true);
+      show($("app"), false);
+      const e = $("authErr");
+      e.textContent = "Chave recusada. Confira em tract.json → server.secret_key.";
+      show(e, true);
+      return;
+    }
+    $("sub").textContent = "Erro: " + err.message;
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function openResolve(e) {
+  pending = e;
+  $("dlgWhat").textContent = `${e.kind} · ${money(e.amount, e.currency)}`;
+  $("dlgReason").value = "";
+  $("dlgName").value = localStorage.getItem("tract.name") || "";
+  show($("dlgErr"), false);
+  show($("dialog"), true);
+  $("dlgReason").focus();
+}
+
+async function submitResolve() {
+  const reason = $("dlgReason").value.trim();
+  const name = $("dlgName").value.trim();
+  if (!reason) return failDlg("Diga o que foi feito. É o que o auditor vai ler.");
+  if (!name) return failDlg("Diga quem está resolvendo.");
+
+  try {
+    await api(`/reconciliation/exceptions/${pending.exception_id}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ status: "resolved", resolution: reason, reviewer: name }),
+    });
+    localStorage.setItem("tract.name", name);
+    show($("dialog"), false);
+    await load();
+  } catch (err) {
+    failDlg(err.message);
+  }
+}
+
+function failDlg(msg) {
+  const e = $("dlgErr");
+  e.textContent = msg;
+  show(e, true);
+}
+
+async function closePeriod() {
+  const name = localStorage.getItem("tract.name") || "";
+  if (!name) {
+    const given = prompt("Quem está fechando o período?");
+    if (!given) return;
+    localStorage.setItem("tract.name", given.trim());
+  }
+  show($("closeErr"), false);
+  show($("closeOk"), false);
+  try {
+    await api(`/reconciliation/runs/${runId}/close`, {
+      method: "POST",
+      body: JSON.stringify({ closed_by: localStorage.getItem("tract.name") }),
+    });
+    $("closeOk").textContent = "Período fechado e assinado.";
+    show($("closeOk"), true);
+    await load();
+  } catch (err) {
+    $("closeErr").textContent = err.message;
+    show($("closeErr"), true);
+  }
+}
+
+$("keyBtn").onclick = () => {
+  key = $("keyInput").value.trim();
+  if (!key) return;
+  sessionStorage.setItem(KEY_STORE, key);
+  load();
+};
+$("keyInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("keyBtn").click(); });
+$("reload").onclick = load;
+$("closeBtn").onclick = closePeriod;
+$("dlgCancel").onclick = () => show($("dialog"), false);
+$("dlgOk").onclick = submitResolve;
+
+if (key) load(); else { show($("authCard"), true); $("sub").textContent = ""; }
+</script>
+</body>
+</html>

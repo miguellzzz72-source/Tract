@@ -244,6 +244,17 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 			return
 		}
 
+		// Skip auth for the reconciliation page.
+		//
+		// Exact path, not a prefix: /reconciliation/ui is the page, and every
+		// /reconciliation/... endpoint it calls still needs the key. A prefix here
+		// would open the whole API.
+		if c.Request != nil && c.Request.URL != nil &&
+			c.Request.URL.Path == "/reconciliation/ui" {
+			c.Next()
+			return
+		}
+
 		// Skip auth for provider webhooks.
 		//
 		// The caller is a payment provider, not a client: it cannot send
