@@ -1,12 +1,50 @@
 package netguard
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// roundTripFunc stands in for the kind of RoundTripper a library installs on
+// http.DefaultTransport to intercept requests.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The regression this guards: testify's httpmock replaces http.DefaultTransport
+// with its own transport, and NewClient used to assert the type and panic —
+// taking down every test in whatever package happened to import the guard. The
+// fix must not weaken anything, so the test also proves the dial-time check is
+// still there afterwards.
+func TestNewClientSurvivesAReplacedDefaultTransport(t *testing.T) {
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("the substituted transport must never be used")
+	})
+
+	var client *http.Client
+	require.NotPanics(t, func() { client = NewClient(Options{}) })
+	require.NotNil(t, client)
+
+	// A client that inherited the substituted transport would have a dialer
+	// with no control function, and the SSRF check would silently be gone.
+	transport, ok := client.Transport.(*http.Transport)
+	require.True(t, ok, "the client must carry its own transport, got %T", client.Transport)
+	require.NotNil(t, transport.DialContext)
+
+	// The guard survives the substitution: loopback is still refused at dial
+	// time, which is the check that a URL string cannot do.
+	_, err := transport.DialContext(context.Background(), "tcp", "127.0.0.1:80")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrBlockedAddress)
+}
 
 func TestValidateURL(t *testing.T) {
 	tests := []struct {
