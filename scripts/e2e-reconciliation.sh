@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# Copyright 2024 Tract Finance Authors.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# End-to-end check of the reconciliation module against a running Tract.
+#
+# It talks to the HTTP API only, so it exercises the same surface a client uses:
+# a statement uploaded, matched, a finding resolved with a name attached, a period
+# closed, and a webhook accepted once and refused when the secret is wrong.
+#
+# No external network. The provider connector is not exercised here on purpose: a
+# test that depends on api.abacatepay.com is a test that fails when their status
+# page is red, and says nothing about this code. The connector's own shape is
+# covered by unit tests with fixtures taken from their documentation.
+#
+# Usage: scripts/e2e-reconciliation.sh [base_url] [api_key]
+#   base_url  defaults to http://127.0.0.1:5001
+#   api_key   defaults to $TRACT_KEY
+set -uo pipefail
+
+BASE="${1:-http://127.0.0.1:5001}"
+KEY="${2:-${TRACT_KEY:-}}"
+WEBHOOK_SECRET="${TRACT_RECONCILIATION_WEBHOOK_SECRET:-}"
+
+PASS=0
+FAIL=0
+declare -a FAILURES=()
+
+ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+bad()  { FAIL=$((FAIL + 1)); FAILURES+=("$1"); printf '  FAIL %s\n' "$1"; }
+note() { printf '\n== %s\n' "$1"; }
+
+# request METHOD PATH [curl args...] — sets CODE and BODY.
+request() {
+    local method="$1" path="$2"; shift 2
+    local out
+    out=$(curl -sS -X "$method" "$BASE$path" \
+        -H "X-Tract-Key: $KEY" \
+        -w $'\n%{http_code}' "$@" 2>/dev/null) || { CODE=000; BODY=""; return; }
+    CODE="${out##*$'\n'}"
+    BODY="${out%$'\n'*}"
+}
+
+# expect_code NAME WANT — compares CODE.
+expect_code() {
+    if [ "$CODE" = "$2" ]; then ok "$1 (HTTP $CODE)"; else bad "$1: want $2, got $CODE — $BODY"; fi
+}
+
+# json FIELD — reads FIELD from BODY with python (no jq dependency).
+json() {
+    python3 -c "
+import json,sys
+try:
+    d=json.loads(sys.stdin.read())
+except Exception:
+    sys.exit(0)
+cur=d
+for part in '''$1'''.split('.'):
+    if isinstance(cur,list) and part.isdigit() and int(part)<len(cur): cur=cur[int(part)]
+    elif isinstance(cur,dict) and part in cur: cur=cur[part]
+    else: cur=''
+print(cur if cur is not None else '')
+" <<< "$BODY" 2>/dev/null
+}
+
+# expect_json NAME FIELD WANT
+expect_json() {
+    local got; got=$(json "$2")
+    if [ "$got" = "$3" ]; then ok "$1 ($2=$got)"; else bad "$1: $2 want '$3', got '$got' — $BODY"; fi
+}
+
+if [ -z "$KEY" ]; then
+    echo "no API key: pass it as the second argument or set TRACT_KEY" >&2
+    exit 2
+fi
+if [ -z "$WEBHOOK_SECRET" ]; then
+    echo "no webhook secret: set TRACT_RECONCILIATION_WEBHOOK_SECRET" >&2
+    exit 2
+fi
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+# Every run uses its own identifiers. A fixed set would make the second run of this
+# script store nothing — the records would already be known — and a developer who
+# runs it twice would see a failure that is not one.
+STAMP="$(date +%s)$$"
+
+note "health"
+request GET /health
+expect_code "health answers" 200
+
+note "a statement source and its upload"
+request POST /reconciliation/sources -H 'Content-Type: application/json' -d '{
+  "name": "E2E statement", "kind": "file", "currency": "BRL", "precision": 100
+}'
+expect_code "create the source" 201
+SOURCE=$(json source_id)
+if [ -z "$SOURCE" ]; then
+    echo "no source id; stopping" >&2
+    exit 1
+fi
+
+# Three lines: two that should pair with the ledger and one that should not.
+cat > "$WORK/statement.csv" <<CSV
+external_id,reference,amount,date,description
+e2e-$STAMP-1,DOC-$STAMP-1,100.00,2026-01-05,Pagamento PIX
+e2e-$STAMP-2,DOC-$STAMP-2,250.00,2026-01-05,Transferência
+e2e-$STAMP-3,DOC-$STAMP-3,42.42,2026-01-06,Taxa avulsa
+CSV
+
+request POST "/reconciliation/sources/$SOURCE/upload" -F "file=@$WORK/statement.csv"
+expect_code "upload the statement" 201
+expect_json "three lines stored" "record_count" "3"
+
+note "matching against the ledger"
+request POST "/reconciliation/sources/$SOURCE/match" -H 'Content-Type: application/json' -d '{"tolerance": "0.00"}'
+expect_code "run a matching pass" 201
+RUN=$(json run_id)
+if [ -z "$RUN" ]; then
+    echo "no run id; stopping" >&2
+    exit 1
+fi
+expect_json "the run is completed" "status" "completed"
+
+note "the findings a client reads"
+request GET "/reconciliation/runs/$RUN/exceptions"
+expect_code "list the findings" 200
+EXC=$(json "0.exception_id")
+if [ -z "$EXC" ]; then
+    bad "the run produced no finding; with an empty ledger every line should be one"
+else
+    ok "the run produced findings (first: $EXC)"
+fi
+
+request GET "/reconciliation/runs/$RUN/exceptions/summary"
+expect_code "summary by severity" 200
+
+note "resolving a finding requires a reason and a name"
+if [ -n "$EXC" ]; then
+    request POST "/reconciliation/exceptions/$EXC/resolve" \
+        -H 'Content-Type: application/json' -d '{"status":"resolved"}'
+    expect_code "a resolution with no reason is refused" 400
+
+    request POST "/reconciliation/exceptions/$EXC/resolve" \
+        -H 'Content-Type: application/json' \
+        -d '{"status":"resolved","resolution":"conferido no extrato do banco"}'
+    expect_code "a resolution with no name is refused" 400
+
+    request POST "/reconciliation/exceptions/$EXC/resolve" \
+        -H 'Content-Type: application/json' \
+        -d '{"status":"resolved","resolution":"conferido no extrato do banco","reviewer":"e2e@tract"}'
+    expect_code "a signed resolution is accepted" 200
+fi
+
+note "closing a period"
+request POST "/reconciliation/runs/$RUN/close" -H 'Content-Type: application/json' \
+    -d '{"closed_by": "e2e@tract"}'
+# Either it closes, or it refuses and names what is open. Both are correct; a 500
+# is not, and neither is a 200 with open high findings.
+if [ "$CODE" = "201" ] || [ "$CODE" = "200" ]; then
+    ok "the period closed (residual was zero or a note was accepted)"
+elif [ "$CODE" = "422" ] || [ "$CODE" = "409" ]; then
+    ok "the period was refused with a reason (HTTP $CODE)"
+else
+    bad "close: unexpected HTTP $CODE — $BODY"
+fi
+
+note "the webhook receiver"
+request POST /reconciliation/sources -H 'Content-Type: application/json' -d '{
+  "name": "E2E provider", "kind": "abacatepay", "currency": "BRL", "precision": 100,
+  "config": {"headers": {"Authorization": "Bearer tok_e2e"}}
+}'
+expect_code "create a provider source" 201
+PROVIDER=$(json source_id)
+
+EVENT="{\"id\":\"log_e2e_$STAMP\",\"event\":\"checkout.completed\",\"apiVersion\":2,\"devMode\":false,\"data\":{\"amount\":10000}}"
+
+request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d "$EVENT"
+expect_code "a new delivery is accepted" 202
+expect_json "and asks for a pull" "pull" "scheduled"
+
+request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d "$EVENT"
+expect_code "a retry is accepted too (the provider must not be told to repeat it)" 202
+expect_json "and is recognised as a duplicate" "duplicate" "True"
+
+request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
+    -H "X-Webhook-Secret: segredo-errado" -H 'Content-Type: application/json' -d "$EVENT"
+expect_code "a wrong secret is refused" 401
+
+request POST "/reconciliation/webhooks/abacatepay/src_inexistente" \
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d "$EVENT"
+expect_code "an unknown source is refused" 404
+
+request POST "/reconciliation/webhooks/abacatepay/$PROVIDER" \
+    -H "X-Webhook-Secret: $WEBHOOK_SECRET" -H 'Content-Type: application/json' -d '{"event":"x"}'
+expect_code "an envelope with no id is refused" 400
+
+note "the credential is never returned"
+request GET "/reconciliation/sources/$PROVIDER"
+expect_code "read the provider source" 200
+if printf '%s' "$BODY" | grep -q "tok_e2e"; then
+    bad "the API returned the provider token"
+else
+    ok "the provider token is not in the response"
+fi
+
+note "result"
+printf '  %d passed, %d failed\n' "$PASS" "$FAIL"
+if [ "$FAIL" -gt 0 ]; then
+    printf '\nfailures:\n'
+    printf '  - %s\n' "${FAILURES[@]}"
+    exit 1
+fi
+exit 0
