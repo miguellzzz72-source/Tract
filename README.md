@@ -12,7 +12,7 @@ Underneath it is a headless service — an HTTP API, a background worker, and Po
 
 **It is** the system of record for balances and value movement. It enforces double-entry invariants, serializes concurrent writes, and keeps an immutable history of what happened.
 
-**It is not** a payment processor. Tract does not talk to banks, card networks, or PSPs. It records intent and state; something else moves the money.
+**It is not** a payment processor or custodian of funds. Payment workflows can connect to a supported provider such as AbacatePay; the provider moves the money while Tract records the request, external identifiers, and normalized state.
 
 **It is not** a database. It runs on PostgreSQL and uses it directly — your data stays queryable with SQL, your existing backup and HA tooling keep working.
 
@@ -208,6 +208,8 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
 - Observability is optional: OpenTelemetry traces, Prometheus metrics, and a Jaeger endpoint, all off unless configured.
 
 A durable workflow engine (`workflow/`, CLI `tract workflow`) runs on top of the ledger. See the design document below for the rationale and the build order.
+
+AbacatePay payment activities and configuration are documented in the [payment connectivity guide](docs/connectivity-abacatepay.md).
 
 ---
 
