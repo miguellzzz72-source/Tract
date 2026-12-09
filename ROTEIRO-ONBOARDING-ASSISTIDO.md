@@ -9,7 +9,7 @@ Não é demo. Demo mostra o que funciona; esta sessão descobre o que não funci
 ## Antes da chamada (15 min, na véspera)
 
 - [ ] Stack de pé: `docker compose -f docker-compose.dev.yaml up -d --build`
-- [ ] Chave em mãos: `curl -H "X-Tract-Key: $TRACT_KEY" localhost:5001/health`
+- [ ] Chave em mãos: `curl -H "X-Tract-Key: $TRACT_KEY" localhost:5004/health`
 - [ ] O cliente mandou, **antes** da call: um extrato de um mês fechado (CSV ou JSON) **e** a lista de lançamentos do mesmo período no ERP/livro dele
 - [ ] Você abriu o CSV num editor e sabe quais colunas são valor, data e id
 - [ ] `scripts/e2e-reconciliation.sh` passou (confirma que a stack está sã antes de culpar o dado do cliente)
@@ -33,7 +33,7 @@ Isso evita a expectativa errada mais comum: que ele substitui o financeiro.
 **Se for conector (AbacatePay):**
 
 ```bash
-curl -X POST localhost:5001/reconciliation/connect/abacatepay \
+curl -X POST localhost:5004/reconciliation/connect/abacatepay \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"token": "CHAVE_DO_CLIENTE", "name": "Nome da loja"}'
 ```
@@ -44,20 +44,20 @@ O `201` já volta com a primeira conciliação. Leia os números em voz alta.
 
 ```bash
 # 1. criar a fonte
-curl -X POST localhost:5001/reconciliation/sources \
+curl -X POST localhost:5004/reconciliation/sources \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' -d '{
     "name": "Extrato do cliente", "kind": "file", "currency": "BRL", "precision": 100
   }'
 
 # 2. subir
-curl -X POST localhost:5001/reconciliation/sources/$SOURCE_ID/upload \
+curl -X POST localhost:5004/reconciliation/sources/$SOURCE_ID/upload \
   -H "X-Tract-Key: $TRACT_KEY" -F "file=@extrato.csv"
 ```
 
 Se o CSV não casar (colunas com nome próprio, valor em `1.234,56`), a fonte precisa do mapa:
 
 ```bash
-curl -X PUT localhost:5001/reconciliation/sources/$SOURCE_ID \
+curl -X PUT localhost:5004/reconciliation/sources/$SOURCE_ID \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' -d '{
     "name": "Extrato do cliente", "kind": "file", "currency": "BRL", "precision": 100,
     "config": {
@@ -78,9 +78,9 @@ curl -X PUT localhost:5001/reconciliation/sources/$SOURCE_ID \
 
 ```bash
 curl -s -H "X-Tract-Key: $TRACT_KEY" \
-  "localhost:5001/reconciliation/runs/$RUN_ID/exceptions/summary"
+  "localhost:5004/reconciliation/runs/$RUN_ID/exceptions/summary"
 curl -s -H "X-Tract-Key: $TRACT_KEY" \
-  "localhost:5001/reconciliation/runs/$RUN_ID/exceptions" | head -40
+  "localhost:5004/reconciliation/runs/$RUN_ID/exceptions" | head -40
 ```
 
 Este é o momento que decide a compra. Não narre — **pergunte**: "esse aqui faz sentido para você?".

@@ -35,11 +35,11 @@ O script sobe 4 processos e valida cada porta:
 |---|---|---|
 | `postgres.exe` | 5432 | banco |
 | `redis-server.exe` | 6379 | fila (Asynq) |
-| `tract.exe start` | 5001 | API HTTP |
-| `tract.exe workers` | 5004 | processamento assíncrono + dashboard |
+| `tract.exe start` | 5004 | API HTTP |
+| `tract.exe workers` | 5001 | processamento assíncrono + dashboard |
 
-Health check: `curl http://127.0.0.1:5001/health` → `{"status":"UP"}`
-Dashboard da fila: `http://127.0.0.1:5004/monitoring`
+Health check: `curl http://127.0.0.1:5004/health` → `{"status":"UP"}`
+Dashboard da fila: `http://127.0.0.1:5001/monitoring`
 
 ---
 
@@ -51,7 +51,7 @@ Dashboard da fila: `http://127.0.0.1:5004/monitoring`
   "data_source": { "dns": "postgres://postgres:tract_local_dev_2026@127.0.0.1:5432/tract?sslmode=disable" },
   "redis": { "dns": "127.0.0.1:6379" },
   "server": {
-    "port": "5001",
+    "port": "5004",
     "secure": true,
     "secret_key": "tract_dev_master_key_2026"
   },

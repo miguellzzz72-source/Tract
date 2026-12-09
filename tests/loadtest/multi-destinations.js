@@ -8,7 +8,7 @@ export const options = {
 };
 
 export default function () {
-  const url = "http://localhost:5001/transactions";
+  const url = "http://localhost:5004/transactions";
 
   let payload = JSON.stringify({
     amount: 30000,

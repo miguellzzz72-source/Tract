@@ -12,7 +12,7 @@ fi
 CASE_NAME="$1"
 QUEUE_MODE="${2:-normal}"
 
-URL="${URL:-http://localhost:5001/transactions}"
+URL="${URL:-http://localhost:5004/transactions}"
 DURATION="${DURATION:-30s}"
 RATE="${RATE:-300}"
 VUS="${VUS:-200}"

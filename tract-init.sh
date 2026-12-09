@@ -94,7 +94,7 @@ cat > "${CONFIG_FILE}" <<EOF
     "dns": "redis:6379"
   },
   "server": {
-    "port": "5001",
+    "port": "5004",
     "secure": true,
     "secret_key": "${SECRET_KEY}"
   }

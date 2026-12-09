@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-BASE="${1:-http://127.0.0.1:5001}"
+BASE="${1:-http://127.0.0.1:5004}"
 KEY="${2:-${TRACT_KEY:-}}"
 WEBHOOK_SECRET="${TRACT_RECONCILIATION_WEBHOOK_SECRET:-}"
 

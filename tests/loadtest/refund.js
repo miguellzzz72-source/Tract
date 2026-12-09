@@ -8,8 +8,8 @@ export const options = {
 };
 
 export default function () {
-  const url = "http://localhost:5001/transactions";
-  const refundUrl = "http://localhost:5001/refund-transaction/";
+  const url = "http://localhost:5004/transactions";
+  const refundUrl = "http://localhost:5004/refund-transaction/";
 
   // Step 1: Create and commit a transaction
   let payload = JSON.stringify({

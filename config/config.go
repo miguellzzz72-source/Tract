@@ -15,10 +15,10 @@ import (
 
 // Default constants
 const (
-	DEFAULT_PORT               = "5001"
+	DEFAULT_PORT               = "5004"
 	DEFAULT_CLEANUP_SEC        = 10800 // 3 hours in seconds
 	DEFAULT_TYPESENSE_KEY      = "tract-api-key"
-	DEFAULT_MONITORING_PORT    = "5004"
+	DEFAULT_MONITORING_PORT    = "5001"
 	DEFAULT_MAX_UPLOAD_SIZE_MB = 256 // caps reconciliation file uploads
 	// DEFAULT_MAX_REQUEST_BODY_SIZE_MB caps non-upload request bodies so a large
 	// POST can't exhaust memory before a handler (or the auth middleware) reads it.

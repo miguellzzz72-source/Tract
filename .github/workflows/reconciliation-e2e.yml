@@ -59,7 +59,7 @@ jobs:
       TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract?sslmode=disable
       TRACT_REDIS_DNS: localhost:6379
       TRACT_TYPESENSE_DNS: http://localhost:8108
-      TRACT_SERVER_PORT: "5001"
+      TRACT_SERVER_PORT: "5004"
       TRACT_SERVER_SECURE: "true"
       TRACT_SERVER_SECRET_KEY: ci_secret_key_for_the_e2e_run_only
       TRACT_RECONCILIATION_WEBHOOK_SECRET: ci_webhook_secret_for_the_e2e_run_only
@@ -111,7 +111,7 @@ jobs:
         run: |
           /tmp/tract start > /tmp/tract-server.log 2>&1 &
           for _ in $(seq 1 120); do
-            if curl -sf -H "X-Tract-Key: $TRACT_KEY" http://127.0.0.1:5001/health > /dev/null; then
+            if curl -sf -H "X-Tract-Key: $TRACT_KEY" http://127.0.0.1:5004/health > /dev/null; then
               echo "server is up"
               exit 0
             fi
@@ -122,7 +122,7 @@ jobs:
           exit 1
 
       - name: End-to-end
-        run: bash scripts/e2e-reconciliation.sh http://127.0.0.1:5001 "$TRACT_KEY"
+        run: bash scripts/e2e-reconciliation.sh http://127.0.0.1:5004 "$TRACT_KEY"
 
       # The log is where a failure explains itself, and a red job with no log is a
       # red job somebody has to reproduce locally.

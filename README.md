@@ -57,11 +57,11 @@ docker compose -f docker-compose.dev.yaml up -d
 This builds the image locally, starts PostgreSQL, Redis, the API server, and the worker, and applies migrations.
 
 ```bash
-curl http://127.0.0.1:5001/health
+curl http://127.0.0.1:5004/health
 # {"status":"UP"}
 ```
 
-Queue dashboard: http://127.0.0.1:5004/monitoring
+Queue dashboard: http://127.0.0.1:5001/monitoring
 Traces (Jaeger): http://127.0.0.1:16686
 
 To stop: `docker compose -f docker-compose.dev.yaml down`
@@ -73,17 +73,17 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 Create a ledger and two balances:
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/ledgers \
+curl -s -X POST http://127.0.0.1:5004/ledgers \
   -H 'Content-Type: application/json' \
   -d '{"name":"demo"}'
 # {"ledger_id":"ldg_..."}
 
-curl -s -X POST http://127.0.0.1:5001/balances \
+curl -s -X POST http://127.0.0.1:5004/balances \
   -H 'Content-Type: application/json' \
   -d '{"ledger_id":"ldg_...","currency":"USD","precision":100}'
 # {"balance_id":"bln_alice", ...}
 
-curl -s -X POST http://127.0.0.1:5001/balances \
+curl -s -X POST http://127.0.0.1:5004/balances \
   -H 'Content-Type: application/json' \
   -d '{"ledger_id":"ldg_...","currency":"USD","precision":100}'
 # {"balance_id":"bln_bob", ...}
@@ -92,7 +92,7 @@ curl -s -X POST http://127.0.0.1:5001/balances \
 Fund the first balance from an external counterparty. Tract has no magic `@World` account — you model the outside world as a balance that goes negative, which keeps the ledger balanced:
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/transactions \
+curl -s -X POST http://127.0.0.1:5004/transactions \
   -H 'Content-Type: application/json' \
   -d '{
     "amount": 100,
@@ -109,7 +109,7 @@ curl -s -X POST http://127.0.0.1:5001/transactions \
 Then move value between accounts:
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/transactions \
+curl -s -X POST http://127.0.0.1:5004/transactions \
   -H 'Content-Type: application/json' \
   -d '{
     "amount": 25,
@@ -125,7 +125,7 @@ curl -s -X POST http://127.0.0.1:5001/transactions \
 Check the result:
 
 ```bash
-curl -s http://127.0.0.1:5001/balances/bln_alice
+curl -s http://127.0.0.1:5004/balances/bln_alice
 ```
 
 `amount` is the value in major currency units; `precision` is the number of minor-unit subdivisions (`100` = cents). With `"skip_queue": true` the transaction is applied synchronously and the response already says `APPLIED`. Without it, the API returns `QUEUED` and the worker applies it — the parent record stays `QUEUED` while an internal `_q` record carries the applied state.
@@ -142,7 +142,7 @@ Tract reads `./tract.json` by default (`--config` to change it). Every field als
   "data_source": { "dns": "postgres://user:pass@127.0.0.1:5432/tract?sslmode=disable" },
   "redis": { "dns": "127.0.0.1:6379" },
   "server": {
-    "port": "5001",
+    "port": "5004",
     "secure": true,
     "secret_key": "change-me",
     "metrics_bearer_token": "change-me-too"
@@ -190,7 +190,7 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
 ## Architecture
 
 ```
-        HTTP API (:5001)                workers (:5004)
+        HTTP API (:5004)                workers (:5001)
               │                              │
               └──────────┬───────────────────┘
                          │
@@ -239,7 +239,7 @@ Cancellation stops the *next* node — the executor re-reads the run between nod
 ### Running it
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/workflows \
+curl -s -X POST http://127.0.0.1:5004/workflows \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{
     "name": "marketplace_payment",
@@ -254,9 +254,9 @@ curl -s -X POST http://127.0.0.1:5001/workflows \
   }'
 # -> 201 {"workflow_id":"wfd_...","version":1,"status":"draft"}
 
-curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/publish -H "X-Tract-Key: $TRACT_KEY"
+curl -s -X POST http://127.0.0.1:5004/workflows/$WFD/publish -H "X-Tract-Key: $TRACT_KEY"
 
-curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/runs \
+curl -s -X POST http://127.0.0.1:5004/workflows/$WFD/runs \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"input":{"amount":1000,"precision":100,"currency":"BRL"},"execute":"inline"}'
 # -> 201 {"run_id":"wfr_...","status":"completed"}
@@ -267,7 +267,7 @@ curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/runs \
 Inspect what happened — the journal is one row per attempt, append-only:
 
 ```bash
-curl -s http://127.0.0.1:5001/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_KEY"
+curl -s http://127.0.0.1:5004/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_KEY"
 ```
 
 | Route | Purpose |
@@ -293,7 +293,7 @@ curl -s http://127.0.0.1:5001/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_K
 
 ```bash
 cd web && npm install && npm run build     # outputs web/dist
-tract start                                # -> http://127.0.0.1:5001/studio/
+tract start                                # -> http://127.0.0.1:5004/studio/
 ```
 
 It edits the same JSON the API stores, validates against the server on every change (no duplicated rule set in JavaScript), and shows the journal of any run. If the build output is somewhere else, point `TRACT_STUDIO_DIR` at it.
@@ -350,13 +350,13 @@ A generic `http` source asks the client to describe someone else's API: a URL, a
 `kind: "abacatepay"` pulls AbacatePay's balance statement (`GET /v2/bank-statement/list`) and normalizes it:
 
 ```bash
-curl -X POST localhost:5001/reconciliation/sources -H "X-Tract-Key: $KEY" \
+curl -X POST localhost:5004/reconciliation/sources -H "X-Tract-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{
     "name": "AbacatePay", "kind": "abacatepay", "currency": "BRL", "precision": 100,
     "config": {"headers": {"Authorization": "Bearer SUA_CHAVE"}, "window_days": 1}
   }'
 
-curl -X POST localhost:5001/reconciliation/sources/$ID/pull -H "X-Tract-Key: $KEY"
+curl -X POST localhost:5004/reconciliation/sources/$ID/pull -H "X-Tract-Key: $KEY"
 ```
 
 Three properties of that API are why a field map cannot express it, and each one is a way to lose money:
@@ -436,7 +436,7 @@ A deployment with neither a webhook nor Slack configured gets `nil`: the run hap
 The generic source route asks for six fields, and a client who gets the amount format or the sign convention wrong does not get an error — they get a reconciliation that is quietly wrong, conclude the product does not work, and leave. Onboarding removes the step: one token, and everything else is a property of the provider rather than a decision they have to make.
 
 ```bash
-curl -X POST localhost:5001/reconciliation/connect/abacatepay -H "X-Tract-Key: $KEY" \
+curl -X POST localhost:5004/reconciliation/connect/abacatepay -H "X-Tract-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{"token": "SUA_CHAVE"}'
 ```
 
@@ -526,7 +526,7 @@ It is a single embedded HTML file with no build step and no framework, because t
 
 ### The module is observable
 
-A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5004/metrics`:
+A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5001/metrics`:
 
 | Metric | Attributes |
 |---|---|
@@ -695,13 +695,13 @@ A non-zero residual is allowed — provided it arrives with a sentence saying wh
 One run has one close, enforced by a unique index on `run_id`. A second signature loses on the index rather than overwriting the first, and the `409` names the close that already exists so the caller can read the record instead of retrying. `residual = difference − adjustment_total` is a **database constraint**, not a convention in code: a snapshot whose numbers do not follow from each other is refused. The period is a `DATE`, because a period that shifts by a day depending on the reader's timezone is a different period. The five amounts are `NUMERIC`, not `BIGINT`, because they are sums — no single amount overflows `int64`, a sum of them can.
 
 ```bash
-curl -X POST localhost:5001/reconciliation/runs/$RUN/close \
+curl -X POST localhost:5004/reconciliation/runs/$RUN/close \
   -H "X-Tract-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"closed_by": "ana@finance"}'
 
-curl localhost:5001/reconciliation/runs/$RUN/close   -H "X-Tract-Key: $KEY"
-curl localhost:5001/reconciliation/closes            -H "X-Tract-Key: $KEY"
-curl localhost:5001/reconciliation/closes/$CLOSE_ID  -H "X-Tract-Key: $KEY"
+curl localhost:5004/reconciliation/runs/$RUN/close   -H "X-Tract-Key: $KEY"
+curl localhost:5004/reconciliation/closes            -H "X-Tract-Key: $KEY"
+curl localhost:5004/reconciliation/closes/$CLOSE_ID  -H "X-Tract-Key: $KEY"
 ```
 
 ### Known limitation: matching is scoped by currency and time, not by ledger

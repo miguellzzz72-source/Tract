@@ -8,8 +8,8 @@ export const options = {
 };
 
 export default function () {
-  const url = "http://localhost:5001/transactions";
-  const inflightUrl = "http://localhost:5001/transactions/inflight/";
+  const url = "http://localhost:5004/transactions";
+  const inflightUrl = "http://localhost:5004/transactions/inflight/";
 
   // Step 1: Create an inflight transaction
   let payload = JSON.stringify({

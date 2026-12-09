@@ -95,7 +95,7 @@ func newTLSServer(r *gin.Engine, conf config.ServerConfig) (*http.Server, error)
 	// Issuance is an ACME challenge, not a local operation: CertMagic solves
 	// HTTP-01 on port 80 and TLS-ALPN-01 on port 443, independently of
 	// server.port, and the CA must reach both from the internet to validate
-	// the domain. The shipped docker-compose publishes only 5001, so a failure
+	// the domain. The shipped docker-compose publishes only 5004, so a failure
 	// here is usually a missing port mapping rather than anything wrong with
 	// the certificate. Say so, because the raw ACME error does not.
 	if err := cfg.ManageSync(context.Background(), domains); err != nil {

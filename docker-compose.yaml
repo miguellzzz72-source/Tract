@@ -26,7 +26,7 @@ services:
     environment:
       TZ: ${TZ:-Etc/UTC}
     ports:
-      - "5001:5001"
+      - "5004:5004"
     depends_on:
       - init
       - redis
@@ -40,7 +40,7 @@ services:
     restart: on-failure
     entrypoint: ["tract", "workers"]
     ports:
-      - "5004:5004"
+      - "5001:5001"
     depends_on:
       - init
       - redis

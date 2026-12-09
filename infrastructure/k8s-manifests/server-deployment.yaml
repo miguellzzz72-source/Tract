@@ -39,7 +39,7 @@ spec:
           image: miguellzzz72-source/tract:0.13.3
           name: server
           ports:
-            - containerPort: 5001
+            - containerPort: 5004
             - containerPort: 80
             - containerPort: 443
           resources: {}
