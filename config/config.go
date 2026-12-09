@@ -1,5 +1,3 @@
-
-
 package config
 
 import (
@@ -222,12 +220,16 @@ type ReconciliationConfig struct {
 	CandidateSource string `json:"candidate_source" envconfig:"TRACT_RECONCILIATION_CANDIDATE_SOURCE"`
 }
 
+type PaymentsConfig struct {
+	AbacatePayAPIKey string `json:"abacatepay_api_key" envconfig:"TRACT_PAYMENTS_ABACATEPAY_API_KEY"`
+}
+
 type QueueConfig struct {
-	TransactionQueue                string        `json:"transaction_queue"                  envconfig:"TRACT_QUEUE_TRANSACTION"`
-	WebhookQueue                    string        `json:"webhook_queue"                      envconfig:"TRACT_QUEUE_WEBHOOK"`
-	IndexQueue                      string        `json:"index_queue"                        envconfig:"TRACT_QUEUE_INDEX"`
-	InflightExpiryQueue             string        `json:"inflight_expiry_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_EXPIRY"`
-	InflightCommitQueue             string        `json:"inflight_commit_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_COMMIT"`
+	TransactionQueue    string `json:"transaction_queue"                  envconfig:"TRACT_QUEUE_TRANSACTION"`
+	WebhookQueue        string `json:"webhook_queue"                      envconfig:"TRACT_QUEUE_WEBHOOK"`
+	IndexQueue          string `json:"index_queue"                        envconfig:"TRACT_QUEUE_INDEX"`
+	InflightExpiryQueue string `json:"inflight_expiry_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_EXPIRY"`
+	InflightCommitQueue string `json:"inflight_commit_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_COMMIT"`
 	// ReconPullQueue carries the scheduled pull of every provider connector.
 	ReconPullQueue string `json:"recon_pull_queue"            envconfig:"TRACT_QUEUE_RECON_PULL"`
 	// ReconPullSchedule is the cron for that pull, in the server's local time.
@@ -242,7 +244,7 @@ type QueueConfig struct {
 	ReconPruneQueue string `json:"recon_prune_queue"            envconfig:"TRACT_QUEUE_RECON_PRUNE"`
 	// ReconPruneSchedule is its cron. Daily at 04:00: after the day is closed and
 	// before the pull, so the pull never competes with a delete.
-	ReconPruneSchedule string `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
+	ReconPruneSchedule              string        `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
 	NumberOfQueues                  int           `json:"number_of_queues"                   envconfig:"TRACT_QUEUE_NUMBER_OF_QUEUES"`
 	EnableHotLane                   bool          `json:"enable_hot_lane"                    envconfig:"TRACT_QUEUE_ENABLE_HOT_LANE"`
 	HotQueueName                    string        `json:"hot_queue_name"                     envconfig:"TRACT_QUEUE_HOT_QUEUE_NAME"`
@@ -262,19 +264,19 @@ type QueueConfig struct {
 }
 
 type Configuration struct {
-	ProjectName             string                        `json:"project_name"              envconfig:"TRACT_PROJECT_NAME"`
-	BackupDir               string                        `json:"backup_dir"                envconfig:"TRACT_BACKUP_DIR"`
-	AwsAccessKeyId          string                        `json:"aws_access_key_id"         envconfig:"TRACT_AWS_ACCESS_KEY_ID"`
-	S3Endpoint              string                        `json:"s3_endpoint"               envconfig:"TRACT_S3_ENDPOINT"`
-	AwsSecretAccessKey      string                        `json:"aws_secret_access_key"     envconfig:"TRACT_AWS_SECRET_ACCESS_KEY"`
-	S3BucketName            string                        `json:"s3_bucket_name"            envconfig:"TRACT_S3_BUCKET_NAME"`
-	S3Region                string                        `json:"s3_region"                 envconfig:"TRACT_S3_REGION"`
-	Server                  ServerConfig                  `json:"server"`
-	DataSource              DataSourceConfig              `json:"data_source"`
-	Redis                   RedisConfig                   `json:"redis"`
-	TypeSense               TypeSenseConfig               `json:"typesense"`
-	TypeSenseKey            string                        `json:"type_sense_key"            envconfig:"TRACT_TYPESENSE_KEY"`
-	TokenizationSecret      string                        `json:"tokenization_secret"       envconfig:"TRACT_TOKENIZATION_SECRET"`
+	ProjectName        string           `json:"project_name"              envconfig:"TRACT_PROJECT_NAME"`
+	BackupDir          string           `json:"backup_dir"                envconfig:"TRACT_BACKUP_DIR"`
+	AwsAccessKeyId     string           `json:"aws_access_key_id"         envconfig:"TRACT_AWS_ACCESS_KEY_ID"`
+	S3Endpoint         string           `json:"s3_endpoint"               envconfig:"TRACT_S3_ENDPOINT"`
+	AwsSecretAccessKey string           `json:"aws_secret_access_key"     envconfig:"TRACT_AWS_SECRET_ACCESS_KEY"`
+	S3BucketName       string           `json:"s3_bucket_name"            envconfig:"TRACT_S3_BUCKET_NAME"`
+	S3Region           string           `json:"s3_region"                 envconfig:"TRACT_S3_REGION"`
+	Server             ServerConfig     `json:"server"`
+	DataSource         DataSourceConfig `json:"data_source"`
+	Redis              RedisConfig      `json:"redis"`
+	TypeSense          TypeSenseConfig  `json:"typesense"`
+	TypeSenseKey       string           `json:"type_sense_key"            envconfig:"TRACT_TYPESENSE_KEY"`
+	TokenizationSecret string           `json:"tokenization_secret"       envconfig:"TRACT_TOKENIZATION_SECRET"`
 	// ReconSecretKey seals provider credentials at rest. It is separate from
 	// TokenizationSecret on purpose: rotating one must not break the other, and
 	// a deployment that never tokenises anything still needs this.
@@ -287,6 +289,7 @@ type Configuration struct {
 	MonitoringDSN           string                        `json:"monitoring_dsn"            envconfig:"TRACT_MONITORING_DSN"`
 	Transaction             TransactionConfig             `json:"transaction"`
 	Reconciliation          ReconciliationConfig          `json:"reconciliation"`
+	Payments                PaymentsConfig                `json:"payments"`
 	Queue                   QueueConfig                   `json:"queue"`
 }
 

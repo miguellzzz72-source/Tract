@@ -1,4 +1,3 @@
-
 package config
 
 import (
@@ -8,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kelseyhightower/envconfig"
 	"github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 )
@@ -385,6 +385,17 @@ func TestRedisConnMaxIdleTimeDefault(t *testing.T) {
 	}
 	if cnf.Redis.ConnMaxIdleTime != 45*time.Second {
 		t.Fatalf("explicit Redis conn max idle time = %v, want 45s", cnf.Redis.ConnMaxIdleTime)
+	}
+}
+
+func TestPaymentsAbacatePayAPIKeyEnvironmentConfig(t *testing.T) {
+	t.Setenv("TRACT_PAYMENTS_ABACATEPAY_API_KEY", "payment-test-key")
+	var cfg Configuration
+	if err := envconfig.Process("tract", &cfg); err != nil {
+		t.Fatalf("process payment environment: %v", err)
+	}
+	if cfg.Payments.AbacatePayAPIKey != "payment-test-key" {
+		t.Fatalf("AbacatePay API key = %q, want environment value", cfg.Payments.AbacatePayAPIKey)
 	}
 }
 

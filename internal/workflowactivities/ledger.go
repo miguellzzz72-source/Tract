@@ -1,5 +1,3 @@
-
-
 // Package workflowactivities is the bridge between the durable workflow engine
 // and the ledger.
 //
@@ -17,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/workflow"
 )
@@ -26,6 +25,12 @@ import (
 var activityNames = []string{
 	"ledger.refund",
 	"ledger.transfer",
+	"payment.initiate",
+	"payment.authorize",
+	"payment.capture",
+	"payment.refund",
+	"payment.payout",
+	"payment.transfer",
 }
 
 // Names lists every activity this package registers. The validator uses it to
@@ -36,11 +41,17 @@ func Names() []string {
 	return out
 }
 
-// New builds the activity registry around a ledger engine.
-func New(engine *tract.Tract) map[string]workflow.Activity {
+// New builds the shared activity registry around the ledger engine and payment provider.
+func New(engine *tract.Tract, paymentProvider providers.Provider) map[string]workflow.Activity {
 	return map[string]workflow.Activity{
-		"ledger.transfer": ledgerTransfer(engine),
-		"ledger.refund":   ledgerRefund(engine),
+		"ledger.transfer":   ledgerTransfer(engine),
+		"ledger.refund":     ledgerRefund(engine),
+		"payment.initiate":  paymentInitiate(paymentProvider),
+		"payment.authorize": paymentAuthorize(paymentProvider),
+		"payment.capture":   paymentCapture(paymentProvider),
+		"payment.refund":    paymentRefund(paymentProvider),
+		"payment.payout":    paymentPayout(paymentProvider),
+		"payment.transfer":  paymentTransfer(paymentProvider),
 	}
 }
 
