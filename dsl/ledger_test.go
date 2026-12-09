@@ -34,6 +34,7 @@ func TestCompileChecksLedgerFacts(t *testing.T) {
 		{"different ledger precision", "@tract_demo_platform", "PRECISION_MISMATCH", config + ".destinations[1].identifier", func(a *dsl.AccountFacts) { a.Precision = 1000 }},
 		{"aliases merge the split legs", "@tract_demo_platform", "REPEATED_ACCOUNT", config + ".destinations[1].identifier", func(a *dsl.AccountFacts) { a.ID = "seller" }},
 		{"incomplete snapshot", "@tract_demo_buyer", "INCOMPLETE_ACCOUNT_FACTS", config + ".source", func(a *dsl.AccountFacts) { a.AvailableMinor = nil }},
+		{"nonempty balance with no scale", "@tract_demo_buyer", "INCOMPLETE_ACCOUNT_FACTS", config + ".source", func(a *dsl.AccountFacts) { a.Precision = 0 }},
 		{"insufficient starting balance", "@tract_demo_buyer", "POSSIBLE_NEGATIVE_BALANCE", config + ".source", func(a *dsl.AccountFacts) { a.AvailableMinor = big.NewInt(99999) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,6 +57,44 @@ func TestCompileChecksLedgerFacts(t *testing.T) {
 			assertDiagnostic(t, diagnostics, tc.code, tc.path)
 		})
 	}
+}
+
+func TestCompileAssignsConsistentPrecisionToEmptyAccounts(t *testing.T) {
+	const source = `
+id: wfd_empty_account
+name: credit an empty account before spending
+nodes:
+  - {id: start, type: trigger}
+  - id: fund
+    type: action
+    activity: ledger.transfer
+    config: {source: buyer, destination: '@seller', currency: BRL, precision: 100, amount: 20}
+  - id: spend
+    type: action
+    activity: ledger.transfer
+    config: {source: bln_seller, destination: platform, currency: BRL, precision: 100, amount: 10}
+edges:
+  - {from: start, to: fund}
+  - {from: fund, to: spend}
+`
+	empty := dsl.AccountFacts{ID: "bln_seller", Currency: "BRL", AvailableMinor: big.NewInt(0)}
+	facts := fakeLedger{
+		"buyer":      account("bln_buyer", 2000),
+		"@seller":    empty,
+		"bln_seller": empty,
+		"platform":   {ID: "bln_platform", Currency: "BRL", AvailableMinor: big.NewInt(0)},
+	}
+	def, diagnostics := dsl.Compile(t.Context(), []byte(source), facts)
+	if def == nil || len(diagnostics) != 0 {
+		t.Fatalf("consistent units with sufficient preceding credit should pass, got %+v", diagnostics)
+	}
+
+	mismatch := strings.Replace(source, "precision: 100, amount: 10", "precision: 1000, amount: 10", 1)
+	def, diagnostics = dsl.Compile(t.Context(), []byte(mismatch), facts)
+	if def != nil {
+		t.Fatal("aliases must not assign different scales to one account")
+	}
+	assertDiagnostic(t, diagnostics, "PRECISION_MISMATCH", "nodes[2].config.source")
 }
 
 type failedLedger struct{}

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,7 +26,7 @@ import (
 func dslTestLedger(t *testing.T) (*tract.Tract, *sql.DB) {
 	t.Helper()
 	if os.Getenv("TRACT_TEST_POSTGRES_DSN") == "" {
-		t.Skip("set TRACT_TEST_POSTGRES_DSN to run the split integration test against a scratch database")
+		t.Skip("set TRACT_TEST_POSTGRES_DSN to run DSL integration tests against a scratch database")
 	}
 	dsn := createScratchDatabase(t)
 
@@ -132,4 +134,83 @@ func TestDSLAtomicSplitPostsAndReversesPersistedLegs(t *testing.T) {
 	_, err = actions[settle.Activity](ctx, single)
 	require.NoError(t, err)
 	assertBalances("99900", "0", "100")
+}
+
+func TestDSLCLILedgerChecksFundsAndPrecision(t *testing.T) {
+	engine, db := dslTestLedger(t)
+	ctx := t.Context()
+	// Checking the ledger only needs the DSN, not the fixture's Redis or a
+	// usable application config file.
+	t.Setenv("TRACT_DATA_SOURCE_DNS", engine.Config().DataSource.Dns)
+	t.Setenv("TRACT_REDIS_DNS", "")
+
+	account := func(indicator, currency string) string {
+		t.Helper()
+		balance, err := engine.CreateBalance(ctx, model.Balance{
+			Currency: currency, LedgerID: "general_ledger_id", Indicator: indicator,
+		})
+		require.NoError(t, err)
+		return balance.BalanceID
+	}
+	buyer := account("@buyer", "BRL")
+	seller := account("@seller", "BRL")
+	usd := account("@seller", "USD")
+	treasury := account("@treasury", "BRL")
+	post := func(ref, source, destination string, amount, precision float64, inflight, overdraft bool) {
+		t.Helper()
+		_, err := engine.QueueTransaction(ctx, &model.Transaction{
+			Reference: ref, Source: source, Destination: destination, Currency: "BRL", Amount: amount,
+			Precision: precision, Inflight: inflight, AllowOverdraft: overdraft, SkipQueue: true,
+		})
+		require.NoError(t, err)
+	}
+	post("fund_buyer", treasury, buyer, 100, 100, false, true)
+
+	const template = `
+id: wfd_snapshot
+name: check against the ledger
+nodes:
+  - {id: start, type: trigger}
+  - id: pay
+    type: action
+    activity: ledger.transfer
+    config: {source: '%s', destination: '%s', currency: BRL, precision: %d, amount: 60}
+edges:
+  - {from: start, to: pay}
+`
+	check := func(source, destination string, precision int, wantCode string) {
+		t.Helper()
+		dir := t.TempDir()
+		path := filepath.Join(dir, "flow.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(fmt.Sprintf(template, source, destination, precision)), 0600))
+		var stdout bytes.Buffer
+		cli := NewCLI()
+		cli.cmd.SetOut(&stdout)
+		cli.cmd.SetArgs([]string{"--config", filepath.Join(dir, "no-config.json"), "dsl", "check", "--ledger", path})
+		err := cli.cmd.ExecuteContext(ctx)
+		if wantCode != "" {
+			require.ErrorContains(t, err, "["+wantCode+"]")
+			require.Empty(t, stdout.String())
+			return
+		}
+		require.NoError(t, err)
+		require.Contains(t, stdout.String(), "PostgreSQL snapshot")
+	}
+	check("@buyer", "@seller", 100, "")
+	check(buyer, seller, 100, "")
+	check("@missing", seller, 100, "ACCOUNT_NOT_FOUND")
+	check("@buyer", usd, 100, "CURRENCY_MISMATCH")
+	check("@buyer", buyer, 100, "REPEATED_ACCOUNT")
+	check("@buyer", seller, 1000, "PRECISION_MISMATCH")
+
+	// 100 settled minus a 50 hold leaves only 50 for the proposed debit.
+	post("hold_buyer_funds", buyer, seller, 50, 100, true, false)
+	check("@buyer", seller, 100, "POSSIBLE_NEGATIVE_BALANCE")
+
+	post("fund_buyer_different_precision", treasury, buyer, 100, 1000, false, true)
+	check("@buyer", seller, 100, "ACCOUNT_PRECISION_UNCERTAIN")
+
+	var count int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM tract.transactions`).Scan(&count))
+	require.Equal(t, 3, count, "the check must not write any transactions")
 }

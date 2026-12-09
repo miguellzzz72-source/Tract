@@ -2,6 +2,7 @@ package dsl
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"strings"
 
@@ -16,8 +17,10 @@ type LedgerFacts interface {
 }
 
 type AccountFacts struct {
-	ID             string
-	Currency       string
+	ID       string
+	Currency string
+	// Precision is zero only for a verified empty account with no posting
+	// history. The compiler then checks for a single scale across its uses.
 	Precision      int
 	AllowOverdraft bool
 	AvailableMinor *big.Int
@@ -36,6 +39,7 @@ func (c *compiler) checkLedger(ctx context.Context, ledger LedgerFacts, def *wor
 		err   error
 	}
 	cache := make(map[request]result)
+	assignedPrecision := make(map[string]int)
 	lookup := func(t *transfer, field value, ref string) (AccountFacts, bool) {
 		if ref == "" || t.config.Currency == "" {
 			return AccountFacts{}, false
@@ -47,7 +51,11 @@ func (c *compiler) checkLedger(ctx context.Context, ledger LedgerFacts, def *wor
 			cache[key] = r
 		}
 		if r.err != nil {
-			field.error("LEDGER_FACTS_UNAVAILABLE", "lookup account %q: %v", ref, r.err)
+			code := "LEDGER_FACTS_UNAVAILABLE"
+			if errors.Is(r.err, errAccountPrecision) {
+				code = "ACCOUNT_PRECISION_UNCERTAIN"
+			}
+			field.error(code, "lookup account %q: %v", ref, r.err)
 			return AccountFacts{}, false
 		}
 		if !r.found {
@@ -55,17 +63,31 @@ func (c *compiler) checkLedger(ctx context.Context, ledger LedgerFacts, def *wor
 			return AccountFacts{}, false
 		}
 		a := r.facts
-		if a.ID == "" || a.AvailableMinor == nil || a.Currency == "" || a.Precision <= 0 {
-			field.error("INCOMPLETE_ACCOUNT_FACTS", "account %q needs a canonical ID, currency, precision and available balance", ref)
+		if a.ID == "" || a.Currency == "" {
+			field.error("INCOMPLETE_ACCOUNT_FACTS", "account %q needs a canonical ID and currency", ref)
 			return AccountFacts{}, false
 		}
 		if a.Currency != t.config.Currency {
 			field.error("CURRENCY_MISMATCH", "account %q uses %s, not %s", ref, a.Currency, t.config.Currency)
+			return a, false
 		}
-		if t.config.Precision != 0 && a.Precision != t.config.Precision {
-			field.error("PRECISION_MISMATCH", "account %q uses precision %d, not %d", ref, a.Precision, t.config.Precision)
+		if a.AvailableMinor == nil || a.Precision < 0 || (a.Precision == 0 && a.AvailableMinor.Sign() != 0) {
+			field.error("INCOMPLETE_ACCOUNT_FACTS", "account %q needs a known available balance and an unambiguous precision", ref)
+			return a, false
 		}
-		return a, a.Currency == t.config.Currency && a.Precision == t.config.Precision
+		precision := t.config.Precision
+		if a.Precision == 0 && precision > 0 {
+			// Use the canonical ID so an indicator and an explicit balance ID
+			// cannot give the same empty account different units.
+			if assignedPrecision[a.ID] == 0 {
+				assignedPrecision[a.ID] = precision
+			}
+			a.Precision = assignedPrecision[a.ID]
+		}
+		if precision != 0 && a.Precision != precision {
+			field.error("PRECISION_MISMATCH", "account %q uses precision %d, not %d", ref, a.Precision, precision)
+		}
+		return a, precision > 0 && a.Precision == precision
 	}
 
 	openings := make(map[string]*big.Int)

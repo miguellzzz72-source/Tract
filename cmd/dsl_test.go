@@ -13,6 +13,7 @@ import (
 )
 
 func TestDSLCLIWorksWithoutLedgerConfiguration(t *testing.T) {
+	t.Setenv("TRACT_DATA_SOURCE_DNS", "postgres://bad%zz")
 	for _, verb := range []string{"check", "compile"} {
 		t.Run(verb, func(t *testing.T) {
 			var stdout bytes.Buffer
@@ -34,6 +35,29 @@ func TestDSLCLIWorksWithoutLedgerConfiguration(t *testing.T) {
 			}
 			if err := workflow.ValidateWithActivities(&def, workflowactivities.Names()); err != nil {
 				t.Fatalf("compiled JSON is incompatible with the executor's activities: %v", err)
+			}
+		})
+	}
+}
+
+func TestDSLCLIRejectsInvalidLedgerConfiguration(t *testing.T) {
+	for _, tc := range []struct{ name, verb, dsn, want string }{
+		{"requires a DSN", "check", "", "set TRACT_DATA_SOURCE_DNS"},
+		{"does not echo bad DSN", "check", "postgres://user:must-not-print@host/%zz", "invalid PostgreSQL DSN"},
+		{"compile stays offline", "compile", "", "unknown flag: --ledger"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TRACT_DATA_SOURCE_DNS", tc.dsn)
+			var stdout bytes.Buffer
+			cli := NewCLI()
+			cli.cmd.SetOut(&stdout)
+			cli.cmd.SetArgs([]string{"dsl", tc.verb, "--ledger", "../demo/marketplace_payment.yaml"})
+			err := cli.cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "must-not-print") {
+				t.Fatalf("expected error containing %q without credentials, got %v", tc.want, err)
+			}
+			if stdout.Len() != 0 {
+				t.Fatalf("invalid configuration produced output: %s", &stdout)
 			}
 		})
 	}
