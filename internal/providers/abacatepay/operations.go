@@ -80,12 +80,9 @@ func moneyFromCentavos(amount *big.Int) providers.Money {
 	return providers.Money{MinorUnits: new(big.Int).Set(amount), Currency: "BRL", Precision: 100}
 }
 
-func responseAmount(value json.Number, fallback *big.Int) (*big.Int, error) {
+func responseAmount(value json.Number) (*big.Int, error) {
 	if value == "" {
-		if fallback == nil {
-			return nil, errors.New("provider response omitted amount")
-		}
-		return new(big.Int).Set(fallback), nil
+		return nil, errors.New("provider response omitted amount")
 	}
 	return parseSafeInteger(value)
 }
@@ -139,9 +136,12 @@ func (c *Client) InitiatePayment(ctx context.Context, req providers.InitiatePaym
 	if err != nil {
 		return providers.PaymentResult{}, err
 	}
-	returnedAmount, err := responseAmount(data.Amount, centavos)
+	returnedAmount, err := responseAmount(data.Amount)
 	if err != nil {
 		return providers.PaymentResult{}, err
+	}
+	if returnedAmount.Cmp(centavos) != 0 {
+		return providers.PaymentResult{}, errors.New("provider response amount did not match requested amount")
 	}
 	result := providers.PaymentResult{
 		PaymentID: providers.ExternalID(data.ID),
@@ -224,7 +224,7 @@ func (c *Client) Refund(ctx context.Context, paymentID providers.ExternalID, amo
 	if data.OriginalID != id {
 		return providers.RefundResult{}, errors.New("refund response original ID did not match payment ID")
 	}
-	refundAmount, err := responseAmount(data.Amount, nil)
+	refundAmount, err := responseAmount(data.Amount)
 	if err != nil {
 		return providers.RefundResult{}, fmt.Errorf("invalid refund response amount: %w", err)
 	}
@@ -272,7 +272,7 @@ func lookupRefundAmount(raw []byte, id, resource string) (refundOriginal, error)
 				if record.Status == "" {
 					return refundOriginal{}, errors.New("transparent lookup omitted status")
 				}
-				amount, err := responseAmount(record.Amount, nil)
+				amount, err := responseAmount(record.Amount)
 				return refundOriginal{amount: amount, status: record.Status}, err
 			}
 		}
@@ -288,7 +288,7 @@ func lookupRefundAmount(raw []byte, id, resource string) (refundOriginal, error)
 	if record.Status == "" {
 		return refundOriginal{}, errors.New("checkout lookup omitted status")
 	}
-	parsed, err := responseAmount(record.PaidAmount, nil)
+	parsed, err := responseAmount(record.PaidAmount)
 	return refundOriginal{amount: parsed, status: record.Status}, err
 }
 
@@ -316,7 +316,7 @@ func (c *Client) Payout(ctx context.Context, req providers.PayoutRequest) (provi
 	if err != nil {
 		return providers.PayoutResult{}, err
 	}
-	return payoutResult(data)
+	return payoutResult(data, amount)
 }
 
 // Transfer sends funds to a third-party beneficiary Pix key.
@@ -347,9 +347,12 @@ func (c *Client) Transfer(ctx context.Context, req providers.TransferRequest) (p
 	if err != nil {
 		return providers.TransferResult{}, err
 	}
-	returnedAmount, err := responseAmount(data.Amount, amount)
+	returnedAmount, err := responseAmount(data.Amount)
 	if err != nil {
 		return providers.TransferResult{}, err
+	}
+	if returnedAmount.Cmp(amount) != 0 {
+		return providers.TransferResult{}, errors.New("provider response amount did not match requested amount")
 	}
 	if data.ID == "" {
 		return providers.TransferResult{}, errors.New("provider response omitted transfer ID")
@@ -357,14 +360,17 @@ func (c *Client) Transfer(ctx context.Context, req providers.TransferRequest) (p
 	return providers.TransferResult{TransferID: providers.ExternalID(data.ID), Amount: moneyFromCentavos(returnedAmount), State: state}, nil
 }
 
-func payoutResult(data paymentResponseData) (providers.PayoutResult, error) {
+func payoutResult(data paymentResponseData, requested *big.Int) (providers.PayoutResult, error) {
 	state, err := mapPaymentState(data.Status, "payout")
 	if err != nil {
 		return providers.PayoutResult{}, err
 	}
-	amount, err := responseAmount(data.Amount, nil)
+	amount, err := responseAmount(data.Amount)
 	if err != nil {
 		return providers.PayoutResult{}, err
+	}
+	if amount.Cmp(requested) != 0 {
+		return providers.PayoutResult{}, errors.New("provider response amount did not match requested amount")
 	}
 	if data.ID == "" {
 		return providers.PayoutResult{}, errors.New("provider response omitted payout ID")

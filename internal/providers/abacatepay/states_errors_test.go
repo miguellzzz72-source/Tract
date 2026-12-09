@@ -236,6 +236,55 @@ func TestPixDestinationSyntaxAcceptsDocumentedFormsForProviderValidation(t *test
 	}
 }
 
+func TestPaymentOperationsRejectMismatchedSuccessAmounts(t *testing.T) {
+	tests := []struct {
+		name, operation, id, status string
+		responseAmount              int64
+	}{
+		{name: "initiate one cent low", operation: "initiate", id: "pix_char_1", status: "PENDING", responseAmount: 499},
+		{name: "initiate one cent high", operation: "initiate", id: "pix_char_1", status: "PENDING", responseAmount: 501},
+		{name: "payout one cent low", operation: "payout", id: "wdw_1", status: "COMPLETE", responseAmount: 499},
+		{name: "payout one cent high", operation: "payout", id: "wdw_1", status: "COMPLETE", responseAmount: 501},
+		{name: "transfer one cent low", operation: "transfer", id: "pix_1", status: "COMPLETE", responseAmount: 499},
+		{name: "transfer one cent high", operation: "transfer", id: "pix_1", status: "COMPLETE", responseAmount: 501},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			body := fmt.Sprintf(`{"data":{"id":%q,"status":%q,"amount":%d,"currency":"BRL"},"success":true,"error":null}`, tt.id, tt.status, tt.responseAmount)
+			client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+				calls++
+				return testHTTPResponse(req, http.StatusOK, body), nil
+			}))
+			var err error
+			var state providers.PaymentState
+			switch tt.operation {
+			case "initiate":
+				var result providers.PaymentResult
+				result, err = client.InitiatePayment(context.Background(), providers.InitiatePaymentRequest{Amount: exactMoney(500), IdempotencyKey: "amount-check", Method: providers.PaymentMethod{Type: "PIX"}})
+				state = result.State
+			case "payout":
+				var result providers.PayoutResult
+				result, err = client.Payout(context.Background(), providers.PayoutRequest{Amount: exactMoney(500), IdempotencyKey: "amount-check", Destination: providers.Destination{Network: "PIX", Type: "CPF", Value: "12345678901"}})
+				state = result.State
+			case "transfer":
+				var result providers.TransferResult
+				result, err = client.Transfer(context.Background(), providers.TransferRequest{Amount: exactMoney(500), IdempotencyKey: "amount-check", Destination: providers.Destination{Network: "PIX", Type: "EMAIL", Value: "recipient@example.test"}})
+				state = result.State
+			}
+			if err == nil || client.Classify(err) != providers.ErrorClassUnknown {
+				t.Fatalf("%s with mismatched response amount error = %v, want unknown", tt.operation, err)
+			}
+			if state != "" {
+				t.Errorf("mismatched amount returned state %q", state)
+			}
+			if calls != 1 {
+				t.Fatalf("HTTP calls = %d, want 1", calls)
+			}
+		})
+	}
+}
+
 func TestClassifyHTTPResponsesFromProviderCalls(t *testing.T) {
 	tests := []struct {
 		name   string
