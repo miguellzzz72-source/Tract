@@ -1,8 +1,10 @@
 # Tract
 
-A double-entry ledger engine for teams that need money movement to be correct, auditable, and boring.
+**Reconciliation for marketplaces and payment service providers.**
 
-Tract is a headless service: it exposes an HTTP API and a background worker, and stores every financial fact in PostgreSQL. There is no UI. You bring the product; Tract keeps the books.
+Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. The money always lands in a double-entry ledger that stays correct, auditable, and boring.
+
+Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact. The workflow studio and the reconciliation screens sit on top of it; the ledger itself is the system of record.
 
 ---
 
@@ -47,7 +49,7 @@ SCHEDULED ──► (applies at scheduled time)
 ## Quick start (Docker)
 
 ```bash
-git clone https://github.com/miguellzzz72-source/tract.git
+git clone https://github.com/miguellzzz72-source/Tract.git
 cd tract
 docker compose -f docker-compose.dev.yaml up -d
 ```
@@ -710,12 +712,9 @@ A pass loads every transaction in the source's currency inside the window, acros
 
 These are written in Portuguese. They are working documents, not vendored dependencies:
 
-- [ROADMAP-EXPANSAO-DIFERENCIAL.md](ROADMAP-EXPANSAO-DIFERENCIAL.md) — expansion roadmap, competitive positioning, and how the four product layers turn into revenue.
-- [TRABALHO-ARQUITETURA.md](TRABALHO-ARQUITETURA.md) — architecture decisions for the workflow engine, DSL, connectivity, and AI layers.
 - [ROTEIRO-ONBOARDING-ASSISTIDO.md](ROTEIRO-ONBOARDING-ASSISTIDO.md) — the 30-minute session with a real client: what to run, the six questions, what to write down, and how the answers decide what gets built next.
 - [GUIA-ONBOARDING.md](GUIA-ONBOARDING.md) — customer onboarding: from `docker compose` to a first reconciliation and a signed close, with the error codes each failure produces.
 - [COMO-RODAR-TRACT.md](COMO-RODAR-TRACT.md) — local run guide, including the Windows-specific pitfalls.
-- [relatorio-tract.html](relatorio-tract.html) — technical and economic due diligence snapshot (06/12/2026).
 
 ---
 
@@ -766,15 +765,6 @@ Stated plainly, because they matter when evaluating this for production:
 - **No built-in licensing or plan enforcement.** The project is Apache-2.0 with no feature gating.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
-
----
-
-## Provenance
-
-Tract is a derivative work of the Apache-2.0 Tract Finance ledger. The original
-copyright notices are preserved in the individual source files, and the
-modifications are credited to the Tract Finance Authors. See [NOTICE](NOTICE)
-for the full attribution statement.
 
 ---
 
