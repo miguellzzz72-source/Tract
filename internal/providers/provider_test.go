@@ -223,6 +223,18 @@ func TestTypedProviderErrors(t *testing.T) {
 	})
 }
 
+func TestInvalidRequestErrorPreservesFieldAndReasonWhenWrapped(t *testing.T) {
+	want := &InvalidRequestError{Field: "amount_minor", Reason: "must be a base-10 string"}
+	err := fmt.Errorf("workflow input: %w", want)
+	var got *InvalidRequestError
+	if !errors.As(err, &got) {
+		t.Fatalf("errors.As(%v) = %v, want InvalidRequestError", err, got)
+	}
+	if got.Field != want.Field || got.Reason != want.Reason {
+		t.Fatalf("InvalidRequestError = %+v, want field %q and reason %q", got, want.Field, want.Reason)
+	}
+}
+
 func TestPaymentActionAndEventPublicValues(t *testing.T) {
 	expiresAt := time.Date(2030, time.January, 2, 3, 4, 5, 0, time.UTC)
 	action := PaymentAction{

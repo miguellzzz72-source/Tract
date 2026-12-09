@@ -92,6 +92,26 @@ func (e *UnsupportedOperationError) Error() string {
 	return fmt.Sprintf("provider operation %q is unsupported", e.Operation)
 }
 
+// InvalidRequestError indicates that a request is structurally invalid before
+// the provider performs an operation. Provider.Classify assigns its retry semantics.
+type InvalidRequestError struct {
+	Field  string
+	Reason string
+}
+
+func (e *InvalidRequestError) Error() string {
+	if e == nil {
+		return "invalid provider request"
+	}
+	if e.Field == "" {
+		return fmt.Sprintf("invalid provider request: %s", e.Reason)
+	}
+	if e.Reason == "" {
+		return fmt.Sprintf("invalid provider request field %q", e.Field)
+	}
+	return fmt.Sprintf("invalid provider request field %q: %s", e.Field, e.Reason)
+}
+
 // UnknownStateError indicates that a provider returned an unrecognized payment state.
 type UnknownStateError struct {
 	State string

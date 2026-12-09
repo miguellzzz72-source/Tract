@@ -315,8 +315,9 @@ func (c *Client) Classify(err error) providers.ErrorClass {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return providers.ErrorClassRetryable
 	}
+	var invalidRequest *providers.InvalidRequestError
 	var unsupported *providers.UnsupportedOperationError
-	if errors.As(err, &unsupported) || errors.Is(err, providers.ErrInvalidMoney) {
+	if errors.As(err, &invalidRequest) || errors.As(err, &unsupported) || errors.Is(err, providers.ErrInvalidMoney) {
 		return providers.ErrorClassTerminal
 	}
 	var requestErr *RequestError

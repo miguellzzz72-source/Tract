@@ -145,6 +145,7 @@ func TestClassifyLocalProviderErrors(t *testing.T) {
 	}{
 		{name: "unsupported operation is terminal", err: &providers.UnsupportedOperationError{Operation: "Capture"}, want: providers.ErrorClassTerminal},
 		{name: "invalid money is terminal", err: providers.ErrInvalidMoney, want: providers.ErrorClassTerminal},
+		{name: "invalid workflow request is terminal", err: &providers.InvalidRequestError{Field: "payment_id", Reason: "required"}, want: providers.ErrorClassTerminal},
 		{name: "unknown state remains unknown", err: &providers.UnknownStateError{State: "FUTURE"}, want: providers.ErrorClassUnknown},
 	}
 	for _, tt := range tests {
