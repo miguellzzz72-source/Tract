@@ -767,7 +767,7 @@ Stated plainly, because they matter when evaluating this for production:
 - **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **No built-in licensing or plan enforcement.** The project is Apache-2.0 with no feature gating.
+- **No licensing enforcement in the code.** The Core is Apache-2.0: the binary checks no licence and gates no feature. Anything commercial — managed hosting, support, enterprise features — belongs outside this repository, not behind a flag inside it.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
 
