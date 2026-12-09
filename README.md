@@ -1,10 +1,35 @@
-# Tract
+<p align="center">
+  <img src="assets/banner.png" alt="tract — financial infrastructure, built for scale" width="100%">
+</p>
 
-**Reconciliation for marketplaces and payment service providers.**
+<h1 align="center">tract</h1>
 
-Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. The money always lands in a double-entry ledger that stays correct, auditable, and boring.
+<p align="center">
+  <b>Reconciliation for marketplaces and payment service providers.</b><br>
+  Every movement lands in a double-entry ledger that stays correct, auditable, and boring.
+</p>
 
-Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact. The workflow studio and the reconciliation screens sit on top of it; the ledger itself is the system of record.
+<p align="center">
+  <a href="https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml"><img src="https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml/badge.svg" alt="Build and Test"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Go-1.25-00ADD8" alt="Go 1.25">
+  <img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791" alt="PostgreSQL 16+">
+</p>
+
+Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact.
+
+- [x] **Double-entry ledger.** `big.Int` money, immutable history, optional hash chain. [Guarantees](#guarantees)
+- [x] **Durable workflow engine.** Journal, retry, compensation, resumable after a kill. [Workflows](#workflows)
+  - [x] **Financial DSL.** A workflow compiles and validates before it touches money.
+  - [x] **Visual studio.** The same definition, edited as a graph, at `/studio`.
+- [x] **Automatic reconciliation.** [Reconciliation](#reconciliation)
+  - [x] **Universal ingest.** File, pull connector, or webhook — same normalized shape.
+  - [x] **Matching with an explanation.** Every pair says why it matched.
+  - [x] **Exceptions as findings,** not counts.
+  - [x] **Resolution that prepares an entry,** and never posts one.
+  - [x] **A signed daily close.** Immutable snapshot, not a recomputation.
+- [x] **Payment provider connectivity.** One normalized `Provider` contract, errors classified, webhooks verified. [AbacatePay adapter](docs/connectivity-abacatepay.md)
+- [x] **Operational surface.** OpenAPI contract, Prometheus metrics, OpenTelemetry traces, CLI.
 
 ---
 
@@ -65,6 +90,39 @@ Queue dashboard: http://127.0.0.1:5001/monitoring
 Traces (Jaeger): http://127.0.0.1:16686
 
 To stop: `docker compose -f docker-compose.dev.yaml down`
+
+---
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [openapi/tract.yaml](openapi/tract.yaml) | the HTTP contract, generated from the real route table |
+| [GUIA-ONBOARDING.md](GUIA-ONBOARDING.md) | from `docker compose` to a first reconciliation and a signed close, with the error code each failure produces |
+| [COMO-RODAR-TRACT.md](COMO-RODAR-TRACT.md) | local run guide, including the Windows pitfalls |
+| [docs/connectivity-abacatepay.md](docs/connectivity-abacatepay.md) | provider adapter: endpoints, state mapping, error taxonomy |
+| [docs/metrics.md](docs/metrics.md) | metric names and labels |
+| [docs/metadata-webhooks.md](docs/metadata-webhooks.md) | metadata and webhook payloads |
+
+## Repository layout
+
+| Path | What lives there |
+|---|---|
+| `api/` | HTTP layer — routes, handlers, middleware, request and response models |
+| `cmd/` | the binary: `server`, `worker`, `migrate`, `verify-chain`, `workflow`, `dsl` |
+| `dsl/` | the financial DSL — compile, static validation, ledger facts |
+| `workflow/` | the durable engine — definition, validator, executor, journal, store |
+| `reconciliation/` | ingest, matching, exceptions, resolution, close |
+| `internal/` | provider adapters, `netguard`, cache, metrics, tracing, workflow activities |
+| `sql/` | migrations, in order |
+| `web/` | the workflow studio served at `/studio` |
+| `openapi/` | the HTTP contract |
+
+## Community & support
+
+- **[GitHub Issues](https://github.com/miguellzzz72-source/Tract/issues)** — bugs, errors, and requests.
+- **[Discussions](https://github.com/miguellzzz72-source/Tract/discussions)** — questions and how to model a flow.
+- **Security** — report privately to the maintainer instead of opening an issue.
 
 ---
 
@@ -773,5 +831,3 @@ Stated plainly, because they matter when evaluating this for production:
 ## License
 
 Apache License 2.0 — see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
-
-Copyright notices retained in individual source files are part of the license terms and must be preserved in redistributions.
