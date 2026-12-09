@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // Matching pairs external records with ledger transactions.

@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // A matching run is one pass of the matcher over a set of records, kept with

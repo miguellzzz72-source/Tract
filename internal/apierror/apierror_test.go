@@ -1,5 +1,3 @@
-
-
 package apierror_test
 
 import (

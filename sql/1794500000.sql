@@ -1,27 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- Automatic reconciliation, second slice: matching runs and the pairs they
--- propose.
---
--- A run is stored rather than recomputed because a close is an audit. Months
--- later someone has to be able to see what the matcher saw and what it decided,
--- against the ledger as it was. Recomputing would answer a different question:
--- what the matcher would decide today, against books that have moved.
---
--- A pair is a proposal, not a posting. Nothing here touches the ledger. The
--- status column is the whole lifecycle: matched / review / ambiguous are the
--- matcher's opinion, confirmed / rejected are a human's. Keeping both in one
--- column with an explicit transition rule is what makes "who approved this"
--- answerable.
---
--- internal_ids is TEXT[] because one external record can be explained by
--- several ledger entries: a provider pays out one settled amount that nets many
--- captures. Storing that as N rows would lose the fact that they are one
--- explanation, and the score belongs to the explanation.
---
--- amount_diff_minor is signed and exact. It is the residue a human is being
--- asked to accept: zero for an exact match, the fee for a netted settlement.
-
 -- +migrate Up
 
 CREATE TABLE IF NOT EXISTS tract.reconciliation_runs (

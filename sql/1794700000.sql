@@ -1,21 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- Automatic reconciliation, third slice: exceptions.
---
--- A matching run explains most of a statement and leaves a remainder that a
--- human must decide about. This table is that remainder, one row per finding,
--- each with a sentence naming the numbers involved.
---
--- Why its own table instead of a status on a pair: an exception is not always
--- about a pair. "The ledger has a transaction the statement never mentions" has
--- no statement line, so it cannot hang off a pair row. Giving exceptions their
--- own identity also means a finding keeps its own lifecycle — who cleared it,
--- when, and with what reason — independently of whether the pair was confirmed.
---
--- resolution is NOT NULL only in practice: the store refuses to close an
--- exception without a stated reason, because "resolved" with no explanation is
--- indistinguishable from "ignored without looking".
-
 -- +migrate Up
 
 CREATE TABLE IF NOT EXISTS tract.reconciliation_exceptions (
