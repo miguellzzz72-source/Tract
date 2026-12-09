@@ -126,6 +126,12 @@ type Options struct {
 	// MaxIdleConnsPerHost controls the idle connection pool per host. Zero
 	// uses the net/http default.
 	MaxIdleConnsPerHost int
+	// Proxy routes every request through an explicit proxy. Nil means direct
+	// dialing, and that is the only mode where DialControl sees the
+	// destination: behind a proxy the dialer connects to the proxy, and the
+	// address the proxy then uses is out of this package's reach. Callers that
+	// set it take responsibility for the destination check.
+	Proxy func(*http.Request) (*url.URL, error)
 }
 
 // NewClient returns an HTTP client that refuses private, loopback, link-local,
@@ -135,8 +141,13 @@ func NewClient(opts Options) *http.Client {
 	// Build an independent transport: HTTP mocking libraries can replace
 	// http.DefaultTransport with a different RoundTripper. Do not assume its
 	// type or inherit connection functions that bypass the guarded dialer.
+	// Proxy is deliberately not http.ProxyFromEnvironment. The dial-time check
+	// validates the address the connection is made to, which behind a proxy is
+	// the proxy itself — so inheriting HTTP_PROXY from the environment would
+	// hand the destination decision to a third party without anyone asking for
+	// it. A proxy is opt-in through Options.Proxy.
 	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
+		Proxy: opts.Proxy,
 		DialContext: (&net.Dialer{
 			Timeout: 30 * time.Second,
 			Control: DialControl(opts.AllowPrivate),

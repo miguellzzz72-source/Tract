@@ -166,12 +166,25 @@ func checkBalances(def *workflow.Definition, transfers []*transfer, postings []*
 					current = new(big.Int).Add(current, credit)
 				}
 			}
+			// The executor takes the first edge whose condition is true, so a
+			// later edge repeating a predicate already seen at this node is
+			// unreachable: when the predicate holds the first copy wins, and
+			// when it does not, neither can. Following it would let a debit
+			// that never runs reject the workflow.
+			seen := make(map[string]bool, len(outgoing[i]))
 			for _, edge := range outgoing[i] {
+				condition := strings.TrimSpace(edge.Condition)
+				if condition != "" {
+					if seen[condition] {
+						continue
+					}
+					seen[condition] = true
+				}
 				next := idx[edge.To]
 				if balance[next] == nil || current.Cmp(balance[next]) < 0 {
 					balance[next] = current
 				}
-				if strings.TrimSpace(edge.Condition) == "" {
+				if condition == "" {
 					break
 				}
 			}
