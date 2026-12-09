@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,35 @@ import (
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The destination check only sees the address the dialer connects to. Behind a
+// proxy that address is the proxy, so inheriting HTTP_PROXY from the environment
+// would quietly move the destination decision somewhere this package cannot see.
+func TestNewClientDoesNotInheritAnEnvironmentProxy(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://proxy.internal:3128")
+	t.Setenv("HTTPS_PROXY", "http://proxy.internal:3128")
+	t.Setenv("ALL_PROXY", "http://proxy.internal:3128")
+
+	transport, ok := NewClient(Options{}).Transport.(*http.Transport)
+	require.True(t, ok)
+	assert.Nil(t, transport.Proxy, "the guard must dial the destination itself")
+}
+
+// A proxy is allowed, but as a decision the caller made, not one it inherited.
+func TestNewClientHonoursAnExplicitProxy(t *testing.T) {
+	proxyURL, err := url.Parse("http://proxy.internal:3128")
+	require.NoError(t, err)
+
+	transport, ok := NewClient(Options{Proxy: http.ProxyURL(proxyURL)}).Transport.(*http.Transport)
+	require.True(t, ok)
+
+	req, err := http.NewRequest(http.MethodGet, "https://api.provedor.com/x", nil)
+	require.NoError(t, err)
+	got, err := transport.Proxy(req)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, proxyURL.String(), got.String())
+}
 
 // The regression this guards: testify's httpmock replaces http.DefaultTransport
 // with its own transport, and NewClient used to assert the type and panic —

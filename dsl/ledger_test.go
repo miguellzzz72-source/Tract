@@ -106,6 +106,48 @@ edges:
 	assertDiagnostic(t, diagnostics, "POSSIBLE_NEGATIVE_BALANCE", "nodes[3].config.source")
 }
 
+func TestCompileIgnoresEdgesThatRepeatACondition(t *testing.T) {
+	const source = `
+id: wfd_duplicate_predicate
+name: duplicate predicate
+nodes:
+  - {id: start, type: trigger}
+  - {id: route, type: condition}
+  - id: first
+    type: action
+    activity: ledger.transfer
+    config: {source: buyer, destination: seller, currency: BRL, precision: 100, amount: 20}
+  - id: duplicate
+    type: action
+    activity: ledger.transfer
+    config: {source: buyer, destination: seller, currency: BRL, precision: 100, amount: 200}
+  - id: finish
+    type: action
+    activity: ledger.transfer
+    config: {source: buyer, destination: seller, currency: BRL, precision: 100, amount: 80}
+edges:
+  - {from: start, to: route}
+  - {from: route, to: first, condition: 'route == first'}
+  - {from: route, to: duplicate, condition: 'route == first'}
+  - {from: first, to: finish}
+  - {from: duplicate, to: finish}
+`
+	// The second edge repeats the first one's predicate, so it can never be
+	// taken: its 200.00 must not count against a buyer holding 100.00, which
+	// covers exactly 20.00 + 80.00 along the only live path.
+	facts := fakeLedger{"buyer": account("buyer-id", 10000), "seller": account("seller-id", 0)}
+	def, diagnostics := dsl.Compile(t.Context(), []byte(source), facts)
+	if def == nil || len(diagnostics) != 0 {
+		t.Fatalf("the repeated predicate is unreachable and must not be checked, got %+v", diagnostics)
+	}
+
+	// The same shape with a distinct predicate is reachable, and then the
+	// debit does count — which is what makes the test above mean something.
+	reachable := strings.Replace(source, "to: duplicate, condition: 'route == first'", "to: duplicate, condition: 'route == second'", 1)
+	_, diagnostics = dsl.Compile(t.Context(), []byte(reachable), facts)
+	assertDiagnostic(t, diagnostics, "POSSIBLE_NEGATIVE_BALANCE", "nodes[3].config.source")
+}
+
 func TestCompileChecksBalanceAlongAlternativePaths(t *testing.T) {
 	const source = `
 id: wfd_branch
