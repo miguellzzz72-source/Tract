@@ -63,13 +63,13 @@ With `precision: 100`, `amount_minor: "1234"` means R$12.34. A Pix initiation no
 
 `expires_in_seconds` is optional and is converted to a duration. `method` may be a string or an object with `type` and optional `instrument_reference`. Payout and transfer also require `destination: {"network":"PIX","type":"CPF","value":"..."}` (or another supported Pix key type). Refund uses `payment_id`; capture uses `authorization_id`. IDs, destinations, and amounts may come from the node config or run context, with config winning when both specify a value.
 
-The executor supplies a stable idempotency key for an activity across retries. Tract passes it unchanged to AbacatePay as `externalId`; it never appends an attempt number. A timeout remains retryable, so a retry reuses the same `externalId`. The executor is at-least-once; this guide does not claim persistent deduplication by the provider.
+For initiation, payout, and transfer, the executor supplies a stable idempotency key and Tract passes it unchanged as `externalId`; it never appends an attempt number. AbacatePay's refund endpoints document no idempotency key or refund-history lookup, so refund attempts use the same original payment ID instead. After an ambiguous refund POST, the adapter re-reads the original resource. If it reports `REFUNDED` with the exact full amount, the adapter recovers the completed result without another POST. That lookup does not expose the historical refund ID, so the recovered result has no `RefundID` and the activity omits `refund_id`. If the lookup still reports `PAID` or cannot be completed, the original retryable/unknown error is preserved and the workflow policy applies. AbacatePay does not document read-after-write consistency or duplicate-refund behavior; status recovery is not a provider idempotency guarantee. The executor is at-least-once, and this guide does not claim persistent deduplication.
 
-Successful activity outputs include the operation's external ID, normalized `status`, `amount_minor` as a string, `currency`, and `precision`. Initiation also returns available `pix_copy_paste`, `qr_code_base64`, `redirect_url`, and `expires_at` fields.
+Successful activity outputs include the provider external ID when available, normalized `status`, `amount_minor` as a string, `currency`, and `precision`. A recovered refund includes the original `payment_id` but may omit `refund_id` because AbacatePay does not expose refund history through its lookup. Initiation also returns available `pix_copy_paste`, `qr_code_base64`, `redirect_url`, and `expires_at` fields.
 
 ## Provider operations
 
-Every request uses `Authorization: Bearer <API key>`. `amount` in provider JSON is an integer number of BRL centavos, and `externalId` is the workflow's unchanged idempotency key.
+Every provider API request uses `Authorization: Bearer <API key>`. `amount` in provider JSON is an integer number of BRL centavos. `externalId` is included only on operations whose request schema supports it; refunds send the original payment `id`.
 
 ### Pix initiation
 
@@ -112,7 +112,7 @@ POST /v2/checkouts/refund
 {"id":"bill_..."}
 ```
 
-A successful refund response must explicitly report boolean `success: true` and `error: null`, provide a refund ID, the matching `originalId`, the exact full amount, and `status: "COMPLETE"`. Incomplete or contradictory responses remain unknown rather than being reported as refunded.
+A normal successful refund response must explicitly report boolean `success: true` and `error: null`, provide a refund ID, the matching `originalId`, the exact full amount, and `status: "COMPLETE"`. If the POST outcome is ambiguous or its response is incomplete or inconsistent, the adapter re-reads the original resource. Only `REFUNDED` plus an exact full-amount match is recovered as success; otherwise the original retryable/unknown error is preserved. This state check may recover despite a conflicting refund response amount, because the lookup confirms the original resource's status and full original amount. A recovered result cannot include `refund_id` because the documented lookup exposes no refund history.
 
 ### Payout to the account owner
 
@@ -169,11 +169,11 @@ A transparent create cannot represent a zero-value coupon charge; AbacatePay ref
 | Failure | Class | Workflow behavior |
 |---|---|---|
 | HTTP 401 or 422 | `terminal` | Stop retrying; check credentials or request. |
-| HTTP 408, 429, or 5xx | `retryable` | Retry using the same `externalId`. |
-| Network error or timeout | `retryable` | Retry using the same `externalId`. |
+| HTTP 408, 429, or 5xx | `retryable` | Retry using the same `externalId` when supported; refund retries keep the original payment `id`. |
+| Network error or timeout | `retryable` | Retry with the same operation identity; refunds use the same original payment `id`. |
 | Known structured validation/permission/not-found/limit code | `terminal` | Stop retrying. |
 | Invalid workflow input, invalid money, unsupported operation | `terminal` | Stop without a provider request where validation is local. |
-| Unknown HTTP error, malformed/incomplete success, amount mismatch, or unknown upstream state | `unknown` | Follow the executor's retry policy; do not infer a payment state. |
+| Unknown HTTP error, malformed/incomplete response without a confirming refund lookup, unconfirmed amount mismatch, or unknown upstream state | `unknown` | Follow the executor's retry policy; do not infer a payment state. |
 
 Other 4xx responses are not terminal based only on their status code. Unknown provider details remain unknown, and an ambiguous side-effect response must not be assumed to have failed.
 

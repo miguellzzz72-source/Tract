@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -348,6 +349,82 @@ func TestFullRefundReadsOriginalAndPostsExactResourceID(t *testing.T) {
 	}
 }
 
+func TestRefundLostResponseRecoversAfterStatusRefresh(t *testing.T) {
+	const paymentID = "pix_char_abc123"
+	lookupReads := 0
+	postCalls := 0
+	refundApplied := false
+	client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+		switch req.Method {
+		case http.MethodGet:
+			lookupReads++
+			status := "PAID"
+			if refundApplied && lookupReads >= 3 {
+				status = "REFUNDED"
+			}
+			body := fmt.Sprintf(`{"data":[{"id":%q,"status":%q,"amount":12345}],"success":true,"error":null,"pagination":{"hasMore":false,"next":null,"before":null}}`, paymentID, status)
+			return testHTTPResponse(req, http.StatusOK, body), nil
+		case http.MethodPost:
+			postCalls++
+			refundApplied = true
+			return nil, &url.Error{Op: "Post", URL: req.URL.String(), Err: context.DeadlineExceeded}
+		default:
+			return nil, fmt.Errorf("unexpected refund request %s %s", req.Method, req.URL.Path)
+		}
+	}))
+
+	_, firstErr := client.Refund(context.Background(), providers.ExternalID(paymentID), exactMoney(12345))
+	if firstErr == nil || client.Classify(firstErr) != providers.ErrorClassRetryable {
+		t.Fatalf("first Refund() error = %v, want retryable lost-response error", firstErr)
+	}
+
+	result, err := client.Refund(context.Background(), providers.ExternalID(paymentID), exactMoney(12345))
+	if err != nil {
+		t.Fatalf("retry Refund() error = %v, want recovered refunded result", err)
+	}
+	if result.State != providers.PaymentStateRefunded || result.PaymentID != providers.ExternalID(paymentID) || result.Amount.MinorUnits == nil || result.Amount.MinorUnits.Cmp(big.NewInt(12345)) != 0 {
+		t.Fatalf("recovered Refund() result = %+v, want refunded original payment and full amount", result)
+	}
+	if result.RefundID != "" {
+		t.Fatalf("recovered RefundID = %q, want empty because lookup exposes no refund history", result.RefundID)
+	}
+	if postCalls != 1 {
+		t.Fatalf("refund POST calls = %d, want exactly one after recovery", postCalls)
+	}
+	if lookupReads != 3 {
+		t.Fatalf("refund lookup calls = %d, want original, ambiguous-outcome check, and retry recovery", lookupReads)
+	}
+}
+
+func TestRefundRecoversMismatchedResponseWhenOriginalShowsRefunded(t *testing.T) {
+	const paymentID = "pix_char_abc123"
+	lookupReads := 0
+	calls := 0
+	client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.Method == http.MethodGet {
+			lookupReads++
+			status := "PAID"
+			if lookupReads == 2 {
+				status = "REFUNDED"
+			}
+			body := fmt.Sprintf(`{"data":[{"id":%q,"status":%q,"amount":12345}],"success":true,"error":null,"pagination":{"hasMore":false,"next":null,"before":null}}`, paymentID, status)
+			return testHTTPResponse(req, http.StatusOK, body), nil
+		}
+		return testHTTPResponse(req, http.StatusOK, `{"data":{"id":"refund_123","originalId":"pix_char_abc123","amount":12344,"status":"COMPLETE"},"success":true,"error":null}`), nil
+	}))
+	result, err := client.Refund(context.Background(), providers.ExternalID(paymentID), exactMoney(12345))
+	if err != nil {
+		t.Fatalf("Refund() error = %v, want status-confirmed recovery", err)
+	}
+	if result.State != providers.PaymentStateRefunded || result.PaymentID != providers.ExternalID(paymentID) || result.RefundID != "" || result.Amount.MinorUnits == nil || result.Amount.MinorUnits.Cmp(big.NewInt(12345)) != 0 {
+		t.Fatalf("Refund() result = %+v, want recovered full refund without historic refund ID", result)
+	}
+	if calls != 3 || lookupReads != 2 {
+		t.Fatalf("HTTP calls = %d, lookup calls = %d; want lookup, refund POST, and status recovery", calls, lookupReads)
+	}
+}
+
 func TestRefundRequiresFinalResponseMatchingOriginalPayment(t *testing.T) {
 	const paymentID = "pix_char_abc123"
 	tests := []struct {
@@ -367,8 +444,8 @@ func TestRefundRequiresFinalResponseMatchingOriginalPayment(t *testing.T) {
 			calls := 0
 			client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
 				calls++
-				if calls == 1 {
-					if req.Method != http.MethodGet || req.URL.Path != "/v2/transparents/list" || req.URL.Query().Get("id") != paymentID {
+				if req.Method == http.MethodGet {
+					if req.URL.Path != "/v2/transparents/list" || req.URL.Query().Get("id") != paymentID {
 						t.Errorf("lookup = %s %s?%s, want transparent lookup for %s", req.Method, req.URL.Path, req.URL.RawQuery, paymentID)
 					}
 					return testHTTPResponse(req, http.StatusOK, `{"data":[{"id":"pix_char_abc123","status":"PAID","amount":12345}],"success":true,"error":null,"pagination":{"hasMore":false,"next":null,"before":null}}`), nil
@@ -388,8 +465,8 @@ func TestRefundRequiresFinalResponseMatchingOriginalPayment(t *testing.T) {
 			if result.State == providers.PaymentStateRefunded {
 				t.Errorf("Refund() reported refunded for invalid response: %+v", result)
 			}
-			if calls != 2 {
-				t.Fatalf("HTTP calls = %d, want one lookup and one refund request", calls)
+			if calls != 3 {
+				t.Fatalf("HTTP calls = %d, want lookup, refund, and reconciliation lookup", calls)
 			}
 		})
 	}

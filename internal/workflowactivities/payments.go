@@ -33,6 +33,15 @@ func paymentOutput(idKey string, id providers.ExternalID, amount providers.Money
 	if strings.TrimSpace(string(id)) == "" || strings.TrimSpace(string(id)) != string(id) {
 		return nil, fmt.Errorf("provider response omitted a valid external ID")
 	}
+	output, err := paymentDetailsOutput(amount, state)
+	if err != nil {
+		return nil, err
+	}
+	output[idKey] = string(id)
+	return output, nil
+}
+
+func paymentDetailsOutput(amount providers.Money, state providers.PaymentState) (map[string]any, error) {
 	if state == "" {
 		return nil, fmt.Errorf("provider response omitted payment state")
 	}
@@ -43,7 +52,6 @@ func paymentOutput(idKey string, id providers.ExternalID, amount providers.Money
 		return nil, fmt.Errorf("provider response contains invalid currency")
 	}
 	return map[string]any{
-		idKey:          string(id),
 		"status":       string(state),
 		"amount_minor": amount.MinorUnits.String(),
 		"currency":     amount.Currency,
@@ -161,7 +169,16 @@ func paymentRefund(provider providers.Provider) workflow.Activity {
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.refund", err)
 		}
-		output, err := paymentOutput("refund_id", result.RefundID, result.Amount, result.State)
+		var output map[string]any
+		if result.RefundID == "" {
+			if result.State != providers.PaymentStateRefunded {
+				err = fmt.Errorf("provider response omitted refund ID")
+			} else {
+				output, err = paymentDetailsOutput(result.Amount, result.State)
+			}
+		} else {
+			output, err = paymentOutput("refund_id", result.RefundID, result.Amount, result.State)
+		}
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.refund result", err)
 		}

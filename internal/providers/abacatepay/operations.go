@@ -202,6 +202,9 @@ func (c *Client) Refund(ctx context.Context, paymentID providers.ExternalID, amo
 	if requested.Cmp(original.amount) != 0 {
 		return providers.RefundResult{}, asRequestError(errors.New("partial refunds are not supported"))
 	}
+	if original.status == "REFUNDED" {
+		return completedRefundResult(paymentID, original), nil
+	}
 	if original.status != "PAID" {
 		return providers.RefundResult{}, asRequestError(errors.New("only paid resources can be refunded"))
 	}
@@ -209,32 +212,63 @@ func (c *Client) Refund(ctx context.Context, paymentID providers.ExternalID, amo
 		ID string `json:"id"`
 	}{ID: id})
 	if err != nil {
-		return providers.RefundResult{}, err
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, err)
 	}
 	if err := validateRefundEnvelope(refundResponse); err != nil {
-		return providers.RefundResult{}, err
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, err)
 	}
 	data, err := responseData(refundResponse)
 	if err != nil {
-		return providers.RefundResult{}, err
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, err)
 	}
 	if strings.TrimSpace(data.ID) == "" {
-		return providers.RefundResult{}, errors.New("refund response omitted refund ID")
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, errors.New("refund response omitted refund ID"))
 	}
 	if data.OriginalID != id {
-		return providers.RefundResult{}, errors.New("refund response original ID did not match payment ID")
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, errors.New("refund response original ID did not match payment ID"))
 	}
 	refundAmount, err := responseAmount(data.Amount)
 	if err != nil {
-		return providers.RefundResult{}, fmt.Errorf("invalid refund response amount: %w", err)
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, fmt.Errorf("invalid refund response amount: %w", err))
 	}
 	if refundAmount.Cmp(original.amount) != 0 {
-		return providers.RefundResult{}, errors.New("refund response amount did not match the full original amount")
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, errors.New("refund response amount did not match the full original amount"))
 	}
 	if data.Status != "COMPLETE" {
-		return providers.RefundResult{}, fmt.Errorf("unexpected refund response status %q", data.Status)
+		return c.recoverRefundOrError(ctx, paymentID, lookupPath, resource, requested, fmt.Errorf("unexpected refund response status %q", data.Status))
 	}
 	return providers.RefundResult{RefundID: providers.ExternalID(data.ID), PaymentID: paymentID, Amount: moneyFromCentavos(original.amount), State: providers.PaymentStateRefunded}, nil
+}
+
+func (c *Client) recoverRefundOrError(ctx context.Context, paymentID providers.ExternalID, lookupPath, resource string, requested *big.Int, cause error) (providers.RefundResult, error) {
+	result, recovered := c.recoverCompletedRefund(ctx, paymentID, lookupPath, resource, requested)
+	if recovered {
+		return result, nil
+	}
+	return providers.RefundResult{}, cause
+}
+
+// recoverCompletedRefund confirms an ambiguous refund result using the original
+// resource status. AbacatePay does not expose historic refund IDs on that lookup.
+func (c *Client) recoverCompletedRefund(ctx context.Context, paymentID providers.ExternalID, lookupPath, resource string, requested *big.Int) (providers.RefundResult, bool) {
+	query := url.Values{"id": []string{string(paymentID)}}
+	lookup, err := c.do(ctx, http.MethodGet, lookupPath, query, nil)
+	if err != nil {
+		return providers.RefundResult{}, false
+	}
+	original, err := lookupRefundAmount(lookup, string(paymentID), resource)
+	if err != nil || original.status != "REFUNDED" || original.amount.Cmp(requested) != 0 {
+		return providers.RefundResult{}, false
+	}
+	return completedRefundResult(paymentID, original), true
+}
+
+func completedRefundResult(paymentID providers.ExternalID, original refundOriginal) providers.RefundResult {
+	return providers.RefundResult{
+		PaymentID: paymentID,
+		Amount:    moneyFromCentavos(original.amount),
+		State:     providers.PaymentStateRefunded,
+	}
 }
 
 func validateRefundEnvelope(raw []byte) error {

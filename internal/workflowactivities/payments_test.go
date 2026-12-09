@@ -21,14 +21,15 @@ type paymentProviderStub struct {
 	classifyCalls int
 	calls         map[string]int
 
-	initiateRequest  providers.InitiatePaymentRequest
-	authorizeRequest providers.AuthorizeRequest
-	captureID        providers.ExternalID
-	captureAmount    providers.Money
-	refundID         providers.ExternalID
-	refundAmount     providers.Money
-	payoutRequest    providers.PayoutRequest
-	transferRequest  providers.TransferRequest
+	initiateRequest     providers.InitiatePaymentRequest
+	authorizeRequest    providers.AuthorizeRequest
+	captureID           providers.ExternalID
+	captureAmount       providers.Money
+	refundID            providers.ExternalID
+	refundAmount        providers.Money
+	refundIDUnavailable bool
+	payoutRequest       providers.PayoutRequest
+	transferRequest     providers.TransferRequest
 }
 
 func newPaymentProviderStub() *paymentProviderStub {
@@ -72,7 +73,11 @@ func (p *paymentProviderStub) Refund(ctx context.Context, id providers.ExternalI
 	if err := p.operation(ctx, "refund"); err != nil {
 		return providers.RefundResult{}, err
 	}
-	return providers.RefundResult{RefundID: "ref_1", PaymentID: id, Amount: testPaymentMoney(1234), State: providers.PaymentStateRefunded}, nil
+	refundID := providers.ExternalID("ref_1")
+	if p.refundIDUnavailable {
+		refundID = ""
+	}
+	return providers.RefundResult{RefundID: refundID, PaymentID: id, Amount: testPaymentMoney(1234), State: providers.PaymentStateRefunded}, nil
 }
 
 func (p *paymentProviderStub) Payout(ctx context.Context, req providers.PayoutRequest) (providers.PayoutResult, error) {
@@ -355,6 +360,26 @@ func TestPaymentActivitiesUseClassifyAndPreserveRetrySemantics(t *testing.T) {
 				t.Errorf("Provider.Classify calls = %d, want 1", provider.classifyCalls)
 			}
 		})
+	}
+}
+
+func TestRefundActivityOmitsUnavailableRecoveredRefundID(t *testing.T) {
+	provider := newPaymentProviderStub()
+	provider.refundIDUnavailable = true
+	activities := New(nil, provider)
+	output, err := activities["payment.refund"](context.Background(), workflow.ActivityInput{
+		Config: paymentConfig(t, map[string]any{
+			"amount_minor": "1234", "currency": "BRL", "precision": 100, "payment_id": "payment_original",
+		}),
+	})
+	if err != nil {
+		t.Fatalf("refund activity returned error: %v", err)
+	}
+	if _, ok := output["refund_id"]; ok {
+		t.Errorf("recovered refund output fabricated a refund ID: %#v", output)
+	}
+	if output["payment_id"] != "payment_original" || output["status"] != string(providers.PaymentStateRefunded) || output["amount_minor"] != "1234" {
+		t.Fatalf("recovered refund output = %#v, want original ID, refunded state, and exact amount", output)
 	}
 }
 

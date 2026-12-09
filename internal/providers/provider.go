@@ -180,6 +180,8 @@ type CaptureResult struct {
 }
 
 type RefundResult struct {
+	// RefundID may be empty when a provider confirms a completed refund but does
+	// not expose the historic refund identifier on lookup.
 	RefundID  ExternalID
 	PaymentID ExternalID
 	Amount    Money
