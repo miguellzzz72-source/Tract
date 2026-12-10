@@ -19,6 +19,7 @@ import (
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/internal/providers/abacatepay"
+	"github.com/miguellzzz72-source/tract/internal/providers/stripe"
 	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
 	"github.com/miguellzzz72-source/tract/workflow"
 	"github.com/sirupsen/logrus"
@@ -101,6 +102,24 @@ func paymentProvidersFromConfig(cfg *config.Configuration) (*providers.Registry,
 	if err := registry.Register("abacatepay", provider); err != nil {
 		return nil, err
 	}
+
+	if key := strings.TrimSpace(cfg.Payments.StripeAPIKey); key != "" {
+		stripeProvider, serr := stripe.New(stripe.Config{
+			APIKey:        key,
+			BaseURL:       cfg.Payments.StripeBaseURL,
+			WebhookSecret: cfg.Payments.StripeWebhookSecret,
+			APIVersion:    cfg.Payments.StripeAPIVersion,
+			SuccessURL:    cfg.Payments.StripeSuccessURL,
+			CancelURL:     cfg.Payments.StripeCancelURL,
+		})
+		if serr != nil {
+			return nil, fmt.Errorf("create Stripe provider: %w", serr)
+		}
+		if serr := registry.Register("stripe", stripeProvider); serr != nil {
+			return nil, serr
+		}
+	}
+
 	if _, err := registry.Default(); err != nil {
 		return nil, fmt.Errorf("payment providers (registered: %s): %w",
 			strings.Join(registry.Names(), ", "), err)
