@@ -108,6 +108,29 @@ func (e *RequestError) Unwrap() error {
 	return e.Err
 }
 
+type redirectRefusedError struct {
+	cause error
+}
+
+func (e *redirectRefusedError) Error() string {
+	return "AbacatePay redirect was refused"
+}
+
+func (e *redirectRefusedError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
+
+func isRedirectRefusal(response *http.Response, err error) bool {
+	if response == nil || response.StatusCode < http.StatusMultipleChoices || response.StatusCode >= 400 || response.Header.Get("Location") == "" {
+		return false
+	}
+	var requestErr *url.Error
+	return errors.As(err, &requestErr)
+}
+
 func asRequestError(err error) error {
 	if err == nil {
 		return nil
@@ -175,6 +198,12 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	response, err := c.httpClient.Do(request)
 	if err != nil {
+		if response != nil && response.Body != nil {
+			_ = response.Body.Close()
+		}
+		if isRedirectRefusal(response, err) {
+			return nil, &redirectRefusedError{cause: err}
+		}
 		return nil, fmt.Errorf("AbacatePay request failed: %w", err)
 	}
 	defer response.Body.Close()
@@ -183,6 +212,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return nil, fmt.Errorf("read AbacatePay response: %w", err)
 	}
 	if len(data) > maxResponseBytes {
+		if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+			return nil, c.makeAPIError(response.StatusCode, data[:maxResponseBytes])
+		}
 		return nil, errors.New("AbacatePay response exceeds size limit")
 	}
 
@@ -307,6 +339,10 @@ func (c *Client) Classify(err error) providers.ErrorClass {
 	var unknownState *providers.UnknownStateError
 	if errors.As(err, &unknownState) {
 		return providers.ErrorClassUnknown
+	}
+	var redirectErr *redirectRefusedError
+	if errors.As(err, &redirectErr) {
+		return providers.ErrorClassTerminal
 	}
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) {

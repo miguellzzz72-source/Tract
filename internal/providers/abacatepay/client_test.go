@@ -48,6 +48,71 @@ func exactMoney(minorUnits int64) providers.Money {
 	return providers.Money{MinorUnits: big.NewInt(minorUnits), Currency: "BRL", Precision: 100}
 }
 
+func TestOversizedResponsesPreserveHTTPStatus(t *testing.T) {
+	tests := []struct {
+		name      string
+		status    int
+		wantClass providers.ErrorClass
+		wantAPI   bool
+	}{
+		{name: "large 503 keeps retryable status", status: http.StatusServiceUnavailable, wantClass: providers.ErrorClassRetryable, wantAPI: true},
+		{name: "large 200 remains rejected", status: http.StatusOK, wantClass: providers.ErrorClassUnknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+				return testHTTPResponse(req, tt.status, strings.Repeat("x", maxResponseBytes+1)), nil
+			}))
+			_, err := client.do(context.Background(), http.MethodGet, "/v2/test", nil, nil)
+			if err == nil {
+				t.Fatal("oversized response was accepted")
+			}
+			var apiErr *APIError
+			if errors.As(err, &apiErr) != tt.wantAPI {
+				t.Fatalf("APIError present = %v, want %v; error = %v", apiErr != nil, tt.wantAPI, err)
+			}
+			if apiErr != nil && apiErr.StatusCode != tt.status {
+				t.Errorf("APIError status = %d, want %d", apiErr.StatusCode, tt.status)
+			}
+			if got := client.Classify(err); got != tt.wantClass {
+				t.Errorf("Classify(oversized response) = %q, want %q", got, tt.wantClass)
+			}
+		})
+	}
+}
+
+func TestRedirectRefusalIsTerminalButTimeoutIsRetryable(t *testing.T) {
+	redirectCalls := 0
+	redirectClient := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+		redirectCalls++
+		response := testHTTPResponse(req, http.StatusFound, "")
+		response.Header.Set("Location", "https://redirect.example.test/next")
+		return response, nil
+	}))
+	_, redirectErr := redirectClient.do(context.Background(), http.MethodGet, "/v2/test", nil, nil)
+	if redirectErr == nil {
+		t.Fatal("redirect response was followed or accepted")
+	}
+	var refused *redirectRefusedError
+	if !errors.As(redirectErr, &refused) {
+		t.Fatalf("redirect error = %T %v, want redirectRefusedError", redirectErr, redirectErr)
+	}
+	if got := redirectClient.Classify(redirectErr); got != providers.ErrorClassTerminal {
+		t.Errorf("Classify(redirect refusal) = %q, want terminal", got)
+	}
+	if redirectCalls != 1 {
+		t.Errorf("RoundTripper calls after refused redirect = %d, want 1", redirectCalls)
+	}
+
+	timeoutClient := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+		return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: context.DeadlineExceeded}
+	}))
+	_, timeoutErr := timeoutClient.do(context.Background(), http.MethodGet, "/v2/test", nil, nil)
+	if timeoutErr == nil || timeoutClient.Classify(timeoutErr) != providers.ErrorClassRetryable {
+		t.Fatalf("Classify(timeout) = %q, error = %v; want retryable", timeoutClient.Classify(timeoutErr), timeoutErr)
+	}
+}
+
 func TestInitiatePaymentUsesPixPathHeadersExactCentavosAndStableExternalID(t *testing.T) {
 	calls := 0
 	client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
