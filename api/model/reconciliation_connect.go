@@ -11,6 +11,9 @@ import (
 type ConnectProviderRequest struct {
 	Token string `json:"token" binding:"required"`
 	Name  string `json:"name"`
+	// Currency is used by connectors whose account can hold several currencies
+	// (Stripe). Connectors with a fixed currency (AbacatePay) ignore it.
+	Currency string `json:"currency"`
 }
 
 // ConnectProviderResponse is what onboarding answers.

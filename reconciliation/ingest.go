@@ -481,6 +481,9 @@ type HTTPProvider struct {
 	// changing the code that decides what to ask for — and it is set by the
 	// operator, never by a source, which keeps it out of reach of a client.
 	AbacatePayBaseURL string
+	// StripeBaseURL overrides the balance-transactions endpoint for a sandbox or
+	// stub. Operator-owned, never reachable from a source.
+	StripeBaseURL string
 	// Client is injectable so tests do not need a network.
 	Client *http.Client
 }
@@ -494,6 +497,9 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 	// shape, so it does not go through the generic URL path at all.
 	if src.Kind == KindAbacatePay {
 		return p.fetchAbacatePay(ctx, src, from, to)
+	}
+	if src.Kind == KindStripe {
+		return p.fetchStripe(ctx, src, from, to)
 	}
 	if src.Kind != KindHTTP {
 		return nil, nil, fmt.Errorf("%w: source %s is %s, not http", ErrInvalidSource, src.ID, src.Kind)

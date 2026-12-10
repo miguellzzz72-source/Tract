@@ -1279,6 +1279,26 @@ paths:
                 $ref: '#/components/schemas/GenericObject'
         default:
           $ref: '#/components/responses/Error'
+  /reconciliation/connect/stripe:
+    post:
+      tags: [Reconciliation]
+      summary: Connect Stripe
+      operationId: connectStripe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
   /reconciliation/exceptions/{id}:
     get:
       tags: [Reconciliation]
