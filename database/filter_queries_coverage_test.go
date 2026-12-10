@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tractfinance/tract/internal/filter"
-	"github.com/tractfinance/tract/model"
 	"github.com/brianvoe/gofakeit/v6"
+	"github.com/miguellzzz72-source/tract/internal/filter"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

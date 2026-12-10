@@ -1,5 +1,3 @@
-
-
 package main
 
 import (
@@ -8,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/config"
 )
 
 // The root pre-run must load the file named by --config. It used to load a
@@ -20,15 +18,16 @@ import (
 // The env vars keep the old behaviour bootable, so a regression fails on the
 // project name assertion rather than on log.Fatal in preRun.
 func TestRootCommandHonoursConfigFlag(t *testing.T) {
-	dsn := "postgres://postgres:@localhost:5432/tract?sslmode=disable"
+	dsn := testPostgresDSN()
+	redisAddr := testRedisAddr()
 	t.Setenv("TRACT_DATA_SOURCE_DNS", dsn)
-	t.Setenv("TRACT_REDIS_DNS", "localhost:6379")
+	t.Setenv("TRACT_REDIS_DNS", redisAddr)
 
 	path := filepath.Join(t.TempDir(), "custom.json")
 	body, err := json.Marshal(map[string]any{
 		"project_name": "config-flag-test",
 		"data_source":  map[string]string{"dns": dsn},
-		"redis":        map[string]string{"dns": "localhost:6379"},
+		"redis":        map[string]string{"dns": redisAddr},
 	})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, body, 0o600))

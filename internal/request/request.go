@@ -1,5 +1,3 @@
-
-
 package request
 
 import (
@@ -42,10 +40,18 @@ func ToJsonReq(payload interface{}) (*bytes.Buffer, error) {
 // - *http.Response: The raw HTTP response object.
 // - error: An error if the HTTP request or JSON decoding fails.
 func Call(req *http.Request, response interface{}) (*http.Response, error) {
+	return CallWithClient(&http.Client{Timeout: 30 * time.Second}, req, response)
+}
+
+// CallWithClient is Call with a caller-supplied client.
+//
+// The client carries the destination policy: outbound notifications use
+// netguard's client so a stored URL cannot make the server call loopback or a
+// private address. Keeping the default in Call preserves the callers whose
+// target is operator configuration rather than a per-tenant value.
+func CallWithClient(client *http.Client, req *http.Request, response interface{}) (*http.Response, error) {
 	// Set request content type to JSON
 	req.Header.Set("Content-Type", "application/json")
-
-	client := &http.Client{Timeout: 30 * time.Second}
 
 	// Send the HTTP request and capture the response
 	resp, err := client.Do(req)

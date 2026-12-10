@@ -1,4 +1,3 @@
-
 package model
 
 // Balance roles reported by a projection.

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	_ "github.com/lib/pq" // Import the postgres driver
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/sirupsen/logrus"
-	"github.com/tractfinance/tract/config"
 )
 
 const (

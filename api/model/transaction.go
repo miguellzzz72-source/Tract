@@ -1,11 +1,10 @@
-
 package model
 
 import (
 	"math/big"
 	"time"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 type RecordTransaction struct {

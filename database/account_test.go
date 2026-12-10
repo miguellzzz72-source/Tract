@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 )
 

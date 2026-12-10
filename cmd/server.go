@@ -1,11 +1,10 @@
-
-
 package main
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,19 +16,19 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/api"
+	"github.com/miguellzzz72-source/tract/api/middleware"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/search"
+	trace "github.com/miguellzzz72-source/tract/internal/traces"
+	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
+	"github.com/miguellzzz72-source/tract/reconciliation"
+	"github.com/miguellzzz72-source/tract/workflow"
 	"github.com/posthog/posthog-go"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/api"
-	"github.com/tractfinance/tract/api/middleware"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/search"
-	trace "github.com/tractfinance/tract/internal/traces"
-	"github.com/tractfinance/tract/internal/workflowactivities"
-	"github.com/tractfinance/tract/reconciliation"
-	"github.com/tractfinance/tract/workflow"
 )
 
 // resolveCertStoragePath returns the configured certificate storage path,
@@ -97,7 +96,7 @@ func newTLSServer(r *gin.Engine, conf config.ServerConfig) (*http.Server, error)
 	// Issuance is an ACME challenge, not a local operation: CertMagic solves
 	// HTTP-01 on port 80 and TLS-ALPN-01 on port 443, independently of
 	// server.port, and the CA must reach both from the internet to validate
-	// the domain. The shipped docker-compose publishes only 5001, so a failure
+	// the domain. The shipped docker-compose publishes only 5004, so a failure
 	// here is usually a missing port mapping rather than anything wrong with
 	// the certificate. Say so, because the raw ACME error does not.
 	if err := cfg.ManageSync(context.Background(), domains); err != nil {
@@ -109,11 +108,24 @@ func newTLSServer(r *gin.Engine, conf config.ServerConfig) (*http.Server, error)
 			domains, err, certmagic.HTTPPort, certmagic.HTTPSPort, conf.Port)
 	}
 
-	return &http.Server{
-		Addr:      ":" + conf.Port, // Server address and port
-		Handler:   r,               // Handler for HTTP requests (gin router)
-		TLSConfig: cfg.TLSConfig(), // TLS configuration from CertMagic
-	}, nil
+	server := newHTTPServer(r, listenAddr(conf))
+	server.TLSConfig = cfg.TLSConfig() // TLS configuration from CertMagic
+	return server, nil
+}
+
+// listenAddr returns the address the API listens on.
+//
+// With authentication disabled the default is loopback: an unauthenticated
+// ledger reachable from the network is one forgotten configuration away from an
+// incident, so exposing it has to be asked for with server.bind_address. With
+// authentication enabled the default stays every interface, which is what a
+// deployment behind a proxy expects.
+func listenAddr(conf config.ServerConfig) string {
+	host := conf.BindAddress
+	if host == "" && !conf.Secure {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(host, conf.Port)
 }
 
 /*
@@ -232,9 +244,13 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 	// back up or keep consistent.
 	if cfg, err := config.Fetch(); err == nil {
 		if ds, derr := database.GetDBConnection(cfg); derr == nil && ds != nil {
+			paymentProvider, perr := paymentProviderFromConfig(cfg)
+			if perr != nil {
+				panic(fmt.Errorf("configure workflow payments: %w", perr))
+			}
 			apiInstance = apiInstance.WithWorkflow(
 				workflow.NewPostgresStore(ds.Conn),
-				workflowactivities.New(b.tract),
+				workflowactivities.New(b.tract, paymentProvider),
 			)
 			// Reconciliation reads and writes the same database for the same
 			// reason: an external record and the journal entry it is matched
@@ -395,8 +411,15 @@ func startServer(router *gin.Engine, conf config.ServerConfig) error {
 		server, scheme = tlsServer, "https"
 		serve = func() error { return server.ListenAndServeTLS("", "") }
 	} else {
-		server, scheme = newHTTPServer(router, conf.Port), "http"
+		server, scheme = newHTTPServer(router, listenAddr(conf)), "http"
 		serve = server.ListenAndServe
+	}
+
+	if !conf.Secure {
+		logrus.Warnf(
+			"SECURITY: server.secure is false — authentication is disabled; listening on %s",
+			server.Addr,
+		)
 	}
 
 	// Start server in goroutine
@@ -413,11 +436,40 @@ func startServer(router *gin.Engine, conf config.ServerConfig) error {
 	return gracefulShutdown(server, quit, 30*time.Second)
 }
 
-// newHTTPServer builds the API HTTP server for the given router and port.
-func newHTTPServer(router *gin.Engine, port string) *http.Server {
+// Connection timeouts for the API listeners.
+//
+// ReadHeaderTimeout is the one that matters for exposure: without it a client
+// can hold a connection open one byte at a time, and enough of them exhaust the
+// process without ever sending a request. It is short because a header is small
+// and every legitimate client sends one immediately.
+//
+// ReadTimeout covers the body, including the multipart uploads the
+// request-size limit accepts. WriteTimeout starts once the headers are read, so
+// it also bounds the handler: five minutes is long enough for an inline
+// workflow run and for a reconciliation over a large statement — the two slow
+// paths that are legitimate — while still refusing a client that reads the
+// response one byte at a time. IdleTimeout closes keep-alive connections that
+// stop being used.
+const (
+	httpReadHeaderTimeout = 10 * time.Second
+	httpReadTimeout       = 60 * time.Second
+	httpWriteTimeout      = 5 * time.Minute
+	httpIdleTimeout       = 2 * time.Minute
+)
+
+// newHTTPServer builds the API HTTP server for the given router and listen
+// address.
+//
+// Both listeners (plaintext and TLS) go through here so the timeouts cannot be
+// applied to one and forgotten on the other.
+func newHTTPServer(router *gin.Engine, addr string) *http.Server {
 	return &http.Server{
-		Addr:    ":" + port,
-		Handler: router,
+		Addr:              addr,   // Server address and port
+		Handler:           router, // Handler for HTTP requests (gin router)
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+		ReadTimeout:       httpReadTimeout,
+		WriteTimeout:      httpWriteTimeout,
+		IdleTimeout:       httpIdleTimeout,
 	}
 }
 

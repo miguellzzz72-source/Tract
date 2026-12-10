@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/internal/search"
-	"github.com/tractfinance/tract/model"
 	"github.com/hibiken/asynq"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -307,6 +307,7 @@ func setupMetadataQueuesTract(t *testing.T, mockDS *mocks.MockDataSource, webhoo
 			Webhook: config.WebhookConfig{
 				Url: webhookURL,
 			},
+			AllowPrivateTargets: true,
 		},
 		TokenizationSecret: "0123456789abcdef0123456789abcdef",
 	}

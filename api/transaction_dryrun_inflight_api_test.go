@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/internal/request"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/internal/request"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // TestDryRunInflightCommitProjectsSettlement checks a committed hold is shown

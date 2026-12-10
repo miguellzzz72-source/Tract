@@ -1,5 +1,3 @@
-
-
 package notification
 
 import (
@@ -12,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/config"
 )
 
 // storeNotificationConfig installs a configuration with the given Slack and
@@ -26,8 +24,9 @@ func storeNotificationConfig(t *testing.T, slackURL, webhookURL string) {
 		Redis:      config.RedisConfig{Dns: "localhost:6379"},
 		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
 		Notification: config.Notification{
-			Slack:   config.SlackWebhook{WebhookUrl: slackURL},
-			Webhook: config.WebhookConfig{Url: webhookURL},
+			Slack:               config.SlackWebhook{WebhookUrl: slackURL},
+			Webhook:             config.WebhookConfig{Url: webhookURL},
+			AllowPrivateTargets: true,
 		},
 	})
 	// MockConfig silently refuses to store invalid configs; fail loudly instead.

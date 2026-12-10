@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -19,8 +17,8 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/tractfinance/tract/config"
 	"github.com/hibiken/asynq"
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -80,6 +78,7 @@ func storeWebhookTestConfig(url, secret string, headers map[string]string) (*con
 				Url:     url,
 				Headers: headers,
 			},
+			AllowPrivateTargets: true,
 		},
 	}
 	config.ConfigStore.Store(cnf)

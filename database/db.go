@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -8,9 +6,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/internal/cache"
-	pgconn "github.com/tractfinance/tract/internal/pg-conn"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/cache"
+	pgconn "github.com/miguellzzz72-source/tract/internal/pg-conn"
 	"github.com/sirupsen/logrus"
 )
 

@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -14,7 +12,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // recordingCache notes which keys were invalidated.

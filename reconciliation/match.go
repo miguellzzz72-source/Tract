@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // Matching pairs external records with ledger transactions.
@@ -713,7 +711,7 @@ func normalizeToken(s string) string {
 func tokens(s string) map[string]bool {
 	out := map[string]bool{}
 	for _, raw := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127)
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r <= 127
 	}) {
 		if len(raw) < 3 || stopWords[raw] {
 			continue

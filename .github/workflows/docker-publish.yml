@@ -45,8 +45,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: |
-            tractfinance/tract
-            ghcr.io/tractfinance/tract
+            miguellzzz72-source/tract
+            ghcr.io/miguellzzz72-source/tract
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=tag

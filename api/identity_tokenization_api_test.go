@@ -1,5 +1,3 @@
-
-
 package api
 
 import (
@@ -8,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/config"
 )
 
 const testTokenizationSecret = "12345678901234567890123456789012" // exactly 32 chars

@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -13,12 +12,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/files"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/tractfinance/tract/internal/files"
-	"github.com/tractfinance/tract/model"
 )
 
 // UploadExternalData handles the upload of external transaction data.

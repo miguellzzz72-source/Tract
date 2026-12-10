@@ -84,6 +84,21 @@ func TestValidateRejectsIrreversibleBeforeCompensable(t *testing.T) {
 	}
 }
 
+func TestValidateIssuesLocatesCompensationOrderingAlongsideMetadataErrors(t *testing.T) {
+	d := validDefinition()
+	d.Name = ""
+	d.Nodes[1].Compensate = ""
+	d.Nodes[2].Compensate = "refund"
+
+	found := map[string]string{}
+	for _, issue := range ValidateIssues(d) {
+		found[issue.Code] = issue.Path
+	}
+	if found["GRAPH_NAME_REQUIRED"] != "name" || found["GRAPH_IRREVERSIBLE_ORDER"] != "nodes[1].compensate" {
+		t.Fatalf("expected name and compensation ordering locations, got %v", found)
+	}
+}
+
 func TestValidateRejectsParallelAsUnimplemented(t *testing.T) {
 	d := validDefinition()
 	d.Nodes[1].Type = NodeParallel

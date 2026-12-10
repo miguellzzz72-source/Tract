@@ -1,10 +1,9 @@
-
 package model
 
 import (
 	"time"
 
-	"github.com/tractfinance/tract/reconciliation"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
 // AdjustmentRuleRequest creates a rule.

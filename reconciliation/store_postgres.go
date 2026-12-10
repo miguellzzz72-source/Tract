@@ -1,4 +1,3 @@
-
 package reconciliation
 
 import (
@@ -635,7 +634,8 @@ func (s *PostgresStore) Pairs(ctx context.Context, runID, status string, limit, 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, run_id, source_id, record_id, external_id, internal_ids, score,
 		       status, signals, amount_diff_minor, time_diff_ns, grouped,
-		       COALESCE(reviewed_by, ''), reviewed_at, created_at
+		       COALESCE(reviewed_by, ''), COALESCE(reviewed_by_key, ''),
+		       reviewed_at, created_at
 		FROM tract.reconciliation_pairs
 		WHERE run_id = $1
 		  AND ($2 = '' OR status = $2)
@@ -662,7 +662,8 @@ func (s *PostgresStore) Pair(ctx context.Context, id string) (*StoredPair, error
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, run_id, source_id, record_id, external_id, internal_ids, score,
 		       status, signals, amount_diff_minor, time_diff_ns, grouped,
-		       COALESCE(reviewed_by, ''), reviewed_at, created_at
+		       COALESCE(reviewed_by, ''), COALESCE(reviewed_by_key, ''),
+		       reviewed_at, created_at
 		FROM tract.reconciliation_pairs
 		WHERE id = $1`, id)
 	return scanPair(row)
@@ -672,16 +673,16 @@ func (s *PostgresStore) Pair(ctx context.Context, id string) (*StoredPair, error
 //
 // The guard lives in the WHERE clause rather than in a read-then-write, so two
 // reviewers clicking at once cannot both succeed.
-func (s *PostgresStore) ReviewPair(ctx context.Context, id, status, actor string, at time.Time) (*StoredPair, error) {
+func (s *PostgresStore) ReviewPair(ctx context.Context, id, status string, actor Actor, at time.Time) (*StoredPair, error) {
 	if !isDecision(status) {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidDecision, status)
 	}
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_pairs
-		SET status = $2, reviewed_by = $3, reviewed_at = $4
+		SET status = $2, reviewed_by = $3, reviewed_by_key = $4, reviewed_at = $5
 		WHERE id = $1
 		  AND status IN ('matched', 'review', 'ambiguous')`,
-		id, status, actor, at)
+		id, status, strings.TrimSpace(actor.Name), strings.TrimSpace(actor.Key), at)
 	if err != nil {
 		return nil, fmt.Errorf("review pair: %w", err)
 	}
@@ -743,7 +744,7 @@ func scanPair(row scanner) (*StoredPair, error) {
 	)
 	err := row.Scan(&p.ID, &p.RunID, &p.SourceID, &p.RecordID, &p.ExternalID,
 		&internals, &p.Score, &p.Status, &signals, &minor, &timeDiff, &p.Grouped,
-		&p.ReviewedBy, &reviewed, &p.CreatedAt)
+		&p.ReviewedBy, &p.ReviewedByKey, &reviewed, &p.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoPair
 	}
@@ -1129,4 +1130,3 @@ func (s *PostgresStore) CandidatesInWindow(ctx context.Context, currency string,
 	}
 	return out, nil
 }
-

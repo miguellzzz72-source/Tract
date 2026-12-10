@@ -14,10 +14,10 @@ data:
         #   type: Bearer
         #   credentials: '<your-metrics-bearer-token>'
         static_configs:
-          - targets: ['server:5001']
+          - targets: ['server:5004']
       - job_name: 'tract-worker'
         # authorization:
         #   type: Bearer
         #   credentials: '<your-metrics-bearer-token>'
         static_configs:
-          - targets: ['worker:5004']
+          - targets: ['worker:5001']

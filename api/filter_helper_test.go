@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tractfinance/tract/internal/filter"
+	"github.com/miguellzzz72-source/tract/internal/filter"
 )
 
 func TestParseFiltersFromBodyLogicalOperator(t *testing.T) {

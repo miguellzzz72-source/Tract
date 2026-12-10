@@ -1,19 +1,19 @@
-
-
 package hooks
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/hibiken/asynq"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/netguard"
+	"github.com/miguellzzz72-source/tract/internal/notification"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/redis/go-redis/v9"
 	"github.com/sirupsen/logrus"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/internal/notification"
-	"github.com/tractfinance/tract/model"
 )
 
 const (
@@ -30,6 +30,10 @@ type redisHookManager struct {
 	client redis.UniversalClient
 	queue  *asynq.Client
 	config *config.Configuration
+	// httpClient performs the outbound call. It is a field so a test can use a
+	// plain client against its own receiver; production gets netguard's client,
+	// which refuses non-public addresses and re-validates every redirect.
+	httpClient *http.Client
 }
 
 // NewHookManager creates a new Redis-based hook manager.
@@ -47,9 +51,10 @@ func NewHookManager(redisClient redis.UniversalClient, queue *asynq.Client) Hook
 		logrus.Errorf("failed to fetch config: %v", err)
 	}
 	return &redisHookManager{
-		client: redisClient,
-		queue:  queue,
-		config: config,
+		client:     redisClient,
+		queue:      queue,
+		config:     config,
+		httpClient: netguard.NewClient(netguard.Options{MaxRedirects: 3}),
 	}
 }
 
@@ -381,6 +386,11 @@ func (m *redisHookManager) queueHook(ctx context.Context, hook *Hook, payload Ho
 func validateHook(hook *Hook) error {
 	if hook.URL == "" {
 		return fmt.Errorf("hook URL is required")
+	}
+	// Fail at registration, when the operator can still fix the URL, rather
+	// than on every transaction with an error that only appears in a log.
+	if _, err := netguard.ValidateURL(hook.URL, nil, false); err != nil {
+		return fmt.Errorf("invalid hook URL: %w", err)
 	}
 	if hook.Type != PreTransaction && hook.Type != PostTransaction {
 		return fmt.Errorf("invalid hook type: %s", hook.Type)

@@ -1,4 +1,3 @@
-
 package config
 
 import (
@@ -8,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kelseyhightower/envconfig"
 	"github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 )
@@ -48,6 +48,7 @@ func TestValidateAndAddDefaults_InsecureWarning(t *testing.T) {
 
 		cnf := baseConfig()
 		cnf.Server.Secure = true
+		cnf.Server.SecretKey = "master-key"
 		if err := cnf.validateAndAddDefaults(); err != nil {
 			t.Fatalf("Expected no error, got %v", err)
 		}
@@ -56,6 +57,19 @@ func TestValidateAndAddDefaults_InsecureWarning(t *testing.T) {
 			if strings.Contains(entry.Message, "authentication is DISABLED") {
 				t.Errorf("Did not expect a SECURITY warning when server.secure is true")
 			}
+		}
+	})
+
+	// Without a master key there is no credential that can create the first API
+	// key on a fresh database, so "secure" would mean locked out, not safe.
+	t.Run("refuses secure without a master key", func(t *testing.T) {
+		cnf := baseConfig()
+		cnf.Server.Secure = true
+		cnf.Server.SecretKey = "  "
+
+		err := cnf.validateAndAddDefaults()
+		if err == nil || !strings.Contains(err.Error(), "server.secret_key is required") {
+			t.Fatalf("Expected the secret_key validation, got %v", err)
 		}
 	})
 }
@@ -385,6 +399,17 @@ func TestRedisConnMaxIdleTimeDefault(t *testing.T) {
 	}
 	if cnf.Redis.ConnMaxIdleTime != 45*time.Second {
 		t.Fatalf("explicit Redis conn max idle time = %v, want 45s", cnf.Redis.ConnMaxIdleTime)
+	}
+}
+
+func TestPaymentsAbacatePayAPIKeyEnvironmentConfig(t *testing.T) {
+	t.Setenv("TRACT_PAYMENTS_ABACATEPAY_API_KEY", "payment-test-key")
+	var cfg Configuration
+	if err := envconfig.Process("tract", &cfg); err != nil {
+		t.Fatalf("process payment environment: %v", err)
+	}
+	if cfg.Payments.AbacatePayAPIKey != "payment-test-key" {
+		t.Fatalf("AbacatePay API key = %q, want environment value", cfg.Payments.AbacatePayAPIKey)
 	}
 }
 

@@ -1,46 +1,20 @@
-
-
 package main
 
 import (
 	"database/sql"
 	"testing"
 
+	"github.com/miguellzzz72-source/tract/config"
 	migrate "github.com/rubenv/sql-migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/config"
 )
-
-const migrateScratchDB = "tract_migrate_cmd_test"
-
-// createScratchDatabase creates a throwaway database on the local test
-// Postgres so migrations can be applied and rolled back without touching
-// the shared tract test database.
-func createScratchDatabase(t *testing.T) string {
-	t.Helper()
-
-	admin, err := sql.Open("postgres", "postgres://postgres:@localhost:5432/tract?sslmode=disable")
-	require.NoError(t, err)
-	require.NoError(t, admin.Ping(), "Postgres must be running for the cmd test suite")
-
-	_, _ = admin.Exec("DROP DATABASE IF EXISTS " + migrateScratchDB + " WITH (FORCE)")
-	_, err = admin.Exec("CREATE DATABASE " + migrateScratchDB)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		_, _ = admin.Exec("DROP DATABASE IF EXISTS " + migrateScratchDB + " WITH (FORCE)")
-		_ = admin.Close()
-	})
-
-	return "postgres://postgres:@localhost:5432/" + migrateScratchDB + "?sslmode=disable"
-}
 
 func TestRunMigrations_UpAndDown(t *testing.T) {
 	dsn := createScratchDatabase(t)
 	config.MockConfig(&config.Configuration{
 		DataSource: config.DataSourceConfig{Dns: dsn},
-		Redis:      config.RedisConfig{Dns: "localhost:6379"},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
 	})
 
 	// Up: a fresh database must receive every embedded migration.
@@ -73,7 +47,7 @@ func TestRunMigrations_UpAndDown(t *testing.T) {
 func TestRunMigrations_BadDSNFailsFast(t *testing.T) {
 	config.MockConfig(&config.Configuration{
 		DataSource: config.DataSourceConfig{Dns: "postgres://%zz-invalid-dsn"},
-		Redis:      config.RedisConfig{Dns: "localhost:6379"},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
 	})
 
 	_, err := runMigrations(migrate.Up)
@@ -95,7 +69,7 @@ func TestMigrateUpCommand_RunsViaCobra(t *testing.T) {
 	dsn := createScratchDatabase(t)
 	config.MockConfig(&config.Configuration{
 		DataSource: config.DataSourceConfig{Dns: dsn},
-		Redis:      config.RedisConfig{Dns: "localhost:6379"},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
 	})
 
 	// Execute the actual cobra command (bypassing root preRun, which needs a
@@ -119,7 +93,7 @@ func TestMigrateUpCommand_ReturnsErrorOnFailure(t *testing.T) {
 	// (compose/k8s chain `migrate up && tract start`).
 	config.MockConfig(&config.Configuration{
 		DataSource: config.DataSourceConfig{Dns: "postgres://invalid:invalid@127.0.0.1:1/nope?sslmode=disable&connect_timeout=2"},
-		Redis:      config.RedisConfig{Dns: "localhost:6379"},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
 	})
 
 	upCmd := migrateUpCommands()

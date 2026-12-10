@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/sirupsen/logrus"
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/internal/apierror"
 )
 
 const (

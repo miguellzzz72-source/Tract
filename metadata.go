@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tractfinance/tract/internal/notification"
-	"github.com/tractfinance/tract/model"
 	"github.com/google/uuid"
+	"github.com/miguellzzz72-source/tract/internal/notification"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
 )
 

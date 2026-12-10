@@ -1,5 +1,3 @@
-
-
 package api
 
 import (
@@ -9,8 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/tractfinance/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/search"
 )
 
 // ReindexRequest represents the request body for starting a reindex operation.

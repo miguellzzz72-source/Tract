@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
-	"github.com/tractfinance/tract/config"
+	"github.com/miguellzzz72-source/tract/config"
 )
 
 func TestSearchBackpressureRetryPolicy(t *testing.T) {

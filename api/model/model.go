@@ -1,4 +1,3 @@
-
 package model
 
 import (
@@ -12,7 +11,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 )

@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func legacyTestBalance(t *testing.T, ds Datasource) model.Balance {

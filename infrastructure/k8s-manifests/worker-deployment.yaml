@@ -32,10 +32,10 @@ spec:
           env:
             - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
               value: http://jaeger:4318/v1/traces
-          image: tractfinance/tract:0.13.3
+          image: miguellzzz72-source/tract:0.13.3
           name: worker
           ports:
-            - containerPort: 5004
+            - containerPort: 5001
           resources: {}
           volumeMounts:
             - name: tract-config

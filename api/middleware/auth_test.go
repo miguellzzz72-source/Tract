@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
 	"github.com/stretchr/testify/assert"
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
 )
 
 // testDSN is the Postgres these tests talk to. It defaults to the passwordless

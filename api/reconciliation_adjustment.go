@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/tractfinance/tract/reconciliation"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
 // The resolution surface: turning a finding into a prepared journal entry, with

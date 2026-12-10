@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tractfinance/tract/workflow"
+	"github.com/miguellzzz72-source/tract/workflow"
 )
 
 // These tests exercise the workflow surface end to end without a database: the
@@ -94,7 +94,7 @@ func createAndPublish(t *testing.T, r *gin.Engine) string {
 	}
 	id, _ := body["workflow_id"].(string)
 
-	rec, body = call(t, r, http.MethodPost, "/workflows/"+id+"/publish", nil)
+	rec, _ = call(t, r, http.MethodPost, "/workflows/"+id+"/publish", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("publish: %d %s", rec.Code, rec.Body.String())
 	}
@@ -751,7 +751,7 @@ func TestUpdateWorkflowHonoursVersionParam(t *testing.T) {
 	}
 
 	// And a published version still refuses the edit, whatever the version says.
-	rec, body = call(t, r, http.MethodPut, "/workflows/"+id+"?version=1", edited)
+	rec, _ = call(t, r, http.MethodPut, "/workflows/"+id+"?version=1", edited)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for the published v1, got %d: %s", rec.Code, rec.Body.String())
 	}

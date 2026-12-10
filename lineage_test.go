@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -11,10 +9,10 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

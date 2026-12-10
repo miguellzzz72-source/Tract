@@ -1,36 +1,7 @@
 #!/usr/bin/env bash
-# Copyright 2024 Tract Finance Authors.
-# Copyright 2024-2026 Tract Finance Authors.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-#
-# End-to-end check of the reconciliation module against a running Tract.
-#
-# It talks to the HTTP API only, so it exercises the same surface a client uses:
-# a statement uploaded, matched, a finding resolved with a name attached, a period
-# closed, and a webhook accepted once and refused when the secret is wrong.
-#
-# No external network. The provider connector is not exercised here on purpose: a
-# test that depends on api.abacatepay.com is a test that fails when their status
-# page is red, and says nothing about this code. The connector's own shape is
-# covered by unit tests with fixtures taken from their documentation.
-#
-# Usage: scripts/e2e-reconciliation.sh [base_url] [api_key]
-#   base_url  defaults to http://127.0.0.1:5001
-#   api_key   defaults to $TRACT_KEY
 set -uo pipefail
 
-BASE="${1:-http://127.0.0.1:5001}"
+BASE="${1:-http://127.0.0.1:5004}"
 KEY="${2:-${TRACT_KEY:-}}"
 WEBHOOK_SECRET="${TRACT_RECONCILIATION_WEBHOOK_SECRET:-}"
 

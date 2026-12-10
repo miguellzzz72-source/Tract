@@ -1,20 +1,3 @@
-/*
-Copyright 2024 Tract Finance Authors.
-Copyright 2024-2026 Tract Finance Authors.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
-
 package tract
 
 import (
@@ -25,18 +8,19 @@ import (
 
 	"github.com/hibiken/asynq"
 
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/cache"
-	"github.com/tractfinance/tract/internal/hooks"
-	"github.com/tractfinance/tract/internal/hotpairs"
-	"github.com/tractfinance/tract/internal/notification"
-	redis_db "github.com/tractfinance/tract/internal/redis-db"
-	"github.com/tractfinance/tract/internal/search"
-	"github.com/tractfinance/tract/internal/tokenization"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/cache"
+	"github.com/miguellzzz72-source/tract/internal/hooks"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/internal/netguard"
+	"github.com/miguellzzz72-source/tract/internal/notification"
+	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
+	"github.com/miguellzzz72-source/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/internal/tokenization"
 
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/redis/go-redis/v9"
-	"github.com/tractfinance/tract/model"
 )
 
 // Tract represents the main struct for the Tract application.
@@ -98,16 +82,24 @@ func initializeTokenizationService(config *config.Configuration) *tokenization.T
 	return tokenization.NewTokenizationService(key)
 }
 
-// initializeHTTPClient creates and configures the HTTP client for webhook requests
-func initializeHTTPClient() *http.Client {
-	return &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			MaxIdleConns:        100,
-			MaxIdleConnsPerHost: 10,
-			IdleConnTimeout:     90 * time.Second,
-		},
+// initializeHTTPClient creates and configures the HTTP client for webhook
+// requests.
+//
+// The target is configuration, but "configuration" here means a URL the
+// operator typed once and the server calls on every event — the shape of an
+// SSRF bug. netguard refuses loopback and private addresses unless the
+// operator explicitly opts in for a local receiver.
+func initializeHTTPClient(conf *config.Configuration) *http.Client {
+	allowPrivate := false
+	if conf != nil {
+		allowPrivate = conf.Notification.AllowPrivateTargets
 	}
+	return netguard.NewClient(netguard.Options{
+		Timeout:             30 * time.Second,
+		MaxRedirects:        3,
+		AllowPrivate:        allowPrivate,
+		MaxIdleConnsPerHost: 10,
+	})
 }
 
 // NewTract initializes a new instance of Tract with the provided database datasource.
@@ -141,7 +133,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 	newSearch := search.NewTypesenseClient(configuration.TypeSenseKey, []string{configuration.TypeSense.Dns}, search.DefaultTimeout)
 	hookManager := hooks.NewHookManager(redisClient, asynqClient)
 	tokenizer := initializeTokenizationService(configuration)
-	httpClient := initializeHTTPClient()
+	httpClient := initializeHTTPClient(configuration)
 
 	newCache := cache.NewCacheWithClient(redisClient)
 

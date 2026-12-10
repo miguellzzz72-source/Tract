@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -13,10 +12,10 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/model"
 )
 
 type inflightReferenceFixture struct {

@@ -1,6 +1,5 @@
 /*
-Copyright 2024 Tract Finance Authors.
-Copyright 2024-2026 Tract Finance Authors.
+Copyright 2024-2026 João.
 Apache 2.0
 */
 import http from "k6/http";

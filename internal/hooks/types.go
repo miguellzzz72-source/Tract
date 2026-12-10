@@ -1,5 +1,3 @@
-
-
 package hooks
 
 import (
@@ -8,7 +6,7 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 type HookType string

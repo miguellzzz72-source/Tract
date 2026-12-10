@@ -1,4 +1,3 @@
-
 package tract
 
 import (
@@ -9,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // TestOneToManyReconciliation tests the one-to-many reconciliation strategy

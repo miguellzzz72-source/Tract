@@ -25,7 +25,10 @@ jobs:
         run: go mod tidy
 
       - name: Build
-        run: go build ./cmd/*.go
+        # -o with an explicit path, not ./cmd/*.go: the file list makes the go
+        # command name the binary after the first source file, and cmd/dsl.go
+        # would produce "dsl" — which is already a directory in the repository.
+        run: go build -o "$RUNNER_TEMP/tract" ./cmd
 
   test:
     runs-on: ubuntu-latest
@@ -84,6 +87,16 @@ jobs:
         env:
           TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract?sslmode=disable
           TRACT_REDIS_DNS: localhost:6379
+
+      # Both tests skip themselves when TRACT_TEST_POSTGRES_DSN is unset, so a
+      # plain `go test ./...` silently leaves the PostgreSQL paths unchecked.
+      # Run them explicitly against the database this job already provisions.
+      - name: DSL ledger against PostgreSQL
+        run: |
+          go test -count=1 -run '^TestDSLCLILedgerChecksFundsAndPrecision$' ./cmd/
+          go test -count=1 -run '^TestPostgresLedgerStartsReadOnlyRepeatableRead$' ./dsl/
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
       - name: Test
         run: go test -v -p 1 ./...

@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -9,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tractfinance/tract/internal/hotpairs"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
 )
 
@@ -21,7 +19,7 @@ const (
 )
 
 type QueuedTransactionRecoveryProcessor struct {
-	tract                     *Tract
+	tract                    *Tract
 	batchSize                int
 	maxWorkers               int
 	pollInterval             time.Duration
@@ -38,7 +36,7 @@ type QueuedTransactionRecoveryProcessor struct {
 // with conservative single-worker defaults to avoid recovery-induced lock storms.
 func NewQueuedTransactionRecoveryProcessor(tract *Tract) *QueuedTransactionRecoveryProcessor {
 	return &QueuedTransactionRecoveryProcessor{
-		tract:                     tract,
+		tract:                    tract,
 		batchSize:                100,
 		maxWorkers:               1,
 		pollInterval:             30 * time.Minute,

@@ -1,5 +1,3 @@
-
-
 package backups
 
 import (
@@ -8,8 +6,8 @@ import (
 	"time"
 
 	_ "github.com/lib/pq" // Import the postgres driver
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
-	"github.com/tractfinance/tract/config"
 )
 
 func TestBackupManager_Struct(t *testing.T) {

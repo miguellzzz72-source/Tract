@@ -1,10 +1,9 @@
-
 package model
 
 import (
 	"time"
 
-	"github.com/tractfinance/tract/reconciliation"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
 // SourceRequest is the body for creating or updating a reconciliation source.

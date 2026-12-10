@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -10,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"

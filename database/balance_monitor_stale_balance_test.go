@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // A monitor's list is cached per balance, so for a few minutes after a monitor

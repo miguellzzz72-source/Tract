@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/tractfinance/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/internal/search"
 )
 
 // IndexModeRefresh marks an index task that carries only an entity reference.

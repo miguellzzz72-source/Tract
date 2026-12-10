@@ -1,8 +1,35 @@
-# Tract
+<p align="center">
+  <img src="assets/banner.png" alt="tract — financial infrastructure, built for scale" width="100%">
+</p>
 
-A double-entry ledger engine for teams that need money movement to be correct, auditable, and boring.
+<h1 align="center">tract</h1>
 
-Tract is a headless service: it exposes an HTTP API and a background worker, and stores every financial fact in PostgreSQL. There is no UI. You bring the product; Tract keeps the books.
+<p align="center">
+  <b>Reconciliation for marketplaces and payment service providers.</b><br>
+  Every movement lands in a double-entry ledger that stays correct, auditable, and boring.
+</p>
+
+<p align="center">
+  <a href="https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml"><img src="https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml/badge.svg" alt="Build and Test"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Go-1.25-00ADD8" alt="Go 1.25">
+  <img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791" alt="PostgreSQL 16+">
+</p>
+
+Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact.
+
+- [x] **Double-entry ledger.** `big.Int` money, immutable history, optional hash chain. [Guarantees](#guarantees)
+- [x] **Durable workflow engine.** Journal, retry, compensation, resumable after a kill. [Workflows](#workflows)
+  - [x] **Financial DSL.** A workflow compiles and validates before it touches money.
+  - [x] **Visual studio.** The same definition, edited as a graph, at `/studio`.
+- [x] **Automatic reconciliation.** [Reconciliation](#reconciliation)
+  - [x] **Universal ingest.** File, pull connector, or webhook — same normalized shape.
+  - [x] **Matching with an explanation.** Every pair says why it matched.
+  - [x] **Exceptions as findings,** not counts.
+  - [x] **Resolution that prepares an entry,** and never posts one.
+  - [x] **A signed daily close.** Immutable snapshot, not a recomputation.
+- [x] **Payment provider connectivity.** One normalized `Provider` contract, errors classified, webhooks verified. [AbacatePay adapter](docs/connectivity-abacatepay.md)
+- [x] **Operational surface.** OpenAPI contract, Prometheus metrics, OpenTelemetry traces, CLI.
 
 ---
 
@@ -10,7 +37,7 @@ Tract is a headless service: it exposes an HTTP API and a background worker, and
 
 **It is** the system of record for balances and value movement. It enforces double-entry invariants, serializes concurrent writes, and keeps an immutable history of what happened.
 
-**It is not** a payment processor. Tract does not talk to banks, card networks, or PSPs. It records intent and state; something else moves the money.
+**It is not** a payment processor or custodian of funds. Payment workflows can connect to a supported provider such as AbacatePay; the provider moves the money while Tract records the request, external identifiers, and normalized state.
 
 **It is not** a database. It runs on PostgreSQL and uses it directly — your data stays queryable with SQL, your existing backup and HA tooling keep working.
 
@@ -47,7 +74,7 @@ SCHEDULED ──► (applies at scheduled time)
 ## Quick start (Docker)
 
 ```bash
-git clone https://github.com/tractfinance/tract.git
+git clone https://github.com/miguellzzz72-source/Tract.git
 cd tract
 docker compose -f docker-compose.dev.yaml up -d
 ```
@@ -55,14 +82,47 @@ docker compose -f docker-compose.dev.yaml up -d
 This builds the image locally, starts PostgreSQL, Redis, the API server, and the worker, and applies migrations.
 
 ```bash
-curl http://127.0.0.1:5001/health
+curl http://127.0.0.1:5004/health
 # {"status":"UP"}
 ```
 
-Queue dashboard: http://127.0.0.1:5004/monitoring
+Queue dashboard: http://127.0.0.1:5001/monitoring
 Traces (Jaeger): http://127.0.0.1:16686
 
 To stop: `docker compose -f docker-compose.dev.yaml down`
+
+---
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [openapi/tract.yaml](openapi/tract.yaml) | the HTTP contract, generated from the real route table |
+| [GUIA-ONBOARDING.md](GUIA-ONBOARDING.md) | from `docker compose` to a first reconciliation and a signed close, with the error code each failure produces |
+| [COMO-RODAR-TRACT.md](COMO-RODAR-TRACT.md) | local run guide, including the Windows pitfalls |
+| [docs/connectivity-abacatepay.md](docs/connectivity-abacatepay.md) | provider adapter: endpoints, state mapping, error taxonomy |
+| [docs/metrics.md](docs/metrics.md) | metric names and labels |
+| [docs/metadata-webhooks.md](docs/metadata-webhooks.md) | metadata and webhook payloads |
+
+## Repository layout
+
+| Path | What lives there |
+|---|---|
+| `api/` | HTTP layer — routes, handlers, middleware, request and response models |
+| `cmd/` | the binary: `server`, `worker`, `migrate`, `verify-chain`, `workflow`, `dsl` |
+| `dsl/` | the financial DSL — compile, static validation, ledger facts |
+| `workflow/` | the durable engine — definition, validator, executor, journal, store |
+| `reconciliation/` | ingest, matching, exceptions, resolution, close |
+| `internal/` | provider adapters, `netguard`, cache, metrics, tracing, workflow activities |
+| `sql/` | migrations, in order |
+| `web/` | the workflow studio served at `/studio` |
+| `openapi/` | the HTTP contract |
+
+## Community & support
+
+- **[GitHub Issues](https://github.com/miguellzzz72-source/Tract/issues)** — bugs, errors, and requests.
+- **[Discussions](https://github.com/miguellzzz72-source/Tract/discussions)** — questions and how to model a flow.
+- **Security** — report privately to the maintainer instead of opening an issue.
 
 ---
 
@@ -71,17 +131,17 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 Create a ledger and two balances:
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/ledgers \
+curl -s -X POST http://127.0.0.1:5004/ledgers \
   -H 'Content-Type: application/json' \
   -d '{"name":"demo"}'
 # {"ledger_id":"ldg_..."}
 
-curl -s -X POST http://127.0.0.1:5001/balances \
+curl -s -X POST http://127.0.0.1:5004/balances \
   -H 'Content-Type: application/json' \
   -d '{"ledger_id":"ldg_...","currency":"USD","precision":100}'
 # {"balance_id":"bln_alice", ...}
 
-curl -s -X POST http://127.0.0.1:5001/balances \
+curl -s -X POST http://127.0.0.1:5004/balances \
   -H 'Content-Type: application/json' \
   -d '{"ledger_id":"ldg_...","currency":"USD","precision":100}'
 # {"balance_id":"bln_bob", ...}
@@ -90,7 +150,7 @@ curl -s -X POST http://127.0.0.1:5001/balances \
 Fund the first balance from an external counterparty. Tract has no magic `@World` account — you model the outside world as a balance that goes negative, which keeps the ledger balanced:
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/transactions \
+curl -s -X POST http://127.0.0.1:5004/transactions \
   -H 'Content-Type: application/json' \
   -d '{
     "amount": 100,
@@ -107,7 +167,7 @@ curl -s -X POST http://127.0.0.1:5001/transactions \
 Then move value between accounts:
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/transactions \
+curl -s -X POST http://127.0.0.1:5004/transactions \
   -H 'Content-Type: application/json' \
   -d '{
     "amount": 25,
@@ -123,7 +183,7 @@ curl -s -X POST http://127.0.0.1:5001/transactions \
 Check the result:
 
 ```bash
-curl -s http://127.0.0.1:5001/balances/bln_alice
+curl -s http://127.0.0.1:5004/balances/bln_alice
 ```
 
 `amount` is the value in major currency units; `precision` is the number of minor-unit subdivisions (`100` = cents). With `"skip_queue": true` the transaction is applied synchronously and the response already says `APPLIED`. Without it, the API returns `QUEUED` and the worker applies it — the parent record stays `QUEUED` while an internal `_q` record carries the applied state.
@@ -140,9 +200,10 @@ Tract reads `./tract.json` by default (`--config` to change it). Every field als
   "data_source": { "dns": "postgres://user:pass@127.0.0.1:5432/tract?sslmode=disable" },
   "redis": { "dns": "127.0.0.1:6379" },
   "server": {
-    "port": "5001",
+    "port": "5004",
     "secure": true,
     "secret_key": "change-me",
+    "bind_address": "",
     "metrics_bearer_token": "change-me-too"
   },
   "transaction": {
@@ -154,9 +215,12 @@ Tract reads `./tract.json` by default (`--config` to change it). Every field als
 Notes that cost time to discover:
 
 - `data_source.dns` and `redis.dns` are **required**; the server refuses to start without them.
-- `server.secure: false` (the default) disables authentication entirely — convenient locally, never in production.
+- `server.secure: true` requires `server.secret_key`: it is the master key, and on a fresh database it is the only credential that can create the first API key. Starting without it is refused rather than leaving the deployment locked out.
+- `server.secure: false` (the default) disables authentication entirely — convenient locally, never in production. Insecure mode binds to **127.0.0.1** by default; exposing it on the network requires `server.bind_address` (e.g. `"0.0.0.0"`) and is logged as a warning at start-up.
 - When `secure` is on, `metrics_bearer_token` is **mandatory**, otherwise `/monitoring` and `/metrics` return `AUTH_METRICS_DISABLED`.
 - Durations are **nanoseconds as integers** (`2s` → `2000000000`). A string like `"2s"` fails to parse.
+- Outbound webhooks (`/hooks`) must target a public http(s) host. Loopback, private, link-local, multicast and unspecified addresses are refused at registration and again at dial time, and every redirect hop is re-validated. A webhook URL is stored once and called forever, which is the shape of an SSRF bug. The same policy applies to the notification Slack and webhook URLs. These requests dial the destination directly: `HTTP_PROXY`/`HTTPS_PROXY` from the environment are deliberately ignored, because behind a proxy the dial-time check sees only the proxy's address and the destination would go unchecked.
+- `notification.allow_private_targets` (default `false`) opens loopback and private addresses for those notification URLs. It exists for a local receiver in development; leave it off in production.
 - Typesense is optional. Leave `typesense.dns` empty and search features are skipped.
 - Redis must run with `maxmemory-policy noeviction`; Asynq depends on it.
 
@@ -169,7 +233,7 @@ Authentication uses the `X-Tract-Key` header. The master key is `server.secret_k
 ```
 tract start                 start the HTTP API
 tract workers               start the async worker + monitoring server
-tract migrate up|down       apply or roll back migrations (52 total)
+tract migrate up|down       apply or roll back migrations (all files in sql/)
 tract verify-chain          replay and verify the transaction hash chain
 tract workflow run <file>   execute a definition once and print its journal
 tract workflow worker       claim and execute pending runs
@@ -188,7 +252,7 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
 ## Architecture
 
 ```
-        HTTP API (:5001)                workers (:5004)
+        HTTP API (:5004)                workers (:5001)
               │                              │
               └──────────┬───────────────────┘
                          │
@@ -201,11 +265,13 @@ chain BROKEN at seq 5 (txn txn_8ffd...): recomputed hash does not match stored c
                truth)         keyed by source balance)
 ```
 
-- 122 REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, monitors, and workflows.
-- 52 SQL migrations, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
+- REST routes across ledgers, balances, transactions, identities, accounts, reconciliation, monitors, and workflows. The full, current contract — paths, methods, auth and request/response schemas — is in [openapi/tract.yaml](openapi/tract.yaml), and a test fails if a route and the spec disagree.
+- SQL migrations live in `sql/`, all in the `tract` schema. The schema name is currently hardcoded in `database/db.go` and `cmd/migrate.go`.
 - Observability is optional: OpenTelemetry traces, Prometheus metrics, and a Jaeger endpoint, all off unless configured.
 
 A durable workflow engine (`workflow/`, CLI `tract workflow`) runs on top of the ledger. See the design document below for the rationale and the build order.
+
+AbacatePay payment activities and configuration are documented in the [payment connectivity guide](docs/connectivity-abacatepay.md).
 
 ---
 
@@ -235,7 +301,7 @@ Cancellation stops the *next* node — the executor re-reads the run between nod
 ### Running it
 
 ```bash
-curl -s -X POST http://127.0.0.1:5001/workflows \
+curl -s -X POST http://127.0.0.1:5004/workflows \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{
     "name": "marketplace_payment",
@@ -250,9 +316,9 @@ curl -s -X POST http://127.0.0.1:5001/workflows \
   }'
 # -> 201 {"workflow_id":"wfd_...","version":1,"status":"draft"}
 
-curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/publish -H "X-Tract-Key: $TRACT_KEY"
+curl -s -X POST http://127.0.0.1:5004/workflows/$WFD/publish -H "X-Tract-Key: $TRACT_KEY"
 
-curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/runs \
+curl -s -X POST http://127.0.0.1:5004/workflows/$WFD/runs \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"input":{"amount":1000,"precision":100,"currency":"BRL"},"execute":"inline"}'
 # -> 201 {"run_id":"wfr_...","status":"completed"}
@@ -263,7 +329,7 @@ curl -s -X POST http://127.0.0.1:5001/workflows/$WFD/runs \
 Inspect what happened — the journal is one row per attempt, append-only:
 
 ```bash
-curl -s http://127.0.0.1:5001/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_KEY"
+curl -s http://127.0.0.1:5004/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_KEY"
 ```
 
 | Route | Purpose |
@@ -289,7 +355,7 @@ curl -s http://127.0.0.1:5001/workflow-runs/$RUN/steps -H "X-Tract-Key: $TRACT_K
 
 ```bash
 cd web && npm install && npm run build     # outputs web/dist
-tract start                                # -> http://127.0.0.1:5001/studio/
+tract start                                # -> http://127.0.0.1:5004/studio/
 ```
 
 It edits the same JSON the API stores, validates against the server on every change (no duplicated rule set in JavaScript), and shows the journal of any run. If the build output is somewhere else, point `TRACT_STUDIO_DIR` at it.
@@ -346,13 +412,13 @@ A generic `http` source asks the client to describe someone else's API: a URL, a
 `kind: "abacatepay"` pulls AbacatePay's balance statement (`GET /v2/bank-statement/list`) and normalizes it:
 
 ```bash
-curl -X POST localhost:5001/reconciliation/sources -H "X-Tract-Key: $KEY" \
+curl -X POST localhost:5004/reconciliation/sources -H "X-Tract-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{
     "name": "AbacatePay", "kind": "abacatepay", "currency": "BRL", "precision": 100,
     "config": {"headers": {"Authorization": "Bearer SUA_CHAVE"}, "window_days": 1}
   }'
 
-curl -X POST localhost:5001/reconciliation/sources/$ID/pull -H "X-Tract-Key: $KEY"
+curl -X POST localhost:5004/reconciliation/sources/$ID/pull -H "X-Tract-Key: $KEY"
 ```
 
 Three properties of that API are why a field map cannot express it, and each one is a way to lose money:
@@ -432,7 +498,7 @@ A deployment with neither a webhook nor Slack configured gets `nil`: the run hap
 The generic source route asks for six fields, and a client who gets the amount format or the sign convention wrong does not get an error — they get a reconciliation that is quietly wrong, conclude the product does not work, and leave. Onboarding removes the step: one token, and everything else is a property of the provider rather than a decision they have to make.
 
 ```bash
-curl -X POST localhost:5001/reconciliation/connect/abacatepay -H "X-Tract-Key: $KEY" \
+curl -X POST localhost:5004/reconciliation/connect/abacatepay -H "X-Tract-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{"token": "SUA_CHAVE"}'
 ```
 
@@ -522,7 +588,7 @@ It is a single embedded HTML file with no build step and no framework, because t
 
 ### The module is observable
 
-A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5004/metrics`:
+A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5001/metrics`:
 
 | Metric | Attributes |
 |---|---|
@@ -611,7 +677,7 @@ With `allow_groups`, a record that no single transaction explains is matched aga
 
 ### A pair is a proposal, never a posting
 
-Nothing in the matching path touches the ledger. `POST /reconciliation/pairs/:id/review` records a human decision — `confirmed` or `rejected` — together with a **required** reviewer name, because an approval that does not say who gave it is not an audit trail. A pair that already carries a decision refuses a second one with `409 RECON_ALREADY_REVIEWED`; the guard lives in the `WHERE` clause so two reviewers clicking at once cannot both succeed.
+Nothing in the matching path touches the ledger. `POST /reconciliation/pairs/:id/review` records a human decision — `confirmed` or `rejected` — together with a **required** reviewer name, because an approval that does not say who gave it is not an audit trail. The authenticated key is recorded beside the name (`reviewed_by_key`), the same two facts a resolution and a close carry: the declaration says who claims to have checked, the key says what actually authenticated the call. A pair that already carries a decision refuses a second one with `409 RECON_ALREADY_REVIEWED`; the guard lives in the `WHERE` clause so two reviewers clicking at once cannot both succeed.
 
 ### Precision is part of the contract
 
@@ -691,13 +757,13 @@ A non-zero residual is allowed — provided it arrives with a sentence saying wh
 One run has one close, enforced by a unique index on `run_id`. A second signature loses on the index rather than overwriting the first, and the `409` names the close that already exists so the caller can read the record instead of retrying. `residual = difference − adjustment_total` is a **database constraint**, not a convention in code: a snapshot whose numbers do not follow from each other is refused. The period is a `DATE`, because a period that shifts by a day depending on the reader's timezone is a different period. The five amounts are `NUMERIC`, not `BIGINT`, because they are sums — no single amount overflows `int64`, a sum of them can.
 
 ```bash
-curl -X POST localhost:5001/reconciliation/runs/$RUN/close \
+curl -X POST localhost:5004/reconciliation/runs/$RUN/close \
   -H "X-Tract-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"closed_by": "ana@finance"}'
 
-curl localhost:5001/reconciliation/runs/$RUN/close   -H "X-Tract-Key: $KEY"
-curl localhost:5001/reconciliation/closes            -H "X-Tract-Key: $KEY"
-curl localhost:5001/reconciliation/closes/$CLOSE_ID  -H "X-Tract-Key: $KEY"
+curl localhost:5004/reconciliation/runs/$RUN/close   -H "X-Tract-Key: $KEY"
+curl localhost:5004/reconciliation/closes            -H "X-Tract-Key: $KEY"
+curl localhost:5004/reconciliation/closes/$CLOSE_ID  -H "X-Tract-Key: $KEY"
 ```
 
 ### Known limitation: matching is scoped by currency and time, not by ledger
@@ -710,12 +776,9 @@ A pass loads every transaction in the source's currency inside the window, acros
 
 These are written in Portuguese. They are working documents, not vendored dependencies:
 
-- [ROADMAP-EXPANSAO-DIFERENCIAL.md](ROADMAP-EXPANSAO-DIFERENCIAL.md) — expansion roadmap, competitive positioning, and how the four product layers turn into revenue.
-- [TRABALHO-ARQUITETURA.md](TRABALHO-ARQUITETURA.md) — architecture decisions for the workflow engine, DSL, connectivity, and AI layers.
 - [ROTEIRO-ONBOARDING-ASSISTIDO.md](ROTEIRO-ONBOARDING-ASSISTIDO.md) — the 30-minute session with a real client: what to run, the six questions, what to write down, and how the answers decide what gets built next.
 - [GUIA-ONBOARDING.md](GUIA-ONBOARDING.md) — customer onboarding: from `docker compose` to a first reconciliation and a signed close, with the error codes each failure produces.
 - [COMO-RODAR-TRACT.md](COMO-RODAR-TRACT.md) — local run guide, including the Windows-specific pitfalls.
-- [relatorio-tract.html](relatorio-tract.html) — technical and economic due diligence snapshot (06/12/2026).
 
 ---
 
@@ -763,23 +826,12 @@ Stated plainly, because they matter when evaluating this for production:
 - **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **No built-in licensing or plan enforcement.** The project is Apache-2.0 with no feature gating.
+- **No licensing enforcement in the code.** The Core is Apache-2.0: the binary checks no licence and gates no feature. Anything commercial — managed hosting, support, enterprise features — belongs outside this repository, not behind a flag inside it.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
-
----
-
-## Provenance
-
-Tract is a derivative work of the Apache-2.0 Tract Finance ledger. The original
-copyright notices are preserved in the individual source files, and the
-modifications are credited to the Tract Finance Authors. See [NOTICE](NOTICE)
-for the full attribution statement.
 
 ---
 
 ## License
 
 Apache License 2.0 — see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
-
-Copyright notices retained in individual source files are part of the license terms and must be preserved in redistributions.

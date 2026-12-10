@@ -1,16 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- A definition is identified by (id, version), not by id alone.
---
--- The first cut of the workflow schema gave workflow_definitions a primary key
--- on id, which silently capped every definition at one row: publishing version 2
--- overwrote version 1, and a run recorded against version 1 could no longer be
--- explained — let alone re-executed — once version 2 existed. The version
--- column was decorative.
---
--- This migration makes the pair the key, and points runs at the exact version
--- they executed. The graph a run reads can never change under it again.
-
 -- +migrate Up
 
 ALTER TABLE tract.workflow_runs

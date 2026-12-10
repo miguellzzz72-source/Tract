@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/miguellzzz72-source/tract/internal/monitoringexporter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/internal/monitoringexporter"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.17.0"
 )

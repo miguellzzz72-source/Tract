@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -7,13 +6,13 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	redlock "github.com/miguellzzz72-source/tract/internal/lock"
+	"github.com/miguellzzz72-source/tract/internal/tokenization"
 	"github.com/sirupsen/logrus"
-	"github.com/tractfinance/tract"
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/apierror"
-	redlock "github.com/tractfinance/tract/internal/lock"
-	"github.com/tractfinance/tract/internal/tokenization"
 )
 
 // Every error response carries two payloads during the transition period:
@@ -23,8 +22,8 @@ import (
 // renamed to error — at the next major release.
 //
 // The code catalog and its stability guarantee are published at
-// https://docs.tractfinance.com/advanced/error-codes (source:
-// tractfinance/tract-docs, advanced/error-codes.mdx). error_detail.code is the
+// https://docs.miguellzzz72-source.com/advanced/error-codes (source:
+// miguellzzz72-source/tract-docs, advanced/error-codes.mdx). error_detail.code is the
 // stable field clients branch on; error, errors and error_detail.message are
 // for display and may change between releases.
 

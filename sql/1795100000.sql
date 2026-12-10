@@ -1,23 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- Automatic reconciliation: one row per provider webhook delivery.
---
--- The provider retries a delivery up to seven times over eighteen hours, and it
--- repeats the same id on every retry. Without a record of what has already been
--- handled, each retry would trigger another pull — which is survivable, because
--- the pull is idempotent, but it turns one event into seven pulls of the same
--- window and makes the log unreadable.
---
--- The id is the primary key rather than a unique index on a surrogate: the
--- provider's identifier is the thing being deduplicated, and making it the key
--- means the database enforces the rule instead of a check that a future code path
--- could forget.
---
--- A manual resend arrives with a NEW id, so this table cannot deduplicate it.
--- That case is covered by the pull's own idempotency, which is keyed on the
--- statement's transaction id — two different mechanisms for two different
--- problems, and both are needed.
-
 -- +migrate Up
 
 CREATE TABLE IF NOT EXISTS tract.reconciliation_webhook_events (

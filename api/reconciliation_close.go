@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/internal/apierror"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 )
 
 // The close surface: the point where a reconciliation stops being a working

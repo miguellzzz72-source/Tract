@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/tractfinance/tract/reconciliation"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
 // RunRequest starts a matching pass.
@@ -99,29 +99,33 @@ type PairResponse struct {
 	TimeDiffSec int64                   `json:"time_diff_sec"`
 	Grouped     bool                    `json:"grouped"`
 	ReviewedBy  string                  `json:"reviewed_by,omitempty"`
-	ReviewedAt  *time.Time              `json:"reviewed_at,omitempty"`
-	CreatedAt   time.Time               `json:"created_at"`
+	// ReviewedByKey is the credential that authenticated the decision. Empty
+	// means the master key, which names nobody.
+	ReviewedByKey string     `json:"reviewed_by_key,omitempty"`
+	ReviewedAt    *time.Time `json:"reviewed_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 // NewPairResponse converts a pair for output. Precision comes from the caller
 // because a pair stores minor units, not the scale they belong to.
 func NewPairResponse(p *reconciliation.StoredPair, precision int) PairResponse {
 	return PairResponse{
-		PairID:      p.ID,
-		RunID:       p.RunID,
-		SourceID:    p.SourceID,
-		RecordID:    p.RecordID,
-		ExternalID:  p.ExternalID,
-		InternalIDs: p.InternalIDs,
-		Score:       p.Score,
-		Status:      p.Status,
-		Signals:     p.Signals,
-		AmountDiff:  reconciliation.FormatAmount(p.AmountDiff, precision),
-		TimeDiffSec: int64(p.TimeDiff.Seconds()),
-		Grouped:     p.Grouped,
-		ReviewedBy:  p.ReviewedBy,
-		ReviewedAt:  p.ReviewedAt,
-		CreatedAt:   p.CreatedAt,
+		PairID:        p.ID,
+		RunID:         p.RunID,
+		SourceID:      p.SourceID,
+		RecordID:      p.RecordID,
+		ExternalID:    p.ExternalID,
+		InternalIDs:   p.InternalIDs,
+		Score:         p.Score,
+		Status:        p.Status,
+		Signals:       p.Signals,
+		AmountDiff:    reconciliation.FormatAmount(p.AmountDiff, precision),
+		TimeDiffSec:   int64(p.TimeDiff.Seconds()),
+		Grouped:       p.Grouped,
+		ReviewedBy:    p.ReviewedBy,
+		ReviewedByKey: p.ReviewedByKey,
+		ReviewedAt:    p.ReviewedAt,
+		CreatedAt:     p.CreatedAt,
 	}
 }
 
@@ -138,8 +142,9 @@ func NewPairResponses(pairs []*reconciliation.StoredPair, precision int) []PairR
 type ReviewRequest struct {
 	// Decision is "confirmed" or "rejected".
 	Decision string `json:"decision"`
-	// Reviewer names the human. It is stored with the decision; an approval
-	// without a name is not an audit trail.
+	// Reviewer names the human. It is the declaration; the authenticated key is
+	// recorded beside it, and a named key stands in when this is empty. An
+	// approval without a name is not an audit trail.
 	Reviewer string `json:"reviewer"`
 }
 

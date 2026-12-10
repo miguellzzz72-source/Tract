@@ -15,9 +15,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/workflows': 'http://127.0.0.1:5001',
-      '/workflow-runs': 'http://127.0.0.1:5001',
-      '/workflow-activities': 'http://127.0.0.1:5001',
+      '/workflows': 'http://127.0.0.1:5004',
+      '/workflow-runs': 'http://127.0.0.1:5004',
+      '/workflow-activities': 'http://127.0.0.1:5004',
     },
   },
 })

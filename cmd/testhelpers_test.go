@@ -1,27 +1,74 @@
-
-
 package main
 
 import (
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/brianvoe/gofakeit/v6"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/model"
 )
 
-// realInfraConfig installs (via config.MockConfig) and returns a configuration
-// pointing at the local test services, following the same convention as the
-// api and root package suites: Postgres on :5432, Redis on :6379, and
-// Typesense on :8108 are hard test dependencies.
+func testPostgresDSN() string {
+	if dsn := os.Getenv("TRACT_TEST_POSTGRES_DSN"); dsn != "" {
+		return dsn
+	}
+	return "postgres://postgres:@localhost:5432/tract?sslmode=disable"
+}
+
+func testRedisAddr() string {
+	if addr := os.Getenv("TRACT_TEST_REDIS_ADDR"); addr != "" {
+		return addr
+	}
+	return "localhost:6379"
+}
+
+// createScratchDatabase preserves the test connection's host, credentials and
+// options but points it at a database created for this test, never a shared
+// migration database that another test run might be using.
+func createScratchDatabase(t *testing.T) string {
+	t.Helper()
+	dsn := testPostgresDSN()
+	address, err := url.Parse(dsn)
+	if err != nil || (address.Scheme != "postgres" && address.Scheme != "postgresql") {
+		t.Fatal("TRACT_TEST_POSTGRES_DSN must be a PostgreSQL URL for scratch databases")
+	}
+	admin, err := sql.Open("postgres", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = admin.Close() })
+
+	// SQL identifiers cannot be parameters. This one is generated locally
+	// with a fixed prefix and decimal suffix, not taken from the DSN.
+	name := fmt.Sprintf("tract_cmd_test_%d", time.Now().UnixNano())
+	_, err = admin.ExecContext(t.Context(), "CREATE DATABASE "+name)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if _, err := admin.Exec("DROP DATABASE " + name); err != nil {
+			t.Errorf("drop scratch database: %v", err)
+		}
+	})
+
+	address.Path = "/" + name
+	address.RawPath = ""
+	query := address.Query()
+	query.Del("dbname") // An explicit dbname must not override the scratch path.
+	address.RawQuery = query.Encode()
+	return address.String()
+}
+
+// realInfraConfig installs configuration for the same test services used by
+// CI, with optional PostgreSQL and Redis overrides for a local test stack.
 func realInfraConfig(t *testing.T) *config.Configuration {
 	t.Helper()
 	cfg := &config.Configuration{
-		DataSource: config.DataSourceConfig{Dns: "postgres://postgres:@localhost:5432/tract?sslmode=disable"},
-		Redis:      config.RedisConfig{Dns: "localhost:6379"},
+		DataSource: config.DataSourceConfig{Dns: testPostgresDSN()},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
 		Queue: config.QueueConfig{
 			TransactionQueue:    "transaction_queue_cmd_test",
 			NumberOfQueues:      1,

@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/tractfinance/tract/reconciliation"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
 // CloseRunRequest signs a run closed.

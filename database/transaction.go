@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

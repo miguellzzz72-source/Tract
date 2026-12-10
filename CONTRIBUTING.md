@@ -23,7 +23,7 @@ By participating in this project, you agree to follow the [Code of Conduct](./CO
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/tractfinance/tract.git
+git clone https://github.com/miguellzzz72-source/tract.git
 cd tract
 ```
 

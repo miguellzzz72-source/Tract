@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -18,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 const transitionQuery = `

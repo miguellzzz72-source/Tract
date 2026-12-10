@@ -18,24 +18,24 @@ cd Tract
 docker compose -f docker-compose.dev.yaml up -d --build
 ```
 
-Use o `docker-compose.dev.yaml`, não o `docker-compose.yaml`: o segundo puxa uma **imagem publicada** (`ghcr.io/tractfinance/tract:0.15.7`), que não contém o conector da AbacatePay nem a rota de onboarding. O arquivo `.dev` compila do código deste repositório, que é o que você acabou de clonar.
+Use o `docker-compose.dev.yaml`, não o `docker-compose.yaml`: o segundo puxa uma **imagem publicada** (`ghcr.io/miguellzzz72-source/tract:0.15.7`), que não contém o conector da AbacatePay nem a rota de onboarding. O arquivo `.dev` compila do código deste repositório, que é o que você acabou de clonar.
 
 O que acontece na primeira subida:
 
 1. O serviço `init` gera um `tract.json` com a conexão do Postgres e do Redis.
 2. O `migration` aplica as migrações (`tract migrate up`).
-3. O `server` sobe a API na porta **5001**.
-4. O `worker` sobe na porta **5004** — é ele que roda o pull agendado.
+3. O `server` sobe a API na porta **5004**.
+4. O `worker` sobe na porta **5001** — é ele que roda o pull agendado.
 
 Confirme que subiu:
 
 ```bash
-curl -s localhost:5001/health
+curl -s localhost:5004/health
 ```
 
 A primeira subida compila o binário dentro do Docker e leva alguns minutos; as seguintes são rápidas. Se a resposta for vazia ou um erro de conexão, veja o log: `docker compose -f docker-compose.dev.yaml logs server`.
 
-> O compose de desenvolvimento publica as portas 80 e 443 além da 5001. Se alguma delas já estiver em uso na sua máquina, remova essas linhas do serviço `server` no `docker-compose.dev.yaml` — a API continua acessível pela 5001.
+> O compose de desenvolvimento publica as portas 80 e 443 além da 5004. Se alguma delas já estiver em uso na sua máquina, remova essas linhas do serviço `server` no `docker-compose.dev.yaml` — a API continua acessível pela 5004.
 
 ---
 
@@ -51,8 +51,8 @@ Ela também está em `tract.json`, em `server.secret_key`, e o arquivo é criado
 
 ```bash
 export TRACT_KEY="a-chave-que-o-init-imprimiu"
-curl -s -H "X-Tract-Key: $TRACT_KEY" localhost:5001/health
-curl -s -H "X-Tract-Key: $TRACT_KEY" localhost:5001/reconciliation/sources
+curl -s -H "X-Tract-Key: $TRACT_KEY" localhost:5004/health
+curl -s -H "X-Tract-Key: $TRACT_KEY" localhost:5004/reconciliation/sources
 ```
 
 Se você já tinha um `tract.json`, o `init` não mexe nele — a chave é a que estiver lá. E se o seu arquivo não tiver `secure: true`, **ligue**: sem isso a API responde a qualquer um que alcance a porta.
@@ -64,7 +64,7 @@ Se você já tinha um `tract.json`, o `init` não mexe nele — a chave é a que
 Um campo. O Tract já sabe o endpoint, a autenticação, a paginação e o formato do payload; você só entrega o token.
 
 ```bash
-curl -X POST localhost:5001/reconciliation/connect/abacatepay \
+curl -X POST localhost:5004/reconciliation/connect/abacatepay \
   -H "X-Tract-Key: $TRACT_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"token": "SUA_CHAVE_ABACATEPAY"}'
@@ -108,16 +108,16 @@ O `run` é uma passagem da conciliação. Ele guarda cada par que propôs e o po
 
 ```bash
 # todos os runs desta fonte
-curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5001/reconciliation/runs" | jq
+curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5004/reconciliation/runs" | jq
 
 # os pares do run, com a evidência de cada um
-curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5001/reconciliation/runs/$RUN_ID/pairs" | jq
+curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5004/reconciliation/runs/$RUN_ID/pairs" | jq
 
 # o que precisa de investigação
-curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5001/reconciliation/runs/$RUN_ID/exceptions" | jq
+curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5004/reconciliation/runs/$RUN_ID/exceptions" | jq
 
 # o resumo por severidade, para um painel
-curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5001/reconciliation/runs/$RUN_ID/exceptions/summary" | jq
+curl -s -H "X-Tract-Key: $TRACT_KEY" "localhost:5004/reconciliation/runs/$RUN_ID/exceptions/summary" | jq
 ```
 
 Um par tem três desfechos possíveis, e cada um quer uma coisa diferente de você:
@@ -131,7 +131,7 @@ Um par tem três desfechos possíveis, e cada um quer uma coisa diferente de voc
 Confirmar ou rejeitar um par exige o nome de quem decidiu — uma decisão sem nome não é trilha de auditoria:
 
 ```bash
-curl -X POST "localhost:5001/reconciliation/pairs/$PAIR_ID/review" \
+curl -X POST "localhost:5004/reconciliation/pairs/$PAIR_ID/review" \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"decision": "confirmed", "reviewer": "ana@finance"}'
 ```
@@ -149,7 +149,7 @@ E as divergências vêm em cinco tipos, cada uma com explicação e sugestão es
 Fechar um achado exige **motivo escrito e responsável nomeado**. Sem isso o Tract recusa: "resolvido" sem explicação é indistinguível de "ignorado sem olhar", e é essa linha que um auditor lê meses depois.
 
 ```bash
-curl -X POST "localhost:5001/reconciliation/exceptions/$EXC_ID/resolve" \
+curl -X POST "localhost:5004/reconciliation/exceptions/$EXC_ID/resolve" \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"status": "resolved", "resolution": "lançado manualmente no dia 30, ver DOC-9",
        "reviewer": "ana@finance"}'
@@ -211,7 +211,7 @@ O aviso só sai quando há o que investigar: um dia em que tudo casou não manda
 Quando o resíduo chega a zero, o período pode ser fechado. O fechamento é um registro imutável: os números como estavam, os achados que estavam abertos, e quem assinou.
 
 ```bash
-curl -X POST "localhost:5001/reconciliation/runs/$RUN_ID/close" \
+curl -X POST "localhost:5004/reconciliation/runs/$RUN_ID/close" \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"closed_by": "ana@finance"}'
 ```
@@ -236,9 +236,9 @@ Duas coisas costumam surpreender na primeira execução, e nenhuma é defeito.
 **Tudo aparece como `missing_in_ledger`.** Se o seu ledger ainda não tem as movimentações que o extrato mostra, cada linha do extrato é uma linha sem par no livro — que é exatamente o que o Tract deve reportar. Alimente o ledger com os lançamentos correspondentes e rode de novo:
 
 ```bash
-curl -X POST "localhost:5001/reconciliation/sources/$SOURCE_ID/pull" \
+curl -X POST "localhost:5004/reconciliation/sources/$SOURCE_ID/pull" \
   -H "X-Tract-Key: $TRACT_KEY"
-curl -X POST "localhost:5001/reconciliation/sources/$SOURCE_ID/match" \
+curl -X POST "localhost:5004/reconciliation/sources/$SOURCE_ID/match" \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' -d '{"tolerance": "2.90"}'
 ```
 
@@ -247,7 +247,7 @@ O `tolerance` existe porque uma liquidação desconta taxa: 100,00 cobrado, 97,1
 **O extrato é de hoje, não do mês.** Por padrão o pull cobre o dia de ontem e hoje (`window_days: 1`). Para trazer um histórico, aumente na fonte:
 
 ```bash
-curl -X PUT "localhost:5001/reconciliation/sources/$SOURCE_ID" \
+curl -X PUT "localhost:5004/reconciliation/sources/$SOURCE_ID" \
   -H "X-Tract-Key: $TRACT_KEY" -H 'Content-Type: application/json' \
   -d '{"name": "AbacatePay", "kind": "abacatepay", "currency": "BRL", "precision": 100,
        "config": {"headers": {"Authorization": "********"}, "window_days": 30}}'

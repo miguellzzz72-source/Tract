@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/internal/search"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )

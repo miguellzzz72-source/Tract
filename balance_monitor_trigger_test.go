@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -15,10 +13,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/internal/cache"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/internal/cache"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // noopCache stands in for the Redis-backed monitor cache. Every Get is a miss,
@@ -34,7 +32,7 @@ func (noopCache) Delete(_ context.Context, _ string) error                      
 // so an enqueued balance.monitor webhook is observable through the queue rather
 // than inferred.
 type monitorHarness struct {
-	tract      *Tract
+	tract     *Tract
 	ds        *mocks.MockDataSource
 	inspector *asynq.Inspector
 	queue     string
@@ -53,7 +51,10 @@ func newMonitorHarness(t *testing.T) *monitorHarness {
 		TokenizationSecret: "12345678901234567890123456789012",
 		// A configured URL is what makes SendWebhook enqueue rather than
 		// return early; nothing ever delivers to it in these tests.
-		Notification: config.Notification{Webhook: config.WebhookConfig{Url: "http://127.0.0.1:1/webhook"}},
+		Notification: config.Notification{
+			Webhook:             config.WebhookConfig{Url: "http://127.0.0.1:1/webhook"},
+			AllowPrivateTargets: true,
+		},
 	})
 
 	ds := new(mocks.MockDataSource)

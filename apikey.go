@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // CreateAPIKey creates a new API key for the specified owner

@@ -1,4 +1,3 @@
-
 package tract
 
 import (
@@ -8,9 +7,9 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 
-	"github.com/tractfinance/tract/config"
+	"github.com/miguellzzz72-source/tract/config"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/jarcoal/httpmock"

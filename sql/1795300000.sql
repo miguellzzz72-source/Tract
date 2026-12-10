@@ -1,21 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- The ledger side, imported rather than assumed.
---
--- Until now the candidates came from Tract's own transaction ledger. That works
--- for a client who keeps the books here and not for one who keeps them in an ERP —
--- which is most of them, and is the side of the reconciliation that nobody can copy
--- quickly. These rows are the ERP's entries, in the shape the matcher needs.
---
--- It is deliberately not a second double-entry ledger. The matcher needs five facts
--- per entry — identity, amount, currency, instant, reference — and importing a full
--- chart of accounts would be modelling somebody else's product. This table holds
--- what the match reads and nothing else.
---
--- external_id is unique because an ERP export gets imported again: last month's file
--- usually contains last month and a bit of the one before. Re-importing must update
--- nothing and report "already known" instead of doubling the ledger.
-
 -- +migrate Up
 
 CREATE TABLE IF NOT EXISTS tract.reconciliation_candidates (

@@ -1,4 +1,3 @@
-
 package reconciliation
 
 import (
@@ -11,12 +10,13 @@ import (
 	"fmt"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/miguellzzz72-source/tract/internal/netguard"
 )
 
 // Canonical field names. A source maps its own vocabulary onto these, and
@@ -513,22 +513,15 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 	}
 	client := p.Client
 	if client == nil {
-		// guardURL checks the URL the operator configured. Without CheckRedirect it
-		// checked only that one: a 302 to 127.0.0.1 or to the cloud metadata address
-		// was followed by the default policy, which is exactly the request the guard
-		// exists to stop. Every hop is checked, and the chain is bounded.
-		client = &http.Client{
-			Timeout: timeout,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 3 {
-					return fmt.Errorf("stopped after %d redirects", len(via))
-				}
-				if err := guardURL(req.URL, src.Config.AllowedHosts); err != nil {
-					return fmt.Errorf("redirect to %s refused: %w", req.URL.Hostname(), err)
-				}
-				return nil
-			},
-		}
+		// The guard runs twice: on the URL the operator configured and on the
+		// address the connection is actually made to, after DNS resolution. The
+		// second check is what stops a public-looking name that resolves to
+		// loopback, and it re-runs on every redirect hop.
+		client = netguard.NewClient(netguard.Options{
+			Timeout:      timeout,
+			AllowedHosts: src.Config.AllowedHosts,
+			MaxRedirects: 3,
+		})
 	}
 
 	method := strings.ToUpper(strings.TrimSpace(src.Config.Method))
@@ -576,25 +569,6 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 // URL an operator types once and the server calls forever, which makes it a
 // standing request from inside the network — exactly the shape of an SSRF bug.
 func guardURL(target *url.URL, allowed []string) error {
-	if target.Scheme != "http" && target.Scheme != "https" {
-		return fmt.Errorf("unsupported scheme %q", target.Scheme)
-	}
-
-	host := strings.ToLower(target.Hostname())
-	if host == "" {
-		return fmt.Errorf("url has no host")
-	}
-
-	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
-			return fmt.Errorf("host %s is not a public address", host)
-		}
-	}
-
-	for _, candidate := range allowed {
-		if strings.EqualFold(strings.TrimSpace(candidate), host) {
-			return nil
-		}
-	}
-	return fmt.Errorf("host %s is not in allowed_hosts", host)
+	_, err := netguard.ValidateURL(target.String(), allowed, false)
+	return err
 }

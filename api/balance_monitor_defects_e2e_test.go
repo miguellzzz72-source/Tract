@@ -1,5 +1,3 @@
-
-
 package api
 
 import (
@@ -13,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/request"
-	"github.com/tractfinance/tract/model"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/request"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // execSQL runs a statement directly against the test database, for setting up

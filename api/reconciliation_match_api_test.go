@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -11,10 +10,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/tractfinance/tract/reconciliation"
 )
 
 // stubCandidates is a CandidateSource with no ledger behind it.
@@ -372,13 +372,15 @@ func TestPairReviewIsSignedAndFinal(t *testing.T) {
 		require.Equal(t, http.StatusOK, r.Code, r.Body.String())
 
 		var p struct {
-			Status     string `json:"status"`
-			ReviewedBy string `json:"reviewed_by"`
-			ReviewedAt string `json:"reviewed_at"`
+			Status        string `json:"status"`
+			ReviewedBy    string `json:"reviewed_by"`
+			ReviewedByKey string `json:"reviewed_by_key"`
+			ReviewedAt    string `json:"reviewed_at"`
 		}
 		require.NoError(t, json.Unmarshal(r.Body.Bytes(), &p))
 		assert.Equal(t, reconciliation.PairConfirmed, p.Status)
 		assert.Equal(t, "ana@finance", p.ReviewedBy)
+		assert.Empty(t, p.ReviewedByKey, "no named key in this router: the credential column stays empty")
 		assert.NotEmpty(t, p.ReviewedAt)
 	})
 
@@ -400,6 +402,81 @@ func TestPairReviewIsSignedAndFinal(t *testing.T) {
 		assert.Equal(t, reconciliation.PairConfirmed, p.Status)
 		assert.Equal(t, "ana@finance", p.ReviewedBy)
 	})
+}
+
+// pairReviewRouter mounts the routes with a named key already in the context.
+// The middleware goes in before the routes: gin snapshots the handler chain at
+// registration, so a Use afterwards never runs.
+func pairReviewRouter(t *testing.T, keyName string) (*gin.Engine, *reconciliation.MemoryStore, string) {
+	t.Helper()
+	store := reconciliation.NewMemoryStore()
+	ledger := stubCandidates{list: []*reconciliation.Candidate{
+		{ID: "t1", Amount: matchMoney(t, "100.00"), Currency: "BRL", OccurredAt: midnightUTC},
+	}}
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set("apiKey", &model.APIKey{APIKeyID: "key_1", Name: keyName})
+		c.Next()
+	})
+	apiInstance := Api{recon: store, reconLedger: ledger}
+	apiInstance.registerReconciliationV2Routes(router)
+	apiInstance.registerReconciliationMatchRoutes(router)
+
+	id := createReconSource(t, router, fileSourceBody)
+	body, ct := reconUpload(t, "extrato.csv", "data;valor;id\n05/01/2026;100,00;TX-1\n")
+	require.Equal(t, http.StatusCreated,
+		reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, ct).Code)
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/match", nil, "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var run struct {
+		RunID string `json:"run_id"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &run))
+
+	pairs := reconDo(t, router, http.MethodGet, "/reconciliation/runs/"+run.RunID+"/pairs", nil, "")
+	require.Equal(t, http.StatusOK, pairs.Code, pairs.Body.String())
+	var list []struct {
+		PairID string `json:"pair_id"`
+	}
+	require.NoError(t, json.Unmarshal(pairs.Body.Bytes(), &list))
+	require.Len(t, list, 1)
+	return router, store, list[0].PairID
+}
+
+// TestReviewPairRecordsTheCredential is the pair half of the record kept for
+// exceptions and closes: the declaration and the proof, side by side.
+func TestReviewPairRecordsTheCredential(t *testing.T) {
+	router, _, pairID := pairReviewRouter(t, "ana-notebook")
+
+	r := reconDo(t, router, http.MethodPost, "/reconciliation/pairs/"+pairID+"/review",
+		[]byte(`{"decision":"confirmed","reviewer":"Ana Silva"}`), "application/json")
+	require.Equal(t, http.StatusOK, r.Code, r.Body.String())
+
+	var p struct {
+		ReviewedBy    string `json:"reviewed_by"`
+		ReviewedByKey string `json:"reviewed_by_key"`
+	}
+	require.NoError(t, json.Unmarshal(r.Body.Bytes(), &p))
+	assert.Equal(t, "Ana Silva", p.ReviewedBy, "the declaration is kept as typed")
+	assert.Equal(t, "ana-notebook", p.ReviewedByKey, "and the credential that authenticated is kept beside it")
+}
+
+// TestReviewPairFallsBackToTheKeyName mirrors the exception behaviour: a key
+// per person already identifies the person, so retyping the name buys nothing.
+func TestReviewPairFallsBackToTheKeyName(t *testing.T) {
+	router, store, pairID := pairReviewRouter(t, "ana-notebook")
+
+	r := reconDo(t, router, http.MethodPost, "/reconciliation/pairs/"+pairID+"/review",
+		[]byte(`{"decision":"confirmed"}`), "application/json")
+	require.Equal(t, http.StatusOK, r.Code, r.Body.String())
+
+	stored, err := store.Pair(context.Background(), pairID)
+	require.NoError(t, err)
+	assert.Equal(t, "ana-notebook", stored.ReviewedBy)
+	assert.Equal(t, "ana-notebook", stored.ReviewedByKey)
 }
 
 // TestPairNotFound covers the missing-pair path.

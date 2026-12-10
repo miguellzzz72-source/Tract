@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/tractfinance/tract/internal/apierror"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // UpdateLedgerMetadata merges the provided metadata into the ledger's existing

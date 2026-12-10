@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -11,13 +10,13 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	redlock "github.com/miguellzzz72-source/tract/internal/lock"
+	"github.com/miguellzzz72-source/tract/internal/tokenization"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/apierror"
-	redlock "github.com/tractfinance/tract/internal/lock"
-	"github.com/tractfinance/tract/internal/tokenization"
 )
 
 func newTestContext() (*gin.Context, *httptest.ResponseRecorder) {

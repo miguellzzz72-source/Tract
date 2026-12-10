@@ -1,5 +1,3 @@
-
-
 // Package workflowactivities is the bridge between the durable workflow engine
 // and the ledger.
 //
@@ -16,9 +14,10 @@ import (
 	"math"
 	"strings"
 
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/model"
-	"github.com/tractfinance/tract/workflow"
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/internal/providers"
+	"github.com/miguellzzz72-source/tract/model"
+	"github.com/miguellzzz72-source/tract/workflow"
 )
 
 // activityNames is the single list of registered activity names. Names() hands
@@ -26,6 +25,12 @@ import (
 var activityNames = []string{
 	"ledger.refund",
 	"ledger.transfer",
+	"payment.initiate",
+	"payment.authorize",
+	"payment.capture",
+	"payment.refund",
+	"payment.payout",
+	"payment.transfer",
 }
 
 // Names lists every activity this package registers. The validator uses it to
@@ -36,11 +41,17 @@ func Names() []string {
 	return out
 }
 
-// New builds the activity registry around a ledger engine.
-func New(engine *tract.Tract) map[string]workflow.Activity {
+// New builds the shared activity registry around the ledger engine and payment provider.
+func New(engine *tract.Tract, paymentProvider providers.Provider) map[string]workflow.Activity {
 	return map[string]workflow.Activity{
-		"ledger.transfer": ledgerTransfer(engine),
-		"ledger.refund":   ledgerRefund(engine),
+		"ledger.transfer":   ledgerTransfer(engine),
+		"ledger.refund":     ledgerRefund(engine),
+		"payment.initiate":  paymentInitiate(paymentProvider),
+		"payment.authorize": paymentAuthorize(paymentProvider),
+		"payment.capture":   paymentCapture(paymentProvider),
+		"payment.refund":    paymentRefund(paymentProvider),
+		"payment.payout":    paymentPayout(paymentProvider),
+		"payment.transfer":  paymentTransfer(paymentProvider),
 	}
 }
 
@@ -58,6 +69,7 @@ type transferConfig struct {
 	Amount         float64           `json:"amount"`
 	Precision      float64           `json:"precision"`
 	AllowOverdraft bool              `json:"allow_overdraft"`
+	AtomicSplit    bool              `json:"atomic_split"`
 }
 
 // resolveAccount turns an account reference into a balance id.
@@ -193,6 +205,24 @@ func ledgerTransfer(engine *tract.Tract) workflow.Activity {
 		}
 		txn.Source = resolvedSource
 
+		if cfg.AtomicSplit {
+			legs, replayed, err := engine.RecordAtomicWorkflowSplit(ctx, txn)
+			if err != nil {
+				if isInsufficientFunds(err) {
+					return nil, workflow.Permanent(err)
+				}
+				return nil, err
+			}
+			ids := make([]any, 0, len(legs))
+			for _, leg := range legs {
+				ids = append(ids, leg.TransactionID)
+			}
+			return map[string]any{
+				"transaction_id": legs[0].ParentTransaction, "transaction_ids": ids,
+				"status": tract.StatusApplied, "replayed": replayed,
+			}, nil
+		}
+
 		res, err := engine.QueueTransaction(ctx, txn)
 		if err != nil {
 			// A replay after a crash must not post twice. The ledger already
@@ -223,33 +253,65 @@ func ledgerTransfer(engine *tract.Tract) workflow.Activity {
 	}
 }
 
-// ledgerRefund reverses a previously posted transaction. It is the compensation
-// counterpart of ledger.transfer and reads the original step's output.
+// ledgerRefund reverses the original step's persisted transactions. A split's
+// group ID is not itself a transaction; its journaled leg IDs are the targets.
 func ledgerRefund(engine *tract.Tract) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
 		txnID, _ := in.PriorOutput["transaction_id"].(string)
-		if txnID == "" {
-			// Nothing was posted, so there is nothing to reverse. Succeeding
-			// here is correct: the saga only needs the money to be where it
-			// should be, and it already is.
+		rawIDs, split := in.PriorOutput["transaction_ids"]
+		if txnID == "" && !split {
 			return map[string]any{"refunded": false, "reason": "no transaction to reverse"}, nil
 		}
 		if engine == nil {
 			return nil, fmt.Errorf("ledger engine is not configured")
 		}
-
-		res, err := engine.RefundTransaction(ctx, txnID, true)
-		if err != nil {
-			if tract.IsDuplicateReferenceError(err) {
-				return map[string]any{"refunded": true, "replayed": true}, nil
+		if !split {
+			id, replayed, err := refundOnce(ctx, engine, txnID)
+			if err != nil {
+				return nil, err
 			}
-			return nil, err
+			return map[string]any{"refunded": true, "transaction_id": id, "replayed": replayed}, nil
 		}
-		return map[string]any{
-			"refunded":       true,
-			"transaction_id": res.TransactionID,
-		}, nil
+
+		ids, ok := rawIDs.([]any)
+		if !ok || len(ids) == 0 {
+			return nil, fmt.Errorf("missing posted workflow split legs")
+		}
+		refundTargets := make([]string, 0, len(ids))
+		for _, value := range ids {
+			id, ok := value.(string)
+			if !ok || id == "" {
+				return nil, fmt.Errorf("invalid posted workflow split leg ID")
+			}
+			refundTargets = append(refundTargets, id)
+		}
+		refunds := make([]any, 0, len(ids))
+		allReplayed := true
+		for i := len(refundTargets) - 1; i >= 0; i-- {
+			id, replayed, err := refundOnce(ctx, engine, refundTargets[i])
+			if err != nil {
+				return nil, err
+			}
+			refunds = append(refunds, id)
+			allReplayed = allReplayed && replayed
+		}
+		return map[string]any{"refunded": true, "transaction_ids": refunds, "replayed": allReplayed}, nil
 	}
+}
+
+func refundOnce(ctx context.Context, engine *tract.Tract, txnID string) (string, bool, error) {
+	res, err := engine.RefundTransaction(ctx, txnID, true)
+	if err == nil {
+		return res.TransactionID, false, nil
+	}
+	// RefundTransaction can report an already-refunded transaction before
+	// hitting the unique reference constraint. Recover only a settled refund,
+	// not a queued reversal or an unrelated transaction.
+	prior, lookupErr := engine.GetTransactionByRef(ctx, model.RefundReference(txnID))
+	if lookupErr == nil && prior.Status == tract.StatusApplied && prior.ParentTransaction == txnID {
+		return prior.TransactionID, true, nil
+	}
+	return "", false, err
 }
 
 func isInsufficientFunds(err error) bool {

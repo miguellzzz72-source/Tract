@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // A matching run is one pass of the matcher over a set of records, kept with
@@ -88,8 +86,12 @@ type StoredPair struct {
 	TimeDiff    time.Duration `json:"-"`
 	Grouped     bool          `json:"grouped"`
 	ReviewedBy  string        `json:"reviewed_by,omitempty"`
-	ReviewedAt  *time.Time    `json:"reviewed_at,omitempty"`
-	CreatedAt   time.Time     `json:"created_at"`
+	// ReviewedByKey is the API key that authenticated the decision, when the
+	// deployment uses named keys. Empty means the master key, which names nobody.
+	// The declaration and the credential answer different questions; see Actor.
+	ReviewedByKey string     `json:"reviewed_by_key,omitempty"`
+	ReviewedAt    *time.Time `json:"reviewed_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
 }
 
 // Counts is the tally of one run's outcome.
@@ -237,7 +239,7 @@ func (m *MemoryStore) Pair(_ context.Context, id string) (*StoredPair, error) {
 //
 // Only a proposed pair can be reviewed: confirming a rejected pair, or rejecting
 // a confirmed one, would rewrite a decision someone already made and signed.
-func (m *MemoryStore) ReviewPair(_ context.Context, id, status, actor string, at time.Time) (*StoredPair, error) {
+func (m *MemoryStore) ReviewPair(_ context.Context, id, status string, actor Actor, at time.Time) (*StoredPair, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p, ok := m.pairs[id]
@@ -251,7 +253,8 @@ func (m *MemoryStore) ReviewPair(_ context.Context, id, status, actor string, at
 		return nil, fmt.Errorf("%w: %s", ErrInvalidDecision, status)
 	}
 	p.Status = status
-	p.ReviewedBy = actor
+	p.ReviewedBy = strings.TrimSpace(actor.Name)
+	p.ReviewedByKey = strings.TrimSpace(actor.Key)
 	p.ReviewedAt = &at
 	return p.clone(), nil
 }
@@ -318,20 +321,6 @@ func (p *StoredPair) clone() *StoredPair {
 		out.ReviewedAt = &t
 	}
 	return &out
-}
-
-// validRunStatus reports whether s names a run state.
-func validRunStatus(s string) bool {
-	switch s {
-	case RunPending, RunRunning, RunCompleted, RunFailed:
-		return true
-	}
-	return false
-}
-
-// normalizeStatus lowercases and trims a status filter.
-func normalizeStatus(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
 }
 
 // --- exceptions ------------------------------------------------------------

@@ -1,13 +1,3 @@
-/*
-Copyright 2024 Tract Finance Authors.
-Copyright 2024-2026 Tract Finance Authors.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-*/
 package api
 
 import (
@@ -22,7 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
-	model2 "github.com/tractfinance/tract/api/model"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
 )
 
 // newBulkTestRouter builds a minimal gin engine wired to the bulk inflight

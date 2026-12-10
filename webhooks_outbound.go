@@ -1,16 +1,3 @@
-/*
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
 package tract
 
 import (
@@ -26,7 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tractfinance/tract/config"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/netguard"
 	"github.com/sirupsen/logrus"
 
 	"github.com/hibiken/asynq"
@@ -86,9 +74,18 @@ func processHTTP(data NewWebhook, client *http.Client) error {
 
 	secret := conf.Server.SecretKey
 
+	// The client already refuses private addresses at dial time; checking the
+	// URL here fails with a message about the configuration instead of a dial
+	// error, and covers a hook stored before the policy existed.
+	target, err := netguard.ValidateURL(
+		conf.Notification.Webhook.Url, nil, conf.Notification.AllowPrivateTargets)
+	if err != nil {
+		return fmt.Errorf("webhook URL refused: %w", err)
+	}
+
 	req, err := http.NewRequest(
 		"POST",
-		conf.Notification.Webhook.Url,
+		target.String(),
 		bytes.NewBuffer(payloadBytes),
 	)
 	if err != nil {

@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 import (
@@ -331,7 +329,8 @@ func TestReviewPairLifecycle(t *testing.T) {
 	}
 	pairID := pairs[0].ID
 
-	confirmed, err := store.ReviewPair(ctx, pairID, PairConfirmed, "ana@finance", time.Now())
+	confirmed, err := store.ReviewPair(ctx, pairID, PairConfirmed,
+		Actor{Name: "ana@finance", Key: "ana-notebook"}, time.Now())
 	if err != nil {
 		t.Fatalf("confirm: %v", err)
 	}
@@ -341,9 +340,14 @@ func TestReviewPairLifecycle(t *testing.T) {
 	if confirmed.ReviewedBy != "ana@finance" || confirmed.ReviewedAt == nil {
 		t.Fatalf("reviewer not recorded: %+v", confirmed)
 	}
+	// The credential is stored beside the declaration, so the record says which
+	// is which: "ana@finance" is what she typed, "ana-notebook" authenticated.
+	if confirmed.ReviewedByKey != "ana-notebook" {
+		t.Fatalf("reviewed_by_key = %q, want the credential", confirmed.ReviewedByKey)
+	}
 
 	// A second decision must be refused: the first one is signed.
-	if _, err := store.ReviewPair(ctx, pairID, PairRejected, "bia@finance", time.Now()); !errors.Is(err, ErrPairReviewed) {
+	if _, err := store.ReviewPair(ctx, pairID, PairRejected, Actor{Name: "bia@finance"}, time.Now()); !errors.Is(err, ErrPairReviewed) {
 		t.Fatalf("err = %v, want ErrPairReviewed", err)
 	}
 
@@ -355,12 +359,12 @@ func TestReviewPairLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	pairs2, _ := store.Pairs(ctx, run2.ID, "", 10, 0)
-	if _, err := store.ReviewPair(ctx, pairs2[0].ID, PairMatched, "x", time.Now()); !errors.Is(err, ErrInvalidDecision) {
+	if _, err := store.ReviewPair(ctx, pairs2[0].ID, PairMatched, Actor{Name: "x"}, time.Now()); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("err = %v, want ErrInvalidDecision", err)
 	}
 
 	// And a missing pair is reported as missing, not as already reviewed.
-	if _, err := store.ReviewPair(ctx, "pair_missing", PairConfirmed, "x", time.Now()); !errors.Is(err, ErrNoPair) {
+	if _, err := store.ReviewPair(ctx, "pair_missing", PairConfirmed, Actor{Name: "x"}, time.Now()); !errors.Is(err, ErrNoPair) {
 		t.Fatalf("err = %v, want ErrNoPair", err)
 	}
 }

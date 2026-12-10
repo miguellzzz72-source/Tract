@@ -1,5 +1,3 @@
-
-
 package api
 
 import (
@@ -13,9 +11,9 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/model"
 )
 
 func apiKeyRequestBody(t *testing.T, owner string, scopes []string) []byte {

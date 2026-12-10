@@ -1,4 +1,3 @@
-
 package tract
 
 import (
@@ -13,8 +12,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 var reconBaseTime = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)

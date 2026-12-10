@@ -1,5 +1,3 @@
-
-
 package files
 
 import (
@@ -10,9 +8,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/model"
 )
 
 // collector is a thread-safe StoreFunc target.

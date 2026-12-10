@@ -1,4 +1,3 @@
-
 package reconciliation
 
 import (
@@ -70,7 +69,7 @@ type Store interface {
 	Pair(ctx context.Context, id string) (*StoredPair, error)
 	// ReviewPair records a human decision. It refuses a pair that already has
 	// one, because re-deciding silently would erase who said what.
-	ReviewPair(ctx context.Context, id, status, actor string, at time.Time) (*StoredPair, error)
+	ReviewPair(ctx context.Context, id, status string, actor Actor, at time.Time) (*StoredPair, error)
 
 	// Exceptions. A run produces the list of things that do not add up; a
 	// human closes each one with a stated reason.

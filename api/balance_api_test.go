@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -12,10 +11,10 @@ import (
 	"time"
 
 	"github.com/brianvoe/gofakeit/v6"
-	model2 "github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/internal/request"
+	model2 "github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/internal/request"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

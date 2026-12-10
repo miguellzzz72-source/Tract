@@ -5,11 +5,11 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	authz "github.com/tractfinance/tract/api/middleware"
-	"github.com/tractfinance/tract/api/model"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/apierror"
-	coremodel "github.com/tractfinance/tract/model"
+	authz "github.com/miguellzzz72-source/tract/api/middleware"
+	"github.com/miguellzzz72-source/tract/api/model"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	coremodel "github.com/miguellzzz72-source/tract/model"
 )
 
 var (

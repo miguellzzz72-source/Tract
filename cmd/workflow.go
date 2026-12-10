@@ -10,16 +10,19 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/providers"
+	"github.com/miguellzzz72-source/tract/internal/providers/abacatepay"
+	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
+	"github.com/miguellzzz72-source/tract/workflow"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-	"github.com/tractfinance/tract"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database"
-	"github.com/tractfinance/tract/internal/workflowactivities"
-	"github.com/tractfinance/tract/workflow"
 )
 
 // workflowCommands groups the durable workflow tooling.
@@ -45,25 +48,45 @@ func newID(prefix string) string {
 }
 
 // openWorkflowStack wires config, database, ledger engine and store.
-func openWorkflowStack() (*workflow.PostgresStore, *tract.Tract, func(), error) {
+func openWorkflowStack() (*workflow.PostgresStore, *tract.Tract, *config.Configuration, func(), error) {
 	cfg, err := config.Fetch()
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("load config: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("load config: %w", err)
 	}
 
 	db, err := database.ConnectDB(cfg.DataSource)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("connect database: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("connect database: %w", err)
 	}
 
 	engine, err := setupTract(cfg)
 	if err != nil {
 		_ = db.Close()
-		return nil, nil, nil, fmt.Errorf("build ledger engine: %w", err)
+		return nil, nil, nil, nil, fmt.Errorf("build ledger engine: %w", err)
 	}
 
 	cleanup := func() { _ = db.Close() }
-	return workflow.NewPostgresStore(db), engine, cleanup, nil
+	return workflow.NewPostgresStore(db), engine, cfg, cleanup, nil
+}
+
+func paymentProviderFromConfig(cfg *config.Configuration) (providers.Provider, error) {
+	if cfg == nil {
+		return nil, fmt.Errorf("payment provider configuration is nil")
+	}
+	apiKey := cfg.Payments.AbacatePayAPIKey
+	baseURL := cfg.Reconciliation.AbacatePayBaseURL
+	if strings.TrimSpace(apiKey) == "" {
+		baseURL = ""
+	}
+	provider, err := abacatepay.New(abacatepay.Config{
+		APIKey:        apiKey,
+		BaseURL:       baseURL,
+		WebhookSecret: cfg.Reconciliation.WebhookSecret,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create AbacatePay provider: %w", err)
+	}
+	return provider, nil
 }
 
 // loadDefinition reads and validates a definition file without touching the
@@ -141,11 +164,16 @@ func workflowRunCommand() *cobra.Command {
 				}
 			}
 
-			store, engine, cleanup, err := openWorkflowStack()
+			store, engine, cfg, cleanup, err := openWorkflowStack()
 			if err != nil {
 				return err
 			}
 			defer cleanup()
+
+			paymentProvider, err := paymentProviderFromConfig(cfg)
+			if err != nil {
+				return fmt.Errorf("configure workflow payments: %w", err)
+			}
 
 			ctx := context.Background()
 			if err := store.SaveDefinition(ctx, def); err != nil &&
@@ -173,7 +201,7 @@ func workflowRunCommand() *cobra.Command {
 
 			exec := &workflow.Executor{
 				Store:        store,
-				Activities:   workflowactivities.New(engine),
+				Activities:   workflowactivities.New(engine, paymentProvider),
 				DefaultRetry: workflow.RetryPolicy{MaxAttempts: 3, Backoff: 200 * time.Millisecond},
 				Lease:        lease,
 			}
@@ -251,11 +279,16 @@ func workflowWorkerCommand() *cobra.Command {
 		Use:   "worker",
 		Short: "Claim and execute workflow runs until interrupted",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			store, engine, cleanup, err := openWorkflowStack()
+			store, engine, cfg, cleanup, err := openWorkflowStack()
 			if err != nil {
 				return err
 			}
 			defer cleanup()
+
+			paymentProvider, err := paymentProviderFromConfig(cfg)
+			if err != nil {
+				return fmt.Errorf("configure workflow payments: %w", err)
+			}
 
 			if workerID == "" {
 				workerID = newID("wfw_")
@@ -263,7 +296,7 @@ func workflowWorkerCommand() *cobra.Command {
 
 			exec := &workflow.Executor{
 				Store:        store,
-				Activities:   workflowactivities.New(engine),
+				Activities:   workflowactivities.New(engine, paymentProvider),
 				DefaultRetry: workflow.RetryPolicy{MaxAttempts: 3, Backoff: 500 * time.Millisecond},
 				Lease:        lease,
 			}

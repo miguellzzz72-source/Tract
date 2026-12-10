@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	dbmocks "github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/internal/hotpairs"
-	"github.com/tractfinance/tract/model"
+	dbmocks "github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"

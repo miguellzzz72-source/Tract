@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -9,7 +7,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"

@@ -1,5 +1,3 @@
-
-
 package search
 
 import (
@@ -17,10 +15,10 @@ import (
 	"time"
 
 	"github.com/brianvoe/gofakeit/v6"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/model"
 	"github.com/typesense/typesense-go/typesense/api"
 )
 

@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -7,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
 )
 

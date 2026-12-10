@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -7,7 +5,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 func (l *Tract) GetBalanceLineage(ctx context.Context, balanceID string) (*BalanceLineage, error) {

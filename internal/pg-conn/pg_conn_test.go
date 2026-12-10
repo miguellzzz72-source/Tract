@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/stretchr/testify/assert"
-	"github.com/tractfinance/tract/config"
 )
 
 func TestConnectDB_InvalidDNS(t *testing.T) {

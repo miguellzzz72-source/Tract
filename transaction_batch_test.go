@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/database/mocks"
-	"github.com/tractfinance/tract/model"
 	"github.com/lib/pq"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database/mocks"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )

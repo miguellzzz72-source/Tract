@@ -1,0 +1,30 @@
+id: wfd_marketplace_payment
+name: marketplace_payment
+version: 1
+nodes:
+  - id: checkout
+    type: trigger
+    name: checkout confirmed
+  - id: settle
+    type: action
+    name: split to seller and platform
+    activity: ledger.transfer
+    compensate: ledger.refund
+    retry:
+      max_attempts: 3
+      backoff: 100ms
+    config:
+      source: '@tract_demo_buyer'
+      currency: BRL
+      precision: 100
+      amount: 1000.00
+      require_funds: true
+      description: marketplace payment
+      destinations:
+        - identifier: '@tract_demo_seller'
+          distribution: '85%'
+        - identifier: '@tract_demo_platform'
+          distribution: '15%'
+edges:
+  - from: checkout
+    to: settle

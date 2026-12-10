@@ -1,5 +1,3 @@
-
-
 package hooks
 
 import (
@@ -15,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/miguellzzz72-source/tract/internal/netguard"
 	"github.com/sirupsen/logrus"
 )
 
@@ -36,9 +35,25 @@ func (m *redisHookManager) ExecuteHook(ctx context.Context, hook *Hook, payload 
 // It handles marshalling the payload, creating the request, and processing the response.
 // Retries are handled by the queue system, so this function only performs a single attempt.
 func (m *redisHookManager) executeHook(ctx context.Context, hook *Hook, payload HookPayload) error {
-	// Create HTTP client with timeout
-	client := &http.Client{
-		Timeout: time.Duration(hook.Timeout) * time.Second,
+	// The URL is checked again here, not only when the hook was registered: a
+	// row stored before this guard existed, or a DNS name that now points
+	// somewhere else, still has to be refused. netguard also checks the
+	// resolved address at dial time and re-validates every redirect.
+	target, err := netguard.ValidateURL(hook.URL, nil, false)
+	if err != nil {
+		return fmt.Errorf("hook URL refused: %w", err)
+	}
+
+	timeout := time.Duration(hook.Timeout) * time.Second
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	client := m.httpClient
+	if client == nil {
+		client = netguard.NewClient(netguard.Options{MaxRedirects: 3})
 	}
 
 	// Marshal payload with explicit handling
@@ -66,7 +81,7 @@ func (m *redisHookManager) executeHook(ctx context.Context, hook *Hook, payload 
 	}
 	secret := m.config.Server.SecretKey
 
-	req, err := http.NewRequestWithContext(ctx, "POST", hook.URL, bytes.NewBuffer(payloadBytes))
+	req, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewBuffer(payloadBytes))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -108,8 +123,10 @@ func (m *redisHookManager) executeHook(ctx context.Context, hook *Hook, payload 
 		}
 	}()
 
-	// Read response body
-	body, err := io.ReadAll(resp.Body)
+	// Read a bounded response body. The hook's output is only logged, so an
+	// endpoint that streams gigabytes must not be able to exhaust this process.
+	const maxHookResponseBytes = 8 << 10
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHookResponseBytes))
 	if err != nil {
 		_ = m.updateHookStatus(ctx, hook, false)
 		return fmt.Errorf("failed to read response body: %w", err)

@@ -1,12 +1,10 @@
-
-
 package tract
 
 import (
 	"testing"
 	"time"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
 )
 

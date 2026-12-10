@@ -1,5 +1,3 @@
-
-
 package tract
 
 import (
@@ -9,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/internal/hotpairs"
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/hibiken/asynq"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

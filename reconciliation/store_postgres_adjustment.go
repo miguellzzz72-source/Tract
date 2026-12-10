@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // The durable half of the adjustment store.

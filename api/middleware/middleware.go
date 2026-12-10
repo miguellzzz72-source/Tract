@@ -1,5 +1,3 @@
-
-
 package middleware
 
 import (
@@ -12,8 +10,8 @@ import (
 	"github.com/didip/tollbooth/v7"
 	"github.com/didip/tollbooth/v7/limiter"
 	"github.com/gin-gonic/gin"
-	"github.com/tractfinance/tract/config"
-	"github.com/tractfinance/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 )
 
 // RateLimitMiddleware creates a middleware for rate limiting using Tollbooth.

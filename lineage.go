@@ -1,12 +1,10 @@
-
-
 package tract
 
 import (
 	"math/big"
 	"time"
 
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // LineageProviderKey is the metadata key used to identify the provider of funds in a transaction.

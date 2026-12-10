@@ -3,8 +3,8 @@ package api
 import (
 	"testing"
 
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/assert"
-	"github.com/tractfinance/tract/model"
 )
 
 func TestResolveAPIKeyOwner(t *testing.T) {

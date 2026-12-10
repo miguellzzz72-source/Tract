@@ -1,4 +1,3 @@
-
 package mocks
 
 import (
@@ -7,8 +6,8 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/tractfinance/tract/internal/filter"
-	"github.com/tractfinance/tract/model"
+	"github.com/miguellzzz72-source/tract/internal/filter"
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/stretchr/testify/mock"
 )
 
