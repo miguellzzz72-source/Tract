@@ -501,11 +501,16 @@ func asciiDigits(value string) bool {
 }
 
 func validBrazilianPhone(value string) bool {
-	if !strings.HasPrefix(value, "+55") {
+	number := value
+	if strings.HasPrefix(value, "+55") {
+		number = strings.TrimPrefix(value, "+55")
+	}
+	if (len(number) != 10 && len(number) != 11) || number[0] < '1' || number[0] > '9' || !asciiDigits(number) {
 		return false
 	}
-	number := strings.TrimPrefix(value, "+55")
-	return (len(number) == 10 || len(number) == 11) && number[0] >= '1' && number[0] <= '9' && asciiDigits(number)
+	// An 8-digit subscriber number is a fixed line; a subscriber beginning with
+	// 9 requires the 9th digit, as in the national mobile example.
+	return len(number) != 10 || number[2] != '9'
 }
 
 func validUUID(value string) bool {
