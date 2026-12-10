@@ -36,15 +36,16 @@ type operationRequest struct {
 }
 
 type paymentResponseData struct {
-	ID           string      `json:"id"`
-	OriginalID   string      `json:"originalId"`
-	Status       string      `json:"status"`
-	Amount       json.Number `json:"amount"`
-	PaidAmount   json.Number `json:"paidAmount"`
-	Currency     string      `json:"currency"`
-	BRCode       string      `json:"brCode"`
-	BRCodeBase64 string      `json:"brCodeBase64"`
-	ExpiresAt    string      `json:"expiresAt"`
+	ID              string      `json:"id"`
+	OriginalID      string      `json:"originalId"`
+	Status          string      `json:"status"`
+	UpSellProductID string      `json:"upSellProductId"`
+	Amount          json.Number `json:"amount"`
+	PaidAmount      json.Number `json:"paidAmount"`
+	Currency        string      `json:"currency"`
+	BRCode          string      `json:"brCode"`
+	BRCodeBase64    string      `json:"brCodeBase64"`
+	ExpiresAt       string      `json:"expiresAt"`
 }
 
 func moneyToCentavos(amount providers.Money, positive bool) (*big.Int, error) {
@@ -241,26 +242,47 @@ func (c *Client) Refund(ctx context.Context, paymentID providers.ExternalID, amo
 }
 
 func (c *Client) recoverRefundOrError(ctx context.Context, paymentID providers.ExternalID, lookupPath, resource string, requested *big.Int, cause error) (providers.RefundResult, error) {
-	result, recovered := c.recoverCompletedRefund(ctx, paymentID, lookupPath, resource, requested)
-	if recovered {
+	result, outcome := c.recoverCompletedRefund(ctx, paymentID, lookupPath, resource, requested)
+	switch outcome {
+	case recoveryConfirmed:
 		return result, nil
+	case recoveryAmbiguous:
+		return providers.RefundResult{}, &providers.AmbiguousResultError{
+			Operation: "refund",
+			Reason:    "checkout contains an upsell and still reports PAID after the refund request; verify the primary payment's refund status in AbacatePay before retrying",
+		}
+	default:
+		return providers.RefundResult{}, cause
 	}
-	return providers.RefundResult{}, cause
 }
 
-// recoverCompletedRefund confirms an ambiguous refund result using the original
-// resource status. AbacatePay does not expose historic refund IDs on that lookup.
-func (c *Client) recoverCompletedRefund(ctx context.Context, paymentID providers.ExternalID, lookupPath, resource string, requested *big.Int) (providers.RefundResult, bool) {
+type recoveryOutcome int
+
+const (
+	recoveryNotConfirmed recoveryOutcome = iota
+	recoveryConfirmed
+	recoveryAmbiguous
+)
+
+// recoverCompletedRefund reconciles an ambiguous refund result against the
+// resource status. Checkout status can lag the primary payment when it has an upsell.
+func (c *Client) recoverCompletedRefund(ctx context.Context, paymentID providers.ExternalID, lookupPath, resource string, requested *big.Int) (providers.RefundResult, recoveryOutcome) {
 	query := url.Values{"id": []string{string(paymentID)}}
 	lookup, err := c.do(ctx, http.MethodGet, lookupPath, query, nil)
 	if err != nil {
-		return providers.RefundResult{}, false
+		return providers.RefundResult{}, recoveryNotConfirmed
 	}
 	original, err := lookupRefundAmount(lookup, string(paymentID), resource)
-	if err != nil || original.status != "REFUNDED" || original.amount.Cmp(requested) != 0 {
-		return providers.RefundResult{}, false
+	if err != nil || original.amount == nil || original.amount.Cmp(requested) != 0 {
+		return providers.RefundResult{}, recoveryNotConfirmed
 	}
-	return completedRefundResult(paymentID, original), true
+	if original.status == "REFUNDED" {
+		return completedRefundResult(paymentID, original), recoveryConfirmed
+	}
+	if resource == "checkout" && original.hasUpsell && original.status == "PAID" {
+		return providers.RefundResult{}, recoveryAmbiguous
+	}
+	return providers.RefundResult{}, recoveryNotConfirmed
 }
 
 func completedRefundResult(paymentID providers.ExternalID, original refundOriginal) providers.RefundResult {
@@ -287,8 +309,9 @@ func validateRefundEnvelope(raw []byte) error {
 }
 
 type refundOriginal struct {
-	amount *big.Int
-	status string
+	amount    *big.Int
+	status    string
+	hasUpsell bool
 }
 
 func lookupRefundAmount(raw []byte, id, resource string) (refundOriginal, error) {
@@ -323,7 +346,7 @@ func lookupRefundAmount(raw []byte, id, resource string) (refundOriginal, error)
 		return refundOriginal{}, errors.New("checkout lookup omitted status")
 	}
 	parsed, err := responseAmount(record.PaidAmount)
-	return refundOriginal{amount: parsed, status: record.Status}, err
+	return refundOriginal{amount: parsed, status: record.Status, hasUpsell: strings.TrimSpace(record.UpSellProductID) != ""}, err
 }
 
 // Payout withdraws funds to the account owner's own Pix key.

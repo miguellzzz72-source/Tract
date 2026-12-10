@@ -396,6 +396,92 @@ func TestRefundLostResponseRecoversAfterStatusRefresh(t *testing.T) {
 	}
 }
 
+func TestCheckoutRefundRecoveryDistinguishesUpsellOutcomes(t *testing.T) {
+	const paymentID = "bill_abc123"
+	tests := []struct {
+		name            string
+		upsellProductID string
+		recoveryStatus  string
+		wantClass       providers.ErrorClass
+		wantRecovered   bool
+		wantAmbiguous   bool
+	}{
+		{name: "upsell keeps checkout paid", upsellProductID: "upsell_1", recoveryStatus: "PAID", wantClass: providers.ErrorClassTerminal, wantAmbiguous: true},
+		{name: "upsell checkout reports refunded", upsellProductID: "upsell_1", recoveryStatus: "REFUNDED", wantRecovered: true},
+		{name: "no upsell remains paid", recoveryStatus: "PAID", wantClass: providers.ErrorClassRetryable},
+		{name: "no upsell reports refunded", recoveryStatus: "REFUNDED", wantRecovered: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lookupReads, refundPosts := 0, 0
+			client := testClient(t, testRoundTripper(func(req *http.Request) (*http.Response, error) {
+				switch req.Method {
+				case http.MethodGet:
+					lookupReads++
+					status := "PAID"
+					if lookupReads > 1 {
+						status = tt.recoveryStatus
+					}
+					body := fmt.Sprintf(`{"data":{"id":%q,"status":%q,"paidAmount":12345,"upSellProductId":%q},"success":true,"error":null}`, paymentID, status, tt.upsellProductID)
+					return testHTTPResponse(req, http.StatusOK, body), nil
+				case http.MethodPost:
+					refundPosts++
+					if req.URL.Path != "/v2/checkouts/refund" {
+						t.Errorf("refund path = %q, want /v2/checkouts/refund", req.URL.Path)
+					}
+					return nil, &url.Error{Op: "Post", URL: req.URL.String(), Err: context.DeadlineExceeded}
+				default:
+					return nil, fmt.Errorf("unexpected checkout refund request %s %s", req.Method, req.URL.Path)
+				}
+			}))
+
+			result, err := client.Refund(context.Background(), providers.ExternalID(paymentID), exactMoney(12345))
+			if tt.wantRecovered {
+				if err != nil {
+					t.Fatalf("Refund() error = %v, want status-confirmed recovery", err)
+				}
+				if result.State != providers.PaymentStateRefunded || result.PaymentID != providers.ExternalID(paymentID) || result.RefundID != "" || result.Amount.MinorUnits == nil || result.Amount.MinorUnits.Cmp(big.NewInt(12345)) != 0 {
+					t.Fatalf("Refund() result = %+v, want refunded payment and full amount without historic refund ID", result)
+				}
+			} else {
+				if err == nil || client.Classify(err) != tt.wantClass {
+					t.Fatalf("Refund() error = %v, class = %q, want %q", err, client.Classify(err), tt.wantClass)
+				}
+				var ambiguous *providers.AmbiguousResultError
+				gotAmbiguous := errors.As(err, &ambiguous)
+				if gotAmbiguous != tt.wantAmbiguous {
+					t.Fatalf("AmbiguousResultError present = %v, want %v: %v", gotAmbiguous, tt.wantAmbiguous, err)
+				}
+				if tt.wantAmbiguous && (!strings.Contains(strings.ToLower(ambiguous.Reason), "upsell") || !strings.Contains(ambiguous.Reason, "PAID")) {
+					t.Errorf("ambiguous reason = %q, want one-sentence upsell/PAID reconciliation guidance", ambiguous.Reason)
+				}
+			}
+			if lookupReads != 2 || refundPosts != 1 {
+				t.Errorf("lookup reads = %d, refund POSTs = %d; want two reads and one POST", lookupReads, refundPosts)
+			}
+		})
+	}
+}
+
+func TestLookupRefundAmountMarksUpsellOnlyForCheckout(t *testing.T) {
+	const paymentID = "pix_char_abc123"
+	transparent, err := lookupRefundAmount([]byte(`{"data":[{"id":"pix_char_abc123","status":"PAID","amount":12345,"upSellProductId":"upsell_1"}]}`), paymentID, "transparent")
+	if err != nil {
+		t.Fatalf("transparent lookup error = %v", err)
+	}
+	if transparent.hasUpsell {
+		t.Fatal("transparent resource must not be treated as a checkout with upsell")
+	}
+
+	checkout, err := lookupRefundAmount([]byte(`{"data":{"id":"bill_abc123","status":"PAID","paidAmount":12345,"upSellProductId":"upsell_1"}}`), "bill_abc123", "checkout")
+	if err != nil {
+		t.Fatalf("checkout lookup error = %v", err)
+	}
+	if !checkout.hasUpsell {
+		t.Fatal("checkout lookup omitted its documented upsell marker")
+	}
+}
+
 func TestRefundRecoversMismatchedResponseWhenOriginalShowsRefunded(t *testing.T) {
 	const paymentID = "pix_char_abc123"
 	lookupReads := 0
