@@ -221,6 +221,15 @@ func TestTypedProviderErrors(t *testing.T) {
 			t.Fatalf("errors.As(%v) = %v, want UnknownStateError for %q", err, got, want.State)
 		}
 	})
+
+	t.Run("ambiguous result is recognizable through wrapping", func(t *testing.T) {
+		want := &AmbiguousResultError{Operation: "refund", Reason: "verify the payment status manually"}
+		err := fmt.Errorf("provider outcome: %w", want)
+		var got *AmbiguousResultError
+		if !errors.As(err, &got) || got.Operation != want.Operation || got.Reason != want.Reason {
+			t.Fatalf("errors.As(%v) = %v, want AmbiguousResultError %+v", err, got, want)
+		}
+	})
 }
 
 func TestInvalidRequestErrorPreservesFieldAndReasonWhenWrapped(t *testing.T) {

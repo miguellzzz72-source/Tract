@@ -92,6 +92,30 @@ func (e *UnsupportedOperationError) Error() string {
 	return fmt.Sprintf("provider operation %q is unsupported", e.Operation)
 }
 
+// AmbiguousResultError reports an operation whose outcome could not be
+// determined. Retrying may repeat the side effect; reporting success may claim
+// money moved when it did not. The caller must reconcile manually.
+type AmbiguousResultError struct {
+	Operation string
+	Reason    string
+}
+
+func (e *AmbiguousResultError) Error() string {
+	if e == nil {
+		return "provider operation outcome is ambiguous"
+	}
+	if e.Operation == "" {
+		if e.Reason == "" {
+			return "provider operation outcome is ambiguous"
+		}
+		return fmt.Sprintf("provider operation outcome is ambiguous: %s", e.Reason)
+	}
+	if e.Reason == "" {
+		return fmt.Sprintf("provider operation %q has ambiguous outcome", e.Operation)
+	}
+	return fmt.Sprintf("provider operation %q has ambiguous outcome: %s", e.Operation, e.Reason)
+}
+
 // InvalidRequestError indicates that a request is structurally invalid before
 // the provider performs an operation. Provider.Classify assigns its retry semantics.
 type InvalidRequestError struct {

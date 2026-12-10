@@ -300,6 +300,10 @@ func (c *Client) Classify(err error) providers.ErrorClass {
 			return providers.ErrorClassUnknown
 		}
 	}
+	var ambiguous *providers.AmbiguousResultError
+	if errors.As(err, &ambiguous) {
+		return providers.ErrorClassTerminal
+	}
 	var unknownState *providers.UnknownStateError
 	if errors.As(err, &unknownState) {
 		return providers.ErrorClassUnknown
