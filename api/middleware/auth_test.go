@@ -1426,6 +1426,9 @@ func TestAuthenticateLetsProviderWebhooksThrough(t *testing.T) {
 	router.Any("/reconciliation/webhooks/abacatepay/:source_id", authMiddleware.Authenticate(), func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
+	router.Any("/payments/webhooks/:provider", authMiddleware.Authenticate(), func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
 	router.Any("/reconciliation/sources", authMiddleware.Authenticate(), func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
@@ -1436,6 +1439,13 @@ func TestAuthenticateLetsProviderWebhooksThrough(t *testing.T) {
 	router.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code,
 		"a provider delivery was refused before reaching the receiver")
+
+	// The payment webhook prefix gets the same treatment.
+	w = httptest.NewRecorder()
+	req, _ = http.NewRequest(http.MethodPost, "/payments/webhooks/abacatepay", nil)
+	router.ServeHTTP(w, req)
+	assert.Equal(t, http.StatusOK, w.Code,
+		"a payment delivery was refused before reaching the receiver")
 
 	// Everything else still needs the key.
 	w = httptest.NewRecorder()

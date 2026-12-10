@@ -219,6 +219,37 @@ A transparent create cannot represent a zero-value coupon charge; AbacatePay ref
 
 Other 4xx responses are not terminal based only on their status code. Unknown provider details remain unknown, and an ambiguous side-effect response must not be assumed to have failed.
 
+## Receiving deliveries
+
+`POST /payments/webhooks/:provider` is the HTTP receiver. It is public by
+necessity — the provider calls it from outside — and authenticates the delivery
+inside the adapter: the provider's own secret proves origin and the signature
+over the raw body proves integrity. A deployment with no secret refuses every
+delivery (fail closed). The route is exempt from the API key middleware; nothing
+else is.
+
+| Outcome | Status | Provider behavior |
+|---|---|---|
+| New delivery recorded | `202 {"status":"accepted"}` | Done |
+| Retry of a recorded delivery | `202 {"status":"duplicate"}` | Done |
+| Unknown provider in the path | `404` | Terminal |
+| Missing/wrong secret or bad signature | `401` | Terminal |
+| Malformed body or missing event ID | `400` | Terminal |
+| Body above 1 MiB | `413` | Terminal |
+| Receiver/store not configured, or no secret | `503` | Retries later |
+| Unexpected failure | `500` | Retries |
+
+Deliveries are stored in `tract.payment_webhook_events`, keyed by
+`(provider, event_id)`, so the provider's automatic retries deduplicate. The
+receiver answers before projecting anything: the event row is the durable
+handoff to a future projection consumer (ledger/workflow state is not changed
+here). Retention is 30 days; `Prune` exists on the store and the cleanup cron
+wiring is a follow-up. A manual resend carries a new delivery ID, so consumers
+must be idempotent per `(resource, state)`, not per event.
+
+AbacatePay's receiver uses `reconciliation.webhook_secret` today; per-provider
+payment secrets arrive with the next adapter.
+
 ## Webhook parsing
 
 The provider adapter exposes `ParseWebhook(WebhookRequest)` for the untouched body, headers, and query values. It verifies `X-Webhook-Signature` as Base64 HMAC-SHA256 over the exact raw body bytes using AbacatePay's published signing key. Separately, the configured `TRACT_RECONCILIATION_WEBHOOK_SECRET` must be supplied as `X-Webhook-Secret` or `?webhookSecret=`. If both transports are present, both values must match; comparisons are constant-time. The public signing key proves integrity, not account identity; the shared secret authenticates the delivery.
@@ -229,7 +260,7 @@ Recognized event families are:
 - `payout.completed`, `payout.failed`
 - `transfer.completed`, `transfer.failed`
 
-The parser preserves the original event ID, event type, resource ID, and raw resource JSON. It normalizes state from the resource status. An unknown event returns its ID/type/raw data with `Recognized: false` and no invented state. Parser support alone does not expose an HTTP receiver. This phase stores no delivery IDs and provides no persistent deduplication; an application that accepts webhook HTTP deliveries must implement its own durable delivery handling.
+The parser preserves the original event ID, event type, resource ID, and raw resource JSON. It normalizes state from the resource status. An unknown event returns its ID/type/raw data with `Recognized: false` and no invented state. The `POST /payments/webhooks/:provider` receiver above records every parsed delivery durably and deduplicates provider retries by `(provider, event_id)`.
 
 ## Official references
 

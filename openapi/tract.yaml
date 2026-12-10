@@ -1987,6 +1987,32 @@ paths:
                 $ref: '#/components/schemas/UploadResponse'
         default:
           $ref: '#/components/responses/Error'
+  /payments/webhooks/{provider}:
+    post:
+      tags: [Payments]
+      summary: Receive payment provider webhook
+      operationId: receivePaymentWebhook
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '202':
+          description: Accepted (new or duplicate delivery)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
   /reconciliation/webhooks/abacatepay/{source_id}:
     post:
       tags: [Reconciliation]

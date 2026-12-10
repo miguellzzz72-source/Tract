@@ -230,5 +230,8 @@ func Init() error {
 		return err
 	}
 
-	return InitReconciliation()
+	if err := InitReconciliation(); err != nil {
+		return err
+	}
+	return InitPayments()
 }
