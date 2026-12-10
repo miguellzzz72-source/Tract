@@ -20,6 +20,36 @@ func TestPaymentProvidersFromConfigDefaultsToAbacatePay(t *testing.T) {
 	}
 }
 
+func TestPaymentProvidersFromConfigRegistersStripeWithKey(t *testing.T) {
+	cfg := &config.Configuration{}
+	cfg.Payments.StripeAPIKey = "sk_test_123"
+
+	registry, err := paymentProvidersFromConfig(cfg)
+	if err != nil {
+		t.Fatalf("paymentProvidersFromConfig: %v", err)
+	}
+	names := registry.Names()
+	want := []string{"abacatepay", "stripe"}
+	if len(names) != len(want) || names[0] != want[0] || names[1] != want[1] {
+		t.Fatalf("registered names = %v, want %v", names, want)
+	}
+	if _, err := registry.Resolve("stripe"); err != nil {
+		t.Fatalf("stripe did not resolve: %v", err)
+	}
+}
+
+func TestPaymentProvidersFromConfigOmitsStripeWithoutKey(t *testing.T) {
+	registry, err := paymentProvidersFromConfig(&config.Configuration{})
+	if err != nil {
+		t.Fatalf("paymentProvidersFromConfig: %v", err)
+	}
+	for _, name := range registry.Names() {
+		if name == "stripe" {
+			t.Fatal("stripe was registered without an API key")
+		}
+	}
+}
+
 func TestPaymentProvidersFromConfigRejectsUnregisteredDefault(t *testing.T) {
 	cfg := &config.Configuration{}
 	cfg.Payments.DefaultProvider = "stripe"
