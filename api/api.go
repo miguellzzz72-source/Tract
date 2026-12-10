@@ -13,6 +13,8 @@ import (
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/paymentevents"
+	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/miguellzzz72-source/tract/workflow"
 	"github.com/sirupsen/logrus"
@@ -47,6 +49,12 @@ type Api struct {
 	// reconWebhookSecret resolves the shared secret. Nil means read it from the
 	// deployment configuration.
 	reconWebhookSecret func() string
+	// paymentProviders resolves the provider a payment webhook names. Nil means
+	// the deployment has no payment stack; the receiver answers 503.
+	paymentProviders *providers.Registry
+	// paymentEvents is the durable handoff for payment webhook deliveries. Nil is
+	// the same 503.
+	paymentEvents paymentevents.Store
 }
 
 // WithWorkflow attaches the durable workflow engine.
@@ -66,6 +74,18 @@ func (a *Api) WithWorkflow(store workflow.Store, activities map[string]workflow.
 // built without a database keeps serving every other route unchanged.
 func (a *Api) WithReconciliation(store reconciliation.Store) *Api {
 	a.recon = store
+	return a
+}
+
+// WithPayments attaches the payment provider registry and the durable webhook
+// event store.
+//
+// Same reasoning as WithWorkflow: attaching them is a separate step so an API
+// built without a database keeps serving every other route, and the payment
+// webhook route answers 503 instead of panicking.
+func (a *Api) WithPayments(registry *providers.Registry, store paymentevents.Store) *Api {
+	a.paymentProviders = registry
+	a.paymentEvents = store
 	return a
 }
 
@@ -191,6 +211,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationCloseRoutes(router)
 	a.registerReconciliationConnectRoutes(router)
 	a.registerReconciliationWebhookRoutes(router)
+	a.registerPaymentWebhookRoutes(router)
 	a.registerReconciliationLedgerRoutes(router)
 	a.registerReconciliationUIRoutes(router)
 	// Metadata routes

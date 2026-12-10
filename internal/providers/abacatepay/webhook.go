@@ -29,7 +29,7 @@ type webhookResource struct {
 // ParseWebhook authenticates the exact raw body before decoding any event data.
 func (c *Client) ParseWebhook(request providers.WebhookRequest) (providers.Event, error) {
 	if c == nil || strings.TrimSpace(c.webhookSecret) == "" {
-		return providers.Event{}, errors.New("configured webhook secret is required")
+		return providers.Event{}, fmt.Errorf("%w: configured webhook secret is required", providers.ErrWebhookNotConfigured)
 	}
 	headerSecret := request.Headers.Get("X-Webhook-Secret")
 	querySecret := ""
@@ -37,35 +37,35 @@ func (c *Client) ParseWebhook(request providers.WebhookRequest) (providers.Event
 		querySecret = request.Query.Get("webhookSecret")
 	}
 	if headerSecret == "" && querySecret == "" {
-		return providers.Event{}, errors.New("webhook shared secret was not presented")
+		return providers.Event{}, fmt.Errorf("%w: webhook shared secret was not presented", providers.ErrWebhookUnauthorized)
 	}
 	if headerSecret != "" && !hmac.Equal([]byte(headerSecret), []byte(c.webhookSecret)) {
-		return providers.Event{}, errors.New("invalid webhook header secret")
+		return providers.Event{}, fmt.Errorf("%w: invalid webhook header secret", providers.ErrWebhookUnauthorized)
 	}
 	if querySecret != "" && !hmac.Equal([]byte(querySecret), []byte(c.webhookSecret)) {
-		return providers.Event{}, errors.New("invalid webhook query secret")
+		return providers.Event{}, fmt.Errorf("%w: invalid webhook query secret", providers.ErrWebhookUnauthorized)
 	}
 
 	signature, err := base64.StdEncoding.DecodeString(request.Headers.Get("X-Webhook-Signature"))
 	if err != nil {
-		return providers.Event{}, errors.New("invalid webhook signature encoding")
+		return providers.Event{}, fmt.Errorf("%w: invalid webhook signature encoding", providers.ErrWebhookUnauthorized)
 	}
 	mac := hmac.New(sha256.New, []byte(publishedWebhookSigningKey))
 	_, _ = mac.Write(request.Body)
 	if !hmac.Equal(signature, mac.Sum(nil)) {
-		return providers.Event{}, errors.New("invalid webhook signature")
+		return providers.Event{}, fmt.Errorf("%w: invalid webhook signature", providers.ErrWebhookUnauthorized)
 	}
 
 	var envelope webhookEnvelope
 	if err := json.Unmarshal(request.Body, &envelope); err != nil {
-		return providers.Event{}, fmt.Errorf("decode webhook envelope: %w", err)
+		return providers.Event{}, fmt.Errorf("%w: decode webhook envelope: %w", providers.ErrInvalidWebhook, err)
 	}
 	if envelope.ID == "" || envelope.Event == "" || envelope.APIVersion != 2 || len(envelope.Data) == 0 {
-		return providers.Event{}, errors.New("webhook envelope is missing required fields or has unsupported API version")
+		return providers.Event{}, fmt.Errorf("%w: webhook envelope is missing required fields or has unsupported API version", providers.ErrInvalidWebhook)
 	}
 	var dataObject map[string]json.RawMessage
 	if err := json.Unmarshal(envelope.Data, &dataObject); err != nil || dataObject == nil {
-		return providers.Event{}, errors.New("webhook data must be a JSON object")
+		return providers.Event{}, fmt.Errorf("%w: webhook data must be a JSON object", providers.ErrInvalidWebhook)
 	}
 	event := providers.Event{ID: envelope.ID, Type: envelope.Event, RawData: append(json.RawMessage(nil), envelope.Data...)}
 	resourceName, resourceKind, known := webhookResourceType(envelope.Event)
@@ -74,17 +74,24 @@ func (c *Client) ParseWebhook(request providers.WebhookRequest) (providers.Event
 	}
 	rawResource, exists := dataObject[resourceName]
 	if !exists {
-		return providers.Event{}, fmt.Errorf("webhook event %q is missing %s resource", envelope.Event, resourceName)
+		return providers.Event{}, fmt.Errorf("%w: webhook event %q is missing %s resource", providers.ErrInvalidWebhook, envelope.Event, resourceName)
 	}
 	var resource webhookResource
 	if err := json.Unmarshal(rawResource, &resource); err != nil || resource.ID == "" || resource.Status == "" {
-		return providers.Event{}, fmt.Errorf("webhook event %q has invalid %s resource", envelope.Event, resourceName)
-	}
-	state, err := mapPaymentState(resource.Status, resourceKind)
-	if err != nil {
-		return providers.Event{}, err
+		return providers.Event{}, fmt.Errorf("%w: webhook event %q has invalid %s resource", providers.ErrInvalidWebhook, envelope.Event, resourceName)
 	}
 	event.ResourceIDs = []providers.ExternalID{providers.ExternalID(resource.ID)}
+	state, err := mapPaymentState(resource.Status, resourceKind)
+	if err != nil {
+		// A status we do not know is a delivery we must not refuse: refusing it
+		// would have the provider retry for eighteen hours and then disable the
+		// webhook. Record the event as unrecognized, without inventing a state.
+		var unknown *providers.UnknownStateError
+		if errors.As(err, &unknown) {
+			return event, nil
+		}
+		return providers.Event{}, err
+	}
 	event.State = state
 	event.Recognized = true
 	return event, nil
