@@ -414,7 +414,7 @@ func TestFullRefundReadsOriginalAndPostsExactResourceID(t *testing.T) {
 	}
 }
 
-func TestRefundLostResponseRecoversAfterStatusRefresh(t *testing.T) {
+func TestRefundLostResponseIsTerminalUntilConfirmed(t *testing.T) {
 	const paymentID = "pix_char_abc123"
 	lookupReads := 0
 	postCalls := 0
@@ -438,11 +438,20 @@ func TestRefundLostResponseRecoversAfterStatusRefresh(t *testing.T) {
 		}
 	}))
 
+	// The POST left no answer and the lookup still says PAID. Whether money moved
+	// is unknown, and the provider documents no idempotency key, so the client
+	// refuses to retry on its own: it reports ambiguity and stops.
 	_, firstErr := client.Refund(context.Background(), providers.ExternalID(paymentID), exactMoney(12345))
-	if firstErr == nil || client.Classify(firstErr) != providers.ErrorClassRetryable {
-		t.Fatalf("first Refund() error = %v, want retryable lost-response error", firstErr)
+	if firstErr == nil || client.Classify(firstErr) != providers.ErrorClassTerminal {
+		t.Fatalf("first Refund() error = %v, want terminal ambiguous error", firstErr)
+	}
+	var ambiguous *providers.AmbiguousResultError
+	if !errors.As(firstErr, &ambiguous) {
+		t.Fatalf("first Refund() error = %v, want *AmbiguousResultError", firstErr)
 	}
 
+	// Once the status actually reflects the refund, an explicit new call recovers
+	// it — no retry loop, but the information is not lost.
 	result, err := client.Refund(context.Background(), providers.ExternalID(paymentID), exactMoney(12345))
 	if err != nil {
 		t.Fatalf("retry Refund() error = %v, want recovered refunded result", err)
@@ -467,14 +476,19 @@ func TestCheckoutRefundRecoveryDistinguishesUpsellOutcomes(t *testing.T) {
 		name            string
 		upsellProductID string
 		recoveryStatus  string
+		postStatus      int
 		wantClass       providers.ErrorClass
 		wantRecovered   bool
 		wantAmbiguous   bool
+		wantReason      []string
 	}{
-		{name: "upsell keeps checkout paid", upsellProductID: "upsell_1", recoveryStatus: "PAID", wantClass: providers.ErrorClassTerminal, wantAmbiguous: true},
+		{name: "upsell keeps checkout paid", upsellProductID: "upsell_1", recoveryStatus: "PAID", wantClass: providers.ErrorClassTerminal, wantAmbiguous: true, wantReason: []string{"upsell", "PAID"}},
 		{name: "upsell checkout reports refunded", upsellProductID: "upsell_1", recoveryStatus: "REFUNDED", wantRecovered: true},
-		{name: "no upsell remains paid", recoveryStatus: "PAID", wantClass: providers.ErrorClassRetryable},
+		{name: "no upsell remains paid", recoveryStatus: "PAID", wantClass: providers.ErrorClassTerminal, wantAmbiguous: true, wantReason: []string{"definitive refusal"}},
 		{name: "no upsell reports refunded", recoveryStatus: "REFUNDED", wantRecovered: true},
+		{name: "no upsell refused with 422", recoveryStatus: "PAID", postStatus: http.StatusUnprocessableEntity, wantClass: providers.ErrorClassTerminal},
+		{name: "no upsell fails with 503", recoveryStatus: "PAID", postStatus: http.StatusServiceUnavailable, wantClass: providers.ErrorClassTerminal, wantAmbiguous: true, wantReason: []string{"definitive refusal"}},
+		{name: "no upsell times out at 408", recoveryStatus: "PAID", postStatus: http.StatusRequestTimeout, wantClass: providers.ErrorClassTerminal, wantAmbiguous: true, wantReason: []string{"definitive refusal"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -493,6 +507,9 @@ func TestCheckoutRefundRecoveryDistinguishesUpsellOutcomes(t *testing.T) {
 					refundPosts++
 					if req.URL.Path != "/v2/checkouts/refund" {
 						t.Errorf("refund path = %q, want /v2/checkouts/refund", req.URL.Path)
+					}
+					if tt.postStatus != 0 {
+						return testHTTPResponse(req, tt.postStatus, `{"error":{"code":"REFUSED","message":"refused"},"success":false}`), nil
 					}
 					return nil, &url.Error{Op: "Post", URL: req.URL.String(), Err: context.DeadlineExceeded}
 				default:
@@ -517,8 +534,10 @@ func TestCheckoutRefundRecoveryDistinguishesUpsellOutcomes(t *testing.T) {
 				if gotAmbiguous != tt.wantAmbiguous {
 					t.Fatalf("AmbiguousResultError present = %v, want %v: %v", gotAmbiguous, tt.wantAmbiguous, err)
 				}
-				if tt.wantAmbiguous && (!strings.Contains(strings.ToLower(ambiguous.Reason), "upsell") || !strings.Contains(ambiguous.Reason, "PAID")) {
-					t.Errorf("ambiguous reason = %q, want one-sentence upsell/PAID reconciliation guidance", ambiguous.Reason)
+				for _, want := range tt.wantReason {
+					if !strings.Contains(ambiguous.Reason, want) {
+						t.Errorf("ambiguous reason = %q, want it to contain %q", ambiguous.Reason, want)
+					}
 				}
 			}
 			if lookupReads != 2 || refundPosts != 1 {
@@ -610,8 +629,11 @@ func TestRefundRequiresFinalResponseMatchingOriginalPayment(t *testing.T) {
 			if err == nil {
 				t.Fatal("Refund() accepted incomplete or inconsistent success response")
 			}
-			if got := client.Classify(err); got != providers.ErrorClassUnknown {
-				t.Errorf("Classify(refund response parse error) = %q, want unknown: %v", got, err)
+			// The POST returned 2xx with a body we could not trust, and the lookup
+			// still says PAID. Whether money moved is unknown, and the provider has
+			// no idempotency key — retrying can refund twice, so this is terminal.
+			if got := client.Classify(err); got != providers.ErrorClassTerminal {
+				t.Errorf("Classify(refund response parse error) = %q, want terminal: %v", got, err)
 			}
 			if result.State == providers.PaymentStateRefunded {
 				t.Errorf("Refund() reported refunded for invalid response: %+v", result)

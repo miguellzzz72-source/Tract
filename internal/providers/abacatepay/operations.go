@@ -252,8 +252,31 @@ func (c *Client) recoverRefundOrError(ctx context.Context, paymentID providers.E
 			Reason:    "checkout contains an upsell and still reports PAID after the refund request; verify the primary payment's refund status in AbacatePay before retrying",
 		}
 	default:
-		return providers.RefundResult{}, cause
+		// A refund POST that failed without a definitive rejection may or may not
+		// have moved money, and the provider documents no idempotency key: a retry
+		// can refund twice. Only a 4xx refusal proves nothing happened.
+		if definitiveRejection(cause) {
+			return providers.RefundResult{}, cause
+		}
+		return providers.RefundResult{}, &providers.AmbiguousResultError{
+			Operation: "refund",
+			Reason:    "the refund request failed without a definitive refusal and the lookup did not confirm it; verify the payment's refund status in AbacatePay before retrying",
+		}
 	}
+}
+
+// definitiveRejection reports whether err proves the provider refused the
+// request before acting on it. A 4xx is a decision; a timeout or a 5xx is not.
+// 408 is excluded on purpose: it is a 4xx that says nothing about whether the
+// request was processed.
+func definitiveRejection(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	return apiErr.StatusCode >= 400 &&
+		apiErr.StatusCode < 500 &&
+		apiErr.StatusCode != http.StatusRequestTimeout
 }
 
 type recoveryOutcome int
@@ -472,7 +495,7 @@ func validateDestination(destination providers.Destination) error {
 		}
 	case "PHONE":
 		if !validBrazilianPhone(destination.Value) {
-			return errors.New("phone Pix key must use +55 followed by a Brazilian phone number")
+			return errors.New("phone Pix key must be a Brazilian phone number with area code, optionally prefixed with +55")
 		}
 	case "RANDOM":
 		if !validUUID(destination.Value) {
