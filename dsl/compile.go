@@ -104,9 +104,13 @@ func compileNode(entry value) (workflow.Node, *transfer) {
 		return n, nil
 	}
 
-	// A YAML field cannot make an arbitrary activity safe to retry. The only
-	// forward operation supported here uses the engine's run_id:node_id key.
-	// Refund deduplicates by the original transaction, not an author-supplied key.
+	// A YAML field cannot make an arbitrary activity safe to retry. Ledger and
+	// payment steps use the engine's run_id:node_id key, and the author cannot
+	// supply their own. Initiate/authorize/payout/transfer forward that key to the
+	// provider; capture and refund derive their own from the target and amount,
+	// because the provider contract carries no key for them.
+	// Compensation stays limited to ledger.refund until payment refund
+	// compensation has its own executor-level test.
 	if key := o.get("idempotency"); key.node != nil && key.text() != "step" {
 		key.error("MISSING_IDEMPOTENCY", "idempotency must use the workflow step key")
 	}
@@ -120,6 +124,9 @@ func compileNode(entry value) (workflow.Node, *transfer) {
 		return n, transfer
 	case "ledger.refund":
 		o.get("activity").error("COMPENSATION_ONLY", "ledger.refund only runs as transfer compensation")
+	case "payment.initiate", "payment.authorize", "payment.capture", "payment.refund", "payment.payout", "payment.transfer":
+		n.Config = compilePayment(n.Activity, o.get("config"))
+		return n, nil
 	case "":
 		// The shared graph validator diagnoses missing activities.
 	default:
