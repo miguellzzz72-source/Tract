@@ -69,10 +69,22 @@ func openWorkflowStack() (*workflow.PostgresStore, *tract.Tract, *config.Configu
 	return workflow.NewPostgresStore(db), engine, cfg, cleanup, nil
 }
 
-func paymentProviderFromConfig(cfg *config.Configuration) (providers.Provider, error) {
+// paymentProvidersFromConfig registers every provider this deployment can use
+// and returns them behind a registry. AbacatePay is always registered, matching
+// the pre-registry behavior; the default name must resolve or startup fails.
+func paymentProvidersFromConfig(cfg *config.Configuration) (*providers.Registry, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("payment provider configuration is nil")
 	}
+
+	defaultName := strings.TrimSpace(cfg.Payments.DefaultProvider)
+	if defaultName == "" {
+		// A zero-value Configuration (tests, embedding) has not been through
+		// validateAndAddDefaults; keep the historical AbacatePay default.
+		defaultName = "abacatepay"
+	}
+	registry := providers.NewRegistry(defaultName)
+
 	apiKey := cfg.Payments.AbacatePayAPIKey
 	baseURL := cfg.Reconciliation.AbacatePayBaseURL
 	if strings.TrimSpace(apiKey) == "" {
@@ -86,7 +98,14 @@ func paymentProviderFromConfig(cfg *config.Configuration) (providers.Provider, e
 	if err != nil {
 		return nil, fmt.Errorf("create AbacatePay provider: %w", err)
 	}
-	return provider, nil
+	if err := registry.Register("abacatepay", provider); err != nil {
+		return nil, err
+	}
+	if _, err := registry.Default(); err != nil {
+		return nil, fmt.Errorf("payment providers (registered: %s): %w",
+			strings.Join(registry.Names(), ", "), err)
+	}
+	return registry, nil
 }
 
 // loadDefinition reads and validates a definition file without touching the
@@ -170,7 +189,7 @@ func workflowRunCommand() *cobra.Command {
 			}
 			defer cleanup()
 
-			paymentProvider, err := paymentProviderFromConfig(cfg)
+			paymentProviders, err := paymentProvidersFromConfig(cfg)
 			if err != nil {
 				return fmt.Errorf("configure workflow payments: %w", err)
 			}
@@ -201,7 +220,7 @@ func workflowRunCommand() *cobra.Command {
 
 			exec := &workflow.Executor{
 				Store:        store,
-				Activities:   workflowactivities.New(engine, paymentProvider),
+				Activities:   workflowactivities.New(engine, paymentProviders),
 				DefaultRetry: workflow.RetryPolicy{MaxAttempts: 3, Backoff: 200 * time.Millisecond},
 				Lease:        lease,
 			}
@@ -285,7 +304,7 @@ func workflowWorkerCommand() *cobra.Command {
 			}
 			defer cleanup()
 
-			paymentProvider, err := paymentProviderFromConfig(cfg)
+			paymentProviders, err := paymentProvidersFromConfig(cfg)
 			if err != nil {
 				return fmt.Errorf("configure workflow payments: %w", err)
 			}
@@ -296,7 +315,7 @@ func workflowWorkerCommand() *cobra.Command {
 
 			exec := &workflow.Executor{
 				Store:        store,
-				Activities:   workflowactivities.New(engine, paymentProvider),
+				Activities:   workflowactivities.New(engine, paymentProviders),
 				DefaultRetry: workflow.RetryPolicy{MaxAttempts: 3, Backoff: 500 * time.Millisecond},
 				Lease:        lease,
 			}

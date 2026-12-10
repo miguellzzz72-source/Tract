@@ -41,17 +41,19 @@ func Names() []string {
 	return out
 }
 
-// New builds the shared activity registry around the ledger engine and payment provider.
-func New(engine *tract.Tract, paymentProvider providers.Provider) map[string]workflow.Activity {
+// New builds the shared activity registry around the ledger engine and the
+// payment provider registry. A workflow node may name a provider in its config;
+// nodes that do not name one resolve the registry default.
+func New(engine *tract.Tract, paymentProviders *providers.Registry) map[string]workflow.Activity {
 	return map[string]workflow.Activity{
 		"ledger.transfer":   ledgerTransfer(engine),
 		"ledger.refund":     ledgerRefund(engine),
-		"payment.initiate":  paymentInitiate(paymentProvider),
-		"payment.authorize": paymentAuthorize(paymentProvider),
-		"payment.capture":   paymentCapture(paymentProvider),
-		"payment.refund":    paymentRefund(paymentProvider),
-		"payment.payout":    paymentPayout(paymentProvider),
-		"payment.transfer":  paymentTransfer(paymentProvider),
+		"payment.initiate":  paymentInitiate(paymentProviders),
+		"payment.authorize": paymentAuthorize(paymentProviders),
+		"payment.capture":   paymentCapture(paymentProviders),
+		"payment.refund":    paymentRefund(paymentProviders),
+		"payment.payout":    paymentPayout(paymentProviders),
+		"payment.transfer":  paymentTransfer(paymentProviders),
 	}
 }
 
