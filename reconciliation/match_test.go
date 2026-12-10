@@ -433,3 +433,52 @@ func signalDetail(p *Pair, name string) string {
 	}
 	return ""
 }
+
+// TestMatchIsScopedByLedger proves that an identical amount, currency and date
+// in another ledger cannot be paired with this source's record. Before the
+// scope existed, that row scored as a perfect match and a close could balance
+// by borrowing a transaction that belonged to a different ledger.
+func TestMatchIsScopedByLedger(t *testing.T) {
+	rec := record(t, "r1", "10.00", "same-ref", "same description", day0)
+	rec.LedgerID = "LEDGER_A"
+
+	own := candidate(t, "t-own", "10.00", "same-ref", "same description", day0)
+	own.LedgerID = "LEDGER_A"
+	foreign := candidate(t, "t-foreign", "10.00", "same-ref", "same description", day0)
+	foreign.LedgerID = "LEDGER_B"
+
+	res := Match([]*Record{rec}, []*Candidate{foreign, own}, MatchConfig{LedgerID: "LEDGER_A"})
+	if len(res.Pairs) != 1 {
+		t.Fatalf("pairs = %d, want one", len(res.Pairs))
+	}
+	if res.Pairs[0].InternalIDs[0] != "t-own" {
+		t.Fatalf("paired with %q, want the ledger A candidate", res.Pairs[0].InternalIDs[0])
+	}
+	if _, taken := res.Consumed["t-foreign"]; taken {
+		t.Fatal("transaction from ledger B was consumed")
+	}
+}
+
+// TestMatchDefaultLedgerKeepsOldCallers working without a LedgerID: an
+// unstamped record and an unstamped candidate still pair on the seeded ledger.
+func TestMatchDefaultLedgerKeepsOldCallers(t *testing.T) {
+	rec := record(t, "r1", "10.00", "ref", "desc", day0)
+	cand := candidate(t, "t1", "10.00", "ref", "desc", day0)
+
+	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{})
+	if len(res.Pairs) != 1 {
+		t.Fatalf("pairs = %d, want one", len(res.Pairs))
+	}
+}
+
+// TestScopedLedgerIDDefault proves an existing source without ledger_id keeps
+// reconciling against the seeded ledger, and a source with one is normalised.
+func TestScopedLedgerIDDefault(t *testing.T) {
+	if got := (Source{}).ScopedLedgerID(); got != DefaultLedgerID {
+		t.Fatalf("empty source ledger = %q, want %q", got, DefaultLedgerID)
+	}
+	src := Source{Config: SourceConfig{LedgerID: " ledger_b "}}
+	if got := src.ScopedLedgerID(); got != "LEDGER_B" {
+		t.Fatalf("scoped ledger = %q, want LEDGER_B", got)
+	}
+}
