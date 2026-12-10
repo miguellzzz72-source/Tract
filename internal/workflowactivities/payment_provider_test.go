@@ -10,6 +10,67 @@ import (
 	"github.com/miguellzzz72-source/tract/workflow"
 )
 
+// capabilityStubProvider adds the optional Supports contract on top of the
+// regular payment stub so the activity pre-flight can be observed.
+type capabilityStubProvider struct {
+	*paymentProviderStub
+	supportErr error
+	checked    []providers.Operation
+}
+
+func (c *capabilityStubProvider) Supports(op providers.Operation, _, _ string) error {
+	c.checked = append(c.checked, op)
+	return c.supportErr
+}
+
+func TestPaymentActivityRefusesUnsupportedCapabilityBeforeProviderCalls(t *testing.T) {
+	stub := newPaymentProviderStub()
+	stub.class = providers.ErrorClassTerminal
+	provider := &capabilityStubProvider{
+		paymentProviderStub: stub,
+		supportErr:          &providers.UnsupportedOperationError{Operation: "initiate CARD"},
+	}
+	activities := testActivities(t, provider)
+
+	_, err := activities["payment.initiate"](context.Background(), workflow.ActivityInput{
+		IdempotencyKey: "stable",
+		Config: paymentConfig(t, map[string]any{
+			"amount_minor": "1234", "currency": "BRL", "precision": 100, "method": "CARD",
+		}),
+	})
+	if err == nil || !workflow.IsPermanent(err) {
+		t.Fatalf("activity error = %v, want a permanent capability refusal", err)
+	}
+	var unsupported *providers.UnsupportedOperationError
+	if !errors.As(err, &unsupported) {
+		t.Fatalf("activity error = %v, want UnsupportedOperationError", err)
+	}
+	if len(provider.checked) != 1 || provider.checked[0] != providers.OperationInitiate {
+		t.Fatalf("capability checks = %v, want [initiate]", provider.checked)
+	}
+	if len(provider.calls) != 0 {
+		t.Fatalf("capability refusal reached the provider: %v", provider.calls)
+	}
+}
+
+func TestPaymentActivityProceedsWhenCapabilityCheckPasses(t *testing.T) {
+	provider := &capabilityStubProvider{paymentProviderStub: newPaymentProviderStub()}
+	activities := testActivities(t, provider)
+
+	if _, err := activities["payment.initiate"](context.Background(), workflow.ActivityInput{
+		IdempotencyKey: "stable",
+		Config:         validPaymentConfig(t),
+	}); err != nil {
+		t.Fatalf("activity returned error: %v", err)
+	}
+	if len(provider.checked) != 1 {
+		t.Fatalf("capability checks = %d, want 1", len(provider.checked))
+	}
+	if provider.calls["initiate"] != 1 {
+		t.Fatalf("initiate calls = %d, want 1", provider.calls["initiate"])
+	}
+}
+
 func TestPaymentDefaultProviderIsUsedAndReported(t *testing.T) {
 	provider := newPaymentProviderStub()
 	activities := testActivities(t, provider)
