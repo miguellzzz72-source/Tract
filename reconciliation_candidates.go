@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"strings"
 	"time"
 
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -27,12 +28,25 @@ const candidatePageSize = 1000
 // precision is skipped rather than rounded: the matcher's job is to compare
 // money, and inventing a digit would defeat it.
 func (s *Tract) ReconciliationCandidates(ctx context.Context, currency string, targetPrecision int, from, to time.Time) ([]*reconciliation.Candidate, error) {
+	return s.ReconciliationCandidatesForLedger(ctx, reconciliation.DefaultLedgerID, currency, targetPrecision, from, to)
+}
+
+// ReconciliationCandidatesForLedger returns only transactions whose source or
+// destination balance belongs to ledgerID. A transaction touches two balances;
+// either side is enough because a transfer inside a ledger has both there, and
+// an outbound one has the source there. A row whose balances cannot be resolved
+// is skipped rather than stamped with a guessed ledger.
+func (s *Tract) ReconciliationCandidatesForLedger(ctx context.Context, ledgerID, currency string, targetPrecision int, from, to time.Time) ([]*reconciliation.Candidate, error) {
 	var (
 		out []*reconciliation.Candidate
 		cur *string
 	)
 	if currency != "" {
 		cur = &currency
+	}
+	wanted := strings.ToUpper(strings.TrimSpace(ledgerID))
+	if wanted == "" {
+		wanted = reconciliation.DefaultLedgerID
 	}
 
 	for offset := int64(0); ; offset += candidatePageSize {
@@ -41,15 +55,45 @@ func (s *Tract) ReconciliationCandidates(ctx context.Context, currency string, t
 			return nil, fmt.Errorf("load ledger transactions: %w", err)
 		}
 
+		// One batch lookup per page, not one per transaction: a page is at most
+		// candidatePageSize rows, and the same balances recur across pages.
+		ids := make([]string, 0, len(txns)*2)
+		for _, txn := range txns {
+			if txn.Source != "" {
+				ids = append(ids, txn.Source)
+			}
+			if txn.Destination != "" {
+				ids = append(ids, txn.Destination)
+			}
+		}
+		balances, err := s.datasource.GetBalancesByIDsLite(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("load candidate ledgers: %w", err)
+		}
+		ledgerOf := func(balanceID string) string {
+			if b := balances[balanceID]; b != nil {
+				return strings.ToUpper(strings.TrimSpace(b.LedgerID))
+			}
+			return ""
+		}
+
 		for _, txn := range txns {
 			minor, ok := transactionMinor(txn.PreciseAmount, txn.Precision, targetPrecision)
 			if !ok {
+				continue
+			}
+			txnLedger := ledgerOf(txn.Source)
+			if txnLedger == "" {
+				txnLedger = ledgerOf(txn.Destination)
+			}
+			if txnLedger != wanted {
 				continue
 			}
 			out = append(out, &reconciliation.Candidate{
 				ID:          txn.TransactionID,
 				Amount:      minor,
 				Currency:    txn.Currency,
+				LedgerID:    txnLedger,
 				OccurredAt:  txn.CreatedAt,
 				Reference:   txn.Reference,
 				Description: txn.Description,
