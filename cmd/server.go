@@ -244,13 +244,13 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 	// back up or keep consistent.
 	if cfg, err := config.Fetch(); err == nil {
 		if ds, derr := database.GetDBConnection(cfg); derr == nil && ds != nil {
-			paymentProvider, perr := paymentProviderFromConfig(cfg)
+			paymentProviders, perr := paymentProvidersFromConfig(cfg)
 			if perr != nil {
 				panic(fmt.Errorf("configure workflow payments: %w", perr))
 			}
 			apiInstance = apiInstance.WithWorkflow(
 				workflow.NewPostgresStore(ds.Conn),
-				workflowactivities.New(b.tract, paymentProvider),
+				workflowactivities.New(b.tract, paymentProviders),
 			)
 			// Reconciliation reads and writes the same database for the same
 			// reason: an external record and the journal entry it is matched

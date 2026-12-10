@@ -232,6 +232,10 @@ type ReconciliationConfig struct {
 }
 
 type PaymentsConfig struct {
+	// DefaultProvider names the provider used when a workflow node does not
+	// select one explicitly. It must match a provider the deployment registered;
+	// a name that does not resolve fails at startup rather than at payment time.
+	DefaultProvider  string `json:"default_provider"   envconfig:"TRACT_PAYMENTS_DEFAULT_PROVIDER"`
 	AbacatePayAPIKey string `json:"abacatepay_api_key" envconfig:"TRACT_PAYMENTS_ABACATEPAY_API_KEY"`
 }
 
@@ -452,6 +456,7 @@ func (cnf *Configuration) setDefaultValues() {
 	cnf.setDatabaseDefaults()
 	cnf.setTransactionDefaults()
 	cnf.setReconciliationDefaults()
+	cnf.setPaymentsDefaults()
 	cnf.setTypeSenseDefaults()
 	cnf.setQueueDefaults()
 	cnf.setHashChainDefaults()
@@ -507,6 +512,16 @@ func (cnf *Configuration) setTransactionDefaults() {
 	}
 	if cnf.Transaction.IndexQueuePrefix == "" {
 		cnf.Transaction.IndexQueuePrefix = defaultTransaction.IndexQueuePrefix
+	}
+}
+
+// setPaymentsDefaults keeps existing deployments working: before multi-provider
+// support, AbacatePay was the only provider the builder could construct, so it
+// stays the default when nothing selects one.
+func (cnf *Configuration) setPaymentsDefaults() {
+	cnf.Payments.DefaultProvider = strings.TrimSpace(cnf.Payments.DefaultProvider)
+	if cnf.Payments.DefaultProvider == "" {
+		cnf.Payments.DefaultProvider = "abacatepay"
 	}
 }
 
