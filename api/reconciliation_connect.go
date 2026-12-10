@@ -13,6 +13,33 @@ import (
 // registerReconciliationConnectRoutes mounts the onboarding endpoints.
 func (a Api) registerReconciliationConnectRoutes(router *gin.Engine) {
 	router.POST("/reconciliation/connect/abacatepay", a.ConnectAbacatePay)
+	router.POST("/reconciliation/connect/stripe", a.ConnectStripe)
+}
+
+// ConnectStripe creates a working Stripe source from a secret key.
+//
+// currency selects which balance to reconcile: a multi-currency account needs
+// one source per currency, and the source precision follows that currency's
+// exponent. The provider is probed before anything is stored, like AbacatePay.
+func (a Api) ConnectStripe(c *gin.Context) {
+	if !a.requireMatcher(c) {
+		return
+	}
+
+	var req model2.ConnectProviderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
+		return
+	}
+
+	ctx := c.Request.Context()
+	src, notice, err := a.reconService().ConnectStripe(ctx, req.Token, req.Name, req.Currency, a.reconLedger)
+	if err != nil {
+		a.respondConnectError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, model2.NewConnectProviderResponse(src, notice))
 }
 
 // ConnectAbacatePay creates a working source from a token.

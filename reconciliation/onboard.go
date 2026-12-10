@@ -22,26 +22,11 @@ import (
 )
 
 // ConnectAbacatePay creates a working AbacatePay source from a token.
-//
-// It pulls once and matches what arrived, so the caller gets an answer to the only
-// question that matters at this point: did it work, and is there anything wrong?
-// The returned Notice is the same object the scheduled run would notify with, so
-// onboarding and the daily run cannot describe the same result differently.
-//
-// cands may be nil, in which case the records are imported and not matched. The
-// source is created either way — a deployment without a ledger can still onboard.
 func (s *Service) ConnectAbacatePay(ctx context.Context, token, name string, cands CandidateSource) (*Source, *Notice, error) {
-	token = strings.TrimSpace(token)
+	token = normalizeProviderToken(token)
 	if token == "" {
 		return nil, nil, fmt.Errorf("%w: token is required", ErrInvalidSource)
 	}
-	// A pasted token routinely arrives with a scheme prefix or a stray space. Both
-	// produce a 401 that reads like a wrong key, so they are removed here rather
-	// than left for the provider to reject.
-	token = strings.TrimPrefix(token, "Bearer ")
-	token = strings.TrimPrefix(token, "bearer ")
-	token = strings.TrimSpace(token)
-
 	if strings.TrimSpace(name) == "" {
 		name = "AbacatePay"
 	}
@@ -60,11 +45,61 @@ func (s *Service) ConnectAbacatePay(ctx context.Context, token, name string, can
 			WindowDays: 1,
 		},
 	}
+	return s.connectProvider(ctx, src, cands)
+}
+
+// ConnectStripe creates a working Stripe source from a secret key.
+//
+// Stripe accounts can hold several currencies, so one source reconciles one
+// currency: the connector filters balance transactions by it, and the source
+// precision comes from that currency's exponent (JPY has none, KWD has three).
+// A multi-currency account needs one source per currency.
+func (s *Service) ConnectStripe(ctx context.Context, token, name, currency string, cands CandidateSource) (*Source, *Notice, error) {
+	token = normalizeProviderToken(token)
+	if token == "" {
+		return nil, nil, fmt.Errorf("%w: token is required", ErrInvalidSource)
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "Stripe"
+	}
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	if currency == "" {
+		currency = "BRL"
+	}
+
+	src := &Source{
+		Name:      strings.TrimSpace(name),
+		Kind:      KindStripe,
+		Currency:  currency,
+		Precision: stripeCurrencyPrecision(currency),
+		Active:    true,
+		Config: SourceConfig{
+			Headers:    map[string]string{"Authorization": "Bearer " + token},
+			WindowDays: 1,
+		},
+	}
+	return s.connectProvider(ctx, src, cands)
+}
+
+// normalizeProviderToken removes the scheme prefix a pasted token often carries.
+// Both a prefix and a stray space produce a 401 that reads like a wrong key.
+func normalizeProviderToken(token string) string {
+	token = strings.TrimSpace(token)
+	token = strings.TrimPrefix(token, "Bearer ")
+	token = strings.TrimPrefix(token, "bearer ")
+	return strings.TrimSpace(token)
+}
+
+// connectProvider probes, persists and runs the first ingest for a source.
+//
+// It is the shared body of every provider onboarding: probe before writing,
+// then ingest and match so the caller gets an answer to the only question that
+// matters — did it work, and is there anything wrong?
+func (s *Service) connectProvider(ctx context.Context, src *Source, cands CandidateSource) (*Source, *Notice, error) {
 	if err := src.Validate(); err != nil {
 		return nil, nil, err
 	}
 
-	// Probe before persisting. Nothing is written unless the provider answers.
 	to := s.now()
 	from := to.AddDate(0, 0, -windowDays(src.Config.WindowDays))
 	provider := s.HTTP
