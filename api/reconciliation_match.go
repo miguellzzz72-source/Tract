@@ -30,6 +30,16 @@ func (l LedgerCandidates) Candidates(ctx context.Context, currency string, preci
 	return l.Ledger.ReconciliationCandidates(ctx, currency, precision, from, to)
 }
 
+// CandidatesForLedger scopes the pool to one ledger. It is an optional
+// capability: a matcher that knows the source's ledger calls this instead of
+// Candidates, so a transaction from another ledger cannot enter the pool.
+func (l LedgerCandidates) CandidatesForLedger(ctx context.Context, ledgerID, currency string, precision int, from, to time.Time) ([]*reconciliation.Candidate, error) {
+	if l.Ledger == nil {
+		return nil, errString("no ledger attached")
+	}
+	return l.Ledger.ReconciliationCandidatesForLedger(ctx, ledgerID, currency, precision, from, to)
+}
+
 // The matching surface. A run is one pass of the matcher; a pair is one
 // proposal with the evidence behind it, and it stays a proposal until a named
 // human confirms or rejects it.

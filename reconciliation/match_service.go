@@ -35,6 +35,13 @@ type CandidateSource interface {
 	Candidates(ctx context.Context, currency string, precision int, from, to time.Time) ([]*Candidate, error)
 }
 
+// LedgerCandidateSource is the scoped form of CandidateSource. A provider that
+// can filter by ledger implements both; MatchRun prefers this so the matcher
+// never has to discard candidates it could not stamp itself.
+type LedgerCandidateSource interface {
+	CandidatesForLedger(ctx context.Context, ledgerID, currency string, precision int, from, to time.Time) ([]*Candidate, error)
+}
+
 // MatchRun executes one matching pass over a source and stores the result.
 //
 // ingestID selects one ingest; an empty value means every record of the source.
@@ -111,7 +118,22 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 		return fail(err)
 	}
 
-	pool, err := cands.Candidates(ctx, src.Currency, precision, from, to)
+	// A provider that can scope by ledger is preferred. Without this, the pool
+	// would contain transactions from every ledger in the database with the
+	// same currency, and the matcher's ledger key would silently discard them
+	// as unstamped — a pass that looks clean but has no candidates at all.
+	ledgerID := src.ScopedLedgerID()
+	var pool []*Candidate
+	if scoped, ok := cands.(LedgerCandidateSource); ok {
+		pool, err = scoped.CandidatesForLedger(ctx, ledgerID, src.Currency, precision, from, to)
+	} else {
+		pool, err = cands.Candidates(ctx, src.Currency, precision, from, to)
+		for _, c := range pool {
+			if c != nil && c.LedgerID == "" {
+				c.LedgerID = ledgerID
+			}
+		}
+	}
 	if err != nil {
 		return fail(fmt.Errorf("load ledger candidates: %w", err))
 	}
@@ -121,7 +143,19 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	}
 	run.CandidateCnt = len(pool)
 
+	// A source reconciles one ledger. Records arrived from that source, so
+	// their ledger is the source's even when the stored row predates the field;
+	// candidates are stamped by their provider when it knows the ledger. An
+	// unstamped candidate stays unstamped and is treated as the default ledger,
+	// which is what a pre-scope caller intended.
+	for _, r := range records {
+		if r.LedgerID == "" {
+			r.LedgerID = ledgerID
+		}
+	}
+
 	result := Match(records, pool, MatchConfig{
+		LedgerID:     ledgerID,
 		Tolerance:    tolerance,
 		Window:       cfg.Window,
 		MinScore:     cfg.MinScore,

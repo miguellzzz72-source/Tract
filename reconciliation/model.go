@@ -220,6 +220,25 @@ type SourceConfig struct {
 	// AllowedHosts restricts where a fetch may go. Required for kind=http so a
 	// misconfigured source cannot be pointed at internal infrastructure.
 	AllowedHosts []string `json:"allowed_hosts,omitempty"`
+	// LedgerID is the ledger this source reconciles against. Empty means the
+	// seeded default ledger, so an existing source keeps its old behaviour
+	// while new sources can be scoped explicitly. Without it a candidate from
+	// another ledger with the same amount, currency and date could be paired
+	// with this source's record and look like a clean match.
+	LedgerID string `json:"ledger_id,omitempty"`
+}
+
+// DefaultLedgerID matches the ledger seeded by the first migration. It is
+// declared here so the matcher can scope old sources without importing the
+// api package, which would be a cycle.
+const DefaultLedgerID = "general_ledger_id"
+
+// ScopedLedgerID returns the ledger a source reconciles against.
+func (s Source) ScopedLedgerID() string {
+	if id := strings.ToUpper(strings.TrimSpace(s.Config.LedgerID)); id != "" {
+		return id
+	}
+	return DefaultLedgerID
 }
 
 // SecretMask is what a redacted header value is replaced with, and what a client
@@ -395,6 +414,7 @@ type Record struct {
 	Amount      *big.Int        `json:"-"`
 	Precision   int             `json:"precision"`
 	Currency    string          `json:"currency"`
+	LedgerID    string          `json:"ledger_id,omitempty"`
 	Description string          `json:"description"`
 	OccurredAt  time.Time       `json:"occurred_at"`
 	Raw         json.RawMessage `json:"raw,omitempty"`

@@ -92,9 +92,13 @@ const (
 // Amount is in minor units and must share the record's precision; the matcher
 // compares integers, never floats.
 type Candidate struct {
-	ID          string
-	Amount      *big.Int
-	Currency    string
+	ID       string
+	Amount   *big.Int
+	Currency string
+	// LedgerID is the ledger this transaction belongs to. An empty value means
+	// an older caller that never declared one; Match treats it as the default
+	// ledger so pre-scope integrations keep working.
+	LedgerID    string
 	OccurredAt  time.Time
 	Reference   string
 	Description string
@@ -102,6 +106,11 @@ type Candidate struct {
 
 // MatchConfig bounds the search.
 type MatchConfig struct {
+	// LedgerID is the ledger the pass is scoped to. A record or candidate that
+	// declares a different ledger is never paired, even when amount, currency
+	// and date would otherwise make a perfect match. Empty means the seeded
+	// default ledger.
+	LedgerID string
 	// Tolerance is the largest acceptable difference between the external
 	// amount and the ledger amount, in minor units. It exists because a
 	// settlement nets a fee: 100.00 charged, 97.10 settled, 2.90 of fee.
@@ -204,16 +213,30 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		return records[i].ID < records[j].ID
 	})
 
+	// The candidate pool is bucketed by ledger first, then currency. A source
+	// reconciles one ledger: without this gate a transaction from another
+	// ledger with the same amount, currency and date would score as a perfect
+	// match, and a close could balance by pairing rows that do not belong
+	// together. Empty ledger on either side means the default ledger, which
+	// keeps callers written before this field existed working unchanged.
+	ledgerOf := func(id string) string {
+		if v := strings.ToUpper(strings.TrimSpace(id)); v != "" {
+			return v
+		}
+		return DefaultLedgerID
+	}
 	byCurrency := map[string][]*Candidate{}
 	for _, c := range pool {
-		key := strings.ToUpper(strings.TrimSpace(c.Currency))
+		currency := strings.ToUpper(strings.TrimSpace(c.Currency))
+		key := ledgerOf(c.LedgerID) + "\x00" + currency
 		byCurrency[key] = append(byCurrency[key], c)
 	}
 
 	// Score every combination that passes the gates.
 	all := make([]*Pair, 0, len(records)*2)
 	for _, rec := range records {
-		key := strings.ToUpper(strings.TrimSpace(rec.Currency))
+		currency := strings.ToUpper(strings.TrimSpace(rec.Currency))
+		key := ledgerOf(rec.LedgerID) + "\x00" + currency
 		for _, c := range byCurrency[key] {
 			if p := score(rec, c, cfg); p != nil {
 				all = append(all, p)
@@ -241,7 +264,7 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 			if _, done := assigned[rec.ID]; done {
 				continue
 			}
-			key := strings.ToUpper(strings.TrimSpace(rec.Currency))
+			key := ledgerOf(rec.LedgerID) + "\x00" + strings.ToUpper(strings.TrimSpace(rec.Currency))
 			if g := matchGroup(rec, byCurrency[key], result.Consumed, cfg); g != nil {
 				for _, id := range g.InternalIDs {
 					result.Consumed[id] = rec.ID
@@ -287,6 +310,9 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 
 // withDefaults fills in the zero values.
 func (c MatchConfig) withDefaults() MatchConfig {
+	if strings.TrimSpace(c.LedgerID) == "" {
+		c.LedgerID = DefaultLedgerID
+	}
 	if c.MinScore == 0 {
 		c.MinScore = DefaultMinScore
 	}
