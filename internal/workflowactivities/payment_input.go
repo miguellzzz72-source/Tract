@@ -27,6 +27,47 @@ type paymentInputResolver struct {
 	context map[string]any
 }
 
+// resolvePaymentProvider picks the provider for one activity invocation.
+//
+// The name comes from the node config and falls back to the run context,
+// matching how amount and currency resolve: config wins over context. It runs
+// before resolvePaymentInput so a malformed amount can still be classified by
+// the provider the node actually names.
+//
+// An unreadable config cannot name a provider, so it falls back to the default
+// and lets resolvePaymentInput report the real problem; the malformed-input path
+// keeps classifying through Provider.Classify exactly as it did before provider
+// selection existed.
+func resolvePaymentProvider(registry *providers.Registry, in workflow.ActivityInput) (providers.Provider, string, error) {
+	resolver, err := newPaymentInputResolver(in)
+	if err != nil {
+		provider, defaultErr := registry.Default()
+		if defaultErr != nil {
+			return nil, "", workflow.Permanent(defaultErr)
+		}
+		return provider, registry.DefaultName(), nil
+	}
+
+	name, err := resolver.optionalString("provider")
+	if err != nil {
+		return nil, "", workflow.Permanent(err)
+	}
+	if strings.TrimSpace(name) != name {
+		return nil, "", workflow.Permanent(invalidPaymentInput("provider", "must not have surrounding whitespace"))
+	}
+	name = strings.ToLower(strings.TrimSpace(name))
+
+	provider, err := registry.Resolve(name)
+	if err != nil {
+		return nil, "", workflow.Permanent(err)
+	}
+	canonical := name
+	if canonical == "" {
+		canonical = registry.DefaultName()
+	}
+	return provider, canonical, nil
+}
+
 func resolvePaymentInput(in workflow.ActivityInput) (paymentInput, error) {
 	resolver, err := newPaymentInputResolver(in)
 	if err != nil {

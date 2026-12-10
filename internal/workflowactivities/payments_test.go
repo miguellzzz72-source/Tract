@@ -129,9 +129,21 @@ func validPaymentConfig(t *testing.T) json.RawMessage {
 	})
 }
 
+// testActivities wires the activity registry around a single provider
+// registered as the default, which preserves the pre-multi-provider behavior
+// every existing payment test relies on.
+func testActivities(t *testing.T, provider providers.Provider) map[string]workflow.Activity {
+	t.Helper()
+	registry := providers.NewRegistry("abacatepay")
+	if err := registry.Register("abacatepay", provider); err != nil {
+		t.Fatalf("register test provider: %v", err)
+	}
+	return New(nil, registry)
+}
+
 func TestPaymentActivitiesAreRegisteredAndValidated(t *testing.T) {
 	provider := newPaymentProviderStub()
-	activities := New(nil, provider)
+	activities := testActivities(t, provider)
 	names := Names()
 	wantPaymentNames := []string{
 		"payment.initiate", "payment.authorize", "payment.capture",
@@ -185,7 +197,7 @@ func TestPaymentActivitiesAreRegisteredAndValidated(t *testing.T) {
 
 func TestPaymentActivitiesDispatchAndReturnExactResults(t *testing.T) {
 	provider := newPaymentProviderStub()
-	activities := New(nil, provider)
+	activities := testActivities(t, provider)
 	tests := []struct {
 		name, method, idKey, id string
 		fields                  map[string]any
@@ -256,7 +268,7 @@ func TestPaymentActivitiesDispatchAndReturnExactResults(t *testing.T) {
 func TestPaymentActivityUsesContextFallbackAndConfigPrecedence(t *testing.T) {
 	t.Run("context fallback", func(t *testing.T) {
 		provider := newPaymentProviderStub()
-		activities := New(nil, provider)
+		activities := testActivities(t, provider)
 		_, err := activities["payment.initiate"](context.Background(), workflow.ActivityInput{
 			IdempotencyKey: "stable",
 			Context:        map[string]any{"amount_minor": "500", "currency": "BRL", "precision": float64(100), "method": "PIX"},
@@ -271,7 +283,7 @@ func TestPaymentActivityUsesContextFallbackAndConfigPrecedence(t *testing.T) {
 
 	t.Run("config overrides context", func(t *testing.T) {
 		provider := newPaymentProviderStub()
-		activities := New(nil, provider)
+		activities := testActivities(t, provider)
 		_, err := activities["payment.initiate"](context.Background(), workflow.ActivityInput{
 			IdempotencyKey: "stable",
 			Config:         paymentConfig(t, map[string]any{"amount_minor": "700", "currency": "BRL", "precision": 100, "method": "PIX"}),
@@ -307,7 +319,7 @@ func TestMalformedPaymentActivityInputsAreTerminalBeforeProviderCalls(t *testing
 		t.Run(tt.name, func(t *testing.T) {
 			provider := newPaymentProviderStub()
 			provider.class = providers.ErrorClassTerminal
-			activities := New(nil, provider)
+			activities := testActivities(t, provider)
 			_, err := activities[tt.activity](context.Background(), workflow.ActivityInput{Config: paymentConfig(t, tt.config)})
 			if err == nil || !workflow.IsPermanent(err) {
 				t.Fatalf("activity error = %v, want permanent terminal error", err)
@@ -325,7 +337,7 @@ func TestMalformedPaymentActivityInputsAreTerminalBeforeProviderCalls(t *testing
 func TestMalformedPaymentActivityJSONIsTerminal(t *testing.T) {
 	provider := newPaymentProviderStub()
 	provider.class = providers.ErrorClassTerminal
-	activities := New(nil, provider)
+	activities := testActivities(t, provider)
 	_, err := activities["payment.initiate"](context.Background(), workflow.ActivityInput{
 		IdempotencyKey: "stable",
 		Config:         json.RawMessage(`{"amount_minor":`),
@@ -348,7 +360,7 @@ func TestPaymentActivitiesUseClassifyAndPreserveRetrySemantics(t *testing.T) {
 			provider := newPaymentProviderStub()
 			provider.class = class
 			provider.failure = errors.New("provider failure")
-			activities := New(nil, provider)
+			activities := testActivities(t, provider)
 			_, err := activities["payment.initiate"](context.Background(), workflow.ActivityInput{
 				IdempotencyKey: "stable",
 				Config:         validPaymentConfig(t),
@@ -366,7 +378,7 @@ func TestPaymentActivitiesUseClassifyAndPreserveRetrySemantics(t *testing.T) {
 func TestRefundActivityOmitsUnavailableRecoveredRefundID(t *testing.T) {
 	provider := newPaymentProviderStub()
 	provider.refundIDUnavailable = true
-	activities := New(nil, provider)
+	activities := testActivities(t, provider)
 	output, err := activities["payment.refund"](context.Background(), workflow.ActivityInput{
 		Config: paymentConfig(t, map[string]any{
 			"amount_minor": "1234", "currency": "BRL", "precision": 100, "payment_id": "payment_original",
@@ -395,7 +407,7 @@ func TestUnsupportedAuthorizeAndCaptureArePermanent(t *testing.T) {
 			provider := newPaymentProviderStub()
 			provider.class = providers.ErrorClassTerminal
 			provider.failure = &providers.UnsupportedOperationError{Operation: tt.activity}
-			activities := New(nil, provider)
+			activities := testActivities(t, provider)
 			values := map[string]any{"amount_minor": "1234", "currency": "BRL", "precision": 100}
 			for key, value := range tt.config {
 				values[key] = value
@@ -413,7 +425,7 @@ func TestUnsupportedAuthorizeAndCaptureArePermanent(t *testing.T) {
 
 func TestPaymentActivityPreservesContextCancellation(t *testing.T) {
 	provider := newPaymentProviderStub()
-	activities := New(nil, provider)
+	activities := testActivities(t, provider)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := activities["payment.initiate"](ctx, workflow.ActivityInput{IdempotencyKey: "stable", Config: validPaymentConfig(t)})

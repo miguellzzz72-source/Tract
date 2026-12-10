@@ -85,9 +85,9 @@ func TestDSLAtomicSplitPostsAndReversesPersistedLegs(t *testing.T) {
 	require.Empty(t, diagnostics)
 	settle, ok := def.Node("settle")
 	require.True(t, ok)
-	paymentProvider, err := paymentProviderFromConfig(&config.Configuration{})
+	paymentProviders, err := paymentProvidersFromConfig(&config.Configuration{})
 	require.NoError(t, err)
-	actions := workflowactivities.New(engine, paymentProvider)
+	actions := workflowactivities.New(engine, paymentProviders)
 	in := workflow.ActivityInput{Config: settle.Config, IdempotencyKey: workflow.StepKey("run_demo", settle.ID)}
 
 	fund(900, "fund_initial")

@@ -59,8 +59,12 @@ func paymentDetailsOutput(amount providers.Money, state providers.PaymentState) 
 	}, nil
 }
 
-func paymentInitiate(provider providers.Provider) workflow.Activity {
+func paymentInitiate(registry *providers.Registry) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
+		provider, providerName, err := resolvePaymentProvider(registry, in)
+		if err != nil {
+			return nil, err
+		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.initiate input", err)
@@ -94,12 +98,17 @@ func paymentInitiate(provider providers.Provider) workflow.Activity {
 		if !result.Action.ExpiresAt.IsZero() {
 			output["expires_at"] = result.Action.ExpiresAt.UTC().Format(time.RFC3339Nano)
 		}
+		output["provider"] = providerName
 		return output, nil
 	}
 }
 
-func paymentAuthorize(provider providers.Provider) workflow.Activity {
+func paymentAuthorize(registry *providers.Registry) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
+		provider, providerName, err := resolvePaymentProvider(registry, in)
+		if err != nil {
+			return nil, err
+		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.authorize input", err)
@@ -121,12 +130,17 @@ func paymentAuthorize(provider providers.Provider) workflow.Activity {
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.authorize result", err)
 		}
+		output["provider"] = providerName
 		return output, nil
 	}
 }
 
-func paymentCapture(provider providers.Provider) workflow.Activity {
+func paymentCapture(registry *providers.Registry) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
+		provider, providerName, err := resolvePaymentProvider(registry, in)
+		if err != nil {
+			return nil, err
+		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.capture input", err)
@@ -147,12 +161,17 @@ func paymentCapture(provider providers.Provider) workflow.Activity {
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.capture result", err)
 		}
+		output["provider"] = providerName
 		return output, nil
 	}
 }
 
-func paymentRefund(provider providers.Provider) workflow.Activity {
+func paymentRefund(registry *providers.Registry) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
+		provider, providerName, err := resolvePaymentProvider(registry, in)
+		if err != nil {
+			return nil, err
+		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.refund input", err)
@@ -186,12 +205,17 @@ func paymentRefund(provider providers.Provider) workflow.Activity {
 			return nil, paymentActivityError(provider, "payment.refund result", fmt.Errorf("provider response original payment ID did not match request"))
 		}
 		output["payment_id"] = string(result.PaymentID)
+		output["provider"] = providerName
 		return output, nil
 	}
 }
 
-func paymentPayout(provider providers.Provider) workflow.Activity {
+func paymentPayout(registry *providers.Registry) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
+		provider, providerName, err := resolvePaymentProvider(registry, in)
+		if err != nil {
+			return nil, err
+		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.payout input", err)
@@ -213,12 +237,17 @@ func paymentPayout(provider providers.Provider) workflow.Activity {
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.payout result", err)
 		}
+		output["provider"] = providerName
 		return output, nil
 	}
 }
 
-func paymentTransfer(provider providers.Provider) workflow.Activity {
+func paymentTransfer(registry *providers.Registry) workflow.Activity {
 	return func(ctx context.Context, in workflow.ActivityInput) (map[string]any, error) {
+		provider, providerName, err := resolvePaymentProvider(registry, in)
+		if err != nil {
+			return nil, err
+		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.transfer input", err)
@@ -240,6 +269,7 @@ func paymentTransfer(provider providers.Provider) workflow.Activity {
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.transfer result", err)
 		}
+		output["provider"] = providerName
 		return output, nil
 	}
 }

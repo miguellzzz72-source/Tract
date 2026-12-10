@@ -17,6 +17,7 @@ Example `tract.json` fragment:
 ```json
 {
   "payments": {
+    "default_provider": "abacatepay",
     "abacatepay_api_key": "<server-side-api-key>"
   },
   "reconciliation": {
@@ -27,6 +28,47 @@ Example `tract.json` fragment:
 ```
 
 The adapter accepts only an absolute HTTPS base URL without userinfo or a fragment. Its guarded HTTP client uses a 30-second timeout by default, rejects redirects, and does not inherit environment proxy settings. A proxy is not configurable through workflow input.
+
+## Selecting a provider
+
+A deployment may register more than one payment provider. `payments.default_provider`
+(`TRACT_PAYMENTS_DEFAULT_PROVIDER`) names the provider used when a workflow node
+does not choose one; it defaults to `abacatepay`, preserving the behavior of
+deployments that predate multi-provider support.
+
+A payment node selects its provider in the node config. The run context is the
+fallback, and config wins over context, matching how `amount_minor` and
+`currency` resolve:
+
+```json
+{
+  "id": "charge",
+  "type": "action",
+  "activity": "payment.initiate",
+  "config": {
+    "provider": "abacatepay",
+    "amount_minor": "1234",
+    "currency": "BRL",
+    "precision": 100,
+    "method": "PIX"
+  }
+}
+```
+
+Omitting `provider` uses the deployment default. Names are case-insensitive;
+surrounding whitespace is rejected as invalid input. An unknown name fails the
+step permanently before any provider call or retry, and the error lists the
+registered providers. Every payment activity includes `provider` in its output,
+so an external ID (`pay_…`, `auth_…`) can be traced back to the rail that
+produced it.
+
+The run context is normally assembled by the orchestrating service. Do not let
+untrusted end users choose a provider through run input: context fallback trusts
+the run, not the person behind it.
+
+Compensation defined on the same node (`compensate: payment.refund`) inherits
+that node's config, including `provider`. A refund or capture in a **separate**
+node must repeat `provider`; otherwise it resolves the default.
 
 ## Durable workflow activities
 
