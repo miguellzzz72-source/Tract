@@ -280,7 +280,7 @@ func (s *Service) noticeFor(ctx context.Context, src *Source, run *Run, records 
 // Upload and push are excluded on purpose: they are initiated by the other side,
 // and a scheduler that "pulled" them would either do nothing or invent a request.
 func isPullable(kind string) bool {
-	return kind == KindHTTP || kind == KindAbacatePay
+	return kind == KindHTTP || kind == KindAbacatePay || kind == KindStripe
 }
 
 // IsPullable reports whether a source kind can be fetched from a provider.

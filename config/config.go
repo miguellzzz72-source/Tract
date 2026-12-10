@@ -221,6 +221,10 @@ type ReconciliationConfig struct {
 	// which is the definition of SSRF; an endpoint the operator configures at
 	// start-up sits at the same trust level as the database URL.
 	AbacatePayBaseURL string `json:"abacatepay_base_url" envconfig:"TRACT_RECONCILIATION_ABACATEPAY_BASE_URL"`
+	// StripeBaseURL points the Stripe connector at a sandbox or stub. Empty means
+	// https://api.stripe.com. Operator-owned for the same reason as the AbacatePay
+	// URL: a URL a client could choose would be an SSRF request.
+	StripeBaseURL string `json:"stripe_base_url" envconfig:"TRACT_RECONCILIATION_STRIPE_BASE_URL"`
 	// CandidateSource is where the ledger side of the match comes from: "ledger"
 	// for Tract's own transaction ledger, "erp" for entries imported from the
 	// client's ERP.

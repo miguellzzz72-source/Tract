@@ -91,6 +91,28 @@ Deliveries are deduplicated by `(provider, event_id)` in
 `tract.payment_webhook_events`; the event row is the handoff to a future
 projection consumer — the receiver does not change ledger or workflow state.
 
+## Reconciliation connector
+
+A reconciliation source of kind `stripe` pulls `GET /v1/balance_transactions`
+for its window, filtered by currency (one source per currency; a multi-currency
+account needs several). The connector emits the **gross** amount and, when the
+fee is not zero, a second negated **fee** record, because the ledger books those
+as separate entries. Amounts are already signed and in the currency's smallest
+unit; the source precision follows the currency exponent (JPY → 1, BRL/USD →
+100, KWD → 1000). The record `reference` is corroborative — for payments Stripe
+reports the charge (`ch_…`), not the PaymentIntent — so matching still decides
+by amount, date and currency.
+
+Onboarding: `POST /reconciliation/connect/stripe` with `{"token": "sk_…",
+"name": "Stripe", "currency": "BRL"}`. The provider is probed before anything
+is saved, and the base URL is operator-owned
+(`reconciliation.stripe_base_url`, `https` required).
+
+**Scope:** balance transactions include every movement of the Stripe balance —
+payments, refunds, transfers, payouts, adjustments, `stripe_fee`, top-ups. A
+ledger that only books payments will therefore see expected findings for the
+other categories; the connector does not filter by type.
+
 ## Limitations
 
 - **Pix via hosted Checkout does not expose the BR Code** to this side; the

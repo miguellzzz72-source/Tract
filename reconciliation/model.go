@@ -44,6 +44,10 @@ const (
 	// amounts are integer cents, its sign lives in a separate field, and one
 	// transaction carries several movements.
 	KindAbacatePay = "abacatepay"
+	// KindStripe pulls Stripe balance transactions. Amounts are already signed
+	// and gross, with the processor fee in a separate field; the connector books
+	// the gross and the fee as two records so the ledger's separate entries match.
+	KindStripe = "stripe"
 )
 
 // Adding a kind here is not enough.
@@ -326,9 +330,9 @@ func (s *Source) Validate() error {
 		return fmt.Errorf("%w: name is required", ErrInvalidSource)
 	}
 	switch s.Kind {
-	case KindFile, KindHTTP, KindPush, KindAbacatePay:
+	case KindFile, KindHTTP, KindPush, KindAbacatePay, KindStripe:
 	default:
-		return fmt.Errorf("%w: kind must be file, http, push or abacatepay", ErrInvalidSource)
+		return fmt.Errorf("%w: kind must be file, http, push, abacatepay or stripe", ErrInvalidSource)
 	}
 	if strings.TrimSpace(s.Currency) == "" {
 		return fmt.Errorf("%w: currency is required", ErrInvalidSource)
@@ -363,6 +367,20 @@ func (s *Source) Validate() error {
 		}
 		if strings.TrimSpace(s.Config.RecordsPath) != "" || len(s.Config.FieldMap) > 0 {
 			return fmt.Errorf("%w: abacatepay sources parse the provider's own payload; "+
+				"drop records_path and field_map", ErrInvalidSource)
+		}
+	}
+	if s.Kind == KindStripe {
+		if !hasCredential(s.Config.Headers) {
+			return fmt.Errorf("%w: stripe sources need an Authorization header with the secret key",
+				ErrInvalidSource)
+		}
+		if strings.TrimSpace(s.Config.URL) != "" {
+			return fmt.Errorf("%w: stripe sources use the provider's endpoint; drop url",
+				ErrInvalidSource)
+		}
+		if strings.TrimSpace(s.Config.RecordsPath) != "" || len(s.Config.FieldMap) > 0 {
+			return fmt.Errorf("%w: stripe sources parse the provider's own payload; "+
 				"drop records_path and field_map", ErrInvalidSource)
 		}
 	}
