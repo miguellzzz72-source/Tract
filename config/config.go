@@ -237,6 +237,15 @@ type PaymentsConfig struct {
 	// a name that does not resolve fails at startup rather than at payment time.
 	DefaultProvider  string `json:"default_provider"   envconfig:"TRACT_PAYMENTS_DEFAULT_PROVIDER"`
 	AbacatePayAPIKey string `json:"abacatepay_api_key" envconfig:"TRACT_PAYMENTS_ABACATEPAY_API_KEY"`
+
+	// Stripe is registered only when an API key is present, so a deployment
+	// without Stripe keeps starting unchanged.
+	StripeAPIKey        string `json:"stripe_api_key"         envconfig:"TRACT_PAYMENTS_STRIPE_API_KEY"`
+	StripeWebhookSecret string `json:"stripe_webhook_secret"  envconfig:"TRACT_PAYMENTS_STRIPE_WEBHOOK_SECRET"`
+	StripeBaseURL       string `json:"stripe_base_url"        envconfig:"TRACT_PAYMENTS_STRIPE_BASE_URL"`
+	StripeAPIVersion    string `json:"stripe_api_version"     envconfig:"TRACT_PAYMENTS_STRIPE_API_VERSION"`
+	StripeSuccessURL    string `json:"stripe_success_url"     envconfig:"TRACT_PAYMENTS_STRIPE_SUCCESS_URL"`
+	StripeCancelURL     string `json:"stripe_cancel_url"      envconfig:"TRACT_PAYMENTS_STRIPE_CANCEL_URL"`
 }
 
 type QueueConfig struct {

@@ -3,17 +3,22 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/providers"
+	"github.com/miguellzzz72-source/tract/internal/providers/stripe"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -214,6 +219,47 @@ func TestPaymentWebhookBodyLimit(t *testing.T) {
 		require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 		assert.Contains(t, rec.Body.String(), "GEN_PAYLOAD_TOO_LARGE")
 	})
+}
+
+func TestPaymentWebhookAcceptsSignedStripeDelivery(t *testing.T) {
+	const secret = "whsec_api_test"
+	provider, err := stripe.New(stripe.Config{
+		APIKey:        "sk_test_123",
+		BaseURL:       "https://api.stripe.com",
+		WebhookSecret: secret,
+	})
+	require.NoError(t, err)
+
+	registry := providers.NewRegistry("stripe")
+	require.NoError(t, registry.Register("stripe", provider))
+	instance := Api{paymentProviders: registry, paymentEvents: paymentevents.NewMemoryStore()}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	instance.registerPaymentWebhookRoutes(router)
+
+	body := []byte(`{"id":"evt_int_1","type":"payment_intent.succeeded","data":{"object":{"id":"pi_int_1","status":"succeeded"}}}`)
+	deliver := func() *httptest.ResponseRecorder {
+		ts := time.Now()
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write([]byte(strconv.FormatInt(ts.Unix(), 10)))
+		_, _ = mac.Write([]byte("."))
+		_, _ = mac.Write(body)
+		req := httptest.NewRequest(http.MethodPost, "/payments/webhooks/stripe", bytes.NewReader(body))
+		req.Header.Set("Stripe-Signature",
+			"t="+strconv.FormatInt(ts.Unix(), 10)+",v1="+hex.EncodeToString(mac.Sum(nil)))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	first := deliver()
+	require.Equal(t, http.StatusAccepted, first.Code)
+	assert.Contains(t, first.Body.String(), "accepted")
+
+	// A provider retry carries a fresh signature over the same event id.
+	second := deliver()
+	require.Equal(t, http.StatusAccepted, second.Code)
+	assert.Contains(t, second.Body.String(), "duplicate")
 }
 
 func TestPaymentWebhookStoreFailureIsRetryable(t *testing.T) {
