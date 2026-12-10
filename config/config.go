@@ -1,5 +1,3 @@
-
-
 package config
 
 import (
@@ -17,10 +15,10 @@ import (
 
 // Default constants
 const (
-	DEFAULT_PORT               = "5001"
+	DEFAULT_PORT               = "5004"
 	DEFAULT_CLEANUP_SEC        = 10800 // 3 hours in seconds
 	DEFAULT_TYPESENSE_KEY      = "tract-api-key"
-	DEFAULT_MONITORING_PORT    = "5004"
+	DEFAULT_MONITORING_PORT    = "5001"
 	DEFAULT_MAX_UPLOAD_SIZE_MB = 256 // caps reconciliation file uploads
 	// DEFAULT_MAX_REQUEST_BODY_SIZE_MB caps non-upload request bodies so a large
 	// POST can't exhaust memory before a handler (or the auth middleware) reads it.
@@ -99,13 +97,19 @@ var (
 var ConfigStore atomic.Value
 
 type ServerConfig struct {
-	SSL                  bool   `json:"ssl"                      envconfig:"TRACT_SERVER_SSL"`
-	CertStoragePath      string `json:"cert_storage_path"        envconfig:"TRACT_CERT_STORAGE_PATH"`
-	Secure               bool   `json:"secure"                   envconfig:"TRACT_SERVER_SECURE"`
-	SecretKey            string `json:"secret_key"               envconfig:"TRACT_SERVER_SECRET_KEY"`
-	Domain               string `json:"domain"                   envconfig:"TRACT_SERVER_SSL_DOMAIN"`
-	Email                string `json:"ssl_email"                envconfig:"TRACT_SERVER_SSL_EMAIL"`
-	Port                 string `json:"port"                     envconfig:"TRACT_SERVER_PORT"`
+	SSL             bool   `json:"ssl"                      envconfig:"TRACT_SERVER_SSL"`
+	CertStoragePath string `json:"cert_storage_path"        envconfig:"TRACT_CERT_STORAGE_PATH"`
+	Secure          bool   `json:"secure"                   envconfig:"TRACT_SERVER_SECURE"`
+	SecretKey       string `json:"secret_key"               envconfig:"TRACT_SERVER_SECRET_KEY"`
+	Domain          string `json:"domain"                   envconfig:"TRACT_SERVER_SSL_DOMAIN"`
+	Email           string `json:"ssl_email"                envconfig:"TRACT_SERVER_SSL_EMAIL"`
+	Port            string `json:"port"                     envconfig:"TRACT_SERVER_PORT"`
+	// BindAddress is the interface the API listens on
+	// (TRACT_SERVER_BIND_ADDRESS). Empty means loopback when authentication is
+	// disabled, and every interface when it is enabled. Exposing an
+	// unauthenticated ledger beyond this machine is never a default: it has to
+	// be asked for here.
+	BindAddress          string `json:"bind_address"             envconfig:"TRACT_SERVER_BIND_ADDRESS"`
 	MetricsBearerToken   string `json:"metrics_bearer_token"     envconfig:"TRACT_METRICS_BEARER_TOKEN"`
 	MaxUploadSizeMB      int64  `json:"max_upload_size_mb"       envconfig:"TRACT_SERVER_MAX_UPLOAD_SIZE_MB"`
 	MaxRequestBodySizeMB int64  `json:"max_request_body_size_mb" envconfig:"TRACT_SERVER_MAX_REQUEST_BODY_SIZE_MB"`
@@ -174,6 +178,11 @@ type WebhookConfig struct {
 type Notification struct {
 	Slack   SlackWebhook  `json:"slack"`
 	Webhook WebhookConfig `json:"webhook"`
+	// AllowPrivateTargets lets notification and webhook URLs point at loopback
+	// or private addresses. It exists for a local receiver in development;
+	// leaving it on in production reopens the SSRF path that the public-address
+	// check closes.
+	AllowPrivateTargets bool `json:"allow_private_targets" envconfig:"TRACT_NOTIFICATION_ALLOW_PRIVATE_TARGETS"`
 }
 
 type TransactionConfig struct {
@@ -222,12 +231,16 @@ type ReconciliationConfig struct {
 	CandidateSource string `json:"candidate_source" envconfig:"TRACT_RECONCILIATION_CANDIDATE_SOURCE"`
 }
 
+type PaymentsConfig struct {
+	AbacatePayAPIKey string `json:"abacatepay_api_key" envconfig:"TRACT_PAYMENTS_ABACATEPAY_API_KEY"`
+}
+
 type QueueConfig struct {
-	TransactionQueue                string        `json:"transaction_queue"                  envconfig:"TRACT_QUEUE_TRANSACTION"`
-	WebhookQueue                    string        `json:"webhook_queue"                      envconfig:"TRACT_QUEUE_WEBHOOK"`
-	IndexQueue                      string        `json:"index_queue"                        envconfig:"TRACT_QUEUE_INDEX"`
-	InflightExpiryQueue             string        `json:"inflight_expiry_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_EXPIRY"`
-	InflightCommitQueue             string        `json:"inflight_commit_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_COMMIT"`
+	TransactionQueue    string `json:"transaction_queue"                  envconfig:"TRACT_QUEUE_TRANSACTION"`
+	WebhookQueue        string `json:"webhook_queue"                      envconfig:"TRACT_QUEUE_WEBHOOK"`
+	IndexQueue          string `json:"index_queue"                        envconfig:"TRACT_QUEUE_INDEX"`
+	InflightExpiryQueue string `json:"inflight_expiry_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_EXPIRY"`
+	InflightCommitQueue string `json:"inflight_commit_queue"              envconfig:"TRACT_QUEUE_INFLIGHT_COMMIT"`
 	// ReconPullQueue carries the scheduled pull of every provider connector.
 	ReconPullQueue string `json:"recon_pull_queue"            envconfig:"TRACT_QUEUE_RECON_PULL"`
 	// ReconPullSchedule is the cron for that pull, in the server's local time.
@@ -242,7 +255,7 @@ type QueueConfig struct {
 	ReconPruneQueue string `json:"recon_prune_queue"            envconfig:"TRACT_QUEUE_RECON_PRUNE"`
 	// ReconPruneSchedule is its cron. Daily at 04:00: after the day is closed and
 	// before the pull, so the pull never competes with a delete.
-	ReconPruneSchedule string `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
+	ReconPruneSchedule              string        `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
 	NumberOfQueues                  int           `json:"number_of_queues"                   envconfig:"TRACT_QUEUE_NUMBER_OF_QUEUES"`
 	EnableHotLane                   bool          `json:"enable_hot_lane"                    envconfig:"TRACT_QUEUE_ENABLE_HOT_LANE"`
 	HotQueueName                    string        `json:"hot_queue_name"                     envconfig:"TRACT_QUEUE_HOT_QUEUE_NAME"`
@@ -262,19 +275,19 @@ type QueueConfig struct {
 }
 
 type Configuration struct {
-	ProjectName             string                        `json:"project_name"              envconfig:"TRACT_PROJECT_NAME"`
-	BackupDir               string                        `json:"backup_dir"                envconfig:"TRACT_BACKUP_DIR"`
-	AwsAccessKeyId          string                        `json:"aws_access_key_id"         envconfig:"TRACT_AWS_ACCESS_KEY_ID"`
-	S3Endpoint              string                        `json:"s3_endpoint"               envconfig:"TRACT_S3_ENDPOINT"`
-	AwsSecretAccessKey      string                        `json:"aws_secret_access_key"     envconfig:"TRACT_AWS_SECRET_ACCESS_KEY"`
-	S3BucketName            string                        `json:"s3_bucket_name"            envconfig:"TRACT_S3_BUCKET_NAME"`
-	S3Region                string                        `json:"s3_region"                 envconfig:"TRACT_S3_REGION"`
-	Server                  ServerConfig                  `json:"server"`
-	DataSource              DataSourceConfig              `json:"data_source"`
-	Redis                   RedisConfig                   `json:"redis"`
-	TypeSense               TypeSenseConfig               `json:"typesense"`
-	TypeSenseKey            string                        `json:"type_sense_key"            envconfig:"TRACT_TYPESENSE_KEY"`
-	TokenizationSecret      string                        `json:"tokenization_secret"       envconfig:"TRACT_TOKENIZATION_SECRET"`
+	ProjectName        string           `json:"project_name"              envconfig:"TRACT_PROJECT_NAME"`
+	BackupDir          string           `json:"backup_dir"                envconfig:"TRACT_BACKUP_DIR"`
+	AwsAccessKeyId     string           `json:"aws_access_key_id"         envconfig:"TRACT_AWS_ACCESS_KEY_ID"`
+	S3Endpoint         string           `json:"s3_endpoint"               envconfig:"TRACT_S3_ENDPOINT"`
+	AwsSecretAccessKey string           `json:"aws_secret_access_key"     envconfig:"TRACT_AWS_SECRET_ACCESS_KEY"`
+	S3BucketName       string           `json:"s3_bucket_name"            envconfig:"TRACT_S3_BUCKET_NAME"`
+	S3Region           string           `json:"s3_region"                 envconfig:"TRACT_S3_REGION"`
+	Server             ServerConfig     `json:"server"`
+	DataSource         DataSourceConfig `json:"data_source"`
+	Redis              RedisConfig      `json:"redis"`
+	TypeSense          TypeSenseConfig  `json:"typesense"`
+	TypeSenseKey       string           `json:"type_sense_key"            envconfig:"TRACT_TYPESENSE_KEY"`
+	TokenizationSecret string           `json:"tokenization_secret"       envconfig:"TRACT_TOKENIZATION_SECRET"`
 	// ReconSecretKey seals provider credentials at rest. It is separate from
 	// TokenizationSecret on purpose: rotating one must not break the other, and
 	// a deployment that never tokenises anything still needs this.
@@ -287,6 +300,7 @@ type Configuration struct {
 	MonitoringDSN           string                        `json:"monitoring_dsn"            envconfig:"TRACT_MONITORING_DSN"`
 	Transaction             TransactionConfig             `json:"transaction"`
 	Reconciliation          ReconciliationConfig          `json:"reconciliation"`
+	Payments                PaymentsConfig                `json:"payments"`
 	Queue                   QueueConfig                   `json:"queue"`
 }
 
@@ -363,9 +377,24 @@ func (cnf *Configuration) validateAndAddDefaults() error {
 	cnf.trimWhitespace()
 	cnf.setupRateLimiting()
 
+	// The master key is the only credential that exists on a fresh database.
+	// Starting without it leaves no way to authenticate the request that creates
+	// the first API key, so the deployment is locked out rather than secure.
+	if cnf.Server.Secure && strings.TrimSpace(cnf.Server.SecretKey) == "" {
+		return errors.New(
+			"server.secret_key is required when server.secure is true: it is the master key, the only credential that can create the first API key on a fresh database",
+		)
+	}
+
 	if !cnf.Server.Secure {
 		logrus.Warn(
 			"SECURITY: server.secure is false — API authentication is DISABLED. Do not use this configuration in production.",
+		)
+	}
+
+	if cnf.Notification.AllowPrivateTargets {
+		logrus.Warn(
+			"SECURITY: notification.allow_private_targets is true — notification and webhook URLs may point at loopback or private addresses. Use it only for a local receiver.",
 		)
 	}
 

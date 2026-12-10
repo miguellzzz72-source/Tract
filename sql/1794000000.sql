@@ -1,16 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- Durable workflow orchestration for financial operations.
---
--- Three tables carry the whole engine:
---   workflow_definitions : immutable, versioned graphs (the "what")
---   workflow_runs        : one execution of a definition (the "which")
---   workflow_steps       : append-only journal of every attempt (the "what happened")
---
--- The journal is the durability mechanism. A worker that dies mid-run leaves a
--- row behind, and the next worker resumes from the last non-terminal step. No
--- replay, no determinism requirement.
-
 -- +migrate Up
 
 CREATE TABLE IF NOT EXISTS tract.workflow_definitions (

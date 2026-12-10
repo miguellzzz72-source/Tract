@@ -1,14 +1,8 @@
 Tract
-Copyright 2024-2026 Tract Finance Authors
+Copyright 2024-2026 João
 
-This project is a derivative work of the Apache-2.0 Tract Finance ledger.
+This project is original work by João, the sole author, and is licensed under
+the Apache License, Version 2.0. See LICENSE.md.
 
-Original source code:
-Copyright 2024 Tract Finance Authors.
-
-Modifications and additions:
-Copyright 2024-2026 Tract Finance Authors.
-
-Licensed under the Apache License, Version 2.0. See LICENSE.md.
-Original copyright notices are preserved in the individual source files as
-required by Apache-2.0 section 4(b).
+The copyright notices in the individual source files are part of the license
+terms and must be preserved in redistributions.

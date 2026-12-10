@@ -35,7 +35,7 @@ spec:
           image: miguellzzz72-source/tract:0.13.3
           name: worker
           ports:
-            - containerPort: 5004
+            - containerPort: 5001
           resources: {}
           volumeMounts:
             - name: tract-config

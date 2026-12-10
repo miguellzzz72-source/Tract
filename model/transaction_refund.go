@@ -1,5 +1,3 @@
-
-
 package model
 
 // RefundReferenceSuffix is appended to the original transaction id to form

@@ -119,7 +119,7 @@ Terminal 2, run k6:
 k6 run \
   --out json=tests/loadtest/run.ndjson \
   -e SUMMARY_OUT=tests/loadtest/summary.json \
-  -e URL='http://localhost:5001/transactions' \
+  -e URL='http://localhost:5004/transactions' \
   -e SCENARIO='hot_source' \
   -e DURATION='30s' \
   -e RATE='300' \
@@ -135,7 +135,7 @@ For `cold-to-hot`:
 k6 run \
   --out json=tests/loadtest/run.ndjson \
   -e SUMMARY_OUT=tests/loadtest/summary.json \
-  -e URL='http://localhost:5001/transactions' \
+  -e URL='http://localhost:5004/transactions' \
   -e SCENARIO='hot_destination' \
   -e DURATION='30s' \
   -e RATE='300' \
@@ -156,7 +156,7 @@ Example:
 k6 run \
   --out json=tests/loadtest/run.ndjson \
   -e SUMMARY_OUT=tests/loadtest/summary.json \
-  -e URL='http://localhost:5001/transactions' \
+  -e URL='http://localhost:5004/transactions' \
   -e SCENARIO='hot_source' \
   -e DURATION='30s' \
   -e RATE='300' \

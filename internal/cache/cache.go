@@ -1,4 +1,3 @@
-
 package cache
 
 import (
@@ -7,9 +6,9 @@ import (
 	"time"
 
 	"github.com/go-redis/cache/v9"
-	redis "github.com/redis/go-redis/v9"
 	"github.com/miguellzzz72-source/tract/config"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
+	redis "github.com/redis/go-redis/v9"
 )
 
 // Cache interface provides the basic operations for a cache system.

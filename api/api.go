@@ -1,5 +1,3 @@
-
-
 package api
 
 import (
@@ -11,13 +9,13 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/miguellzzz72-source/tract/workflow"
+	"github.com/sirupsen/logrus"
 )
 
 // Api represents the API structure for handling requests.
