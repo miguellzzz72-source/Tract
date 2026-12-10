@@ -218,6 +218,103 @@ func TestPostgresStoreEmptyRawIsNull(t *testing.T) {
 	}
 }
 
+func TestPostgresStorePending(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	store := NewPostgresStore(db)
+	received := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	rows := sqlmock.NewRows([]string{
+		"provider", "event_id", "event_type", "state",
+		"recognized", "resource_ids", "raw", "received_at",
+	}).AddRow("stripe", "evt_1", "payment_intent.succeeded", "settled",
+		true, []byte(`["pi_1","cs_1"]`), []byte(`{"id":"pi_1"}`), received)
+
+	mock.ExpectQuery(`SELECT provider, event_id, event_type, state`).
+		WithArgs(50, 30).
+		WillReturnRows(rows)
+
+	pending, err := store.Pending(context.Background(), 50, 30)
+	if err != nil {
+		t.Fatalf("Pending: %v", err)
+	}
+	if len(pending) != 1 {
+		t.Fatalf("pending = %d, want 1", len(pending))
+	}
+	rec := pending[0]
+	if rec.Provider != "stripe" || rec.EventID != "evt_1" || !rec.Recognized ||
+		rec.State != providers.PaymentStateSettled || len(rec.ResourceIDs) != 2 ||
+		rec.ResourceIDs[0] != "pi_1" || !rec.ReceivedAt.Equal(received) {
+		t.Fatalf("record = %+v", rec)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet SQL expectations: %v", err)
+	}
+}
+
+func TestPostgresStoreMarkProcessedAndRecordFailure(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	store := NewPostgresStore(db)
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	mock.ExpectExec(`UPDATE tract\.payment_webhook_events`).
+		WithArgs("stripe", "evt_1", at).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	if err := store.MarkProcessed(context.Background(), "stripe", "evt_1", at); err != nil {
+		t.Fatalf("MarkProcessed: %v", err)
+	}
+
+	mock.ExpectExec(`UPDATE tract\.payment_webhook_events`).
+		WithArgs("stripe", "evt_1", "boom").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	if err := store.RecordFailure(context.Background(), "stripe", "evt_1", "boom"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet SQL expectations: %v", err)
+	}
+}
+
+func TestPostgresStoreApplyState(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	store := NewPostgresStore(db)
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	mock.ExpectExec(`INSERT INTO tract\.payment_states`).
+		WithArgs("stripe", "pi_1", "settled", "payment_intent.succeeded", "evt_1", at).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	if err := store.ApplyState(context.Background(), StateRecord{
+		Provider: "stripe", ResourceID: "pi_1", State: providers.PaymentStateSettled,
+		EventType: "payment_intent.succeeded", EventID: "evt_1", UpdatedAt: at,
+	}); err != nil {
+		t.Fatalf("ApplyState: %v", err)
+	}
+
+	if err := store.ApplyState(context.Background(), StateRecord{
+		Provider: "stripe", ResourceID: "", State: providers.PaymentStateSettled,
+	}); !errors.Is(err, providers.ErrInvalidWebhook) {
+		t.Fatalf("ApplyState accepted an empty resource id: %v", err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet SQL expectations: %v", err)
+	}
+}
+
 func TestPostgresStoreRejectsInvalidRecordBeforeSQL(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
