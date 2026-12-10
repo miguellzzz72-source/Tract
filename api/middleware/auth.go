@@ -259,11 +259,13 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 		//
 		// The caller is a payment provider, not a client: it cannot send
 		// X-Tract-Key and has no way to obtain one. The receiver authenticates the
-		// delivery itself — the shared secret proves origin, the HMAC over the body
-		// proves integrity — and answers 401 when either fails. This moves the
-		// check to where the caller can satisfy it; it does not remove one.
+		// delivery itself — the provider's own secret proves origin, the signature
+		// over the body proves integrity — and answers 401 when either fails. This
+		// moves the check to where the caller can satisfy it; it does not remove
+		// one. Both prefixes are exact: a prefix here would open the whole API.
 		if c.Request != nil && c.Request.URL != nil &&
-			strings.HasPrefix(c.Request.URL.Path, "/reconciliation/webhooks/") {
+			(strings.HasPrefix(c.Request.URL.Path, "/reconciliation/webhooks/") ||
+				strings.HasPrefix(c.Request.URL.Path, "/payments/webhooks/")) {
 			c.Next()
 			return
 		}

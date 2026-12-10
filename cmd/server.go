@@ -21,6 +21,7 @@ import (
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
 	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
@@ -251,6 +252,13 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			apiInstance = apiInstance.WithWorkflow(
 				workflow.NewPostgresStore(ds.Conn),
 				workflowactivities.New(b.tract, paymentProviders),
+			)
+			// The payment webhook receiver hands its deliveries to the same
+			// database: an accepted event must survive a crash before the projection
+			// consumer runs.
+			apiInstance = apiInstance.WithPayments(
+				paymentProviders,
+				paymentevents.NewPostgresStore(ds.Conn),
 			)
 			// Reconciliation reads and writes the same database for the same
 			// reason: an external record and the journal entry it is matched
