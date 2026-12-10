@@ -1,25 +1,3 @@
--- Licensed under the Apache License, Version 2.0.
---
--- Automatic reconciliation, first slice: sources, ingests and normalized
--- records.
---
--- These tables are new and independent. The existing reconciliation pipeline
--- (tract.reconciliations, tract.matches, tract.unmatched,
--- tract.external_transactions) keeps working untouched — the point of this
--- layer is to add the missing half, not to replace the half that ships.
---
--- Two design decisions are encoded in the schema:
---
---   amount_minor BIGINT, not NUMERIC/float. A record's amount is an exact
---   integer in minor units with an explicit precision. Reconciliation is
---   arithmetic over money; a float anywhere in the path turns "the totals do
---   not match" into a rounding mystery nobody can debug.
---
---   UNIQUE (source_id, external_id). Providers retry, webhooks duplicate and
---   operators re-upload the same statement. Identity is the provider's own id
---   for the transaction, and a repeat is skipped rather than inserted twice.
---   This constraint is what makes an ingest safe to run twice.
-
 -- +migrate Up
 
 CREATE TABLE IF NOT EXISTS tract.reconciliation_sources (

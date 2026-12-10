@@ -1,5 +1,3 @@
-
-
 package database
 
 import (
@@ -10,9 +8,9 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 )
 

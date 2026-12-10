@@ -1,5 +1,3 @@
-
-
 package reconciliation
 
 // The in-memory implementation of the adjustment store, kept beside the

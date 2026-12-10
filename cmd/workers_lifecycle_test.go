@@ -1,5 +1,3 @@
-
-
 package main
 
 import (
@@ -17,12 +15,12 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/hibiken/asynq"
-	"github.com/redis/go-redis/v9"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/redis/go-redis/v9"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // Real lifecycle and handler tests for the worker process, against the local

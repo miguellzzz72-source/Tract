@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/brianvoe/gofakeit/v6"
-	"github.com/stretchr/testify/assert"
 	"github.com/miguellzzz72-source/tract/internal/request"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestCreateIdentity(t *testing.T) {

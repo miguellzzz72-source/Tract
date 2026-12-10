@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -7,13 +6,13 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 	"github.com/miguellzzz72-source/tract"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	redlock "github.com/miguellzzz72-source/tract/internal/lock"
 	"github.com/miguellzzz72-source/tract/internal/tokenization"
+	"github.com/sirupsen/logrus"
 )
 
 // Every error response carries two payloads during the transition period:

@@ -1,4 +1,3 @@
-
 package api
 
 import (
@@ -11,11 +10,11 @@ import (
 
 	"github.com/brianvoe/gofakeit/v6"
 	"github.com/gin-gonic/gin"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/internal/request"
 	"github.com/miguellzzz72-source/tract/model"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestInflightCommit_QueuedMultiSourceParent reproduces the bisect failure:

@@ -6,8 +6,8 @@ Tract exposes OpenTelemetry metrics via a Prometheus-compatible `/metrics` endpo
 
 - Set `"enable_observability": true` in `tract.json` (or `TRACT_ENABLE_OBSERVABILITY=true`)
 - Metrics are served on:
-  - **Server**: `GET /metrics` on the API port (default `5001`)
-  - **Worker**: `GET /metrics` on the monitoring port (default `5004`)
+  - **Server**: `GET /metrics` on the API port (default `5004`)
+  - **Worker**: `GET /metrics` on the monitoring port (default `5001`)
 
 ## Authentication
 
@@ -23,7 +23,7 @@ scrape_configs:
       type: Bearer
       credentials: '<your-token>'
     static_configs:
-      - targets: ['server:5001']
+      - targets: ['server:5004']
 ```
 
 If secure mode is enabled without a token configured, the endpoint returns `403 Forbidden`.

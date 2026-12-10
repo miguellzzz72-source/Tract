@@ -1,0 +1,3580 @@
+openapi: 3.1.0
+info:
+  title: Tract API
+  version: 1.0.0
+  description: |
+    Double-entry ledger engine: ledgers, balances, transactions, identities,
+    accounts, durable workflows, automatic reconciliation and webhooks.
+
+    Every endpoint except the reconciliation page and the provider webhook
+    requires the `X-Tract-Key` header. The master key has all permissions;
+    named API keys carry `resource:action` scopes.
+
+    Error responses carry the legacy flat `error` string and the structured
+    `error_detail` object. `error_detail.code` is the stable field clients should
+    branch on; messages may change between releases.
+
+    The path and method surface of this document is enforced by a test
+    (`TestOpenAPIDocumentsEveryRoute`): adding a route without documenting it
+    fails the build.
+servers:
+  - url: http://127.0.0.1:5001
+    description: Local development
+security:
+  - ApiKeyAuth: []
+tags:
+  - name: Ledgers
+    description: The chart of accounts - ledgers group balances.
+  - name: Balances
+    description: Balances hold value inside a ledger.
+  - name: Transactions
+    description: Movements of value, applied or queued.
+  - name: Identities
+    description: The people and organizations behind balances.
+  - name: Accounts
+    description: Bank accounts attached to balances.
+  - name: Balance monitors
+    description: Conditions watched on a balance.
+  - name: Workflows
+    description: Immutable definitions, executions and their journal.
+  - name: Reconciliation
+    description: Ingestion, matching, findings, adjustments and close.
+  - name: Hooks
+    description: Outbound webhooks fired on transaction events.
+  - name: API keys
+    description: Credentials scoped to a resource and an action.
+  - name: Search
+    description: Full-text search when Typesense is configured.
+  - name: Backup
+    description: Database dumps.
+  - name: Metadata
+    description: Metadata attached to an entity.
+paths:
+  /{entity-id}/metadata:
+    post:
+      tags: [Metadata]
+      summary: Update Metadata
+      operationId: updateMetadata
+      parameters:
+        - name: entity-id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MetadataRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetadataResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts:
+    get:
+      tags: [Accounts]
+      summary: Get All Accounts
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
+      operationId: getAllAccounts
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Accounts]
+      summary: Create Account
+      operationId: createAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccount'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{id}:
+    get:
+      tags: [Accounts]
+      summary: Get Account
+      operationId: getAccount
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Include'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/filter:
+    post:
+      tags: [Accounts]
+      summary: Filter Accounts
+      operationId: filterAccounts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilterRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /api-keys:
+    get:
+      tags: [API keys]
+      summary: List API Keys
+      operationId: listAPIKeys
+      parameters:
+        - $ref: '#/components/parameters/Owner'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/APIKey'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [API keys]
+      summary: Create API Key
+      operationId: createAPIKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAPIKeyRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIKey'
+        default:
+          $ref: '#/components/responses/Error'
+  /api-keys/{id}:
+    delete:
+      tags: [API keys]
+      summary: Revoke API Key
+      operationId: revokeAPIKey
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /backup:
+    get:
+      tags: [Backup]
+      summary: Backup DB
+      operationId: backupDB
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /backup-s3:
+    get:
+      tags: [Backup]
+      summary: Backup DBS3
+      operationId: backupDBS3
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /balance-monitors:
+    get:
+      tags: [Balance monitors]
+      summary: Get All Balance Monitors
+      operationId: getAllBalanceMonitors
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BalanceMonitor'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Balance monitors]
+      summary: Create Balance Monitor
+      operationId: createBalanceMonitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBalanceMonitor'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceMonitor'
+        default:
+          $ref: '#/components/responses/Error'
+  /balance-monitors/{id}:
+    delete:
+      tags: [Balance monitors]
+      summary: Delete Balance Monitor
+      operationId: deleteBalanceMonitor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [Balance monitors]
+      summary: Get Balance Monitor
+      operationId: getBalanceMonitor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceMonitor'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Balance monitors]
+      summary: Update Balance Monitor
+      operationId: updateBalanceMonitor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBalanceMonitor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceMonitor'
+        default:
+          $ref: '#/components/responses/Error'
+  /balance-monitors/balances/{balance_id}:
+    get:
+      tags: [Balance monitors]
+      summary: Get Balance Monitors By Balance ID
+      operationId: getBalanceMonitorsByBalanceID
+      parameters:
+        - name: balance_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BalanceMonitor'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances:
+    get:
+      tags: [Balances]
+      summary: Get Balances
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
+      operationId: getBalances
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Balance'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Balances]
+      summary: Create Balance
+      operationId: createBalance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBalance'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances-snapshots:
+    post:
+      tags: [Balances]
+      summary: Take Balance Snapshots
+      operationId: takeBalanceSnapshots
+      parameters:
+        - $ref: '#/components/parameters/BatchSize'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances/{id}:
+    get:
+      tags: [Balances]
+      summary: Get Balance
+      operationId: getBalance
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Include'
+        - $ref: '#/components/parameters/WithQueued'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances/{id}/at:
+    get:
+      tags: [Balances]
+      summary: Get Balance At Time
+      operationId: getBalanceAtTime
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/FromSource'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances/{id}/identity:
+    put:
+      tags: [Balances]
+      summary: Update Balance Identity
+      operationId: updateBalanceIdentity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBalanceIdentity'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances/{id}/lineage:
+    get:
+      tags: [Balances]
+      summary: Get Balance Lineage
+      operationId: getBalanceLineage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances/filter:
+    post:
+      tags: [Balances]
+      summary: Filter Balances
+      operationId: filterBalances
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilterRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /balances/indicator/{indicator}/currency/{currency}:
+    get:
+      tags: [Balances]
+      summary: Get Balance By Indicator
+      operationId: getBalanceByIndicator
+      parameters:
+        - name: indicator
+          in: path
+          required: true
+          schema: { type: string }
+        - name: currency
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        default:
+          $ref: '#/components/responses/Error'
+  /hooks:
+    get:
+      tags: [Hooks]
+      summary: List Hooks
+      operationId: listHooks
+      parameters:
+        - $ref: '#/components/parameters/HookType'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Hook'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Hooks]
+      summary: Register Hook
+      operationId: registerHook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Hook'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hook'
+        default:
+          $ref: '#/components/responses/Error'
+  /hooks/{id}:
+    delete:
+      tags: [Hooks]
+      summary: Delete Hook
+      operationId: deleteHook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [Hooks]
+      summary: Get Hook
+      operationId: getHook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hook'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Hooks]
+      summary: Update Hook
+      operationId: updateHook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Hook'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hook'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities:
+    get:
+      tags: [Identities]
+      summary: Get All Identities
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
+      operationId: getAllIdentities
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Identity'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Identities]
+      summary: Create Identity
+      operationId: createIdentity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdentity'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/{id}:
+    delete:
+      tags: [Identities]
+      summary: Delete Identity
+      operationId: deleteIdentity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [Identities]
+      summary: Get Identity
+      operationId: getIdentity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Identities]
+      summary: Update Identity
+      operationId: updateIdentity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdentity'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/{id}/detokenize:
+    post:
+      tags: [Identities]
+      summary: Detokenize Identity
+      operationId: detokenizeIdentity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetokenizeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/{id}/detokenize/{field}:
+    get:
+      tags: [Identities]
+      summary: Detokenize Identity Field
+      operationId: detokenizeIdentityField
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: field
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/{id}/tokenize:
+    post:
+      tags: [Identities]
+      summary: Tokenize Identity
+      operationId: tokenizeIdentity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenizeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/{id}/tokenize/{field}:
+    post:
+      tags: [Identities]
+      summary: Tokenize Identity Field
+      operationId: tokenizeIdentityField
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: field
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/{id}/tokenized-fields:
+    get:
+      tags: [Identities]
+      summary: Get Tokenized Fields
+      operationId: getTokenizedFields
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /identities/filter:
+    post:
+      tags: [Identities]
+      summary: Filter Identities
+      operationId: filterIdentities
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilterRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /ledgers:
+    get:
+      tags: [Ledgers]
+      summary: Get All Ledgers
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
+      operationId: getAllLedgers
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ledger'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Ledgers]
+      summary: Create Ledger
+      operationId: createLedger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLedger'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        default:
+          $ref: '#/components/responses/Error'
+  /ledgers/{id}:
+    get:
+      tags: [Ledgers]
+      summary: Get Ledger
+      operationId: getLedger
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Ledgers]
+      summary: Update Ledger
+      operationId: updateLedger
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLedger'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        default:
+          $ref: '#/components/responses/Error'
+  /ledgers/filter:
+    post:
+      tags: [Ledgers]
+      summary: Filter Ledgers
+      operationId: filterLedgers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilterRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /mocked-account:
+    get:
+      tags: [Accounts]
+      summary: Generate Mock Account
+      operationId: generateMockAccount
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+  /multi-search:
+    post:
+      tags: [Search]
+      summary: Multi Search
+      operationId: multiSearch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MultiSearchRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MultiSearchResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation
+      operationId: getReconciliation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyReconciliation'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustment-rules:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Adjustment Rules
+      operationId: getReconciliationAdjustmentRules
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Active'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdjustmentRule'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Reconciliation]
+      summary: Create Reconciliation Adjustment Rule
+      operationId: createReconciliationAdjustmentRule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustmentRuleRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustment-rules/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Adjustment Rule
+      operationId: getReconciliationAdjustmentRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustment-rules/{id}/deactivate:
+    post:
+      tags: [Reconciliation]
+      summary: Deactivate Reconciliation Adjustment Rule
+      operationId: deactivateReconciliationAdjustmentRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustments:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Adjustments
+      operationId: getReconciliationAdjustments
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdjustmentDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustments/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Adjustment
+      operationId: getReconciliationAdjustment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustments/{id}/approve:
+    post:
+      tags: [Reconciliation]
+      summary: Approve Reconciliation Adjustment
+      operationId: approveReconciliationAdjustment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveAdjustmentRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/adjustments/{id}/reject:
+    post:
+      tags: [Reconciliation]
+      summary: Reject Reconciliation Adjustment
+      operationId: rejectReconciliationAdjustment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectAdjustmentRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/closes:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Closes
+      operationId: getReconciliationCloses
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Close'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/closes/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Close
+      operationId: getReconciliationClose
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Close'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/connect/abacatepay:
+    post:
+      tags: [Reconciliation]
+      summary: Connect Abacate Pay
+      operationId: connectAbacatePay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectAbacatePayRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/exceptions/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Exception
+      operationId: getReconciliationException
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Exception'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/exceptions/{id}/adjustment:
+    post:
+      tags: [Reconciliation]
+      summary: Prepare Reconciliation Adjustment
+      operationId: prepareReconciliationAdjustment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareAdjustmentRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/exceptions/{id}/adjustments:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Exception Adjustments
+      operationId: getReconciliationExceptionAdjustments
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdjustmentDraft'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/exceptions/{id}/resolve:
+    post:
+      tags: [Reconciliation]
+      summary: Resolve Reconciliation Exception
+      operationId: resolveReconciliationException
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveExceptionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Exception'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/ingests:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Ingests
+      operationId: getReconciliationIngests
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/ingests/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Ingest
+      operationId: getReconciliationIngest
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/ingests/{id}/records:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Ingest Records
+      operationId: getReconciliationIngestRecords
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Record'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/ledger/entries:
+    post:
+      tags: [Reconciliation]
+      summary: Push Reconciliation Ledger Entries
+      operationId: pushReconciliationLedgerEntries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/ledger/import:
+    post:
+      tags: [Reconciliation]
+      summary: Import Reconciliation Ledger
+      operationId: importReconciliationLedger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/matching-rules:
+    post:
+      tags: [Reconciliation]
+      summary: Create Matching Rule
+      operationId: createMatchingRule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchingRuleRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchingRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/matching-rules/{id}:
+    delete:
+      tags: [Reconciliation]
+      summary: Delete Matching Rule
+      operationId: deleteMatchingRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Reconciliation]
+      summary: Update Matching Rule
+      operationId: updateMatchingRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchingRuleRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchingRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/pairs/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Pair
+      operationId: getReconciliationPair
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pair'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/pairs/{id}/review:
+    post:
+      tags: [Reconciliation]
+      summary: Review Reconciliation Pair
+      operationId: reviewReconciliationPair
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pair'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/runs:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Runs
+      operationId: getReconciliationRuns
+      parameters:
+        - $ref: '#/components/parameters/SourceId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReconRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Run
+      operationId: getReconciliationRun
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}/close:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Run Close
+      operationId: getReconciliationRunClose
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Close'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Reconciliation]
+      summary: Close Reconciliation Run
+      operationId: closeReconciliationRun
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Close'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}/exceptions:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Run Exceptions
+      operationId: getReconciliationRunExceptions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Exception'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}/exceptions/summary:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Exception Summary
+      operationId: getReconciliationExceptionSummary
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExceptionSummary'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}/pairs:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Run Pairs
+      operationId: getReconciliationRunPairs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pair'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Sources
+      operationId: getReconciliationSources
+      parameters:
+        - $ref: '#/components/parameters/Active'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReconciliationSource'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Reconciliation]
+      summary: Create Reconciliation Source
+      operationId: createReconciliationSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationSource'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Source
+      operationId: getReconciliationSource
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationSource'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Reconciliation]
+      summary: Update Reconciliation Source
+      operationId: updateReconciliationSource
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationSource'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}/match:
+    post:
+      tags: [Reconciliation]
+      summary: Start Reconciliation Match
+      operationId: startReconciliationMatch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}/pull:
+    post:
+      tags: [Reconciliation]
+      summary: Pull Reconciliation Source
+      operationId: pullReconciliationSource
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}/records:
+    post:
+      tags: [Reconciliation]
+      summary: Push To Reconciliation Source
+      operationId: pushToReconciliationSource
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}/upload:
+    post:
+      tags: [Reconciliation]
+      summary: Upload To Reconciliation Source
+      operationId: uploadToReconciliationSource
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/start:
+    post:
+      tags: [Reconciliation]
+      summary: Start Reconciliation
+      operationId: startReconciliation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartReconciliationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/start-instant:
+    post:
+      tags: [Reconciliation]
+      summary: Instant Reconciliation
+      operationId: instantReconciliation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstantReconciliationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/ui:
+    get:
+      tags: [Reconciliation]
+      summary: Open the reconciliation page
+      operationId: func1
+      responses:
+        '200':
+          description: OK
+          content:
+            text/html:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
+  /reconciliation/upload:
+    post:
+      tags: [Reconciliation]
+      summary: Upload External Data
+      operationId: uploadExternalData
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/webhooks/abacatepay/{source_id}:
+    post:
+      tags: [Reconciliation]
+      summary: Receive Abacate Pay Webhook
+      operationId: receiveAbacatePayWebhook
+      parameters:
+        - name: source_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
+  /refund-transaction/{id}:
+    post:
+      tags: [Transactions]
+      summary: Refund Transaction
+      operationId: refundTransaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+  /search/{collection}:
+    post:
+      tags: [Search]
+      summary: Search
+      operationId: search
+      parameters:
+        - name: collection
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /search/reindex:
+    get:
+      tags: [Search]
+      summary: Get Reindex Progress
+      operationId: getReindexProgress
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Search]
+      summary: Start Reindex
+      operationId: startReindex
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: Get All Transactions
+      description: Supports `field_operator=value` filters (eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull) and `logical_operator=and|or`.
+      operationId: getAllTransactions
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/LogicalOperator'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Transactions]
+      summary: Queue Transaction
+      operationId: queueTransaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordTransaction'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/{id}:
+    get:
+      tags: [Transactions]
+      summary: Get Transaction
+      operationId: getTransaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/{id}/lineage:
+    get:
+      tags: [Transactions]
+      summary: Get Transaction Lineage
+      operationId: getTransactionLineage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/bulk:
+    post:
+      tags: [Transactions]
+      summary: Create Bulk Transactions
+      operationId: createBulkTransactions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTransactionRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkTransactionResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/filter:
+    post:
+      tags: [Transactions]
+      summary: Filter Transactions
+      operationId: filterTransactions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilterRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/inflight/{txID}:
+    put:
+      tags: [Transactions]
+      summary: Update Inflight Status
+      operationId: updateInflightStatus
+      parameters:
+        - name: txID
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InflightUpdate'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/inflight/bulk/commit:
+    post:
+      tags: [Transactions]
+      summary: Bulk Commit Inflight
+      operationId: bulkCommitInflight
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkInflightCommitRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/inflight/bulk/void:
+    post:
+      tags: [Transactions]
+      summary: Bulk Void Inflight
+      operationId: bulkVoidInflight
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkInflightVoidRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/recover:
+    post:
+      tags: [Transactions]
+      summary: Recover Queued Transactions
+      operationId: recoverQueuedTransactions
+      parameters:
+        - $ref: '#/components/parameters/Threshold'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/reference/{reference}:
+    get:
+      tags: [Transactions]
+      summary: Get Transaction By Ref
+      operationId: getTransactionByRef
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflow-activities:
+    get:
+      tags: [Workflows]
+      summary: Get Workflow Activities
+      operationId: getWorkflowActivities
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /workflow-runs:
+    get:
+      tags: [Workflows]
+      summary: Get Workflow Runs
+      operationId: getWorkflowRuns
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflow-runs/{id}:
+    get:
+      tags: [Workflows]
+      summary: Get Workflow Run
+      operationId: getWorkflowRun
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflow-runs/{id}/cancel:
+    post:
+      tags: [Workflows]
+      summary: Cancel Workflow Run
+      operationId: cancelWorkflowRun
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflow-runs/{id}/resume:
+    post:
+      tags: [Workflows]
+      summary: Resume Workflow Run
+      operationId: resumeWorkflowRun
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflow-runs/{id}/steps:
+    get:
+      tags: [Workflows]
+      summary: Get Workflow Run Steps
+      operationId: getWorkflowRunSteps
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowStep'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows:
+    get:
+      tags: [Workflows]
+      summary: Get Workflows
+      operationId: getWorkflows
+      parameters:
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Workflows]
+      summary: Create Workflow
+      operationId: createWorkflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkflow'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows/{id}:
+    get:
+      tags: [Workflows]
+      summary: Get Workflow
+      operationId: getWorkflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Workflows]
+      summary: Update Workflow
+      operationId: updateWorkflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkflow'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows/{id}/archive:
+    post:
+      tags: [Workflows]
+      summary: Archive Workflow
+      operationId: archiveWorkflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows/{id}/publish:
+    post:
+      tags: [Workflows]
+      summary: Publish Workflow
+      operationId: publishWorkflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows/{id}/runs:
+    post:
+      tags: [Workflows]
+      summary: Start Workflow Run
+      operationId: startWorkflowRun
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartWorkflowRun'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows/{id}/versions:
+    get:
+      tags: [Workflows]
+      summary: Get Workflow Versions
+      operationId: getWorkflowVersions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Workflows]
+      summary: Create Workflow Version
+      operationId: createWorkflowVersion
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkflow'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+  /workflows/validate:
+    post:
+      tags: [Workflows]
+      summary: Validate Workflow
+      operationId: validateWorkflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkflow'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDefinition'
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Tract-Key
+      description: Master key or a scoped named API key.
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1 }
+      description: Page size. The default is endpoint-specific (10 or 20).
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    LogicalOperator:
+      name: logical_operator
+      in: query
+      schema: { type: string, enum: [and, or], default: and }
+      description: How multiple field_operator filters combine.
+    Include:
+      name: include
+      in: query
+      style: form
+      explode: true
+      schema: { type: array, items: { type: string } }
+      description: Related entities to embed, e.g. ledger or identity.
+    WithQueued:
+      name: with_queued
+      in: query
+      schema: { type: boolean, default: false }
+      description: Include balances held by queued transactions.
+    Timestamp:
+      name: timestamp
+      in: query
+      schema: { type: string, format: date-time }
+      description: Instant to reconstruct the balance at.
+    FromSource:
+      name: from_source
+      in: query
+      schema: { type: string }
+      description: Reconstruct lineage from this balance instead of the source.
+    BatchSize:
+      name: batch_size
+      in: query
+      schema: { type: integer, default: 1000 }
+    Threshold:
+      name: threshold
+      in: query
+      schema: { type: string }
+      description: Decimal amount above which queued transactions are recovered.
+    HookType:
+      name: type
+      in: query
+      schema: { type: string, enum: [PRE_TRANSACTION, POST_TRANSACTION] }
+    Owner:
+      name: owner
+      in: query
+      schema: { type: string }
+      description: Filter API keys by owner. The master key may read any owner.
+    Status:
+      name: status
+      in: query
+      schema: { type: string }
+    Version:
+      name: version
+      in: query
+      schema: { type: integer, minimum: 1 }
+      description: Definition version. Omitted means the newest active version.
+    WorkflowId:
+      name: workflow_id
+      in: query
+      schema: { type: string }
+    SourceId:
+      name: source_id
+      in: query
+      schema: { type: string }
+    Kind:
+      name: kind
+      in: query
+      schema: { type: string }
+    Active:
+      name: active
+      in: query
+      schema: { type: string, enum: ['true', 'false'] }
+      description: Filter by active flag; omitted means both.
+    RunId:
+      name: run_id
+      in: query
+      schema: { type: string }
+  schemas:
+
+    GenericObject:
+      type: object
+      additionalProperties: true
+      description: Payload whose full shape is documented in the source until it is modeled here.
+    ErrorDetail:
+      type: object
+      properties:
+        code: { type: string, description: Stable machine-readable code, e.g. TXN_DUPLICATE_REFERENCE. }
+        message: { type: string }
+        details: { type: object, additionalProperties: true, nullable: true }
+    Error:
+      type: object
+      properties:
+        error: { type: string, description: Legacy flat message. }
+        error_detail: { $ref: '#/components/schemas/ErrorDetail' }
+    Ledger:
+      type: object
+      properties:
+        ledger_id: { type: string }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        meta_data: { type: object, additionalProperties: true, nullable: true }
+    CreateLedger:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        meta_data: { type: object, additionalProperties: true }
+    UpdateLedger:
+      type: object
+      properties:
+        name: { type: string }
+    Balance:
+      type: object
+      properties:
+        balance_id: { type: string }
+        ledger_id: { type: string }
+        identity_id: { type: string }
+        indicator: { type: string, nullable: true }
+        currency: { type: string }
+        balance: { type: integer, description: Minor units; arbitrary precision. }
+        credit_balance: { type: integer }
+        debit_balance: { type: integer }
+        inflight_balance: { type: integer }
+        inflight_credit_balance: { type: integer }
+        inflight_debit_balance: { type: integer }
+        queued_debit_balance: { type: integer }
+        queued_credit_balance: { type: integer }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        inflight_expires_at: { type: string, format: date-time }
+        track_fund_lineage: { type: boolean }
+        allocation_strategy: { type: string, nullable: true }
+        meta_data: { type: object, additionalProperties: true, nullable: true }
+    CreateBalance:
+      type: object
+      required: [ledger_id, currency, precision]
+      properties:
+        ledger_id: { type: string }
+        identity_id: { type: string }
+        currency: { type: string }
+        precision: { type: number, description: Minor-unit scale, e.g. 100 for cents. }
+        indicator: { type: string, description: Symbolic name resolved by the ledger; only allowed on the general ledger. }
+        track_fund_lineage: { type: boolean }
+        allocation_strategy: { type: string }
+        meta_data: { type: object, additionalProperties: true }
+    UpdateBalanceIdentity:
+      type: object
+      required: [identity_id]
+      properties:
+        identity_id: { type: string }
+    Distribution:
+      type: object
+      properties:
+        identifier: { type: string, description: Balance id or @indicator. }
+        distribution: { type: string, description: Percentage, fixed amount, or "left". }
+        precise_distribution: { type: string, description: Fixed amount in minor units. }
+        transaction_id: { type: string }
+    Transaction:
+      type: object
+      properties:
+        transaction_id: { type: string }
+        parent_transaction: { type: string }
+        amount: { type: number, description: Major units. Prefer precise_amount. }
+        amount_string: { type: string, description: Exact decimal string. }
+        precise_amount: { type: integer, description: Minor units; arbitrary precision. }
+        precision: { type: number }
+        status: { type: string, enum: [QUEUED, APPLIED, VOID, REJECTED, INFLIGHT, COMMIT, SCHEDULED] }
+        source: { type: string }
+        destination: { type: string }
+        sources: { type: array, items: { $ref: '#/components/schemas/Distribution' } }
+        destinations: { type: array, items: { $ref: '#/components/schemas/Distribution' } }
+        reference: { type: string, description: Unique; a replay returns 409 TXN_DUPLICATE_REFERENCE. }
+        currency: { type: string }
+        description: { type: string }
+        hash: { type: string }
+        allow_overdraft: { type: boolean }
+        inflight: { type: boolean }
+        skip_queue: { type: boolean }
+        atomic: { type: boolean }
+        created_at: { type: string, format: date-time }
+        effective_date: { type: string, format: date-time, nullable: true }
+        scheduled_for: { type: string, format: date-time }
+        inflight_expiry_date: { type: string, format: date-time }
+        inflight_commit_date: { type: string, format: date-time }
+        meta_data: { type: object, additionalProperties: true, nullable: true }
+      example:
+        transaction_id: txn_8ffd7b9e
+        amount: 25
+        amount_string: "25.00"
+        precise_amount: 2500
+        precision: 100
+        status: APPLIED
+        source: bln_alice
+        destination: bln_bob
+        reference: transfer-001
+        currency: USD
+    RecordTransaction:
+      type: object
+      required: [amount, precision, currency, reference]
+      properties:
+        amount: { type: number, description: Major units. }
+        precise_amount: { type: integer, description: Minor units; wins over amount when present. }
+        precision: { type: number }
+        currency: { type: string }
+        reference: { type: string, description: Must be unique across the deployment. }
+        source: { type: string, description: Balance id or @indicator. }
+        destination: { type: string, description: Balance id or @indicator. }
+        sources: { type: array, items: { $ref: '#/components/schemas/Distribution' } }
+        destinations: { type: array, items: { $ref: '#/components/schemas/Distribution' } }
+        allow_overdraft: { type: boolean }
+        overdraft_limit: { type: number }
+        inflight: { type: boolean }
+        skip_queue: { type: boolean, description: Apply synchronously instead of returning QUEUED. }
+        atomic: { type: boolean }
+        dry_run: { type: boolean }
+        description: { type: string }
+        scheduled_for: { type: string, format: date-time }
+        inflight_expiry_date: { type: string, format: date-time }
+        inflight_commit_date: { type: string, format: date-time }
+        effective_date: { type: string, format: date-time }
+        meta_data: { type: object, additionalProperties: true }
+    BulkTransactionRequest:
+      type: object
+      required: [transactions]
+      properties:
+        transactions: { type: array, items: { $ref: '#/components/schemas/RecordTransaction' } }
+        inflight: { type: boolean }
+        atomic: { type: boolean }
+        run_async: { type: boolean }
+        skip_queue: { type: boolean }
+        dry_run: { type: boolean }
+    BulkTransactionResult:
+      type: object
+      properties:
+        batch_id: { type: string }
+        status: { type: string }
+        transaction_count: { type: integer }
+        error: { type: string }
+    InflightUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [commit, void] }
+        amount: { type: number }
+        precise_amount: { type: integer }
+        skip_queue: { type: boolean }
+        reference: { type: string }
+        dry_run: { type: boolean }
+    BulkInflightCommitItem:
+      type: object
+      properties:
+        transaction_id: { type: string }
+        amount: { type: number }
+        precise_amount: { type: integer }
+    BulkInflightCommitRequest:
+      type: object
+      properties:
+        transactions: { type: array, items: { $ref: '#/components/schemas/BulkInflightCommitItem' } }
+        skip_queue: { type: boolean }
+        dry_run: { type: boolean }
+    BulkInflightVoidRequest:
+      type: object
+      properties:
+        transaction_ids: { type: array, items: { type: string } }
+        skip_queue: { type: boolean }
+        dry_run: { type: boolean }
+    WorkflowNode:
+      type: object
+      required: [id, type]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [trigger, action, condition, parallel, delay] }
+        name: { type: string }
+        activity: { type: string, description: Registered activity name for action nodes. }
+        compensate: { type: string, description: Activity that undoes this node; absent means irreversible. }
+        condition: { type: string, description: Comparison such as key == value. }
+        duration: { type: integer, description: Nanoseconds, for delay nodes. }
+        retry: { type: object, properties: { max_attempts: { type: integer }, backoff: { type: integer } } }
+        config: { type: object, additionalProperties: true }
+        position: { type: object, properties: { x: { type: number }, y: { type: number } } }
+    WorkflowEdge:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        condition: { type: string }
+        label: { type: string }
+    WorkflowDefinition:
+      type: object
+      properties:
+        workflow_id: { type: string }
+        name: { type: string }
+        version: { type: integer }
+        status: { type: string, enum: [draft, active, archived] }
+        nodes: { type: array, items: { $ref: '#/components/schemas/WorkflowNode' } }
+        edges: { type: array, items: { $ref: '#/components/schemas/WorkflowEdge' } }
+        created_at: { type: string, format: date-time }
+    CreateWorkflow:
+      type: object
+      required: [name, nodes, edges]
+      properties:
+        name: { type: string }
+        nodes: { type: array, items: { $ref: '#/components/schemas/WorkflowNode' } }
+        edges: { type: array, items: { $ref: '#/components/schemas/WorkflowEdge' } }
+    UpdateWorkflow:
+      type: object
+      properties:
+        name: { type: string }
+        nodes: { type: array, items: { $ref: '#/components/schemas/WorkflowNode' } }
+        edges: { type: array, items: { $ref: '#/components/schemas/WorkflowEdge' } }
+    StartWorkflowRun:
+      type: object
+      properties:
+        input: { type: object, additionalProperties: true }
+        execute: { type: string, enum: [inline, async], description: async is the default. }
+    WorkflowRun:
+      type: object
+      properties:
+        run_id: { type: string }
+        workflow_id: { type: string }
+        version: { type: integer }
+        status: { type: string, enum: [pending, running, completed, failed, compensating, compensated, cancelled] }
+        current_node: { type: string }
+        error: { type: string }
+        input: { type: object, additionalProperties: true }
+        context: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    WorkflowStep:
+      type: object
+      properties:
+        node_id: { type: string }
+        attempt: { type: integer }
+        status: { type: string, enum: [running, succeeded, failed, compensated] }
+        output: { type: object, additionalProperties: true }
+        error: { type: string }
+        idempotency_key: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    Identity:
+      type: object
+      properties:
+        identity_id: { type: string }
+        identity_type: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        other_names: { type: string }
+        gender: { type: string }
+        dob: { type: string, format: date-time }
+        email_address: { type: string }
+        phone_number: { type: string }
+        nationality: { type: string }
+        organization_name: { type: string }
+        category: { type: string }
+        street: { type: string }
+        country: { type: string }
+        state: { type: string }
+        post_code: { type: string }
+        city: { type: string }
+        created_at: { type: string, format: date-time }
+        meta_data: { type: object, additionalProperties: true, nullable: true }
+    CreateIdentity:
+      type: object
+      properties:
+        identity_type: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        other_names: { type: string }
+        gender: { type: string }
+        dob: { type: string, format: date-time }
+        email_address: { type: string }
+        phone_number: { type: string }
+        nationality: { type: string }
+        organization_name: { type: string }
+        category: { type: string }
+        street: { type: string }
+        country: { type: string }
+        state: { type: string }
+        post_code: { type: string }
+        city: { type: string }
+        meta_data: { type: object, additionalProperties: true }
+    TokenizeRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields: { type: array, items: { type: string } }
+    DetokenizeRequest:
+      type: object
+      required: [fields]
+      properties:
+        fields: { type: array, items: { type: string } }
+    Account:
+      type: object
+      properties:
+        account_id: { type: string }
+        bank_name: { type: string }
+        number: { type: string }
+        currency: { type: string }
+        identity_id: { type: string }
+        ledger_id: { type: string }
+        balance_id: { type: string }
+        created_at: { type: string, format: date-time }
+        meta_data: { type: object, additionalProperties: true, nullable: true }
+    CreateAccount:
+      type: object
+      required: [bank_name, number, currency]
+      properties:
+        bank_name: { type: string }
+        number: { type: string }
+        currency: { type: string }
+        identity_id: { type: string }
+        ledger_id: { type: string }
+        balance_id: { type: string }
+        meta_data: { type: object, additionalProperties: true }
+    BalanceMonitor:
+      type: object
+      properties:
+        monitor_id: { type: string }
+        balance_id: { type: string }
+        description: { type: string }
+        created_at: { type: string, format: date-time }
+        condition: { $ref: '#/components/schemas/MonitorCondition' }
+        trigger: { type: string }
+        condition_state: { type: boolean, nullable: true }
+    MonitorCondition:
+      type: object
+      properties:
+        precision: { type: number }
+        field: { type: string }
+        operator: { type: string, enum: ['>', '<', '>=', '<=', '=', '!=', '=='] }
+        value: { type: number }
+        precise_value: { type: integer }
+    CreateBalanceMonitor:
+      type: object
+      required: [balance_id, condition]
+      properties:
+        balance_id: { type: string }
+        condition: { $ref: '#/components/schemas/MonitorCondition' }
+        call_back_url: { type: string }
+        description: { type: string }
+        trigger: { type: string }
+    APIKey:
+      type: object
+      properties:
+        api_key_id: { type: string }
+        name: { type: string }
+        owner: { type: string }
+        scopes: { type: array, items: { type: string } }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time, nullable: true }
+    CreateAPIKeyRequest:
+      type: object
+      required: [name, scopes, owner, expires_at]
+      properties:
+        name: { type: string }
+        scopes: { type: array, items: { type: string } }
+        owner: { type: string }
+        expires_at: { type: string, format: date-time }
+    Hook:
+      type: object
+      required: [name, url, type]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        url: { type: string, format: uri, description: Must be a public http(s) host; private addresses are refused. }
+        type: { type: string, enum: [PRE_TRANSACTION, POST_TRANSACTION] }
+        active: { type: boolean }
+        timeout: { type: integer, description: Seconds. }
+        retry_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        last_run: { type: string, format: date-time }
+        last_success: { type: boolean }
+    SourceConfig:
+      type: object
+      properties:
+        url: { type: string, format: uri }
+        method: { type: string }
+        headers: { type: object, additionalProperties: { type: string }, description: Secret values are redacted on read. }
+        records_path: { type: string }
+        field_map: { type: object, additionalProperties: { type: string } }
+        amount_format: { type: string, enum: [plain, br, us] }
+        timeout_sec: { type: integer }
+        window_days: { type: integer }
+        allowed_hosts: { type: array, items: { type: string }, description: Required for kind http; every hop is checked. }
+    ReconciliationSource:
+      type: object
+      properties:
+        source_id: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [file, http, push, abacatepay] }
+        config: { $ref: '#/components/schemas/SourceConfig' }
+        currency: { type: string }
+        precision: { type: integer }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    SourceRequest:
+      type: object
+      required: [name, kind, currency, precision]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [file, http, push, abacatepay] }
+        config: { $ref: '#/components/schemas/SourceConfig' }
+        currency: { type: string }
+        precision: { type: integer }
+        active: { type: boolean }
+    ConnectAbacatePayRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, description: Provider credential. It is probed before anything is stored. }
+    Ingest:
+      type: object
+      properties:
+        ingest_id: { type: string }
+        source_id: { type: string }
+        status: { type: string, enum: [pending, running, completed, failed] }
+        window_start: { type: string, format: date-time, nullable: true }
+        window_end: { type: string, format: date-time, nullable: true }
+        record_count: { type: integer }
+        skipped_count: { type: integer }
+        error: { type: string }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    Record:
+      type: object
+      properties:
+        record_id: { type: string }
+        ingest_id: { type: string }
+        source_id: { type: string }
+        external_id: { type: string }
+        reference: { type: string }
+        amount: { type: string, description: Decimal string at the source's precision. }
+        amount_minor: { type: string, description: Signed minor units as a string. }
+        precision: { type: integer }
+        currency: { type: string }
+        description: { type: string }
+        occurred_at: { type: string, format: date-time }
+    ReconRun:
+      type: object
+      properties:
+        run_id: { type: string }
+        source_id: { type: string }
+        ingest_id: { type: string }
+        status: { type: string }
+        config: { type: object, additionalProperties: true }
+        matched: { type: integer }
+        review: { type: integer }
+        ambiguous: { type: integer }
+        unmatched: { type: integer }
+        record_count: { type: integer }
+        candidate_count: { type: integer }
+        error: { type: string }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    RunRequest:
+      type: object
+      properties:
+        ingest_id: { type: string }
+        tolerance: { type: string, description: Decimal string, in major units. }
+        window_sec: { type: integer }
+        min_score: { type: integer }
+        auto_score: { type: integer }
+        allow_groups: { type: boolean }
+        max_group_size: { type: integer }
+    Signal:
+      type: object
+      properties:
+        name: { type: string }
+        points: { type: integer }
+        detail: { type: string }
+    Pair:
+      type: object
+      properties:
+        pair_id: { type: string }
+        run_id: { type: string }
+        source_id: { type: string }
+        record_id: { type: string }
+        external_id: { type: string }
+        internal_ids: { type: array, items: { type: string } }
+        score: { type: integer }
+        status: { type: string, enum: [matched, review, ambiguous, confirmed, rejected] }
+        signals: { type: array, items: { $ref: '#/components/schemas/Signal' } }
+        amount_diff: { type: string }
+        time_diff_sec: { type: integer }
+        grouped: { type: boolean }
+        reviewed_by: { type: string }
+        reviewed_by_key: { type: string, description: API key that authenticated the decision; empty for the master key. }
+        reviewed_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    ReviewRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [confirmed, rejected] }
+        reviewer: { type: string, description: The declaration; a named key stands in when empty. }
+    Exception:
+      type: object
+      properties:
+        exception_id: { type: string }
+        run_id: { type: string }
+        source_id: { type: string }
+        kind: { type: string, enum: [missing_in_ledger, orphan_in_ledger, ambiguous_match, amount_mismatch, date_mismatch] }
+        severity: { type: string, enum: [high, medium, low] }
+        record_id: { type: string }
+        external_id: { type: string }
+        internal_ids: { type: array, items: { type: string } }
+        amount: { type: string }
+        amount_minor: { type: string }
+        currency: { type: string }
+        precision: { type: integer }
+        occurred_at: { type: string, format: date-time }
+        explanation: { type: string }
+        suggestion: { type: string }
+        status: { type: string, enum: [open, resolved, ignored] }
+        resolution: { type: string }
+        resolved_by: { type: string }
+        resolved_by_key: { type: string }
+        resolved_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    ResolveExceptionRequest:
+      type: object
+      required: [status, resolution]
+      properties:
+        status: { type: string, enum: [resolved, ignored] }
+        resolution: { type: string }
+        reviewer: { type: string, description: The declaration; a named key stands in when empty. }
+    ExceptionSummary:
+      type: object
+      properties:
+        open: { type: integer }
+        by_severity:
+          type: object
+          properties:
+            high: { type: integer }
+            medium: { type: integer }
+            low: { type: integer }
+    AdjustmentRule:
+      type: object
+      properties:
+        rule_id: { type: string }
+        name: { type: string }
+        source_id: { type: string }
+        kind: { type: string }
+        ledger_account: { type: string }
+        offset_account: { type: string }
+        memo: { type: string }
+        max_amount: { type: string }
+        approvers: { type: array, items: { type: string } }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AdjustmentRuleRequest:
+      type: object
+      required: [name, kind, ledger_account, offset_account, max_amount, approvers]
+      properties:
+        name: { type: string }
+        source_id: { type: string }
+        kind: { type: string }
+        ledger_account: { type: string }
+        offset_account: { type: string }
+        memo: { type: string }
+        max_amount: { type: string }
+        approvers: { type: array, items: { type: string } }
+        active: { type: boolean }
+    PrepareAdjustmentRequest:
+      type: object
+      properties:
+        rule_id: { type: string }
+    ApproveAdjustmentRequest:
+      type: object
+      required: [approver]
+      properties:
+        approver: { type: string }
+    RejectAdjustmentRequest:
+      type: object
+      required: [reviewer, reason]
+      properties:
+        reviewer: { type: string }
+        reason: { type: string }
+    AdjustmentLine:
+      type: object
+      properties:
+        account: { type: string }
+        amount: { type: string }
+        amount_minor: { type: string }
+    AdjustmentDraft:
+      type: object
+      properties:
+        adjustment_id: { type: string }
+        exception_id: { type: string }
+        run_id: { type: string }
+        source_id: { type: string }
+        rule_id: { type: string }
+        kind: { type: string }
+        currency: { type: string }
+        precision: { type: integer }
+        ledger_account: { type: string }
+        amount: { type: string }
+        amount_minor: { type: string }
+        lines: { type: array, items: { $ref: '#/components/schemas/AdjustmentLine' } }
+        memo: { type: string }
+        posting_date: { type: string, format: date }
+        status: { type: string }
+        prepared_at: { type: string, format: date-time }
+        approved_by: { type: string }
+        approved_at: { type: string, format: date-time, nullable: true }
+        rejection: { type: string }
+        rejected_by: { type: string }
+        rejected_at: { type: string, format: date-time, nullable: true }
+    Close:
+      type: object
+      properties:
+        close_id: { type: string }
+        run_id: { type: string }
+        source_id: { type: string }
+        currency: { type: string }
+        precision: { type: integer }
+        period_start: { type: string, format: date }
+        period_end: { type: string, format: date }
+        statement_total: { type: string }
+        ledger_total: { type: string }
+        difference: { type: string }
+        adjustment_total: { type: string }
+        residual: { type: string }
+        balanced: { type: boolean }
+        matched: { type: integer }
+        review: { type: integer }
+        ambiguous: { type: integer }
+        unmatched: { type: integer }
+        exceptions_total: { type: integer }
+        exceptions_open: { type: integer }
+        exceptions_high: { type: integer }
+        exceptions_medium: { type: integer }
+        exceptions_low: { type: integer }
+        adjustments_draft: { type: integer }
+        adjustments_approved: { type: integer }
+        adjustments_rejected: { type: integer }
+        open_exception_ids: { type: array, items: { type: string } }
+        approved_adjustment_ids: { type: array, items: { type: string } }
+        note: { type: string }
+        closed_by: { type: string }
+        closed_by_key: { type: string }
+        closed_at: { type: string, format: date-time }
+        status: { type: string }
+    CloseRequest:
+      type: object
+      required: [closed_by]
+      properties:
+        closed_by: { type: string, description: The declaration; a named key stands in when empty. }
+        note: { type: string, description: Required when the residual is not zero. }
+    QueryFilter:
+      type: object
+      required: [field, operator]
+      properties:
+        field: { type: string }
+        operator: { type: string, enum: [eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull] }
+        value: { description: Scalar or list, depending on the operator. }
+        values: { type: array, items: { type: string } }
+    FilterRequest:
+      type: object
+      properties:
+        filters: { type: array, items: { $ref: '#/components/schemas/QueryFilter' } }
+        logical_operator: { type: string, enum: [and, or] }
+        limit: { type: integer }
+        offset: { type: integer }
+        sort_by: { type: string }
+        sort_order: { type: string, enum: [asc, desc] }
+        include_count: { type: boolean }
+    FilterResponse:
+      type: object
+      properties:
+        data: { description: The filtered rows, typed by the endpoint. }
+        total_count: { type: integer, nullable: true }
+    SearchRequest:
+      type: object
+      description: Typesense search parameters; only the common fields are modeled.
+      properties:
+        q: { type: string }
+        query_by: { type: string }
+        filter_by: { type: string }
+        sort_by: { type: string }
+        facet_by: { type: string }
+        max_facet_values: { type: integer }
+        per_page: { type: integer }
+        page: { type: integer }
+        prefix: { type: boolean }
+        num_typos: { type: integer }
+    SearchResponse:
+      type: object
+      properties:
+        found: { type: integer }
+        out_of: { type: integer }
+        page: { type: integer }
+        search_time_ms: { type: integer }
+        hits: { type: array, items: { type: object, additionalProperties: true } }
+    MultiSearchRequest:
+      type: object
+      required: [searches]
+      properties:
+        searches: { type: array, items: { $ref: '#/components/schemas/SearchRequest' } }
+    MultiSearchResponse:
+      type: object
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/SearchResponse' } }
+    MetadataRequest:
+      type: object
+      required: [meta_data]
+      properties:
+        meta_data: { type: object, additionalProperties: true }
+    MetadataResponse:
+      type: object
+      properties:
+        meta_data: { type: object, additionalProperties: true }
+    BackupResponse:
+      type: string
+      example: backup successful
+    LegacyReconciliation:
+      type: object
+      properties:
+        reconciliation_id: { type: string }
+        upload_id: { type: string }
+        status: { type: string }
+        matched_transactions: { type: integer }
+        unmatched_transactions: { type: integer }
+        is_dry_run: { type: boolean }
+        started_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time, nullable: true }
+    MatchingRuleCriteria:
+      type: object
+      properties:
+        field: { type: string }
+        operator: { type: string }
+        value: { type: string }
+        pattern: { type: string }
+        allowable_drift: { type: number }
+    MatchingRule:
+      type: object
+      properties:
+        rule_id: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        name: { type: string }
+        description: { type: string }
+        criteria: { type: array, items: { $ref: '#/components/schemas/MatchingRuleCriteria' } }
+    MatchingRuleRequest:
+      type: object
+      required: [name, criteria]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        criteria: { type: array, items: { $ref: '#/components/schemas/MatchingRuleCriteria' } }
+    UploadRequest:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, description: Bank or provider name the statement came from. }
+        file: { type: string, format: binary }
+        url: { type: string, format: uri, description: Alternative to file; must match the upload domain whitelist. }
+    UploadResponse:
+      type: object
+      properties:
+        upload_id: { type: string }
+        record_count: { type: integer }
+        source: { type: string }
+    StartReconciliationRequest:
+      type: object
+      required: [upload_id, strategy, matching_rule_ids]
+      properties:
+        upload_id: { type: string }
+        strategy: { type: string }
+        grouping_criteria: { type: string }
+        dry_run: { type: boolean }
+        matching_rule_ids: { type: array, items: { type: string } }
+    InstantReconciliationRequest:
+      type: object
+      required: [external_transactions, strategy, matching_rule_ids]
+      properties:
+        external_transactions: { type: array, items: { type: object, additionalProperties: true } }
+        strategy: { type: string }
+        grouping_criteria: { type: string }
+        dry_run: { type: boolean }
+        matching_rule_ids: { type: array, items: { type: string } }
+
