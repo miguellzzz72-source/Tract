@@ -75,6 +75,9 @@ func paymentInitiate(registry *providers.Registry) workflow.Activity {
 		if args.method.Type == "" {
 			return nil, paymentActivityError(provider, "payment.initiate input", invalidPaymentInput("method", "is required"))
 		}
+		if err := providers.CheckSupport(provider, providers.OperationInitiate, args.method.Type, args.amount.Currency); err != nil {
+			return nil, paymentActivityError(provider, "payment.initiate input", err)
+		}
 		result, err := provider.InitiatePayment(ctx, providers.InitiatePaymentRequest{
 			Amount: args.amount, IdempotencyKey: in.IdempotencyKey, Method: args.method,
 			Description: args.description, ExpiresIn: args.expiresIn,
@@ -119,6 +122,9 @@ func paymentAuthorize(registry *providers.Registry) workflow.Activity {
 		if args.method.Type == "" {
 			return nil, paymentActivityError(provider, "payment.authorize input", invalidPaymentInput("method", "is required"))
 		}
+		if err := providers.CheckSupport(provider, providers.OperationAuthorize, args.method.Type, args.amount.Currency); err != nil {
+			return nil, paymentActivityError(provider, "payment.authorize input", err)
+		}
 		result, err := provider.Authorize(ctx, providers.AuthorizeRequest{
 			Amount: args.amount, IdempotencyKey: in.IdempotencyKey, Method: args.method,
 			Description: args.description, ExpiresIn: args.expiresIn,
@@ -143,6 +149,9 @@ func paymentCapture(registry *providers.Registry) workflow.Activity {
 		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
+			return nil, paymentActivityError(provider, "payment.capture input", err)
+		}
+		if err := providers.CheckSupport(provider, providers.OperationCapture, "", args.amount.Currency); err != nil {
 			return nil, paymentActivityError(provider, "payment.capture input", err)
 		}
 		resolver, err := newPaymentInputResolver(in)
@@ -174,6 +183,9 @@ func paymentRefund(registry *providers.Registry) workflow.Activity {
 		}
 		args, err := resolvePaymentInput(in)
 		if err != nil {
+			return nil, paymentActivityError(provider, "payment.refund input", err)
+		}
+		if err := providers.CheckSupport(provider, providers.OperationRefund, "", args.amount.Currency); err != nil {
 			return nil, paymentActivityError(provider, "payment.refund input", err)
 		}
 		resolver, err := newPaymentInputResolver(in)
@@ -223,6 +235,9 @@ func paymentPayout(registry *providers.Registry) workflow.Activity {
 		if err := requireIdempotencyKey(in.IdempotencyKey); err != nil {
 			return nil, paymentActivityError(provider, "payment.payout input", err)
 		}
+		if err := providers.CheckSupport(provider, providers.OperationPayout, "", args.amount.Currency); err != nil {
+			return nil, paymentActivityError(provider, "payment.payout input", err)
+		}
 		args.destination, err = resolvePaymentDestination(in)
 		if err != nil {
 			return nil, paymentActivityError(provider, "payment.payout input", err)
@@ -253,6 +268,9 @@ func paymentTransfer(registry *providers.Registry) workflow.Activity {
 			return nil, paymentActivityError(provider, "payment.transfer input", err)
 		}
 		if err := requireIdempotencyKey(in.IdempotencyKey); err != nil {
+			return nil, paymentActivityError(provider, "payment.transfer input", err)
+		}
+		if err := providers.CheckSupport(provider, providers.OperationTransfer, "", args.amount.Currency); err != nil {
 			return nil, paymentActivityError(provider, "payment.transfer input", err)
 		}
 		args.destination, err = resolvePaymentDestination(in)
