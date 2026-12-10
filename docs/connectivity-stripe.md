@@ -88,8 +88,10 @@ wrong signature → `401`, malformed envelope → `400`, unknown provider → `4
 | anything else, or an unmappable status | recorded with `Recognized: false` |
 
 Deliveries are deduplicated by `(provider, event_id)` in
-`tract.payment_webhook_events`; the event row is the handoff to a future
-projection consumer — the receiver does not change ledger or workflow state.
+`tract.payment_webhook_events`. A scheduled projection worker (every minute)
+applies the latest state per resource to `tract.payment_states` and marks the
+event processed; a delivery that keeps failing is quarantined after ten
+attempts. The receiver and the projection never change ledger or workflow state.
 
 ## Reconciliation connector
 

@@ -23,6 +23,7 @@ import (
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
+	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/reconnotify"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -419,14 +420,16 @@ func workerRedisConnOpt(conf *config.Configuration) (redis_db.ConnOpt, error) {
 // any other, so it inherits Asynq's retry and visibility instead of being a
 // goroutine nobody can inspect.
 func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, error) {
-	spec := strings.TrimSpace(conf.Queue.ReconPullSchedule)
-	if spec == "" {
-		logrus.Info("reconciliation pull schedule is empty; scheduled pulls disabled")
+	pullSpec := strings.TrimSpace(conf.Queue.ReconPullSchedule)
+	pruneSpec := strings.TrimSpace(conf.Queue.ReconPruneSchedule)
+	projectionSpec := strings.TrimSpace(conf.Queue.PaymentsProjectionSchedule)
+
+	// Each schedule gates only itself. Registering the projection under the pull's
+	// early return would let an operator disable pulls and silently disable the
+	// webhook projection too.
+	if pullSpec == "" && pruneSpec == "" && projectionSpec == "" {
+		logrus.Info("all background schedules are empty; scheduler disabled")
 		return nil, nil
-	}
-	queue := strings.TrimSpace(conf.Queue.ReconPullQueue)
-	if queue == "" {
-		return nil, fmt.Errorf("reconciliation pull queue is not configured")
 	}
 
 	connOpt, err := workerRedisConnOpt(conf)
@@ -437,20 +440,36 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 	scheduler := asynq.NewScheduler(connOpt, &asynq.SchedulerOpts{
 		LogLevel: asynq.InfoLevel,
 	})
-	if _, err := scheduler.Register(spec, asynq.NewTask(queue, nil)); err != nil {
-		// A malformed cron is a configuration error and must fail at start-up.
-		// Discovering it at 06:00 tomorrow, as silence, is the alternative.
-		return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
-			"(expected five fields: minute hour day month weekday): %w", spec, err)
+	if pullSpec != "" {
+		queue := strings.TrimSpace(conf.Queue.ReconPullQueue)
+		if queue == "" {
+			return nil, fmt.Errorf("reconciliation pull queue is not configured")
+		}
+		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil)); err != nil {
+			// A malformed cron is a configuration error and must fail at start-up.
+			// Discovering it at 06:00 tomorrow, as silence, is the alternative.
+			return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
+				"(expected five fields: minute hour day month weekday): %w", pullSpec, err)
+		}
 	}
 
-	// The housekeeping job shares the scheduler: same durability, same visibility,
-	// and one place to look when a schedule did not fire.
-	if pruneSpec := strings.TrimSpace(conf.Queue.ReconPruneSchedule); pruneSpec != "" {
+	// The housekeeping and projection jobs share the scheduler: same durability,
+	// same visibility, and one place to look when a schedule did not fire.
+	if pruneSpec != "" {
 		if _, err := scheduler.Register(pruneSpec,
 			asynq.NewTask(conf.Queue.ReconPruneQueue, nil)); err != nil {
 			return nil, fmt.Errorf("invalid reconciliation prune schedule %q "+
 				"(expected five fields: minute hour day month weekday): %w", pruneSpec, err)
+		}
+	}
+	if projectionSpec != "" {
+		queue := strings.TrimSpace(conf.Queue.PaymentsProjectionQueue)
+		if queue == "" {
+			return nil, fmt.Errorf("payment projection queue is not configured")
+		}
+		if _, err := scheduler.Register(projectionSpec, asynq.NewTask(queue, nil)); err != nil {
+			return nil, fmt.Errorf("invalid payment projection schedule %q "+
+				"(expected five fields: minute hour day month weekday): %w", projectionSpec, err)
 		}
 	}
 	return scheduler, nil
@@ -569,6 +588,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.ReconPullQueue, b.pullReconciliation)
 	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
 	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
+	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
 }
 
 // pruneReconciliationWebhooks forgets old webhook deliveries.
@@ -594,6 +614,46 @@ func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asyn
 			Info("reconciliation: pruned old webhook deliveries")
 	} else {
 		logrus.Debug("reconciliation: no webhook deliveries to prune")
+	}
+	return nil
+}
+
+// projectPaymentEvents applies pending payment webhook deliveries to the
+// per-resource state read model.
+//
+// A failed delivery is counted and left pending (quarantined after the store's
+// attempt limit); the run itself succeeds so the next tick retries it. Only a
+// failure to read the queue returns an error, because that is the queue's
+// problem, not one event's.
+func (b *tractInstance) projectPaymentEvents(ctx context.Context, _ *asynq.Task) error {
+	ds, err := database.GetDBConnection(b.cnf)
+	if err != nil || ds == nil {
+		return fmt.Errorf("payment projection: no database: %w", err)
+	}
+	store := paymentevents.NewPostgresStore(ds.Conn)
+	report, err := paymentevents.Project(ctx, store,
+		paymentevents.DefaultBatch, paymentevents.DefaultMaxAttempts, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("payment projection: %w", err)
+	}
+
+	for result, count := range map[string]int{
+		"processed": report.Projected,
+		"skipped":   report.Skipped,
+		"failed":    report.Failed,
+	} {
+		if count > 0 {
+			metrics.PaymentsProjectionTotal.Add(ctx, int64(count),
+				otelmetric.WithAttributes(attribute.String("result", result)))
+		}
+	}
+	if report.Failed > 0 {
+		logrus.WithField("failed", report.Failed).WithField("errors", report.Errors).
+			Warn("payment projection: some events failed and stay pending")
+	} else if report.Pending > 0 {
+		logrus.WithFields(logrus.Fields{
+			"pending": report.Pending, "processed": report.Projected, "skipped": report.Skipped,
+		}).Debug("payment projection: run finished")
 	}
 	return nil
 }

@@ -64,6 +64,8 @@ var (
 		ReconPullSchedule:               "0 6 * * *",
 		ReconPruneQueue:                 "new:recon-prune",
 		ReconPruneSchedule:              "0 4 * * *",
+		PaymentsProjectionQueue:         "new:payments-projection",
+		PaymentsProjectionSchedule:      "* * * * *",
 		NumberOfQueues:                  20,
 		EnableHotLane:                   false,
 		HotQueueName:                    "hot_transactions",
@@ -272,7 +274,12 @@ type QueueConfig struct {
 	ReconPruneQueue string `json:"recon_prune_queue"            envconfig:"TRACT_QUEUE_RECON_PRUNE"`
 	// ReconPruneSchedule is its cron. Daily at 04:00: after the day is closed and
 	// before the pull, so the pull never competes with a delete.
-	ReconPruneSchedule              string        `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
+	ReconPruneSchedule string `json:"recon_prune_schedule"         envconfig:"TRACT_RECON_PRUNE_SCHEDULE"`
+	// PaymentsProjectionQueue carries the payment webhook projection job.
+	PaymentsProjectionQueue string `json:"payments_projection_queue" envconfig:"TRACT_QUEUE_PAYMENTS_PROJECTION"`
+	// PaymentsProjectionSchedule is its cron. Every minute: the projection is a
+	// small read-model update, not a provider pull.
+	PaymentsProjectionSchedule      string        `json:"payments_projection_schedule" envconfig:"TRACT_QUEUE_PAYMENTS_PROJECTION_SCHEDULE"`
 	NumberOfQueues                  int           `json:"number_of_queues"                   envconfig:"TRACT_QUEUE_NUMBER_OF_QUEUES"`
 	EnableHotLane                   bool          `json:"enable_hot_lane"                    envconfig:"TRACT_QUEUE_ENABLE_HOT_LANE"`
 	HotQueueName                    string        `json:"hot_queue_name"                     envconfig:"TRACT_QUEUE_HOT_QUEUE_NAME"`
@@ -587,6 +594,12 @@ func (cnf *Configuration) setQueueDefaults() {
 	}
 	if cnf.Queue.ReconPruneSchedule == "" {
 		cnf.Queue.ReconPruneSchedule = defaultQueue.ReconPruneSchedule
+	}
+	if cnf.Queue.PaymentsProjectionQueue == "" {
+		cnf.Queue.PaymentsProjectionQueue = defaultQueue.PaymentsProjectionQueue
+	}
+	if cnf.Queue.PaymentsProjectionSchedule == "" {
+		cnf.Queue.PaymentsProjectionSchedule = defaultQueue.PaymentsProjectionSchedule
 	}
 	if cnf.Queue.InflightExpiryQueue == "" {
 		cnf.Queue.InflightExpiryQueue = defaultQueue.InflightExpiryQueue
