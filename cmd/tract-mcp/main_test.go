@@ -336,3 +336,81 @@ func TestPage(t *testing.T) {
 		t.Error("a negative offset must be rejected")
 	}
 }
+
+func TestServerExposesOnlyReadOnlyTools(t *testing.T) {
+	client, err := newAPIClient("http://127.0.0.1:1", "k")
+	if err != nil {
+		t.Fatalf("newAPIClient: %v", err)
+	}
+	server := newServer(client)
+
+	ctx := context.Background()
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	go func() { _ = server.Run(ctx, serverTransport) }()
+
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).
+		Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer func() { _ = session.Close() }()
+
+	result, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	if len(result.Tools) < 10 {
+		t.Fatalf("tools = %d, want the full read-only surface", len(result.Tools))
+	}
+
+	seen := make(map[string]bool, len(result.Tools))
+	for _, tool := range result.Tools {
+		if seen[tool.Name] {
+			t.Errorf("duplicate tool name %q", tool.Name)
+		}
+		seen[tool.Name] = true
+
+		if tool.Description == "" {
+			t.Errorf("%s has no description; a model picks tools by description", tool.Name)
+		}
+		if tool.Title == "" {
+			t.Errorf("%s has no title", tool.Name)
+		}
+		if tool.Annotations == nil {
+			t.Errorf("%s has no annotations", tool.Name)
+			continue
+		}
+		// The whole point of this server: nothing here can move money. A tool that
+		// forgets the hint makes a client prompt for confirmation it does not need,
+		// or worse, trust a write it should not.
+		if !tool.Annotations.ReadOnlyHint {
+			t.Errorf("%s is not marked read-only", tool.Name)
+		}
+		if tool.Annotations.OpenWorldHint == nil || *tool.Annotations.OpenWorldHint {
+			t.Errorf("%s should declare a closed world: it reads one ledger", tool.Name)
+		}
+	}
+}
+
+func TestSegmentRejectsPathInjection(t *testing.T) {
+	for _, bad := range []string{"", "   ", "../etc", "a/b", "a\\b", "a?b", "a#b", "a%2fb"} {
+		if _, err := segment("id", bad); err == nil {
+			t.Errorf("segment(%q) should be refused", bad)
+		}
+	}
+	if got, err := segment("id", "bal_123"); err != nil || got != "bal_123" {
+		t.Errorf("segment(bal_123) = (%q, %v)", got, err)
+	}
+}
+
+func TestClampLimit(t *testing.T) {
+	if got := clampLimit(0, 20); got != 20 {
+		t.Errorf("clampLimit(0,20) = %d, want the fallback", got)
+	}
+	if got := clampLimit(100000, 20); got != 100 {
+		t.Errorf("clampLimit(100000,20) = %d, want 100", got)
+	}
+	if got := clampLimit(30, 20); got != 30 {
+		t.Errorf("clampLimit(30,20) = %d, want 30", got)
+	}
+}

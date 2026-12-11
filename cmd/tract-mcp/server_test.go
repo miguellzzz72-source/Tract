@@ -267,8 +267,10 @@ func TestStdioProtocolFraming(t *testing.T) {
 	expectID(list, "3")
 	listResult, _ := list["result"].(map[string]any)
 	tools, _ := listResult["tools"].([]any)
-	if len(tools) != 10 {
-		t.Errorf("tools/list returned %d tools, want 10", len(tools))
+	// 12 as of the ledgers/identities addition; the assertion is here to catch a
+	// tool disappearing by accident, not to pin the exact number forever.
+	if len(tools) != 12 {
+		t.Errorf("tools/list returned %d tools, want 12", len(tools))
 	}
 
 	send(`{"jsonrpc":"2.0","id":4,"method":"no/such/method"}`)
