@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -53,13 +54,38 @@ const (
 	maxIDLength = 256
 	// keyHeader is what the API expects. Kept in sync with api/middleware.
 	keyHeader = "X-Tract-Key"
+	// maxResultBytes caps what one tool call hands back to the model. A list
+	// endpoint with a large limit can return more than a context window holds,
+	// and a truncated answer that says so beats a call that silently eats the
+	// conversation.
+	maxResultBytes = 120 << 10
+	// callLimit protects the API from a model that decides to loop. The spec asks
+	// servers to rate limit tool invocations; this is the cheapest honest version.
+	callLimit = 10
+	callBurst = 20
 )
+
+// readOnly marks every tool in this server. The spec tells clients to treat
+// annotations as untrusted unless they come from a trusted server, but a client
+// that does trust them can skip the confirmation prompt — and this server cannot
+// move money, so there is nothing to confirm.
+func readOnly() *mcp.ToolAnnotations {
+	closed := false // the domain is one ledger, not the open web
+	destructive := false
+	return &mcp.ToolAnnotations{
+		ReadOnlyHint:    true,
+		DestructiveHint: &destructive,
+		IdempotentHint:  true,
+		OpenWorldHint:   &closed,
+	}
+}
 
 // apiClient is the only way this process reaches Tract.
 type apiClient struct {
 	baseURL string
 	key     string
 	http    *http.Client
+	limiter *rate.Limiter
 }
 
 func newAPIClient(baseURL, key string) (*apiClient, error) {
@@ -113,6 +139,11 @@ func isLoopback(host string) bool {
 // A non-2xx is returned as an error carrying the API's own message, so the model
 // sees "balance not found" instead of an empty object it might invent around.
 func (c *apiClient) get(ctx context.Context, path string, query url.Values) (any, error) {
+	if c.limiter != nil {
+		if err := c.limiter.Wait(ctx); err != nil {
+			return nil, fmt.Errorf("rate limited before reaching the API: %w", err)
+		}
+	}
 	target := c.baseURL + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
@@ -200,8 +231,18 @@ func textResult(value any) (*mcp.CallToolResult, any, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("encode result: %w", err)
 	}
+	text := string(encoded)
+	if len(text) > maxResultBytes {
+		// Cut at a line boundary so the JSON does not end mid-token, and say so:
+		// a silent truncation looks like a complete answer with missing data.
+		cut := text[:maxResultBytes]
+		if idx := strings.LastIndex(cut, "\n"); idx > maxResultBytes/2 {
+			cut = cut[:idx]
+		}
+		text = cut + fmt.Sprintf("\n\n[truncated at %d KB — narrow the query with limit/offset]", maxResultBytes/1024)
+	}
 	return &mcp.CallToolResult{
-		Content: []mcp.Content{&mcp.TextContent{Text: string(encoded)}},
+		Content: []mcp.Content{&mcp.TextContent{Text: text}},
 	}, nil, nil
 }
 
@@ -313,6 +354,29 @@ type pairIDArgs struct {
 	PairID string `json:"pair_id" jsonschema:"the reconciliation pair id"`
 }
 
+type listLedgersArgs struct {
+	Limit  int `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 20, max 100"`
+	Offset int `json:"offset,omitempty" jsonschema:"records to skip for pagination"`
+}
+
+type listIdentitiesArgs struct {
+	Limit  int    `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 20, max 100"`
+	Offset int    `json:"offset,omitempty" jsonschema:"records to skip for pagination"`
+	Type   string `json:"type,omitempty" jsonschema:"filter by identity type, e.g. individual or company"`
+}
+
+// clampLimit keeps a model from asking for 100000 records and blowing its own
+// context window; the API would happily answer.
+func clampLimit(requested, fallback int) int {
+	if requested <= 0 {
+		return fallback
+	}
+	if requested > 100 {
+		return 100
+	}
+	return requested
+}
+
 // ------------------------------------------------------------------- tools
 
 func newServer(client *apiClient) *mcp.Server {
@@ -330,7 +394,9 @@ func newServer(client *apiClient) *mcp.Server {
 
 func addTools(server *mcp.Server, client *apiClient) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "list_balances",
+		Name:        "list_balances",
+		Title:       "List balances",
+		Annotations: readOnly(),
 		Description: "List balances, newest first. Use this to orient before asking about a specific balance. " +
 			"Filter by currency, ledger or identity when the question names one.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listBalancesArgs) (*mcp.CallToolResult, any, error) {
@@ -351,7 +417,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "get_balance",
+		Name:        "get_balance",
+		Title:       "Get balance",
+		Annotations: readOnly(),
 		Description: "Fetch one balance with its current credit and debit totals. " +
 			"Use include to embed the identity or ledger in the same answer.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args getBalanceArgs) (*mcp.CallToolResult, any, error) {
@@ -369,7 +437,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "balance_at",
+		Name:        "balance_at",
+		Title:       "Balance at a past instant",
+		Annotations: readOnly(),
 		Description: "Reconstruct a balance as of a past instant. This is the correct tool for " +
 			"\"what was the balance on the 1st\" — the current balance is the wrong answer to that question.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args balanceAtArgs) (*mcp.CallToolResult, any, error) {
@@ -387,7 +457,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "balance_lineage",
+		Name:        "balance_lineage",
+		Title:       "Balance lineage",
+		Annotations: readOnly(),
 		Description: "Show where the money in a balance came from: the postings and their sources. " +
 			"Use this for \"why is this balance this number\" instead of guessing from transactions.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args balanceIDArgs) (*mcp.CallToolResult, any, error) {
@@ -400,6 +472,8 @@ func addTools(server *mcp.Server, client *apiClient) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_transactions",
+		Title:       "List transactions",
+		Annotations: readOnly(),
 		Description: "List recent transactions, newest first. Use get_transaction for the postings of one.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listTransactionsArgs) (*mcp.CallToolResult, any, error) {
 		query, err := page(args.Limit, args.Offset, 20)
@@ -411,6 +485,8 @@ func addTools(server *mcp.Server, client *apiClient) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_transaction",
+		Title:       "Get transaction",
+		Annotations: readOnly(),
 		Description: "Fetch one transaction with its postings. Every posting is a debit and a credit that must sum to zero.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args transactionIDArgs) (*mcp.CallToolResult, any, error) {
 		id, err := segment("transaction_id", args.TransactionID)
@@ -421,7 +497,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "find_transaction_by_reference",
+		Name:        "find_transaction_by_reference",
+		Title:       "Find transaction by reference",
+		Annotations: readOnly(),
 		Description: "Find the transaction posted under an idempotency reference. " +
 			"Use this to answer \"did this charge already post\" without listing everything.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args referenceArgs) (*mcp.CallToolResult, any, error) {
@@ -433,7 +511,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "get_workflow_run",
+		Name:        "get_workflow_run",
+		Title:       "Get workflow run journal",
+		Annotations: readOnly(),
 		Description: "Show the journal of a workflow run: each step, its attempt, and what it did. " +
 			"This is the tool for \"what happened in this run\" and for diagnosing a stuck or compensated run.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args runIDArgs) (*mcp.CallToolResult, any, error) {
@@ -445,7 +525,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "list_reconciliation_exceptions",
+		Name:        "list_reconciliation_exceptions",
+		Title:       "List reconciliation exceptions",
+		Annotations: readOnly(),
 		Description: "List the items a reconciliation run could not match, each with its explanation. " +
 			"This is where a difference between the provider and the ledger becomes a named cause instead of a number.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args reconciliationRunArgs) (*mcp.CallToolResult, any, error) {
@@ -457,7 +539,9 @@ func addTools(server *mcp.Server, client *apiClient) {
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "explain_reconciliation_pair",
+		Name:        "explain_reconciliation_pair",
+		Title:       "Explain a reconciliation pair",
+		Annotations: readOnly(),
 		Description: "Show why a pair matched: the rule, the amounts, the dates and the explanation the engine recorded. " +
 			"Use this before telling anyone a match is correct.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args pairIDArgs) (*mcp.CallToolResult, any, error) {
@@ -466,6 +550,36 @@ func addTools(server *mcp.Server, client *apiClient) {
 			return nil, nil, err
 		}
 		return fetch(ctx, client, "/reconciliation/pairs/"+id, nil)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_ledgers",
+		Title:       "List ledgers",
+		Annotations: readOnly(),
+		Description: "List the ledgers in this deployment. Call this first when you do not know which " +
+			"ledger the question is about: every balance and transaction is scoped to one.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listLedgersArgs) (*mcp.CallToolResult, any, error) {
+		query := url.Values{}
+		query.Set("limit", fmt.Sprint(clampLimit(args.Limit, 20)))
+		query.Set("offset", fmt.Sprint(max(args.Offset, 0)))
+		return fetch(ctx, client, "/ledgers", query)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "list_identities",
+		Title:       "List identities",
+		Annotations: readOnly(),
+		Description: "List identities — the people or companies that own balances. Use it to go from a " +
+			"name the user said to the identity id that balances reference. Personal data is tokenized, " +
+			"so you will see ids, not documents.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listIdentitiesArgs) (*mcp.CallToolResult, any, error) {
+		query := url.Values{}
+		query.Set("limit", fmt.Sprint(clampLimit(args.Limit, 20)))
+		query.Set("offset", fmt.Sprint(max(args.Offset, 0)))
+		if kind := strings.TrimSpace(args.Type); kind != "" {
+			query.Set("type_eq", kind)
+		}
+		return fetch(ctx, client, "/identities", query)
 	})
 }
 

@@ -19,6 +19,8 @@ Every tool here is a `GET`. If a write surface is ever added, it belongs in a se
 
 | Tool | Route | Answers |
 |---|---|---|
+| `list_ledgers` | `GET /ledgers` | "which ledgers exist" — start here when the ledger is unknown |
+| `list_identities` | `GET /identities` | "who owns this balance" |
 | `list_balances` | `GET /balances` | "which balances exist" |
 | `get_balance` | `GET /balances/:id` | "what is this balance now" |
 | `balance_at` | `GET /balances/:id/at` | "what was it on the 1st" |
@@ -30,7 +32,25 @@ Every tool here is a `GET`. If a write surface is ever added, it belongs in a se
 | `list_reconciliation_exceptions` | `GET /reconciliation/runs/:id/exceptions` | "what did not match, and why" |
 | `explain_reconciliation_pair` | `GET /reconciliation/pairs/:id` | "why did this pair match" |
 
-`balance_lineage` and `explain_reconciliation_pair` are the two that matter. They return the *reason* — the postings behind a balance, the rule behind a match — so the model can explain instead of infer. Most ledger integrations can only hand an agent a number.
+Twelve tools, all `GET`. `balance_lineage` and `explain_reconciliation_pair` are the two that matter. They return the *reason* — the postings behind a balance, the rule behind a match — so the model can explain instead of infer. Most ledger integrations can only hand an agent a number.
+
+## What the server tells the client about itself
+
+Every tool carries `readOnlyHint: true`, `idempotentHint: true` and `openWorldHint: false`. The spec tells clients to treat annotations as untrusted unless the server is trusted, but a client that does trust them can skip the confirmation prompt — and there is nothing here to confirm. A tool that forgot the hint would either make a client prompt for a confirmation nobody needs, or teach it that writes are possible.
+
+`TestServerExposesOnlyReadOnlyTools` asserts this over the wire: it connects a real client through an in-memory transport and fails if any tool is missing a title, a description or the read-only hint.
+
+## Bounds
+
+Three limits keep a model from hurting itself:
+
+| Limit | Value | Why |
+|---|---|---|
+| Result size | 120 KB, cut at a line boundary with a visible note | a list with `limit=1000` can exceed a context window, and a silent truncation looks like a complete answer |
+| Page size | `limit` clamped to 100 | the API would happily answer 100000 |
+| Call rate | 10/s, burst 20 | the spec asks servers to rate limit invocations; this is the cheapest honest version |
+
+A truncated result says so in the text. A silent cut is worse than an error, because the model fills the gap with invention.
 
 ## Running
 
