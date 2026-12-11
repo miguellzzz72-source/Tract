@@ -267,6 +267,18 @@ type PaymentsConfig struct {
 	PagarMeCustomerID    string `json:"pagarme_customer_id"     envconfig:"TRACT_PAYMENTS_PAGARME_CUSTOMER_ID"`
 	PagarMeWebhookSecret string `json:"pagarme_webhook_secret"  envconfig:"TRACT_PAYMENTS_PAGARME_WEBHOOK_SECRET"`
 	PagarMeBaseURL       string `json:"pagarme_base_url"        envconfig:"TRACT_PAYMENTS_PAGARME_BASE_URL"`
+
+	// The generated Pagar.me SDK schema marks `customer` required while the prose
+	// docs show customer_id alone. Setting these sends a customer object inline
+	// in addition to customer_id, satisfying either reading.
+	PagarMeCustomerName     string `json:"pagarme_customer_name"      envconfig:"TRACT_PAYMENTS_PAGARME_CUSTOMER_NAME"`
+	PagarMeCustomerDocument string `json:"pagarme_customer_document"  envconfig:"TRACT_PAYMENTS_PAGARME_CUSTOMER_DOCUMENT"`
+	PagarMeCustomerEmail    string `json:"pagarme_customer_email"     envconfig:"TRACT_PAYMENTS_PAGARME_CUSTOMER_EMAIL"`
+
+	// Webhook authentication is account-dependent: "hmac-sha256" (default) or
+	// "token". Header defaults to X-Hub-Signature.
+	PagarMeWebhookHeader string `json:"pagarme_webhook_header"  envconfig:"TRACT_PAYMENTS_PAGARME_WEBHOOK_HEADER"`
+	PagarMeWebhookMode   string `json:"pagarme_webhook_mode"    envconfig:"TRACT_PAYMENTS_PAGARME_WEBHOOK_MODE"`
 }
 
 type QueueConfig struct {

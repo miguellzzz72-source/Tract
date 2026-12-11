@@ -187,7 +187,7 @@ func TestWebhookVerifiesSignature(t *testing.T) {
 	good := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 
 	headers := http.Header{}
-	headers.Set(signatureHeader, good)
+	headers.Set(defaultWebhookHeader, good)
 	event, err := client.ParseWebhook(providers.WebhookRequest{Body: body, Headers: headers})
 	if err != nil {
 		t.Fatalf("ParseWebhook: %v", err)
@@ -199,7 +199,7 @@ func TestWebhookVerifiesSignature(t *testing.T) {
 	for _, bad := range []string{"", "sha256=deadbeef", "md5=" + hex.EncodeToString(mac.Sum(nil))} {
 		h := http.Header{}
 		if bad != "" {
-			h.Set(signatureHeader, bad)
+			h.Set(defaultWebhookHeader, bad)
 		}
 		if _, err := client.ParseWebhook(providers.WebhookRequest{Body: body, Headers: h}); err == nil {
 			t.Errorf("signature %q must be rejected", bad)
@@ -214,7 +214,7 @@ func TestWebhookUnknownStatusIsNotRefused(t *testing.T) {
 	mac := hmac.New(sha256.New, []byte("whsec_test"))
 	mac.Write(body)
 	headers := http.Header{}
-	headers.Set(signatureHeader, "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	headers.Set(defaultWebhookHeader, "sha256="+hex.EncodeToString(mac.Sum(nil)))
 
 	event, err := client.ParseWebhook(providers.WebhookRequest{Body: body, Headers: headers})
 	if err != nil {

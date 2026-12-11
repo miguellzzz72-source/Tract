@@ -12,10 +12,11 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/providers"
 )
 
-// Pagar.me signs the raw body with HMAC-SHA256 using the webhook secret and sends
-// it as X-Hub-Signature in the "sha256=<hex>" form used by GitHub and Stripe.
-// The comparison is constant-time over the decoded digest.
-const signatureHeader = "X-Hub-Signature"
+// Pagar.me can authenticate a webhook in two ways depending on how the account
+// is configured: an HMAC-SHA256 signature of the raw body in "sha256=<hex>" form
+// (the default assumed here), or a shared token sent as-is. Which one is in use
+// is deployment configuration, not a guess made in code, and both compare in
+// constant time.
 
 type webhookEnvelope struct {
 	Type string          `json:"type"`
@@ -36,26 +37,33 @@ func (c *Client) ParseWebhook(request providers.WebhookRequest) (providers.Event
 		return providers.Event{}, fmt.Errorf("%w: configured webhook secret is required", providers.ErrWebhookNotConfigured)
 	}
 
-	presented := strings.TrimSpace(request.Headers.Get(signatureHeader))
+	presented := strings.TrimSpace(request.Headers.Get(c.webhookHeader))
 	if presented == "" {
-		return providers.Event{}, fmt.Errorf("%w: %s header is missing", providers.ErrWebhookUnauthorized, signatureHeader)
-	}
-	digest := presented
-	if before, after, found := strings.Cut(presented, "="); found {
-		if !strings.EqualFold(strings.TrimSpace(before), "sha256") {
-			return providers.Event{}, fmt.Errorf("%w: unsupported signature algorithm %q", providers.ErrWebhookUnauthorized, before)
-		}
-		digest = strings.TrimSpace(after)
-	}
-	decoded, err := hex.DecodeString(digest)
-	if err != nil {
-		return providers.Event{}, fmt.Errorf("%w: signature is not valid hex", providers.ErrWebhookUnauthorized)
+		return providers.Event{}, fmt.Errorf("%w: %s header is missing", providers.ErrWebhookUnauthorized, c.webhookHeader)
 	}
 
-	mac := hmac.New(sha256.New, []byte(c.webhookSecret))
-	_, _ = mac.Write(request.Body)
-	if !hmac.Equal(decoded, mac.Sum(nil)) {
-		return providers.Event{}, fmt.Errorf("%w: signature does not match", providers.ErrWebhookUnauthorized)
+	if c.webhookMode == webhookModeToken {
+		if !hmac.Equal([]byte(presented), []byte(c.webhookSecret)) {
+			return providers.Event{}, fmt.Errorf("%w: webhook token does not match", providers.ErrWebhookUnauthorized)
+		}
+	} else {
+		digest := presented
+		if before, after, found := strings.Cut(presented, "="); found {
+			if !strings.EqualFold(strings.TrimSpace(before), "sha256") {
+				return providers.Event{}, fmt.Errorf("%w: unsupported signature algorithm %q", providers.ErrWebhookUnauthorized, before)
+			}
+			digest = strings.TrimSpace(after)
+		}
+		decoded, err := hex.DecodeString(digest)
+		if err != nil {
+			return providers.Event{}, fmt.Errorf("%w: signature is not valid hex", providers.ErrWebhookUnauthorized)
+		}
+
+		mac := hmac.New(sha256.New, []byte(c.webhookSecret))
+		_, _ = mac.Write(request.Body)
+		if !hmac.Equal(decoded, mac.Sum(nil)) {
+			return providers.Event{}, fmt.Errorf("%w: signature does not match", providers.ErrWebhookUnauthorized)
+		}
 	}
 
 	var envelope webhookEnvelope

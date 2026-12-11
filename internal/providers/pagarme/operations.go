@@ -93,8 +93,8 @@ func (c *Client) InitiatePayment(ctx context.Context, request providers.Initiate
 	}
 
 	order := map[string]any{
-		"code":       request.IdempotencyKey,
-		"closed":     true,
+		"code":        request.IdempotencyKey,
+		"closed":      true,
 		"customer_id": c.customerID,
 		"items": []map[string]any{{
 			"amount":      cents,
@@ -103,6 +103,13 @@ func (c *Client) InitiatePayment(ctx context.Context, request providers.Initiate
 			"code":        request.IdempotencyKey,
 		}},
 		"payments": []map[string]any{payment},
+	}
+	// The generated SDK schema marks `customer` as required and `customer_id` as
+	// optional, while the prose docs show customer_id alone. Sending both when
+	// the data exists satisfies either reading; without the data, customer_id
+	// alone is all we can honestly send.
+	if customer := c.inlineCustomer(); customer != nil {
+		order["customer"] = customer
 	}
 
 	raw, err := c.do(ctx, "POST", "/orders", request.IdempotencyKey, order)
@@ -265,4 +272,22 @@ func paymentMethod(method string) (string, map[string]any, error) {
 	default:
 		return "", nil, &providers.UnsupportedOperationError{Operation: fmt.Sprintf("initiate %s", strings.TrimSpace(method))}
 	}
+}
+
+// inlineCustomer builds the customer object Pagar.me may require. It returns nil
+// unless a name is configured, because an empty object would fail validation and
+// hide the real cause.
+func (c *Client) inlineCustomer() map[string]any {
+	if c == nil || strings.TrimSpace(c.customerName) == "" {
+		return nil
+	}
+	customer := map[string]any{"name": c.customerName}
+	if c.customerDoc != "" {
+		customer["document"] = c.customerDoc
+		customer["type"] = "individual"
+	}
+	if c.customerEmail != "" {
+		customer["email"] = c.customerEmail
+	}
+	return customer
 }
