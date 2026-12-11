@@ -252,6 +252,14 @@ type PaymentsConfig struct {
 	StripeAPIVersion    string `json:"stripe_api_version"     envconfig:"TRACT_PAYMENTS_STRIPE_API_VERSION"`
 	StripeSuccessURL    string `json:"stripe_success_url"     envconfig:"TRACT_PAYMENTS_STRIPE_SUCCESS_URL"`
 	StripeCancelURL     string `json:"stripe_cancel_url"      envconfig:"TRACT_PAYMENTS_STRIPE_CANCEL_URL"`
+
+	// Asaas is registered only when an API key is present, same as Stripe.
+	// CustomerID is required for the adapter to accept a charge: Asaas attaches
+	// every payment to a customer and the provider contract carries no payer.
+	AsaasAPIKey        string `json:"asaas_api_key"         envconfig:"TRACT_PAYMENTS_ASAAS_API_KEY"`
+	AsaasCustomerID    string `json:"asaas_customer_id"     envconfig:"TRACT_PAYMENTS_ASAAS_CUSTOMER_ID"`
+	AsaasWebhookSecret string `json:"asaas_webhook_secret"  envconfig:"TRACT_PAYMENTS_ASAAS_WEBHOOK_SECRET"`
+	AsaasBaseURL       string `json:"asaas_base_url"        envconfig:"TRACT_PAYMENTS_ASAAS_BASE_URL"`
 }
 
 type QueueConfig struct {
