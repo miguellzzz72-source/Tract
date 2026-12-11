@@ -15,3 +15,8 @@ CLAUDE.md
 __pycache__
 tests/loadtest/*.json
 tests/loadtest/*.ndjson
+
+# sessão local: logs de trabalho, marcador de app publicado, cache do agente
+.workbuddy-ai/
+.workbuddy/
+.wbapp_*.genie
