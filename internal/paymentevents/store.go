@@ -90,8 +90,17 @@ func (r Record) Validate() error {
 type Store interface {
 	// Record reports whether this delivery is new. A duplicate is a success.
 	Record(ctx context.Context, rec Record) (duplicate bool, err error)
-	// Prune deletes deliveries received before the cutoff.
+	// Prune deletes processed deliveries received before the cutoff.
 	Prune(ctx context.Context, before time.Time) (deleted int64, err error)
+	// PruneQuarantined gives up on unprocessed deliveries that reached
+	// maxAttempts before the cutoff, and reports how many were abandoned. They
+	// are deleted on purpose — but counted, so a silent loss is impossible.
+	PruneQuarantined(ctx context.Context, before time.Time, maxAttempts int) (abandoned int64, err error)
+	// TryLock takes the projection lock, so two workers cannot project the same
+	// batch concurrently. It returns false when another worker holds it.
+	TryLock(ctx context.Context) (bool, error)
+	// Unlock releases the projection lock.
+	Unlock(ctx context.Context) error
 	// Pending lists unprocessed deliveries oldest first, skipping quarantined
 	// events that reached maxAttempts.
 	Pending(ctx context.Context, limit, maxAttempts int) ([]Record, error)
@@ -111,6 +120,7 @@ type MemoryStore struct {
 	attempts  map[string]int
 	lastErr   map[string]string
 	states    map[string]StateRecord
+	locked    bool
 }
 
 // NewMemoryStore returns an empty store.
@@ -144,13 +154,14 @@ func (s *MemoryStore) Record(_ context.Context, rec Record) (bool, error) {
 	return false, nil
 }
 
-// Prune forgets deliveries received before the cutoff.
+// Prune forgets processed deliveries received before the cutoff. An unprocessed
+// delivery is kept: deleting it would discard state that was never projected.
 func (s *MemoryStore) Prune(_ context.Context, before time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var deleted int64
 	for key, rec := range s.byKey {
-		if rec.ReceivedAt.Before(before) {
+		if rec.ReceivedAt.Before(before) && s.processed[key] {
 			delete(s.byKey, key)
 			delete(s.processed, key)
 			delete(s.attempts, key)
@@ -228,6 +239,79 @@ func (s *MemoryStore) ApplyState(_ context.Context, rec StateRecord) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.states[rec.Provider+"\x00"+string(rec.ResourceID)] = rec
+	key := rec.Provider + "\x00" + string(rec.ResourceID)
+	if existing, ok := s.states[key]; ok && wouldRegress(existing.State, rec.State) {
+		return nil
+	}
+	s.states[key] = rec
 	return nil
+}
+
+// PruneQuarantined forgets deliveries that will never be projected: still
+// unprocessed, past the cutoff, and already at the attempt ceiling.
+func (s *MemoryStore) PruneQuarantined(_ context.Context, before time.Time, maxAttempts int) (int64, error) {
+	if maxAttempts <= 0 {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var abandoned int64
+	for key, rec := range s.byKey {
+		if rec.ReceivedAt.Before(before) && !s.processed[key] && s.attempts[key] >= maxAttempts {
+			delete(s.byKey, key)
+			delete(s.processed, key)
+			delete(s.attempts, key)
+			delete(s.lastErr, key)
+			abandoned++
+		}
+	}
+	return abandoned, nil
+}
+
+// TryLock takes the projection lock, reporting false when it is already held.
+func (s *MemoryStore) TryLock(_ context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.locked {
+		return false, nil
+	}
+	s.locked = true
+	return true, nil
+}
+
+// Unlock releases the projection lock.
+func (s *MemoryStore) Unlock(_ context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.locked = false
+	return nil
+}
+
+// wouldRegress reports whether applying incoming over existing would move a
+// resolved resource backwards.
+//
+// Two cases matter in practice, and both are real: a provider re-sends an older
+// transition after the newer one was projected (settled then a late processing),
+// and a charge that was refunded, cancelled or expired later receives a stale
+// success. Without a provider timestamp there is no total order, so the guard is
+// about not undoing a resolved outcome rather than about ordering events.
+func wouldRegress(existing, incoming providers.PaymentState) bool {
+	switch existing {
+	case providers.PaymentStateSettled, providers.PaymentStateRefunded,
+		providers.PaymentStateCancelled, providers.PaymentStateExpired,
+		providers.PaymentStateDisputed:
+		// A resolved resource never goes back to waiting for payment.
+		switch incoming {
+		case providers.PaymentStatePending, providers.PaymentStateAuthorized,
+			providers.PaymentStateRequiresCapture:
+			return true
+		}
+	}
+	switch existing {
+	case providers.PaymentStateRefunded, providers.PaymentStateCancelled,
+		providers.PaymentStateExpired:
+		// A reversed charge does not become settled again.
+		return incoming == providers.PaymentStateSettled
+	}
+	return false
 }

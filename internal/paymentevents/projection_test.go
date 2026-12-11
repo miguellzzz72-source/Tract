@@ -167,3 +167,43 @@ func TestMemoryStoreProjectionPrimitives(t *testing.T) {
 		t.Fatalf("ApplyState: %v", err)
 	}
 }
+
+func TestProjectSkipsWhenAnotherWorkerHoldsTheLock(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+
+	rec := projectionRecord("evt_1", true, providers.PaymentStateSettled, "pi_1")
+	if _, err := store.Record(ctx, rec); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+
+	if acquired, err := store.TryLock(ctx); err != nil || !acquired {
+		t.Fatalf("TryLock = (%v, %v), want (true, nil)", acquired, err)
+	}
+
+	// A second worker must do nothing rather than project the same batch twice.
+	if _, err := Project(ctx, store, 10, 5, projectionNow); !errors.Is(err, ErrProjectionBusy) {
+		t.Fatalf("Project while locked = %v, want ErrProjectionBusy", err)
+	}
+
+	// The event is still pending: the locked run did not touch it.
+	pending, err := store.Pending(ctx, 10, 5)
+	if err != nil {
+		t.Fatalf("Pending: %v", err)
+	}
+	if len(pending) != 1 {
+		t.Fatalf("pending = %d, want 1 (untouched by the skipped run)", len(pending))
+	}
+
+	if err := store.Unlock(ctx); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+
+	report, err := Project(ctx, store, 10, 5, projectionNow)
+	if err != nil {
+		t.Fatalf("Project after unlock: %v", err)
+	}
+	if report.Projected != 1 {
+		t.Fatalf("Projected = %d, want 1", report.Projected)
+	}
+}

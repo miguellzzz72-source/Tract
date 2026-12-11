@@ -633,8 +633,25 @@ func (b *tractInstance) projectPaymentEvents(ctx context.Context, _ *asynq.Task)
 	store := paymentevents.NewPostgresStore(ds.Conn)
 	report, err := paymentevents.Project(ctx, store,
 		paymentevents.DefaultBatch, paymentevents.DefaultMaxAttempts, time.Now().UTC())
+	if errors.Is(err, paymentevents.ErrProjectionBusy) {
+		// Another worker is projecting. Not a failure, and not worth a warning on
+		// every tick: the batch will be picked up by whichever run wins next.
+		logrus.Debug("payment projection: another worker is projecting, skipping this run")
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("payment projection: %w", err)
+	}
+
+	// Give up explicitly on deliveries that will never project, and say how many.
+	// Prune alone keeps them forever, which grows the table without bound; deleting
+	// them silently would hide a real loss.
+	if abandoned, purgeErr := store.PruneQuarantined(ctx,
+		time.Now().UTC().Add(-paymentevents.DefaultRetention), paymentevents.DefaultMaxAttempts); purgeErr != nil {
+		logrus.WithError(purgeErr).Warn("payment projection: could not prune quarantined events")
+	} else if abandoned > 0 {
+		logrus.WithField("abandoned", abandoned).
+			Warn("payment projection: gave up on quarantined deliveries that never projected")
 	}
 
 	for result, count := range map[string]int{

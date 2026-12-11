@@ -61,32 +61,119 @@ func TestMemoryStoreRejectsInvalidRecords(t *testing.T) {
 	}
 }
 
-func TestMemoryStorePrune(t *testing.T) {
+func TestMemoryStorePruneKeepsUnprocessed(t *testing.T) {
 	store := NewMemoryStore()
 	ctx := context.Background()
 
-	old := testRecord("old")
-	old.ReceivedAt = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	recent := testRecord("recent")
-	recent.ReceivedAt = time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	old := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	cutoff := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-	for _, rec := range []Record{old, recent} {
+	processedRec := testRecord("processed-old")
+	processedRec.ReceivedAt = old
+	unprocessedRec := testRecord("unprocessed-old")
+	unprocessedRec.ReceivedAt = old
+	recentRec := testRecord("recent")
+	recentRec.ReceivedAt = time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+
+	for _, rec := range []Record{processedRec, unprocessedRec, recentRec} {
 		if _, err := store.Record(ctx, rec); err != nil {
 			t.Fatalf("Record(%s): %v", rec.EventID, err)
 		}
 	}
+	if err := store.MarkProcessed(ctx, processedRec.Provider, processedRec.EventID, old); err != nil {
+		t.Fatalf("MarkProcessed: %v", err)
+	}
 
-	cutoff := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	// Prune forgets only what was already projected. Deleting an unprocessed
+	// delivery would discard state that never reached the read model.
 	deleted, err := store.Prune(ctx, cutoff)
 	if err != nil {
 		t.Fatalf("Prune: %v", err)
 	}
 	if deleted != 1 {
-		t.Fatalf("Prune deleted %d, want 1", deleted)
+		t.Fatalf("Prune deleted %d, want 1 (only the processed one)", deleted)
 	}
 	// The pruned event is forgotten: recording it again is new, not a duplicate.
-	if dup, err := store.Record(ctx, old); err != nil || dup {
+	if dup, err := store.Record(ctx, processedRec); err != nil || dup {
 		t.Fatalf("Record after prune = (%v, %v), want (false, nil)", dup, err)
+	}
+
+	// The unprocessed old delivery survived Prune, so it is still pending.
+	pending, err := store.Pending(ctx, 10, 5)
+	if err != nil {
+		t.Fatalf("Pending: %v", err)
+	}
+	found := false
+	for _, rec := range pending {
+		if rec.EventID == unprocessedRec.EventID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Prune must not delete an unprocessed delivery")
+	}
+
+	// Below the attempt ceiling, quarantine pruning leaves it alone.
+	if abandoned, err := store.PruneQuarantined(ctx, cutoff, 5); err != nil || abandoned != 0 {
+		t.Fatalf("PruneQuarantined = (%d, %v), want (0, nil) below the ceiling", abandoned, err)
+	}
+
+	// At the ceiling it is abandoned, and the count says so.
+	for i := 0; i < 5; i++ {
+		if err := store.RecordFailure(ctx, unprocessedRec.Provider, unprocessedRec.EventID, "boom"); err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+	}
+	abandoned, err := store.PruneQuarantined(ctx, cutoff, 5)
+	if err != nil {
+		t.Fatalf("PruneQuarantined: %v", err)
+	}
+	if abandoned != 1 {
+		t.Fatalf("PruneQuarantined abandoned %d, want 1", abandoned)
+	}
+}
+
+func TestApplyStateRefusesToRegress(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	apply := func(state providers.PaymentState, eventID string) {
+		t.Helper()
+		if err := store.ApplyState(ctx, StateRecord{
+			Provider: "stripe", ResourceID: "pi_1", State: state,
+			EventType: "test", EventID: eventID, UpdatedAt: now,
+		}); err != nil {
+			t.Fatalf("ApplyState(%s): %v", state, err)
+		}
+	}
+	current := func() providers.PaymentState {
+		t.Helper()
+		for key, rec := range store.states {
+			if key == "stripe\x00pi_1" {
+				return rec.State
+			}
+		}
+		return ""
+	}
+
+	apply(providers.PaymentStateSettled, "evt_1")
+	// A late, older transition must not undo a settlement.
+	apply(providers.PaymentStatePending, "evt_2")
+	if got := current(); got != providers.PaymentStateSettled {
+		t.Errorf("state = %q after a late pending, want settled", got)
+	}
+
+	// A refund is a legitimate move forward from settled.
+	apply(providers.PaymentStateRefunded, "evt_3")
+	if got := current(); got != providers.PaymentStateRefunded {
+		t.Errorf("state = %q after refund, want refunded", got)
+	}
+
+	// A stale success must not resurrect a refunded charge.
+	apply(providers.PaymentStateSettled, "evt_4")
+	if got := current(); got != providers.PaymentStateRefunded {
+		t.Errorf("state = %q after stale settled, want refunded", got)
 	}
 }
 
@@ -329,5 +416,72 @@ func TestPostgresStoreRejectsInvalidRecordBeforeSQL(t *testing.T) {
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("invalid record reached SQL: %v", err)
+	}
+}
+
+func TestPostgresPruneKeepsUnprocessedAndQuarantineIsExplicit(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+	cutoff := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	// Prune must not delete a delivery that was never projected.
+	mock.ExpectExec(`DELETE FROM tract\.payment_webhook_events\s+WHERE received_at < \$1 AND processed_at IS NOT NULL`).
+		WithArgs(cutoff).
+		WillReturnResult(sqlmock.NewResult(0, 2))
+	deleted, err := store.Prune(ctx, cutoff)
+	if err != nil {
+		t.Fatalf("Prune: %v", err)
+	}
+	if deleted != 2 {
+		t.Fatalf("Prune deleted %d, want 2", deleted)
+	}
+
+	// Abandoning a quarantined delivery is a separate, explicit operation.
+	mock.ExpectExec(`DELETE FROM tract\.payment_webhook_events\s+WHERE received_at < \$1 AND processed_at IS NULL AND attempts >= \$2`).
+		WithArgs(cutoff, 30).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	abandoned, err := store.PruneQuarantined(ctx, cutoff, 30)
+	if err != nil {
+		t.Fatalf("PruneQuarantined: %v", err)
+	}
+	if abandoned != 1 {
+		t.Fatalf("PruneQuarantined abandoned %d, want 1", abandoned)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet expectations: %v", err)
+	}
+}
+
+func TestPostgresApplyStateCarriesTheRegressionGuard(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	store := NewPostgresStore(db)
+	ctx := context.Background()
+
+	// The guard lives in SQL for Postgres and in wouldRegress for the memory
+	// store; this asserts the SQL one is actually in the statement.
+	mock.ExpectExec(`ON CONFLICT \(provider, resource_id\) DO UPDATE.*WHERE NOT \(.*settled.*refunded.*`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	if err := store.ApplyState(ctx, StateRecord{
+		Provider: "stripe", ResourceID: "pi_1", State: providers.PaymentStateSettled,
+		EventType: "payment_intent.succeeded", EventID: "evt_1", UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("ApplyState: %v", err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet expectations: %v", err)
 	}
 }
