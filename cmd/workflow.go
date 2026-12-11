@@ -139,10 +139,15 @@ func paymentProvidersFromConfig(cfg *config.Configuration) (*providers.Registry,
 
 	if key := strings.TrimSpace(cfg.Payments.PagarMeSecretKey); key != "" {
 		pagarmeProvider, perr := pagarme.New(pagarme.Config{
-			SecretKey:     key,
-			CustomerID:    cfg.Payments.PagarMeCustomerID,
-			BaseURL:       cfg.Payments.PagarMeBaseURL,
-			WebhookSecret: cfg.Payments.PagarMeWebhookSecret,
+			SecretKey:        key,
+			CustomerID:       cfg.Payments.PagarMeCustomerID,
+			CustomerName:     cfg.Payments.PagarMeCustomerName,
+			CustomerDocument: cfg.Payments.PagarMeCustomerDocument,
+			CustomerEmail:    cfg.Payments.PagarMeCustomerEmail,
+			BaseURL:          cfg.Payments.PagarMeBaseURL,
+			WebhookSecret:    cfg.Payments.PagarMeWebhookSecret,
+			WebhookHeader:    cfg.Payments.PagarMeWebhookHeader,
+			WebhookMode:      cfg.Payments.PagarMeWebhookMode,
 		})
 		if perr != nil {
 			return nil, fmt.Errorf("create Pagar.me provider: %w", perr)

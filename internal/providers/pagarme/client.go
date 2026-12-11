@@ -35,6 +35,10 @@ const (
 	defaultBaseURL   = "https://api.pagar.me/core/v5"
 	defaultTimeout   = 30 * time.Second
 	maxResponseBytes = 2 << 20
+
+	defaultWebhookHeader = "X-Hub-Signature"
+	webhookModeHMAC      = "hmac-sha256"
+	webhookModeToken     = "token"
 )
 
 // Config holds the merchant credentials and isolated HTTP settings.
@@ -44,20 +48,38 @@ type Config struct {
 	SecretKey string
 	// CustomerID is the customer every order is attached to. The provider
 	// contract carries no payer, so it is deployment configuration.
-	CustomerID    string
-	BaseURL       string
-	WebhookSecret string
-	Timeout       time.Duration
-	Transport     http.RoundTripper
+	CustomerID string
+	// CustomerName, CustomerDocument and CustomerEmail are sent inline as a
+	// customer object when set. The generated SDK schema marks `customer` as
+	// required and `customer_id` as optional, while the prose docs show
+	// customer_id alone — so both are sent when the data is available, and only
+	// customer_id when it is not.
+	CustomerName     string
+	CustomerDocument string
+	CustomerEmail    string
+	BaseURL          string
+	WebhookSecret    string
+	// WebhookHeader carries the signature. Defaults to X-Hub-Signature.
+	WebhookHeader string
+	// WebhookMode is "hmac-sha256" (default) or "token". Use "token" if the
+	// account is configured to send a shared secret instead of a signature.
+	WebhookMode string
+	Timeout     time.Duration
+	Transport   http.RoundTripper
 }
 
 // Client implements the payment-provider contract for Pagar.me.
 type Client struct {
-	secretKey     string
-	customerID    string
-	baseURL       *url.URL
-	webhookSecret string
-	httpClient    *http.Client
+	secretKey      string
+	customerID     string
+	customerName   string
+	customerDoc    string
+	customerEmail  string
+	baseURL        *url.URL
+	webhookSecret  string
+	webhookHeader  string
+	webhookMode    string
+	httpClient     *http.Client
 }
 
 var _ providers.Provider = (*Client)(nil)
@@ -84,11 +106,25 @@ func New(config Config) (*Client, error) {
 	}
 	httpClient := netguard.NewClient(netguard.Options{Timeout: timeout, MaxRedirects: 1, Transport: config.Transport})
 
+	header := strings.TrimSpace(config.WebhookHeader)
+	if header == "" {
+		header = defaultWebhookHeader
+	}
+	mode := strings.ToLower(strings.TrimSpace(config.WebhookMode))
+	if mode == "" {
+		mode = webhookModeHMAC
+	}
+
 	return &Client{
 		secretKey:     strings.TrimSpace(config.SecretKey),
 		customerID:    strings.TrimSpace(config.CustomerID),
+		customerName:  strings.TrimSpace(config.CustomerName),
+		customerDoc:   strings.TrimSpace(config.CustomerDocument),
+		customerEmail: strings.TrimSpace(config.CustomerEmail),
 		baseURL:       parsed,
 		webhookSecret: config.WebhookSecret,
+		webhookHeader: header,
+		webhookMode:   mode,
 		httpClient:    httpClient,
 	}, nil
 }
