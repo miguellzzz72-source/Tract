@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml"><img src="https://github.com/miguellzzz72-source/Tract/actions/workflows/go.yml/badge.svg" alt="Build and Test"></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-BSL--1.1-orange" alt="BSL-1.1"></a>
   <img src="https://img.shields.io/badge/Go-1.25-00ADD8" alt="Go 1.25">
   <img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791" alt="PostgreSQL 16+">
 </p>
@@ -159,6 +159,7 @@ curl -s -X POST http://127.0.0.1:5004/transactions \
     "source": "bln_external",
     "destination": "bln_alice",
     "reference": "funding-001",
+    "description": "aporte inicial",
     "allow_overdraft": true,
     "skip_queue": true
   }'
@@ -176,6 +177,7 @@ curl -s -X POST http://127.0.0.1:5004/transactions \
     "source": "bln_alice",
     "destination": "bln_bob",
     "reference": "transfer-001",
+    "description": "transferencia entre contas",
     "skip_queue": true
   }'
 ```
@@ -623,7 +625,7 @@ The other half is what keeps redaction from becoming data loss. A client that re
 
 This closes the exposure over HTTP. The value is also **sealed at rest**: header values are encrypted with AES-256-GCM and stored as `enc:v1:<base64>`, so a database dump, a backup or a read replica does not contain a usable token.
 
-The key comes from `TRACT_RECON_SECRET_KEY`. Without it the key is derived from `TRACT_TOKENIZATION_SECRET`, and without that nothing is sealed and the process logs a warning — degrading rather than refusing, because an Apache-2.0 ledger that stops accepting writes after an upgrade would be a worse failure than a plaintext token in a database the operator already controls.
+The key comes from `TRACT_RECON_SECRET_KEY`. Without it the key is derived from `TRACT_TOKENIZATION_SECRET`, and without that nothing is sealed and the process logs a warning — degrading rather than refusing, because a ledger that stops accepting writes after an upgrade would be a worse failure than a plaintext token in a database the operator already controls.
 
 The format is self-describing on purpose. A value without the `enc:v1:` prefix is read as plaintext, so rows written before sealing existed keep working and are sealed on their next write — no data migration, which is just as well because the key lives in the process and not in the database.
 
@@ -826,7 +828,7 @@ Stated plainly, because they matter when evaluating this for production:
 - **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **No licensing enforcement in the code.** The Core is Apache-2.0: the binary checks no licence and gates no feature. Anything commercial — managed hosting, support, enterprise features — belongs outside this repository, not behind a flag inside it.
+- **No licensing enforcement in the code.** The binary checks no licence and gates no feature. The restriction lives in the license, not in a runtime check: production use needs a commercial license, and that is enforced by law rather than by a flag. Anything commercial — managed hosting, support, enterprise features — belongs outside this repository.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
 
@@ -834,4 +836,11 @@ Stated plainly, because they matter when evaluating this for production:
 
 ## License
 
-Apache License 2.0 — see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
+Business Source License 1.1 — see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
+
+You can read, copy, modify and redistribute the code, and use it for
+development, testing and evaluation. **Production use requires a commercial
+license** from the copyright holder; write to j4633705@gmail.com. On 2030-12-07
+this version converts to Apache License 2.0 and the restriction disappears.
+
+This is not an Open Source license, and the project does not claim to be one.

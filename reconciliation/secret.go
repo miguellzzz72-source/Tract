@@ -20,7 +20,7 @@ package reconciliation
 // The key comes from TRACT_RECON_SECRET_KEY. When that is absent the key is
 // derived from TokenizationSecret, and when that is absent too nothing is sealed
 // and the caller is told. Degrading rather than refusing keeps every existing
-// deployment running: an Apache-2.0 ledger that stops accepting writes because a
+// deployment running: a source-available ledger that stops accepting writes because a
 // new environment variable appeared would be a worse failure than a plaintext
 // token in a database the operator already controls.
 

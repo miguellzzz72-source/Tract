@@ -77,7 +77,7 @@ type Store interface {
 ### 3. Migration `sql/1795600000.sql`
 
 ```sql
--- Licensed under the Apache License, Version 2.0. (header como nas migrations recentes)
+-- Licensed under the Business Source License 1.1. See LICENSE.md. (header como nas migrations recentes)
 CREATE TABLE IF NOT EXISTS tract.payment_webhook_events (
     provider     TEXT        NOT NULL,
     event_id     TEXT        NOT NULL,

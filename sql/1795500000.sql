@@ -1,4 +1,4 @@
--- Licensed under the Apache License, Version 2.0.
+-- Licensed under the Business Source License 1.1. See LICENSE.md.
 --
 -- The pair review gets the same two facts as the exception resolution and the
 -- close (1795400000): `reviewed_by` stays the declaration — the person saying
