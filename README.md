@@ -103,6 +103,7 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 | [docs/connectivity-abacatepay.md](docs/connectivity-abacatepay.md) | provider adapter: endpoints, state mapping, error taxonomy |
 | [docs/metrics.md](docs/metrics.md) | metric names and labels |
 | [docs/metadata-webhooks.md](docs/metadata-webhooks.md) | metadata and webhook payloads |
+| [docs/mcp.md](docs/mcp.md) | read-only MCP server: let a model read and explain the ledger |
 
 ## Repository layout
 
