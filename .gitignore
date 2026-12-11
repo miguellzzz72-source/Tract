@@ -20,3 +20,7 @@ tests/loadtest/*.ndjson
 .workbuddy-ai/
 .workbuddy/
 .wbapp_*.genie
+
+# material de estratégia: nunca pode ir para um repo público
+docs/gtm-pilot-playbook.md
+docs/gtm-target-list.csv
