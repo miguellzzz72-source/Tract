@@ -19,6 +19,7 @@ import (
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/internal/providers/abacatepay"
+	"github.com/miguellzzz72-source/tract/internal/providers/asaas"
 	"github.com/miguellzzz72-source/tract/internal/providers/stripe"
 	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
 	"github.com/miguellzzz72-source/tract/workflow"
@@ -120,8 +121,22 @@ func paymentProvidersFromConfig(cfg *config.Configuration) (*providers.Registry,
 		}
 	}
 
-	if _, err := registry.Default(); err != nil {
-		return nil, fmt.Errorf("payment providers (registered: %s): %w",
+	if key := strings.TrimSpace(cfg.Payments.AsaasAPIKey); key != "" {
+		asaasProvider, aerr := asaas.New(asaas.Config{
+			APIKey:        key,
+			CustomerID:    cfg.Payments.AsaasCustomerID,
+			BaseURL:       cfg.Payments.AsaasBaseURL,
+			WebhookSecret: cfg.Payments.AsaasWebhookSecret,
+		})
+		if aerr != nil {
+			return nil, fmt.Errorf("create Asaas provider: %w", aerr)
+		}
+		if aerr := registry.Register("asaas", asaasProvider); aerr != nil {
+			return nil, aerr
+		}
+	}
+
+	if _, err := registry.Default(); err != nil {		return nil, fmt.Errorf("payment providers (registered: %s): %w",
 			strings.Join(registry.Names(), ", "), err)
 	}
 	return registry, nil
