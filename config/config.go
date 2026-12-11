@@ -260,6 +260,13 @@ type PaymentsConfig struct {
 	AsaasCustomerID    string `json:"asaas_customer_id"     envconfig:"TRACT_PAYMENTS_ASAAS_CUSTOMER_ID"`
 	AsaasWebhookSecret string `json:"asaas_webhook_secret"  envconfig:"TRACT_PAYMENTS_ASAAS_WEBHOOK_SECRET"`
 	AsaasBaseURL       string `json:"asaas_base_url"        envconfig:"TRACT_PAYMENTS_ASAAS_BASE_URL"`
+
+	// Pagar.me is registered only when a secret key is present. CustomerID is
+	// required for the adapter to accept a charge, for the same reason as Asaas.
+	PagarMeSecretKey     string `json:"pagarme_secret_key"      envconfig:"TRACT_PAYMENTS_PAGARME_SECRET_KEY"`
+	PagarMeCustomerID    string `json:"pagarme_customer_id"     envconfig:"TRACT_PAYMENTS_PAGARME_CUSTOMER_ID"`
+	PagarMeWebhookSecret string `json:"pagarme_webhook_secret"  envconfig:"TRACT_PAYMENTS_PAGARME_WEBHOOK_SECRET"`
+	PagarMeBaseURL       string `json:"pagarme_base_url"        envconfig:"TRACT_PAYMENTS_PAGARME_BASE_URL"`
 }
 
 type QueueConfig struct {
