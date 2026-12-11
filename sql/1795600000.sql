@@ -1,4 +1,4 @@
--- Licensed under the Apache License, Version 2.0.
+-- Licensed under the Business Source License 1.1. See LICENSE.md.
 --
 -- Durable handoff for payment provider webhooks. The receiver answers 202 before
 -- projecting anything, so the event must survive a crash between "accepted" and

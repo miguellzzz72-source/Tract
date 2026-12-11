@@ -123,7 +123,7 @@ até existir timestamp do provider no evento.
 - **M3 — estado sem recurso.** `StateRecord.Validate` recusa provider/resource/
   state vazios; evento reconhecido com `State != ""` e zero resource IDs é
   **falha** (não marca processado), evitando perda silenciosa.
-- **M4 — migration.** Header Apache, `IF NOT EXISTS` em tabela/índice, bloco
+- **M4 — migration.** Header BSL, `IF NOT EXISTS` em tabela/índice, bloco
   `+migrate Down` (drop index/tabela/colunas).
 - Opcional aceito nesta fase: ordem de chegada (last-write-wins); o receiver não
   persiste `event.created`, então a projeção não reordena por tempo do provider.

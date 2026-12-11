@@ -1,4 +1,4 @@
--- Licensed under the Apache License, Version 2.0.
+-- Licensed under the Business Source License 1.1. See LICENSE.md.
 --
 -- Closes the webhook loop: a scheduled worker projects payment_webhook_events
 -- into one state per provider resource. The read model never moves money; it

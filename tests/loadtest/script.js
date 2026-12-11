@@ -1,6 +1,6 @@
 /*
 Copyright 2024-2026 João.
-Apache 2.0
+Business Source License 1.1 (see LICENSE.md)
 */
 import http from "k6/http";
 import { check } from "k6";

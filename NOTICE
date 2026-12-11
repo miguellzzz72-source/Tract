@@ -2,7 +2,13 @@ Tract
 Copyright 2024-2026 João
 
 This project is original work by João, the sole author, and is licensed under
-the Apache License, Version 2.0. See LICENSE.md.
+the Business Source License 1.1. See LICENSE.md for the full terms and the
+parameters (Licensor, Change Date, Change License).
+
+In short: the code may be read, copied, modified and redistributed, and used
+for development, testing and evaluation. Production use requires a commercial
+license from the copyright holder. On 2030-12-07 this version converts to the
+Apache License, Version 2.0.
 
 The copyright notices in the individual source files are part of the license
 terms and must be preserved in redistributions.

@@ -1,4 +1,4 @@
--- Licensed under the Apache License, Version 2.0.
+-- Licensed under the Business Source License 1.1. See LICENSE.md.
 --
 -- Adds the Stripe connector to the reconciliation source kinds. A new Go
 -- constant is not enough: this CHECK constraint is what the database enforces,

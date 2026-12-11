@@ -25,7 +25,7 @@ providers** (hoje o Tract injeta um único provider por processo).
 custodiante de fundos. É *system of record*: ledger, workflow durável e
 reconciliação. O provedor move o dinheiro; o Tract registra request, IDs
 externos e estado normalizado. Isso mantém o projeto fora de licença financeira
-e viabiliza o modelo Apache-2.0.
+e viabiliza o modelo BSL-1.1.
 
 ### Contrato `Provider`
 `internal/providers/provider.go` — interface enxuta com 8 métodos:
