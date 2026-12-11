@@ -20,6 +20,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/internal/providers/abacatepay"
 	"github.com/miguellzzz72-source/tract/internal/providers/asaas"
+	"github.com/miguellzzz72-source/tract/internal/providers/pagarme"
 	"github.com/miguellzzz72-source/tract/internal/providers/stripe"
 	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
 	"github.com/miguellzzz72-source/tract/workflow"
@@ -133,6 +134,21 @@ func paymentProvidersFromConfig(cfg *config.Configuration) (*providers.Registry,
 		}
 		if aerr := registry.Register("asaas", asaasProvider); aerr != nil {
 			return nil, aerr
+		}
+	}
+
+	if key := strings.TrimSpace(cfg.Payments.PagarMeSecretKey); key != "" {
+		pagarmeProvider, perr := pagarme.New(pagarme.Config{
+			SecretKey:     key,
+			CustomerID:    cfg.Payments.PagarMeCustomerID,
+			BaseURL:       cfg.Payments.PagarMeBaseURL,
+			WebhookSecret: cfg.Payments.PagarMeWebhookSecret,
+		})
+		if perr != nil {
+			return nil, fmt.Errorf("create Pagar.me provider: %w", perr)
+		}
+		if perr := registry.Register("pagarme", pagarmeProvider); perr != nil {
+			return nil, perr
 		}
 	}
 
