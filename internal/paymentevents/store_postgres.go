@@ -10,9 +10,19 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/providers"
 )
 
+// projectionLockKey is the advisory lock that keeps two workers from projecting
+// the same batch. The value is arbitrary but must never change: it is the
+// identity of the lock, not a setting.
+const projectionLockKey int64 = 7712345678901
+
 // PostgresStore keeps deliveries in tract.payment_webhook_events.
 type PostgresStore struct {
 	db *sql.DB
+	// lockConn holds the session that owns the advisory lock. pg_advisory_lock is
+	// session-scoped, so the lock must be taken and released on the same
+	// connection — taking it through the pool and releasing it through another
+	// would leave it held until the pool closed the session.
+	lockConn *sql.Conn
 }
 
 // NewPostgresStore returns a store backed by db.
@@ -142,7 +152,17 @@ func (s *PostgresStore) ApplyState(ctx context.Context, rec StateRecord) error {
 			state = EXCLUDED.state,
 			event_type = EXCLUDED.event_type,
 			event_id = EXCLUDED.event_id,
-			updated_at = EXCLUDED.updated_at`,
+			updated_at = EXCLUDED.updated_at
+		-- Mirrors wouldRegress in store.go: a resolved resource never goes back to
+		-- waiting for payment, and a reversed charge does not become settled again.
+		WHERE NOT (
+			tract.payment_states.state IN ('settled','refunded','cancelled','expired','disputed')
+			AND EXCLUDED.state IN ('pending','authorized','requires_capture')
+		)
+		AND NOT (
+			tract.payment_states.state IN ('refunded','cancelled','expired')
+			AND EXCLUDED.state = 'settled'
+		)`,
 		rec.Provider, string(rec.ResourceID), string(rec.State), rec.EventType,
 		rec.EventID, rec.UpdatedAt.UTC())
 	if err != nil {
@@ -151,10 +171,12 @@ func (s *PostgresStore) ApplyState(ctx context.Context, rec StateRecord) error {
 	return nil
 }
 
-// Prune forgets deliveries received before the cutoff.
+// Prune forgets processed deliveries received before the cutoff. An unprocessed
+// delivery is kept: deleting it would discard state that was never projected.
 func (s *PostgresStore) Prune(ctx context.Context, before time.Time) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM tract.payment_webhook_events WHERE received_at < $1`, before.UTC())
+		`DELETE FROM tract.payment_webhook_events
+		 WHERE received_at < $1 AND processed_at IS NOT NULL`, before.UTC())
 	if err != nil {
 		return 0, fmt.Errorf("prune payment webhook events: %w", err)
 	}
@@ -163,4 +185,60 @@ func (s *PostgresStore) Prune(ctx context.Context, before time.Time) (int64, err
 		return 0, fmt.Errorf("count pruned payment webhook events: %w", err)
 	}
 	return affected, nil
+}
+
+// PruneQuarantined gives up on deliveries that will never be projected: still
+// unprocessed, past the cutoff, and already at the attempt ceiling.
+func (s *PostgresStore) PruneQuarantined(ctx context.Context, before time.Time, maxAttempts int) (int64, error) {
+	if maxAttempts <= 0 {
+		return 0, nil
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM tract.payment_webhook_events
+		WHERE received_at < $1 AND processed_at IS NULL AND attempts >= $2`,
+		before.UTC(), maxAttempts)
+	if err != nil {
+		return 0, fmt.Errorf("prune quarantined payment events: %w", err)
+	}
+	abandoned, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count quarantined payment events: %w", err)
+	}
+	return abandoned, nil
+}
+
+// TryLock takes the projection lock, reporting false when another worker holds
+// it. The lock lives on a dedicated connection, held until Unlock.
+func (s *PostgresStore) TryLock(ctx context.Context) (bool, error) {
+	if s.lockConn != nil {
+		return true, nil
+	}
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return false, fmt.Errorf("acquire projection lock connection: %w", err)
+	}
+	var acquired bool
+	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1)`, projectionLockKey).Scan(&acquired); err != nil {
+		_ = conn.Close()
+		return false, fmt.Errorf("try projection lock: %w", err)
+	}
+	if !acquired {
+		_ = conn.Close()
+		return false, nil
+	}
+	s.lockConn = conn
+	return true, nil
+}
+
+// Unlock releases the projection lock and its connection.
+func (s *PostgresStore) Unlock(ctx context.Context) error {
+	if s.lockConn == nil {
+		return nil
+	}
+	conn := s.lockConn
+	s.lockConn = nil
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_unlock($1)`, projectionLockKey); err != nil {
+		return fmt.Errorf("release projection lock: %w", err)
+	}
+	return nil
 }

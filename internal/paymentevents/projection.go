@@ -2,9 +2,14 @@ package paymentevents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrProjectionBusy means another worker holds the projection lock, so this run
+// did nothing. It is not a failure: the next tick will pick the batch up.
+var ErrProjectionBusy = errors.New("payment projection is already running")
 
 // ProjectionReport summarizes one projection run.
 type ProjectionReport struct {
@@ -30,6 +35,23 @@ func Project(ctx context.Context, store Store, batch, maxAttempts int, now time.
 	if maxAttempts <= 0 {
 		maxAttempts = DefaultMaxAttempts
 	}
+	// Two workers projecting the same batch is not harmful to the data — the
+	// upsert is idempotent — but it doubles the attempt counter on failure and
+	// quarantines a poison event in half the time. The lock makes the run
+	// exclusive instead of merely harmless.
+	acquired, lockErr := store.TryLock(ctx)
+	if lockErr != nil {
+		return ProjectionReport{}, fmt.Errorf("payment projection lock: %w", lockErr)
+	}
+	if !acquired {
+		return ProjectionReport{}, ErrProjectionBusy
+	}
+	defer func() {
+		// The context may be cancelled by the time we get here; releasing the
+		// lock must not depend on it, or the lock outlives the run.
+		_ = store.Unlock(context.WithoutCancel(ctx))
+	}()
+
 	records, err := store.Pending(ctx, batch, maxAttempts)
 	if err != nil {
 		return ProjectionReport{}, fmt.Errorf("pending payment events: %w", err)
