@@ -182,6 +182,31 @@ O journal fica em `tract.workflow_steps` (1 linha por tentativa). Teste de compe
 
 ---
 
+## 5.1 Rodar a suíte de testes
+
+A suíte não roda sem Postgres, Redis e Typesense, e um teste que falha por falta de serviço não diz nada sobre o código. O `README` diz isso na seção de testes; o que segue é o atalho nesta máquina.
+
+**Com o Redis desta instalação:**
+
+```bash
+"C:/Users/davif/toolchain/redis/Redis-8.12.1-Windows-x64-msys2/redis-server.exe" \
+  --port 6379 --maxmemory-policy noeviction --save "" --appendonly no &
+go test -vet=off -short ./...
+```
+
+**Sem instalar nada** — `scripts/devredis` sobe um Redis em memória usando o `miniredis` que já é dependência de teste:
+
+```bash
+go run ./scripts/devredis &
+go test -vet=off -short ./...
+```
+
+O `devredis` serve para os pacotes que só usam fila e cache. Para o `api`, prefira o Redis real: o Asynq usa `XAUTOCLAIM` e scripts Lua, e o `miniredis` não cobre tudo — o teste pode falhar por limitação do dublê, não do código.
+
+**Cuidado com a leitura do resultado:** `--- FAIL` sem serviço no ar é ambiente, não defeito. Antes de tratar uma falha como bug, confira se Postgres, Redis e Typesense estão respondendo.
+
+---
+
 ## 6. Recompilar do zero
 
 ```bash

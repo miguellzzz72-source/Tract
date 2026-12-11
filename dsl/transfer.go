@@ -171,9 +171,12 @@ func (t *transfer) compileShares(v value) {
 
 const maxRuntimeMinor int64 = 1 << 53
 
+// compileAmount is shared by transfers and payments, so its diagnostics name
+// neither: a message saying "the transfer needs..." would be wrong the moment a
+// payment author reads it.
 func compileAmount(v value, precision int) (json.Number, *big.Int) {
 	if v.node == nil {
-		v.error("REQUIRED_FIELD", "the transfer needs a fixed decimal amount")
+		v.error("REQUIRED_FIELD", "a fixed decimal amount is required here")
 		return "", nil
 	}
 	text := v.node.Value

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -108,7 +109,10 @@ func TestTractInit(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if info.Mode().Perm() != 0600 {
+					// Windows has no Unix permission bits: os.Stat reports 0666 for
+					// any regular file no matter what chmod asked for, so the
+					// assertion can only be meaningful on a POSIX filesystem.
+					if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 						t.Errorf("config permissions = %o; want 600", info.Mode().Perm())
 					}
 					// An existing user-supplied configuration must survive another run.
