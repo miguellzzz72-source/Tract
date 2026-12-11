@@ -32,7 +32,8 @@ import urllib.request
 from datetime import date, timedelta
 
 ASAAS_PROD = "https://api.asaas.com/v3"
-ASAAS_SANDBOX = "https://sandbox.asaas.com/api/v3"
+# Official docs: the sandbox API host is api-sandbox, not sandbox/api.
+ASAAS_SANDBOX = "https://api-sandbox.asaas.com/v3"
 PAGARME_PROD = "https://api.pagar.me/core/v5"
 
 AMOUNT_CENTS = 100  # R$ 1,00 — the smallest charge worth testing
