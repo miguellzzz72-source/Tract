@@ -71,6 +71,18 @@ func (failingPaymentEventStore) Prune(context.Context, time.Time) (int64, error)
 	return 0, nil
 }
 
+func (failingPaymentEventStore) PruneQuarantined(context.Context, time.Time, int) (int64, error) {
+	return 0, nil
+}
+
+func (failingPaymentEventStore) TryLock(context.Context) (bool, error) {
+	return true, nil
+}
+
+func (failingPaymentEventStore) Unlock(context.Context) error {
+	return nil
+}
+
 func (failingPaymentEventStore) Pending(context.Context, int, int) ([]paymentevents.Record, error) {
 	return nil, nil
 }
@@ -86,7 +98,6 @@ func (failingPaymentEventStore) RecordFailure(context.Context, string, string, s
 func (failingPaymentEventStore) ApplyState(context.Context, paymentevents.StateRecord) error {
 	return nil
 }
-
 func paymentWebhookTestRouter(t *testing.T, provider providers.Provider, store paymentevents.Store) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)

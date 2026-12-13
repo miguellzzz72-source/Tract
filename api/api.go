@@ -209,6 +209,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationExceptionRoutes(router)
 	a.registerReconciliationAdjustmentRoutes(router)
 	a.registerReconciliationCloseRoutes(router)
+	a.registerReconciliationPilotReportRoutes(router)
 	a.registerReconciliationConnectRoutes(router)
 	a.registerReconciliationWebhookRoutes(router)
 	a.registerPaymentWebhookRoutes(router)

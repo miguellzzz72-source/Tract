@@ -102,6 +102,10 @@ type Store interface {
 	Close(ctx context.Context, id string) (*Close, error)
 	CloseForRun(ctx context.Context, runID string) (*Close, error)
 	Closes(ctx context.Context, sourceID string, limit, offset int) ([]*Close, error)
+	// PilotCloses returns every signed close that overlaps [from, to], with
+	// the finish time of the run it signed. It is unpaginated on purpose:
+	// a report over a partial list of closes would understate a pilot.
+	PilotCloses(ctx context.Context, sourceID string, from, to time.Time) ([]*PilotClose, error)
 }
 
 // newID returns a prefixed random identifier. The prefix is what makes a log

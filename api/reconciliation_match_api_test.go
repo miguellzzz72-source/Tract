@@ -41,6 +41,7 @@ func reconMatchRouter(store reconciliation.Store, ledger reconciliation.Candidat
 	apiInstance.registerReconciliationExceptionRoutes(router)
 	apiInstance.registerReconciliationAdjustmentRoutes(router)
 	apiInstance.registerReconciliationCloseRoutes(router)
+	apiInstance.registerReconciliationPilotReportRoutes(router)
 	return router
 }
 
