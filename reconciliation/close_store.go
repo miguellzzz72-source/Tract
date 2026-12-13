@@ -14,6 +14,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"time"
 )
 
 // clone copies a close, including the amounts and the identifier lists it owns.
@@ -125,6 +126,45 @@ func (m *MemoryStore) Closes(_ context.Context, sourceID string, limit, offset i
 		return out[i].ID > out[j].ID
 	})
 	return paginate(out, limit, offset), nil
+}
+
+// PilotCloses returns the signed closes that overlap [from, to], oldest first.
+// The range is inclusive on both ends: a close whose period ends on the first
+// day of the report still explains that day.
+func (m *MemoryStore) PilotCloses(_ context.Context, sourceID string, from, to time.Time) ([]*PilotClose, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	from, to = dateOnly(from), dateOnly(to)
+	out := make([]*PilotClose, 0, len(m.closeOrder))
+	for _, id := range m.closeOrder {
+		c := m.closes[id]
+		if c == nil {
+			continue
+		}
+		if sourceID != "" && c.SourceID != sourceID {
+			continue
+		}
+		if c.PeriodEnd.Before(from) || c.PeriodStart.After(to) {
+			continue
+		}
+		pc := &PilotClose{Close: c.clone()}
+		if run := m.runs[c.RunID]; run != nil && run.FinishedAt != nil {
+			at := *run.FinishedAt
+			pc.RunFinishedAt = &at
+		}
+		out = append(out, pc)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].PeriodStart.Equal(out[j].PeriodStart) {
+			return out[i].PeriodStart.Before(out[j].PeriodStart)
+		}
+		if !out[i].ClosedAt.Equal(out[j].ClosedAt) {
+			return out[i].ClosedAt.Before(out[j].ClosedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
 }
 
 // validateClose refuses a close that cannot be a record.
