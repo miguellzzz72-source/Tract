@@ -49,6 +49,10 @@ var fieldAliases = map[string][]string{
 	FieldReference: {
 		"reference", "ref", "referencia", "referência", "document", "documento", "doc",
 		"num_doc", "num_documento", "numero_documento", "numero_do_documento", "our_number",
+		// "Nº doc" e "Nº documento" são o cabeçalho que banco brasileiro exporta; o
+		// normalizador descarta o "º" e produz "n_doc"/"n_documento". Sem estes
+		// aliases o sinal de referência não dispara e um par limpo cai para "revisar".
+		"n_doc", "n_documento", "nro_doc", "nro_documento", "numero_doc", "doc_numero",
 		"autenticacao", "codigo_barras", "linha_digitavel",
 	},
 	FieldAmount: {
