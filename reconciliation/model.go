@@ -48,6 +48,12 @@ const (
 	// and gross, with the processor fee in a separate field; the connector books
 	// the gross and the fee as two records so the ledger's separate entries match.
 	KindStripe = "stripe"
+	// KindMercadoPago pulls Mercado Pago payments and books their gross amount,
+	// seller-absorbed fees and refunds as separate records.
+	KindMercadoPago = "mercadopago"
+	// KindPagarMe pulls Pagar.me balance operations and books their signed gross
+	// amount and fee as separate records.
+	KindPagarMe = "pagarme"
 )
 
 // Adding a kind here is not enough.
@@ -57,7 +63,7 @@ const (
 // unit test has passed, because the tests use the in-memory store, which has no
 // constraints. That is exactly how abacatepay shipped broken: the Go validation
 // accepted it, the table did not. The constraint lives in sql/1794300000.sql and is
-// widened by sql/1795200000.sql.
+// widened by sql/1795200000.sql and sql/1795900000.sql.
 
 // Ingest statuses.
 const (
@@ -330,9 +336,9 @@ func (s *Source) Validate() error {
 		return fmt.Errorf("%w: name is required", ErrInvalidSource)
 	}
 	switch s.Kind {
-	case KindFile, KindHTTP, KindPush, KindAbacatePay, KindStripe:
+	case KindFile, KindHTTP, KindPush, KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe:
 	default:
-		return fmt.Errorf("%w: kind must be file, http, push, abacatepay or stripe", ErrInvalidSource)
+		return fmt.Errorf("%w: kind must be file, http, push, abacatepay, stripe, mercadopago or pagarme", ErrInvalidSource)
 	}
 	if strings.TrimSpace(s.Currency) == "" {
 		return fmt.Errorf("%w: currency is required", ErrInvalidSource)
@@ -353,35 +359,29 @@ func (s *Source) Validate() error {
 			return fmt.Errorf("%w: http sources need allowed_hosts", ErrInvalidSource)
 		}
 	}
-	if s.Kind == KindAbacatePay {
-		// The connector knows the URL, the pagination and the payload. What it
-		// cannot know is the token, so that is the one thing required — and the
-		// fields that would silently do nothing are refused rather than ignored.
+	// The provider connectors know the URL, the pagination and the payload. What
+	// they cannot know is the credential, so that is the one thing required — and
+	// the fields that would silently do nothing are refused rather than ignored.
+	switch s.Kind {
+	case KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe:
+		credential := "API key"
+		switch s.Kind {
+		case KindStripe, KindPagarMe:
+			credential = "secret key"
+		case KindMercadoPago:
+			credential = "access token"
+		}
 		if !hasCredential(s.Config.Headers) {
-			return fmt.Errorf("%w: abacatepay sources need an Authorization header with the API key",
-				ErrInvalidSource)
+			return fmt.Errorf("%w: %s sources need an Authorization header with the %s",
+				ErrInvalidSource, s.Kind, credential)
 		}
 		if strings.TrimSpace(s.Config.URL) != "" {
-			return fmt.Errorf("%w: abacatepay sources use the provider's endpoint; drop url",
-				ErrInvalidSource)
+			return fmt.Errorf("%w: %s sources use the provider's endpoint; drop url",
+				ErrInvalidSource, s.Kind)
 		}
 		if strings.TrimSpace(s.Config.RecordsPath) != "" || len(s.Config.FieldMap) > 0 {
-			return fmt.Errorf("%w: abacatepay sources parse the provider's own payload; "+
-				"drop records_path and field_map", ErrInvalidSource)
-		}
-	}
-	if s.Kind == KindStripe {
-		if !hasCredential(s.Config.Headers) {
-			return fmt.Errorf("%w: stripe sources need an Authorization header with the secret key",
-				ErrInvalidSource)
-		}
-		if strings.TrimSpace(s.Config.URL) != "" {
-			return fmt.Errorf("%w: stripe sources use the provider's endpoint; drop url",
-				ErrInvalidSource)
-		}
-		if strings.TrimSpace(s.Config.RecordsPath) != "" || len(s.Config.FieldMap) > 0 {
-			return fmt.Errorf("%w: stripe sources parse the provider's own payload; "+
-				"drop records_path and field_map", ErrInvalidSource)
+			return fmt.Errorf("%w: %s sources parse the provider's own payload; "+
+				"drop records_path and field_map", ErrInvalidSource, s.Kind)
 		}
 	}
 	return nil

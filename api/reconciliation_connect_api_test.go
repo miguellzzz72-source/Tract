@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -181,4 +182,130 @@ func TestConnectAbacatePayRouteRejectsAnEmptyToken(t *testing.T) {
 	rec = reconDo(t, router, http.MethodPost, "/reconciliation/connect/abacatepay",
 		[]byte(`{}`), "application/json")
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+// TestConnectMercadoPagoRouteOnboardsAndMasksToken covers the connector whose
+// payload is payments, not raw balance movements: one access token is enough and
+// the first pull already reports what arrived.
+func TestConnectMercadoPagoRouteOnboardsAndMasksToken(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	srv := connectStub(t, map[string]string{
+		"tok_mp": `{"paging":{"total":1},"results":[{
+			"id":123,"status":"approved","transaction_amount":100.50,
+			"currency_id":"BRL","date_created":"2026-10-01T10:00:00Z"}]}`,
+	}, nil)
+	router := reconMatchRouterWithProvider(store, srv)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/connect/mercadopago",
+		[]byte(`{"token":"tok_mp","name":"Loja MP"}`), "application/json")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var out struct {
+		Source struct {
+			SourceID  string `json:"source_id"`
+			Name      string `json:"name"`
+			Kind      string `json:"kind"`
+			Currency  string `json:"currency"`
+			Precision int    `json:"precision"`
+			Active    bool   `json:"active"`
+			Config    struct {
+				URL     string            `json:"url"`
+				Headers map[string]string `json:"headers"`
+			} `json:"config"`
+		} `json:"source"`
+		FirstPull struct {
+			Records int `json:"records"`
+		} `json:"first_pull"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+
+	assert.NotEmpty(t, out.Source.SourceID)
+	assert.Equal(t, "mercadopago", out.Source.Kind)
+	assert.Equal(t, "Loja MP", out.Source.Name)
+	assert.Equal(t, "BRL", out.Source.Currency)
+	assert.Equal(t, 100, out.Source.Precision)
+	assert.True(t, out.Source.Active)
+	assert.Empty(t, out.Source.Config.URL)
+	assert.NotContains(t, rec.Body.String(), "tok_mp")
+	assert.Equal(t, reconciliation.SecretMask, out.Source.Config.Headers["Authorization"])
+	assert.Equal(t, 1, out.FirstPull.Records)
+}
+
+func TestConnectMercadoPagoRouteRejectsBadTokenWithoutSource(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	srv := connectStub(t, nil, map[string]int{"tok_ruim": http.StatusUnauthorized})
+	router := reconMatchRouterWithProvider(store, srv)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/connect/mercadopago",
+		[]byte(`{"token":"tok_ruim"}`), "application/json")
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "RECON_PROVIDER_REJECTED")
+
+	list := reconDo(t, router, http.MethodGet, "/reconciliation/sources", nil, "")
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	assert.NotContains(t, list.Body.String(), "source_id")
+}
+
+// TestConnectPagarMeRouteOnboardsWithBasicAuth pins the Basic credential on the
+// wire and keeps the secret out of the response.
+func TestConnectPagarMeRouteOnboardsWithBasicAuth(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString([]byte("sk_test_123:"))
+	expectedAuth := "Basic " + encoded
+	store := reconciliation.NewMemoryStore()
+	srv := connectStub(t, map[string]string{
+		expectedAuth: `{"data":[{"id":1,"status":"available","type":"payable",
+			"amount":1000,"fee":0,"created_at":"2026-10-01T10:00:00Z"}],"paging":{}}`,
+	}, nil)
+	router := reconMatchRouterWithProvider(store, srv)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/connect/pagarme",
+		[]byte(`{"token":"sk_test_123"}`), "application/json")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var out struct {
+		Source struct {
+			SourceID  string `json:"source_id"`
+			Name      string `json:"name"`
+			Kind      string `json:"kind"`
+			Currency  string `json:"currency"`
+			Precision int    `json:"precision"`
+			Active    bool   `json:"active"`
+			Config    struct {
+				URL     string            `json:"url"`
+				Headers map[string]string `json:"headers"`
+			} `json:"config"`
+		} `json:"source"`
+		FirstPull struct {
+			Records int `json:"records"`
+		} `json:"first_pull"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+
+	assert.NotEmpty(t, out.Source.SourceID)
+	assert.Equal(t, "pagarme", out.Source.Kind)
+	assert.Equal(t, "Pagar.me", out.Source.Name)
+	assert.Equal(t, "BRL", out.Source.Currency)
+	assert.Equal(t, 100, out.Source.Precision)
+	assert.True(t, out.Source.Active)
+	assert.Empty(t, out.Source.Config.URL)
+	assert.NotContains(t, rec.Body.String(), "sk_test_123")
+	assert.NotContains(t, rec.Body.String(), encoded)
+	assert.Equal(t, reconciliation.SecretMask, out.Source.Config.Headers["Authorization"])
+	assert.Equal(t, 1, out.FirstPull.Records)
+}
+
+func TestConnectPagarMeRouteRejectsBadKeyWithoutSource(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	encoded := base64.StdEncoding.EncodeToString([]byte("sk_bad:"))
+	srv := connectStub(t, nil, map[string]int{"Basic " + encoded: http.StatusUnauthorized})
+	router := reconMatchRouterWithProvider(store, srv)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/connect/pagarme",
+		[]byte(`{"token":"sk_bad"}`), "application/json")
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "RECON_PROVIDER_REJECTED")
+
+	list := reconDo(t, router, http.MethodGet, "/reconciliation/sources", nil, "")
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	assert.NotContains(t, list.Body.String(), "source_id")
 }

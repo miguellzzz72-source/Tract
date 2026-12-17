@@ -728,8 +728,10 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 	svc := &reconciliation.Service{
 		Store: store,
 		HTTP: &reconciliation.HTTPProvider{
-			AbacatePayBaseURL: b.cnf.Reconciliation.AbacatePayBaseURL,
-			StripeBaseURL:     b.cnf.Reconciliation.StripeBaseURL,
+			AbacatePayBaseURL:  b.cnf.Reconciliation.AbacatePayBaseURL,
+			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
+			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
+			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
 		},
 	}
 	svc.Notifier = reconNotifier(b.cnf)
@@ -773,8 +775,10 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 	svc := &reconciliation.Service{
 		Store: reconciliation.NewPostgresStore(ds.Conn),
 		HTTP: &reconciliation.HTTPProvider{
-			AbacatePayBaseURL: b.cnf.Reconciliation.AbacatePayBaseURL,
-			StripeBaseURL:     b.cnf.Reconciliation.StripeBaseURL,
+			AbacatePayBaseURL:  b.cnf.Reconciliation.AbacatePayBaseURL,
+			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
+			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
+			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
 		},
 	}
 	svc.Notifier = reconNotifier(b.cnf)

@@ -136,6 +136,35 @@ func TestLedgerImportAcceptsTheFilesOwnColumns(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"imported":1`)
 }
 
+// TestLedgerImportAcceptsOFX covers importing the ledger side from an OFX file
+// as well, through the same format gate as statement uploads.
+func TestLedgerImportAcceptsOFX(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	const ofxBody = `OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL<BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260105<TRNAMT>100.00<FITID>led-1<MEMO>Venda PIX</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260106<TRNAMT>-42.42<FITID>led-2<MEMO>Taxa avulsa</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`
+
+	rec := importLedger(t, router, "livro.ofx", ofxBody, map[string]string{
+		"currency": "BRL", "precision": "100", "label": "omie",
+	})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"imported":2`)
+
+	repeat := importLedger(t, router, "livro.ofx", ofxBody, map[string]string{
+		"currency": "BRL", "precision": "100", "label": "omie",
+	})
+	require.Equal(t, http.StatusCreated, repeat.Code, repeat.Body.String())
+	assert.Contains(t, repeat.Body.String(), `"imported":0`)
+	assert.Contains(t, repeat.Body.String(), `"skipped":2`)
+}
+
 // TestLedgerImportRejectsAMalformedFieldMap keeps a typo from becoming a silent
 // "imported nothing".
 func TestLedgerImportRejectsAMalformedFieldMap(t *testing.T) {

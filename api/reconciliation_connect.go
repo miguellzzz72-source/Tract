@@ -14,6 +14,56 @@ import (
 func (a Api) registerReconciliationConnectRoutes(router *gin.Engine) {
 	router.POST("/reconciliation/connect/abacatepay", a.ConnectAbacatePay)
 	router.POST("/reconciliation/connect/stripe", a.ConnectStripe)
+	router.POST("/reconciliation/connect/mercadopago", a.ConnectMercadoPago)
+	router.POST("/reconciliation/connect/pagarme", a.ConnectPagarMe)
+}
+
+// ConnectMercadoPago creates a working Mercado Pago source from an access
+// token. currency selects the site's currency (BRL by default) and therefore
+// the source precision; the provider is probed before anything is stored.
+func (a Api) ConnectMercadoPago(c *gin.Context) {
+	if !a.requireMatcher(c) {
+		return
+	}
+
+	var req model2.ConnectProviderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
+		return
+	}
+
+	ctx := c.Request.Context()
+	src, notice, err := a.reconService().ConnectMercadoPago(ctx, req.Token, req.Name, req.Currency, a.reconLedger)
+	if err != nil {
+		a.respondConnectError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, model2.NewConnectProviderResponse(src, notice))
+}
+
+// ConnectPagarMe creates a working Pagar.me source from a secret key. The key
+// may be raw or the already-encoded Basic header shown by the dashboard; the
+// provider is probed before anything is stored.
+func (a Api) ConnectPagarMe(c *gin.Context) {
+	if !a.requireMatcher(c) {
+		return
+	}
+
+	var req model2.ConnectProviderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
+		return
+	}
+
+	ctx := c.Request.Context()
+	src, notice, err := a.reconService().ConnectPagarMe(ctx, req.Token, req.Name, a.reconLedger)
+	if err != nil {
+		a.respondConnectError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusCreated, model2.NewConnectProviderResponse(src, notice))
 }
 
 // ConnectStripe creates a working Stripe source from a secret key.

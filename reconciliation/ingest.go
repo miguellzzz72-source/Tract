@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -15,8 +14,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/miguellzzz72-source/tract/internal/netguard"
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/transform"
 )
 
 // Canonical field names. A source maps its own vocabulary onto these, and
@@ -34,14 +37,40 @@ const (
 // fieldAliases are the header names accepted without configuration. They cover
 // the conventions of the providers and banks this is aimed at, including the
 // Brazilian ones, so the common case needs no field map at all.
+//
+// Aliases are compared after normalizeHeader: case, accents, punctuation and
+// parenthetical qualifiers such as "(R$)" or "(dd/mm/aaaa)" are folded away.
 var fieldAliases = map[string][]string{
-	FieldExternalID:  {"external_id", "id", "transaction_id", "txid", "fitid", "end_to_end_id", "e2e_id", "nsu"},
-	FieldReference:   {"reference", "ref", "referencia", "referência", "document", "documento", "our_number"},
-	FieldAmount:      {"amount", "valor", "value", "gross_amount", "net_amount"},
-	FieldCurrency:    {"currency", "moeda", "ccy"},
-	FieldDescription: {"description", "descricao", "descrição", "memo", "details", "historico", "histórico", "narrative"},
-	FieldDate:        {"date", "data", "occurred_at", "timestamp", "created_at", "booking_date", "posted_at", "value_date"},
-	FieldDirection:   {"direction", "type", "tipo", "credit_debit", "dc", "debit_credit", "natureza"},
+	FieldExternalID: {
+		"external_id", "id", "transaction_id", "transactionid", "id_transacao", "id_da_transacao",
+		"txid", "fitid", "end_to_end_id", "endtoendid", "e2e_id", "e2eid", "e2e", "nsu",
+		"codigo_transacao", "numero_sequencial",
+	},
+	FieldReference: {
+		"reference", "ref", "referencia", "referência", "document", "documento", "doc",
+		"num_doc", "num_documento", "numero_documento", "numero_do_documento", "our_number",
+		"autenticacao", "codigo_barras", "linha_digitavel",
+	},
+	FieldAmount: {
+		"amount", "valor", "value", "gross_amount", "net_amount", "valor_bruto",
+		"valor_liquido", "valor_r", "valor_brl", "montante", "total",
+	},
+	FieldCurrency: {"currency", "moeda", "ccy"},
+	FieldDescription: {
+		"description", "descricao", "descrição", "memo", "details", "detail", "detalhe",
+		"detalhes", "historico", "histórico", "narrative", "lancamento", "lançamento",
+		"estabelecimento", "contraparte", "observacao", "obs",
+	},
+	FieldDate: {
+		"date", "data", "occurred_at", "timestamp", "created_at", "booking_date",
+		"posted_at", "value_date", "dt", "data_da_venda", "data_venda", "data_compra",
+		"data_movimento", "data_do_movimento", "data_lancamento", "data_pagamento",
+		"data_transacao", "data_operacao", "data_hora",
+	},
+	FieldDirection: {
+		"direction", "type", "tipo", "credit_debit", "dc", "debit_credit", "natureza",
+		"tipo_movimento", "tipo_lancamento", "tipo_transacao",
+	},
 }
 
 // debitMarkers and creditMarkers normalize the sign convention. Providers say
@@ -81,31 +110,50 @@ type ParseOptions struct {
 	RecordsPath string
 }
 
+// csvDelimiters are the separators tried while looking for the header row.
+// Semicolon comes first because that is what Excel configured for pt-BR writes.
+var csvDelimiters = []rune{';', ',', '\t', '|'}
+
+// maxCSVHeaderLines is how many non-empty leading lines are inspected for the
+// header. Bank exports routinely put the account number, the period and a blank
+// line before the column names; stopping at line one turns those files into a
+// single-column error that reads as if the file were broken.
+const maxCSVHeaderLines = 20
+
+// csvHeaderChoice is the winning header line and delimiter found by scanning.
+type csvHeaderChoice struct {
+	offset    int
+	line      int
+	delimiter rune
+	header    []string
+	fields    int
+	score     int
+}
+
 // ParseCSV reads a delimited file into records.
 //
 // It returns the records it could build plus one error per row it could not,
 // instead of failing the whole file: a statement with 4000 rows and three
 // unparseable ones is a normal month, and the operator needs the 3997.
+//
+// The parser scans the first lines for the real header (skipping account and
+// period preambles), detects the delimiter rather than assuming a comma, and
+// decodes Latin-1/Windows-1252 and UTF-16 exports before reading. None of those
+// are edge cases for a Brazilian bank statement; they are the default shape of
+// one.
 func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
-	br := stripBOM(r)
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, []error{fmt.Errorf("read csv: %w", err)}
+	}
+	raw = decodeStatementText(raw)
 
-	delimiter, err := detectDelimiter(br)
+	choice, err := findCSVHeader(raw, opts.FieldMap)
 	if err != nil {
 		return nil, []error{fmt.Errorf("read header: %w", err)}
 	}
 
-	reader := csv.NewReader(br)
-	reader.Comma = delimiter
-	reader.FieldsPerRecord = -1 // validate per row so one ragged line does not abort the file
-	reader.LazyQuotes = true    // bank exports quote inconsistently
-	reader.TrimLeadingSpace = true
-
-	header, err := reader.Read()
-	if err != nil {
-		return nil, []error{fmt.Errorf("read header: %w", err)}
-	}
-
-	index := mapCSVHeader(header, opts.FieldMap)
+	index := mapCSVHeader(choice.header, opts.FieldMap)
 	if _, ok := index[FieldAmount]; !ok {
 		return nil, []error{fmt.Errorf("required column %q not found", FieldAmount)}
 	}
@@ -113,17 +161,34 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		return nil, []error{fmt.Errorf("required column %q not found", FieldDate)}
 	}
 
+	reader := csv.NewReader(bytes.NewReader(raw[choice.offset:]))
+	reader.Comma = choice.delimiter
+	reader.FieldsPerRecord = -1 // validate per row so one ragged line does not abort the file
+	reader.LazyQuotes = true    // bank exports quote inconsistently
+	reader.TrimLeadingSpace = true
+
+	if _, err := reader.Read(); err != nil {
+		return nil, []error{fmt.Errorf("read header: %w", err)}
+	}
+
 	var (
 		records []*Record
 		errs    []error
 	)
-	for row := 2; ; row++ {
+	for row := choice.line + 1; ; row++ {
 		line, err := reader.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("row %d: %w", row, err))
+			continue
+		}
+		if allCellsEmpty(line) {
+			continue
+		}
+		// A repeated header is a page break in the export, not a transaction.
+		if sameHeaderRow(line, choice.header) {
 			continue
 		}
 
@@ -141,6 +206,118 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		records = append(records, rec)
 	}
 	return records, errs
+}
+
+// findCSVHeader scans the leading lines for the first one that carries both the
+// amount and date columns under any known alias or explicit field map.
+//
+// Every candidate delimiter is tried for every candidate line: a preamble line
+// can contain a comma while the table is semicolon-separated, so detecting the
+// separator from the raw first line is not enough.
+func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, error) {
+	var best csvHeaderChoice
+	found := false
+
+	lineNo := 0
+	scanned := 0
+	for pos := 0; pos < len(raw) && scanned < maxCSVHeaderLines; {
+		start := pos
+		end := pos
+		for end < len(raw) && raw[end] != '\n' && raw[end] != '\r' {
+			end++
+		}
+		next := end
+		if next < len(raw) && raw[next] == '\r' {
+			next++
+		}
+		if next < len(raw) && raw[next] == '\n' {
+			next++
+		}
+		lineNo++
+
+		text := strings.TrimSpace(string(raw[start:end]))
+		text = strings.TrimPrefix(text, "\uFEFF")
+		if text != "" {
+			scanned++
+			for _, delimiter := range csvDelimiters {
+				fields, ok := parseCSVHeaderLine(text, delimiter)
+				if !ok || len(fields) == 0 {
+					continue
+				}
+				index := mapCSVHeader(fields, fieldMap)
+				choice := csvHeaderChoice{
+					offset:    start,
+					line:      lineNo,
+					delimiter: delimiter,
+					header:    fields,
+					fields:    len(fields),
+					score:     len(index) * 10,
+				}
+				if _, ok := index[FieldAmount]; ok {
+					choice.score += 5
+				}
+				if _, ok := index[FieldDate]; ok {
+					choice.score += 5
+				}
+				if !found || choice.score > best.score ||
+					(choice.score == best.score && choice.fields > best.fields) {
+					best, found = choice, true
+				}
+			}
+			if found {
+				index := mapCSVHeader(best.header, fieldMap)
+				_, hasAmount := index[FieldAmount]
+				_, hasDate := index[FieldDate]
+				if hasAmount && hasDate {
+					return best, nil
+				}
+			}
+		}
+		if next >= len(raw) {
+			break
+		}
+		pos = next
+	}
+	if !found {
+		return csvHeaderChoice{}, io.EOF
+	}
+	return best, nil
+}
+
+// parseCSVHeaderLine parses a single physical line without failing the scan
+// over malformed quoting; the real csv.Reader reports that later with a row.
+func parseCSVHeaderLine(line string, delimiter rune) ([]string, bool) {
+	reader := csv.NewReader(strings.NewReader(line))
+	reader.Comma = delimiter
+	reader.FieldsPerRecord = -1
+	reader.LazyQuotes = true
+	reader.TrimLeadingSpace = true
+	fields, err := reader.Read()
+	if err != nil {
+		return nil, false
+	}
+	return fields, true
+}
+
+func allCellsEmpty(line []string) bool {
+	for _, cell := range line {
+		if strings.TrimSpace(cell) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func sameHeaderRow(line, header []string) bool {
+	if len(line) != len(header) {
+		return false
+	}
+	for i := range line {
+		if normalizeHeader(line[i]) != normalizeHeader(header[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // ParseJSON reads a JSON payload into records. It accepts either a bare array
@@ -330,6 +507,20 @@ func mapCSVHeader(header []string, fieldMap map[string]string) map[string]int {
 // and "valor" are the same column.
 func normalizeHeader(h string) string {
 	h = strings.ToLower(strings.TrimSpace(h))
+	// Qualifiers such as "(R$)", "(BRL)" or "(dd/mm/aaaa)" name the format of
+	// the column, not a different column. Dropping them keeps "Valor (R$)" and
+	// "Valor" identical instead of inventing a "valor_r" field nobody aliases.
+	for {
+		open := strings.IndexByte(h, '(')
+		if open < 0 {
+			break
+		}
+		relative := strings.IndexByte(h[open:], ')')
+		if relative < 0 {
+			break
+		}
+		h = h[:open] + h[open+relative+1:]
+	}
 	h = strings.NewReplacer(
 		"á", "a", "à", "a", "ã", "a", "â", "a",
 		"é", "e", "ê", "e", "í", "i", "ó", "o",
@@ -429,40 +620,27 @@ func lookupAny(obj map[string]any, path string) (any, bool) {
 	return current, true
 }
 
-// stripBOM removes the UTF-8 byte order mark that spreadsheet exports prepend.
-// Without this the first header becomes "\ufeffid" and every lookup misses.
-func stripBOM(r io.Reader) *bufio.Reader {
-	br := bufio.NewReader(r)
-	if prefix, err := br.Peek(3); err == nil && bytes.Equal(prefix, []byte{0xEF, 0xBB, 0xBF}) {
-		_, _ = br.Discard(3)
-	}
-	return br
-}
-
-// detectDelimiter picks the separator from the header line.
+// decodeStatementText turns a statement file into UTF-8.
 //
-// It has to be detected rather than assumed: Excel configured for Portuguese
-// writes semicolons, a US export writes commas, and a tab-separated export is
-// common from ERPs. Assuming a comma makes every one of those a single-column
-// file with no recognisable fields, which reads to the operator as "the file is
-// broken" rather than "the separator is different".
-func detectDelimiter(br *bufio.Reader) (rune, error) {
-	peek, err := br.Peek(8192)
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, bufio.ErrBufferFull) {
-		return ',', err
+// Spreadsheet and bank exports in Brazil are routinely Windows-1252 (the
+// "Latin-1" option in Excel) or UTF-16 (what Excel's Unicode text export
+// writes). The bytes stay readable until something tries to validate them as
+// UTF-8 or put them in JSON — and then every accented description silently
+// becomes a replacement character. Decoding once, on entry, keeps the rest of
+// the pipeline on a single encoding.
+func decodeStatementText(data []byte) []byte {
+	// A UTF-8 BOM is valid UTF-8 but would become part of the first header.
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	if utf8.Valid(data) {
+		return data
 	}
-	if i := bytes.IndexByte(peek, '\n'); i >= 0 {
-		peek = peek[:i]
+	// BOMOverride recognises UTF-16 LE/BE and UTF-8 BOMs and otherwise falls
+	// back to Windows-1252, which covers both Latin-1 and cp1252 exports.
+	decoded, _, err := transform.Bytes(unicode.BOMOverride(charmap.Windows1252.NewDecoder()), data)
+	if err != nil {
+		return data
 	}
-	line := string(peek)
-
-	best, bestCount := ',', strings.Count(line, ",")
-	for _, candidate := range []rune{';', '\t', '|'} {
-		if n := strings.Count(line, string(candidate)); n > bestCount {
-			best, bestCount = candidate, n
-		}
-	}
-	return best, nil
+	return bytes.TrimPrefix(decoded, []byte{0xEF, 0xBB, 0xBF})
 }
 
 // ---------------------------------------------------------------------------
@@ -484,6 +662,12 @@ type HTTPProvider struct {
 	// StripeBaseURL overrides the balance-transactions endpoint for a sandbox or
 	// stub. Operator-owned, never reachable from a source.
 	StripeBaseURL string
+	// MercadoPagoBaseURL overrides the Mercado Pago API endpoint for a sandbox
+	// or stub. Operator-owned, never reachable from a source.
+	MercadoPagoBaseURL string
+	// PagarMeBaseURL overrides the Pagar.me API endpoint for a sandbox or stub.
+	// Operator-owned, never reachable from a source.
+	PagarMeBaseURL string
 	// Client is injectable so tests do not need a network.
 	Client *http.Client
 }
@@ -500,6 +684,12 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 	}
 	if src.Kind == KindStripe {
 		return p.fetchStripe(ctx, src, from, to)
+	}
+	if src.Kind == KindMercadoPago {
+		return p.fetchMercadoPago(ctx, src, from, to)
+	}
+	if src.Kind == KindPagarMe {
+		return p.fetchPagarMe(ctx, src, from, to)
 	}
 	if src.Kind != KindHTTP {
 		return nil, nil, fmt.Errorf("%w: source %s is %s, not http", ErrInvalidSource, src.ID, src.Kind)

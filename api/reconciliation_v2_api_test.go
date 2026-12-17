@@ -381,7 +381,7 @@ func TestReconUploadRejectsUnsupportedExtension(t *testing.T) {
 	body, contentType := reconUpload(t, "extrato.pdf", "not really a pdf")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), ".csv or .json")
+	assert.Contains(t, rec.Body.String(), ".csv, .json or .ofx")
 }
 
 // TestUploadToInactiveSourceIsRefused covers the 409. It is a distinct code
@@ -481,6 +481,37 @@ func TestReconUploadIsIdempotent(t *testing.T) {
 	var out []json.RawMessage
 	require.NoError(t, json.Unmarshal(records.Body.Bytes(), &out))
 	assert.Empty(t, out, "the second ingest owns no records")
+}
+
+// TestReconUploadOFX covers the bank-statement format over the upload route:
+// extension detection maps .ofx (and .qfx) to the OFX parser.
+func TestReconUploadOFX(t *testing.T) {
+	router := reconTestRouter(reconciliation.NewMemoryStore())
+	id := createReconSource(t, router, fileSourceBody)
+
+	ofxBody := `OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL<BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260102<TRNAMT>10.00<FITID>A<MEMO>PIX recebido</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260103<TRNAMT>-4.50<FITID>B<MEMO>Tarifa</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`
+	body, contentType := reconUpload(t, "extrato.ofx", ofxBody)
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var ing struct {
+		IngestID    string `json:"ingest_id"`
+		RecordCount int    `json:"record_count"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ing))
+	assert.Equal(t, 2, ing.RecordCount)
+
+	records := reconDo(t, router, http.MethodGet, "/reconciliation/ingests/"+ing.IngestID+"/records", nil, "")
+	require.Equal(t, http.StatusOK, records.Code, records.Body.String())
+	assert.Contains(t, records.Body.String(), `"amount":"10.00"`)
+	assert.Contains(t, records.Body.String(), `"amount":"-4.50"`)
 }
 
 // TestUploadJSONWithNestedRecordsPath covers the provider shape: an array buried
