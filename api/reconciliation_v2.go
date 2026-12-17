@@ -75,6 +75,12 @@ func (a Api) reconService() *reconciliation.Service {
 		if provider.StripeBaseURL == "" {
 			provider.StripeBaseURL = conf.Reconciliation.StripeBaseURL
 		}
+		if provider.MercadoPagoBaseURL == "" {
+			provider.MercadoPagoBaseURL = conf.Reconciliation.MercadoPagoBaseURL
+		}
+		if provider.PagarMeBaseURL == "" {
+			provider.PagarMeBaseURL = conf.Reconciliation.PagarMeBaseURL
+		}
 	}
 	return &reconciliation.Service{Store: a.recon, HTTP: provider}
 }
@@ -363,7 +369,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 	format := formatFromFilename(header.Filename)
 	if format == "" {
 		respondCode(c, apierror.ErrReconUploadFailed,
-			"file must end in .csv or .json", nil)
+			"file must end in .csv, .json or .ofx", nil)
 		return
 	}
 
@@ -595,6 +601,8 @@ func formatFromFilename(name string) string {
 		return "csv"
 	case ".json":
 		return "json"
+	case ".ofx", ".qfx":
+		return "ofx"
 	default:
 		return ""
 	}

@@ -256,6 +256,12 @@ func DetectExceptions(in ExceptionInput) []*Exception {
 // sortExceptions puts the most urgent first, deterministically.
 func sortExceptions(list []*Exception) {
 	rank := map[string]int{SeverityHigh: 0, SeverityMedium: 1, SeverityLow: 2}
+	internalFirst := func(e *Exception) string {
+		if len(e.InternalIDs) > 0 {
+			return e.InternalIDs[0]
+		}
+		return ""
+	}
 	sort.SliceStable(list, func(i, j int) bool {
 		if rank[list[i].Severity] != rank[list[j].Severity] {
 			return rank[list[i].Severity] < rank[list[j].Severity]
@@ -266,7 +272,10 @@ func sortExceptions(list []*Exception) {
 		if list[i].ExternalID != list[j].ExternalID {
 			return list[i].ExternalID < list[j].ExternalID
 		}
-		return list[i].InternalIDs[0] < list[j].InternalIDs[0]
+		if left, right := internalFirst(list[i]), internalFirst(list[j]); left != right {
+			return left < right
+		}
+		return list[i].RecordID < list[j].RecordID
 	})
 }
 

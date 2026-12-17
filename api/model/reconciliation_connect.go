@@ -12,7 +12,8 @@ type ConnectProviderRequest struct {
 	Token string `json:"token" binding:"required"`
 	Name  string `json:"name"`
 	// Currency is used by connectors whose account can hold several currencies
-	// (Stripe). Connectors with a fixed currency (AbacatePay) ignore it.
+	// (Stripe, Mercado Pago). Connectors with a fixed currency (AbacatePay,
+	// Pagar.me) ignore it.
 	Currency string `json:"currency"`
 }
 

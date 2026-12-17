@@ -123,6 +123,7 @@ func NewCLI() *Tract {
 	rootCmd.AddCommand(verifyChainCommands(b)) // Command for verifying the transaction hash chain
 	rootCmd.AddCommand(workflowCommands())     // Command for durable financial workflows
 	rootCmd.AddCommand(dslCommands())          // Offline compiler for financial workflows
+	rootCmd.AddCommand(reconcileCommand())     // Local statement-to-ledger reconciliation
 
 	return &Tract{cmd: rootCmd}
 }

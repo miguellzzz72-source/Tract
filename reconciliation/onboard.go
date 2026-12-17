@@ -17,6 +17,7 @@ package reconciliation
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 )
@@ -79,6 +80,85 @@ func (s *Service) ConnectStripe(ctx context.Context, token, name, currency strin
 		},
 	}
 	return s.connectProvider(ctx, src, cands)
+}
+
+// ConnectMercadoPago creates a working Mercado Pago source from an access token.
+//
+// Mercado Pago runs separate sites, each with its own currency (BRL by default).
+// The connector reads each payment's own currency_id; the source currency is the
+// fallback for payloads that omit it, and its decimal places decide the
+// precision (CLP has none, every other currency has two).
+func (s *Service) ConnectMercadoPago(ctx context.Context, token, name, currency string, cands CandidateSource) (*Source, *Notice, error) {
+	token = normalizeProviderToken(token)
+	if token == "" {
+		return nil, nil, fmt.Errorf("%w: token is required", ErrInvalidSource)
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "Mercado Pago"
+	}
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	if currency == "" {
+		currency = "BRL"
+	}
+
+	src := &Source{
+		Name:      strings.TrimSpace(name),
+		Kind:      KindMercadoPago,
+		Currency:  currency,
+		Precision: mercadoPagoCurrencyPrecision(currency),
+		Active:    true,
+		Config: SourceConfig{
+			Headers:    map[string]string{"Authorization": "Bearer " + token},
+			WindowDays: 1,
+		},
+	}
+	return s.connectProvider(ctx, src, cands)
+}
+
+// ConnectPagarMe creates a working Pagar.me source from a secret key.
+//
+// Pagar.me authenticates with HTTP Basic: the secret key is the username and
+// the password is empty. The dashboard sometimes shows the already-encoded
+// header, so normalizePagarMeCredential accepts either form.
+func (s *Service) ConnectPagarMe(ctx context.Context, key, name string, cands CandidateSource) (*Source, *Notice, error) {
+	credential := normalizePagarMeCredential(key)
+	if credential == "" {
+		return nil, nil, fmt.Errorf("%w: secret key is required", ErrInvalidSource)
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "Pagar.me"
+	}
+
+	src := &Source{
+		Name:      strings.TrimSpace(name),
+		Kind:      KindPagarMe,
+		Currency:  "BRL",
+		Precision: pagarMePrecision,
+		Active:    true,
+		Config: SourceConfig{
+			Headers:    map[string]string{"Authorization": credential},
+			WindowDays: 1,
+		},
+	}
+	return s.connectProvider(ctx, src, cands)
+}
+
+// normalizePagarMeCredential turns a raw secret key or a pasted Basic header
+// into the Authorization value Pagar.me expects.
+func normalizePagarMeCredential(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if len(raw) >= 5 && strings.EqualFold(raw[:5], "basic") &&
+		(len(raw) == 5 || raw[5] == ' ' || raw[5] == '\t') {
+		encoded := strings.TrimSpace(raw[5:])
+		if encoded == "" {
+			return ""
+		}
+		return "Basic " + encoded
+	}
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(raw+":"))
 }
 
 // normalizeProviderToken removes the scheme prefix a pasted token often carries.

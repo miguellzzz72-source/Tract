@@ -227,6 +227,12 @@ type ReconciliationConfig struct {
 	// https://api.stripe.com. Operator-owned for the same reason as the AbacatePay
 	// URL: a URL a client could choose would be an SSRF request.
 	StripeBaseURL string `json:"stripe_base_url" envconfig:"TRACT_RECONCILIATION_STRIPE_BASE_URL"`
+	// MercadoPagoBaseURL points the Mercado Pago connector at a sandbox or stub.
+	// Empty means https://api.mercadopago.com. Operator-owned like the others.
+	MercadoPagoBaseURL string `json:"mercadopago_base_url" envconfig:"TRACT_RECONCILIATION_MERCADOPAGO_BASE_URL"`
+	// PagarMeBaseURL points the Pagar.me connector at a sandbox or stub. Empty
+	// means https://api.pagar.me. Operator-owned like the others.
+	PagarMeBaseURL string `json:"pagarme_base_url" envconfig:"TRACT_RECONCILIATION_PAGARME_BASE_URL"`
 	// CandidateSource is where the ledger side of the match comes from: "ledger"
 	// for Tract's own transaction ledger, "erp" for entries imported from the
 	// client's ERP.

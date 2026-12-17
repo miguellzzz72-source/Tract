@@ -1289,7 +1289,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              $ref: '#/components/schemas/ConnectProviderRequest'
       responses:
         '201':
           description: OK
@@ -1297,6 +1297,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/connect/mercadopago:
+    post:
+      tags: [Reconciliation]
+      summary: Connect Mercado Pago
+      operationId: connectMercadoPago
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectProviderRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/connect/pagarme:
+    post:
+      tags: [Reconciliation]
+      summary: Connect Pagar.me
+      operationId: connectPagarMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectProviderRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/pilot-report:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Pilot Report
+      operationId: getReconciliationPilotReport
+      parameters:
+        - name: source_id
+          in: query
+          schema: { type: string }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, markdown, md] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+            text/markdown:
+              schema: { type: string }
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/exceptions/{id}:
@@ -3229,7 +3298,7 @@ components:
       properties:
         source_id: { type: string }
         name: { type: string }
-        kind: { type: string, enum: [file, http, push, abacatepay] }
+        kind: { type: string, enum: [file, http, push, abacatepay, stripe, mercadopago, pagarme] }
         config: { $ref: '#/components/schemas/SourceConfig' }
         currency: { type: string }
         precision: { type: integer }
@@ -3241,7 +3310,7 @@ components:
       required: [name, kind, currency, precision]
       properties:
         name: { type: string }
-        kind: { type: string, enum: [file, http, push, abacatepay] }
+        kind: { type: string, enum: [file, http, push, abacatepay, stripe, mercadopago, pagarme] }
         config: { $ref: '#/components/schemas/SourceConfig' }
         currency: { type: string }
         precision: { type: integer }
@@ -3251,6 +3320,13 @@ components:
       required: [token]
       properties:
         token: { type: string, description: Provider credential. It is probed before anything is stored. }
+    ConnectProviderRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, description: Provider credential (API key, secret key or access token). It is probed before anything is stored. }
+        name: { type: string }
+        currency: { type: string, description: Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider's own currency. }
     Ingest:
       type: object
       properties:

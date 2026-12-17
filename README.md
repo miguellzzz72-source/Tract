@@ -369,13 +369,30 @@ It edits the same JSON the API stores, validates against the server on every cha
 
 A reconciliation module (`reconciliation/`, routes under `/reconciliation/sources` and `/reconciliation/ingests`) ingests external transaction data — bank statements, PSP exports, provider webhooks — into one normalized shape. It is additive: every route that existed before is untouched, and a client that integrates with today's Tract keeps working exactly as it does.
 
-Three ways in, one normalization:
+Every way in ends in one normalized shape:
 
 | Kind | Who initiates | Route |
 |---|---|---|
-| `file` | an operator uploads CSV or JSON | `POST /reconciliation/sources/:id/upload` |
+| `file` | an operator uploads CSV, TSV, JSON or OFX | `POST /reconciliation/sources/:id/upload` |
 | `http` | Tract pulls from the provider | `POST /reconciliation/sources/:id/pull` |
 | `push` | the provider posts to us | `POST /reconciliation/sources/:id/records` |
+| `abacatepay`, `stripe`, `mercadopago`, `pagarme` | Tract pulls using the provider's own shape; the client supplies one credential | `POST /reconciliation/connect/<provider>` |
+
+### Try it in two minutes: `tract reconcile`
+
+No PostgreSQL, no Redis, no config file, no account:
+
+```bash
+go build -buildvcs=false -o tract ./cmd
+./tract reconcile extrato.ofx livro.csv
+```
+
+It reads two files — statement and ledger — and writes `reconciliation-report.html`: a standalone pt-BR report with the matches, the evidence behind each pair and every finding. It runs the **same** pure-domain matcher and exception detector as the server (`Match`, `DetectExceptions`, `OrphansInPeriod`), so the local report cannot disagree with the product about whether a line matches or why it is missing.
+
+- **Formats are detected from content first**, then extension: OFX (SGML or XML), CSV/TSV, JSON. Brazilian headers (`Data`, `Valor (R$)`, `Descrição`, `Histórico`, …), `;` / `,` / tab delimiters and Windows-1252/UTF-16 encodings are handled without configuration; `--statement-map` / `--ledger-map` (`canonical=column`) and `--statement-records-path` / `--ledger-records-path` cover anything else.
+- **Amount separators are detected per file** (`plain`, `br`, `us`), because `1.500` cannot be guessed safely. `--amount-format` overrides detection.
+- Useful flags: `-o -` writes HTML to stdout (the summary moves to stderr), `--json relatorio.json` (or `-`) also emits the structured report, and `--fail-on high|medium|low` exits non-zero after writing the report so CI or a cron can gate on findings. `--tolerance`, `--window`, `--min-score`, `--auto-score`, `--groups` and `--precision` mirror the server's matching knobs.
+- Invalid flags and unreadable files fail before any report is written; the command never touches a database, queue or network.
 
 ### Money never touches a float
 
@@ -395,6 +412,10 @@ Real exports carry characters that mean nothing numerically but break naive pars
 | `R$ 1.234,56` | `1234.56` | banks prefix the currency |
 
 The sign is never guessed: `(-1,00)` and `--1` are rejected as ambiguous rather than read as positive or negative.
+
+### OFX is a first-class statement format
+
+OFX is not CSV with different punctuation, so it has its own parser. Both serializations work: the unclosed-tag SGML of OFX 1.x and the XML of OFX 2.x. `DTPOSTED` values with timezone offsets (`20260102120000[-3:BRT]`) are converted to UTC, missing `FITID`s get a deterministic derived id, and `TRNTYPE` only sets the sign when the amount is an unsigned magnitude — a file that already signs `TRNAMT` is never negated twice. Windows-1252 and UTF-16 exports are decoded, unparseable transactions become row errors without losing the good rows, and the specification's dot decimal mark takes precedence over a source's `amount_format` so a `br` CSV source cannot turn an OFX `10.00` into ten thousand. `.ofx` and `.qfx` are accepted by statement upload and ledger import.
 
 ### Idempotency
 
@@ -441,6 +462,42 @@ The endpoint is configurable (`TRACT_RECONCILIATION_ABACATEPAY_BASE_URL`) so a s
 Pagination is not optional: the API returns at most 100 transactions per page, so a connector that reads one page silently drops the rest of a busy day — and "40 lines" is indistinguishable from "100 lines and 60 lost".
 
 A `200` with `success: false` is treated as a failure, not an empty statement: otherwise an expired token would report "no movement today".
+
+### Mercado Pago and Pagar.me
+
+Two more Brazilian connectors follow the same rule — the client pastes one credential, and the provider's URL, pagination, amount convention and payload shape stay ours:
+
+| Kind | Endpoint | Credential | What becomes records |
+|---|---|---|---|
+| `mercadopago` | `GET https://api.mercadopago.com/v1/payments/search` | `Authorization: Bearer <access token>` | each settled payment as `#gross`, seller-absorbed fees as `#fee`, each approved refund (or the residual refund total) as a negative `#refund` |
+| `pagarme` | `GET https://api.pagar.me/core/v5/balance/operations` | HTTP Basic: `secret_key` as username, empty password | each settled balance operation as signed `#gross` in centavos, with a non-zero `fee` booked negated as `#fee` |
+
+Both connector endpoints are operator-owned settings (`TRACT_RECONCILIATION_MERCADOPAGO_BASE_URL`, `TRACT_RECONCILIATION_PAGARME_BASE_URL`) for the same SSRF reason as AbacatePay.
+
+Mercado Pago properties a field map cannot express:
+
+- The window is sent in UTC (`begin_date`/`end_date`, `limit=50`, offset pagination). Payments in `pending`, `in_process`, `authorized`, `rejected`, `cancelled`/`canceled` or `in_mediation` are skipped; settled and unrecognized statuses are kept so the ledger comparison can surface them.
+- A payment carries a gross amount, a list of `fee_details` (only fees the **seller** absorbs are booked; `fee_payer: "payer"` is skipped) and a refunds list. Emitting separate records keeps a fee or refund matchable against its own ledger entry instead of collapsing the payment into an unexplained net figure.
+- A window with more than 10,000 payments (the offset ceiling) is recursively split in time and boundary duplicates are removed by external id; a window that cannot be split further fails with `ErrTooManyRecords` instead of silently truncating.
+- Currency defaults to BRL (`precision: 100`); CLP uses precision `1`, the only Mercado Pago currency without centavos.
+
+Pagar.me properties:
+
+- Operations are queried separately for settled states `available` and `transferred`; `waiting_funds` is money the provider has not released yet and is never ingested. Results are deduplicated across statuses and pages.
+- `amount` is an integer in centavos and already signed, so it is rescaled once, never parsed as a decimal string. `created_at` falls back to `date_created` (and the movement's `created_at`) for older exports.
+- Pagar.me authenticates with HTTP Basic (`base64(secret_key + ":")`). Onboarding accepts either a raw secret key or a `Basic …` header pasted from the dashboard.
+
+Onboarding endpoints (the provider is probed before anything is stored, same as AbacatePay):
+
+```bash
+curl -X POST localhost:5004/reconciliation/connect/mercadopago -H "X-Tract-Key: $KEY" \
+  -H 'Content-Type: application/json' -d '{"token": "APP_USR-...", "currency": "BRL"}'
+
+curl -X POST localhost:5004/reconciliation/connect/pagarme -H "X-Tract-Key: $KEY" \
+  -H 'Content-Type: application/json' -d '{"token": "sk_..."}'
+```
+
+Pagar.me has deprecated `/core/v5/balance/operations` in favour of newer financial endpoints (`/payables`, `/settlements`, `/transfers`). It remains the one endpoint that returns the complete balance ledger in a single stream, so this connector reads it until that API is retired.
 
 ### The pull runs on a schedule, not on a click
 
@@ -610,7 +667,7 @@ The domain does not emit these. It returns a report with a per-source breakdown,
 
 ### The ledger side, by file or by push
 
-`POST /reconciliation/ledger/import` takes a CSV or JSON file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
+`POST /reconciliation/ledger/import` takes a CSV, JSON or OFX file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
 
 The push is stricter about identity: `external_id` is **required**, while the file import derives one when the file has none. A monthly file is a closed set that gets re-sent whole; a push is an unbounded stream where a repeated entry is indistinguishable from a new one without an identity. Deriving one would silently merge two identical charges booked on the same day — the client would see one entry where it sent two.
 
