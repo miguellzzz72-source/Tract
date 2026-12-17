@@ -17,6 +17,7 @@ package reconciliation
 import (
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -334,6 +335,10 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 				currency = entry.Currency
 			}
 		}
+		var entry *Record
+		if len(exc.InternalIDs) > 0 {
+			entry = ledgerByID[exc.InternalIDs[0]]
+		}
 		report.Findings = append(report.Findings, LocalFinding{
 			ID:            exc.ID,
 			Kind:          exc.Kind,
@@ -346,8 +351,8 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 			Amount:        FormatAmount(exc.Amount, precision),
 			Currency:      currency,
 			OccurredAt:    exc.OccurredAt.UTC(),
-			Explanation:   exc.Explanation,
-			Suggestion:    exc.Suggestion,
+			Explanation:   localExplanation(exc, statementByID[exc.RecordID], entry, precision),
+			Suggestion:    localSuggestion(exc.Kind),
 		})
 	}
 
@@ -377,7 +382,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 				Name:   sig.Name,
 				Label:  LocalSignalLabel(sig.Name),
 				Points: sig.Points,
-				Detail: sig.Detail,
+				Detail: localSignalDetail(sig),
 			})
 		}
 		report.Pairs = append(report.Pairs, entry)
@@ -493,6 +498,137 @@ func localEntry(rec *Record, precision int) LocalEntry {
 		Amount:      FormatAmount(rec.Amount, precision),
 		Currency:    rec.Currency,
 	}
+}
+
+// brNumber turns "1250.00" into "1.250,00". The matcher builds its detail in
+// the canonical form; the report reads in pt-BR and a sentence that says
+// "de 150.00 em 2026-11-15" inside an otherwise Brazilian document looks
+// assembled from two different products.
+func brNumber(s string) string {
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	whole, frac, hasFrac := strings.Cut(s, ".")
+	var b strings.Builder
+	for i, r := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte('.')
+		}
+		b.WriteRune(r)
+	}
+	out := b.String()
+	if hasFrac {
+		out += "," + frac
+	}
+	if neg {
+		out = "-" + out
+	}
+	return out
+}
+
+// localSignalDetail rewrites the matcher's English signal detail in the
+// report's language. It matches the few sentence shapes the matcher emits and
+// falls back to the original when a new shape appears, so a wording change
+// degrades to English instead of dropping the evidence.
+func localSignalDetail(sig Signal) string {
+	type rule struct {
+		re     *regexp.Regexp
+		render func(groups []string) string
+	}
+	rules := []rule{
+		{regexp.MustCompile(`^amount (.+) matches exactly$`), func(g []string) string {
+			return "valor " + brNumber(g[1]) + " confere exatamente"
+		}},
+		{regexp.MustCompile(`^amount differs by (.+), within the (.+) tolerance$`), func(g []string) string {
+			return "valor difere em " + brNumber(g[1]) + ", dentro da tolerância de " + brNumber(g[2])
+		}},
+		{regexp.MustCompile(`^reference "(.+)" matches$`), func(g []string) string {
+			return `referência "` + g[1] + `" confere`
+		}},
+		{regexp.MustCompile(`^reference "(.+)" is contained in "(.+)"$`), func(g []string) string {
+			return `referência "` + g[1] + `" está contida em "` + g[2] + `"`
+		}},
+		{regexp.MustCompile(`^(.+) apart$`), func(g []string) string {
+			return g[1] + " de diferença"
+		}},
+		{regexp.MustCompile(`^shares (.+)$`), func(g []string) string {
+			return "termos em comum: " + g[1]
+		}},
+		{regexp.MustCompile(`^another free candidate scored (\d+), within (\d+) point\(s\)$`), func(g []string) string {
+			return "outro candidato livre pontuou " + g[1] + ", a " + g[2] + " ponto(s)"
+		}},
+	}
+	for _, r := range rules {
+		if m := r.re.FindStringSubmatch(sig.Detail); m != nil {
+			return r.render(m)
+		}
+	}
+	return sig.Detail
+}
+
+// localExplanation writes the finding in the report's language. The API keeps
+// its English explanation — that is the documented contract — and this is the
+// presentation layer for the local HTML report, read by a Brazilian operator.
+// It is rebuilt from the structured fields instead of translated from the
+// English string, so a change to the API wording cannot leave a half-English
+// sentence in the report.
+func localExplanation(exc *Exception, stmt, entry *Record, precision int) string {
+	ref := "—"
+	if stmt != nil {
+		ref = displayRef(stmt)
+	} else if entry != nil {
+		ref = displayRef(entry)
+	}
+	amount := brNumber(FormatAmount(exc.Amount, precision))
+	date := exc.OccurredAt.UTC().Format("02/01/2006")
+
+	switch exc.Kind {
+	case ExcMissingInLedger:
+		return fmt.Sprintf("a linha %s de %s em %s não tem lançamento no livro dentro da janela de casamento", ref, amount, date)
+	case ExcAmbiguousMatch:
+		return fmt.Sprintf("a linha %s de %s casa igualmente bem com mais de um lançamento; o matcher escolheu %s mas não consegue justificar", ref, amount, firstID(exc.InternalIDs))
+	case ExcAmountMismatch:
+		stmtAmount, ledgerAmount := "—", "—"
+		if stmt != nil {
+			stmtAmount = brNumber(FormatAmount(stmt.Amount, precision))
+		}
+		if entry != nil {
+			ledgerAmount = brNumber(FormatAmount(entry.Amount, precision))
+		}
+		return fmt.Sprintf("a linha %s difere do lançamento %s em %s (extrato %s, livro %s)", ref, firstID(exc.InternalIDs), amount, stmtAmount, ledgerAmount)
+	case ExcDateMismatch:
+		gap := "—"
+		if stmt != nil && entry != nil {
+			gap = humanDuration(absDuration(stmt.OccurredAt.Sub(entry.OccurredAt)))
+		}
+		return fmt.Sprintf("a linha %s está a %s do lançamento %s", ref, gap, firstID(exc.InternalIDs))
+	case ExcOrphanInLedger:
+		return fmt.Sprintf("o lançamento %s de %s em %s não tem linha no extrato", ref, amount, date)
+	}
+	return exc.Explanation
+}
+
+// localSuggestion is the "what to do next" line in the report's language.
+func localSuggestion(kind string) string {
+	switch kind {
+	case ExcMissingInLedger:
+		return "lance o registro que falta, ou amplie a janela se a data do livro estiver fora dela"
+	case ExcAmbiguousMatch:
+		return "confirme qual lançamento é o correto, ou rejeite o par e case manualmente"
+	case ExcAmountMismatch:
+		return "se a diferença for taxa, lance-a; se for liquidação parcial, case o restante separadamente"
+	case ExcDateMismatch:
+		return "confirme que é a mesma transação e não duas linhas que compartilham um valor"
+	case ExcOrphanInLedger:
+		return "confirme se pertence a esta conta e período; se pertencer, o extrato está incompleto"
+	}
+	return ""
+}
+
+func firstID(ids []string) string {
+	if len(ids) == 0 {
+		return "—"
+	}
+	return ids[0]
 }
 
 // LocalKindLabel names a finding kind in the report's language.
