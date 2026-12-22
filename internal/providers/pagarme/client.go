@@ -70,16 +70,16 @@ type Config struct {
 
 // Client implements the payment-provider contract for Pagar.me.
 type Client struct {
-	secretKey      string
-	customerID     string
-	customerName   string
-	customerDoc    string
-	customerEmail  string
-	baseURL        *url.URL
-	webhookSecret  string
-	webhookHeader  string
-	webhookMode    string
-	httpClient     *http.Client
+	secretKey     string
+	customerID    string
+	customerName  string
+	customerDoc   string
+	customerEmail string
+	baseURL       *url.URL
+	webhookSecret string
+	webhookHeader string
+	webhookMode   string
+	httpClient    *http.Client
 }
 
 var _ providers.Provider = (*Client)(nil)

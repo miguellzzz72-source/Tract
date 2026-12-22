@@ -157,7 +157,8 @@ func paymentProvidersFromConfig(cfg *config.Configuration) (*providers.Registry,
 		}
 	}
 
-	if _, err := registry.Default(); err != nil {		return nil, fmt.Errorf("payment providers (registered: %s): %w",
+	if _, err := registry.Default(); err != nil {
+		return nil, fmt.Errorf("payment providers (registered: %s): %w",
 			strings.Join(registry.Names(), ", "), err)
 	}
 	return registry, nil
