@@ -386,6 +386,8 @@ No PostgreSQL, no Redis, no config file, no account, no Go toolchain. Grab the b
 tract reconcile extrato.ofx livro.csv
 ```
 
+Or run it in the browser at [tractledger.pages.dev/try](https://tractledger.pages.dev/try) — same engine compiled to WebAssembly, nothing uploaded.
+
 To build it yourself instead:
 
 ```bash
