@@ -380,7 +380,13 @@ Every way in ends in one normalized shape:
 
 ### Try it in two minutes: `tract reconcile`
 
-No PostgreSQL, no Redis, no config file, no account:
+No PostgreSQL, no Redis, no config file, no account, no Go toolchain. Grab the binary for your platform from [Releases](https://github.com/miguellzzz72-source/Tract/releases) and run it against two files:
+
+```bash
+tract reconcile extrato.ofx livro.csv
+```
+
+To build it yourself instead:
 
 ```bash
 go build -buildvcs=false -o tract ./cmd

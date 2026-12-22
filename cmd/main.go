@@ -13,6 +13,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// version is set at release time with -ldflags "-X main.version=v0.1.0".
+// Without it, a binary someone downloaded cannot say which build it is, and
+// the first support question is always "which version are you running".
+var version = "dev"
+
 // Tract represents the CLI application, encapsulating the root Cobra command.
 type Tract struct {
 	cmd *cobra.Command // Root command for the CLI application
@@ -100,9 +105,10 @@ func NewCLI() *Tract {
 
 	// Define the root command with usage and description.
 	rootCmd := &cobra.Command{
-		Use:   "tract",
-		Short: "Open source ledger",                       // Brief description for the CLI tool
-		Run:   func(cmd *cobra.Command, args []string) {}, // Main function for the root command
+		Use:     "tract",
+		Short:   "Open source ledger",                       // Brief description for the CLI tool
+		Version: version,                                    // --version prints this
+		Run:     func(cmd *cobra.Command, args []string) {}, // Main function for the root command
 		// A runtime failure (a compensated run, a refused transaction) is not a
 		// usage error. Printing the full help on top of the real error hides
 		// the signal and makes automation output noisy.
