@@ -1,0 +1,159 @@
+package reconciliation
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"unicode/utf16"
+)
+
+// LocalFile is one file handed to the offline reconcile: the name (used for
+// format detection and error messages), the bytes, and an optional column map
+// for headers the aliases do not cover.
+//
+// It is bytes rather than a path on purpose: the CLI reads the file and the
+// browser build gets the bytes from a FileReader, and both then call the same
+// function. Two entry points, one implementation of "bytes in, report out".
+type LocalFile struct {
+	Name        string
+	Data        []byte
+	FieldMap    map[string]string
+	RecordsPath string
+}
+
+// ReconcileLocalFiles parses two files and runs the same pure-domain matcher
+// and exception detector as the server, so a report produced in the browser
+// cannot disagree with one produced by the CLI.
+func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountFormat string) (*LocalReport, error) {
+	statementRecords, statementErrs, err := parseLocalFile(statement, "extrato", "local_statement", opts, amountFormat)
+	if err != nil {
+		return nil, err
+	}
+	if len(statementRecords) == 0 {
+		return nil, fmt.Errorf("extrato %s não tem nenhum registro utilizável", statement.Name)
+	}
+	ledgerRecords, ledgerErrs, err := parseLocalFile(ledger, "livro", "local_ledger", opts, amountFormat)
+	if err != nil {
+		return nil, err
+	}
+	return ReconcileLocal(LocalInput{
+		StatementName:   statement.Name,
+		LedgerName:      ledger.Name,
+		Statement:       statementRecords,
+		Ledger:          ledgerRecords,
+		StatementErrors: statementErrs,
+		LedgerErrors:    ledgerErrs,
+		Options:         opts,
+	})
+}
+
+func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string) ([]*Record, []error, error) {
+	format := detectLocalFormat(file.Name, file.Data)
+	parseOpts := ParseOptions{
+		SourceID:    sourceID,
+		IngestID:    "local",
+		Currency:    opts.Currency,
+		Precision:   opts.Precision,
+		FieldMap:    file.FieldMap,
+		RecordsPath: file.RecordsPath,
+	}
+
+	if amountFormat == "" || amountFormat == "auto" {
+		amountFormat = DetectAmountFormat(format, file.Data, parseOpts)
+	}
+	parseOpts.AmountFormat = amountFormat
+
+	var (
+		records []*Record
+		errs    []error
+	)
+	switch format {
+	case "json":
+		records, errs = ParseJSON(bytes.NewReader(file.Data), parseOpts)
+	case "ofx":
+		records, errs = ParseOFX(bytes.NewReader(file.Data), parseOpts)
+	default:
+		records, errs = ParseCSV(bytes.NewReader(file.Data), parseOpts)
+	}
+
+	if len(errs) > 0 && len(records) == 0 {
+		return nil, nil, fmt.Errorf("%s %s (%s): nenhum registro utilizável (%d erro(s) de leitura): %s",
+			label, file.Name, format, len(errs), summarizeLocalErrors(errs))
+	}
+	return records, errs, nil
+}
+
+func detectLocalFormat(name string, data []byte) string {
+	text := sniffLocalText(data)
+	if text != "" {
+		switch text[0] {
+		case '{', '[':
+			return "json"
+		}
+	}
+	head := text
+	if len(head) > 2048 {
+		head = head[:2048]
+	}
+	upper := strings.ToUpper(head)
+	if strings.Contains(upper, "OFXHEADER") || strings.Contains(upper, "<OFX") {
+		return "ofx"
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".ofx", ".qfx":
+		return "ofx"
+	case ".json":
+		return "json"
+	case ".csv", ".tsv", ".txt":
+		return "csv"
+	}
+	return "csv"
+}
+
+// sniffLocalText returns a leading UTF-8 view of the file for format
+// detection. UTF-16 exports are decoded here because their BOM bytes otherwise
+// hide the first character from every content check.
+func sniffLocalText(data []byte) string {
+	if len(data) >= 2 {
+		switch {
+		case data[0] == 0xFF && data[1] == 0xFE:
+			return strings.TrimSpace(decodeUTF16Prefix(data[2:], binary.LittleEndian))
+		case data[0] == 0xFE && data[1] == 0xFF:
+			return strings.TrimSpace(decodeUTF16Prefix(data[2:], binary.BigEndian))
+		}
+	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	return strings.TrimSpace(string(data))
+}
+
+func decodeUTF16Prefix(data []byte, order binary.ByteOrder) string {
+	const maxBytes = 4096
+	if len(data) > maxBytes {
+		data = data[:maxBytes]
+	}
+	if len(data)%2 != 0 {
+		data = data[:len(data)-1]
+	}
+	units := make([]uint16, len(data)/2)
+	for i := range units {
+		units[i] = order.Uint16(data[i*2:])
+	}
+	return string(utf16.Decode(units))
+}
+
+func summarizeLocalErrors(errs []error) string {
+	const max = 3
+	parts := make([]string, 0, max+1)
+	for i, err := range errs {
+		if i >= max {
+			break
+		}
+		parts = append(parts, err.Error())
+	}
+	if len(errs) > max {
+		parts = append(parts, fmt.Sprintf("e mais %d", len(errs)-max))
+	}
+	return strings.Join(parts, "; ")
+}

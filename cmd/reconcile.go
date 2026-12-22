@@ -12,8 +12,6 @@ package main
 // configuration file and database are never loaded.
 
 import (
-	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +21,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/spf13/cobra"
@@ -93,13 +90,6 @@ detected from the files themselves. Portuguese headers such as "Data da venda",
 	return cmd
 }
 
-type parsedReconcileFile struct {
-	format       string
-	amountFormat string
-	records      []*reconciliation.Record
-	rowErrors    []error
-}
-
 func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts reconcileOptions) error {
 	if err := normalizeReconcileOptions(&opts); err != nil {
 		return err
@@ -122,30 +112,24 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 		return fmt.Errorf("ler livro %s: %w", ledgerPath, err)
 	}
 
-	statementFile, err := parseReconcileInput(statementPath, "extrato", "local_statement", statementData, opts, opts.statementMap, opts.statementRecordsPath)
-	if err != nil {
-		return err
-	}
-	ledgerFile, err := parseReconcileInput(ledgerPath, "livro", "local_ledger", ledgerData, opts, opts.ledgerMap, opts.ledgerRecordsPath)
-	if err != nil {
-		return err
-	}
-	if len(statementFile.records) == 0 {
-		return fmt.Errorf("extrato %s não tem nenhum registro utilizável", statementPath)
-	}
-
 	now := time.Now
 	if opts.now != nil {
 		now = opts.now
 	}
-	report, err := reconciliation.ReconcileLocal(reconciliation.LocalInput{
-		StatementName:   statementPath,
-		LedgerName:      ledgerPath,
-		Statement:       statementFile.records,
-		Ledger:          ledgerFile.records,
-		StatementErrors: statementFile.rowErrors,
-		LedgerErrors:    ledgerFile.rowErrors,
-		Options: reconciliation.LocalOptions{
+	report, err := reconciliation.ReconcileLocalFiles(
+		reconciliation.LocalFile{
+			Name:        statementPath,
+			Data:        statementData,
+			FieldMap:    opts.statementMap,
+			RecordsPath: opts.statementRecordsPath,
+		},
+		reconciliation.LocalFile{
+			Name:        ledgerPath,
+			Data:        ledgerData,
+			FieldMap:    opts.ledgerMap,
+			RecordsPath: opts.ledgerRecordsPath,
+		},
+		reconciliation.LocalOptions{
 			Currency:     opts.currency,
 			Precision:    opts.precision,
 			Tolerance:    tolerance,
@@ -156,7 +140,8 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 			MaxGroupSize: opts.maxGroupSize,
 			Now:          now().UTC(),
 		},
-	})
+		opts.amountFormat,
+	)
 	if err != nil {
 		return err
 	}
@@ -326,121 +311,6 @@ func sameReconcilePath(a, b string) bool {
 // detectReconcileFormat looks at the content first and the extension second.
 // Content matters because a bank routinely sends OFX as .txt and an export tool
 // names JSON .txt; the extension is only a tie-breaker.
-func detectReconcileFormat(path string, data []byte) string {
-	text := sniffReconcileText(data)
-	if text != "" {
-		switch text[0] {
-		case '{', '[':
-			return "json"
-		}
-	}
-	head := text
-	if len(head) > 2048 {
-		head = head[:2048]
-	}
-	upper := strings.ToUpper(head)
-	if strings.Contains(upper, "OFXHEADER") || strings.Contains(upper, "<OFX") {
-		return "ofx"
-	}
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".ofx", ".qfx":
-		return "ofx"
-	case ".json":
-		return "json"
-	case ".csv", ".tsv", ".txt":
-		return "csv"
-	}
-	return "csv"
-}
-
-// sniffReconcileText returns a leading UTF-8 view of the file for format
-// detection. UTF-16 exports are decoded here because their BOM bytes otherwise
-// hide the first character from every content check.
-func sniffReconcileText(data []byte) string {
-	if len(data) >= 2 {
-		switch {
-		case data[0] == 0xFF && data[1] == 0xFE:
-			return strings.TrimSpace(decodeUTF16Prefix(data[2:], binary.LittleEndian))
-		case data[0] == 0xFE && data[1] == 0xFF:
-			return strings.TrimSpace(decodeUTF16Prefix(data[2:], binary.BigEndian))
-		}
-	}
-	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-	return strings.TrimSpace(string(data))
-}
-
-func decodeUTF16Prefix(data []byte, order binary.ByteOrder) string {
-	const maxBytes = 4096
-	if len(data) > maxBytes {
-		data = data[:maxBytes]
-	}
-	if len(data)%2 != 0 {
-		data = data[:len(data)-1]
-	}
-	units := make([]uint16, len(data)/2)
-	for i := range units {
-		units[i] = order.Uint16(data[i*2:])
-	}
-	return string(utf16.Decode(units))
-}
-
-func parseReconcileInput(path, label, sourceID string, data []byte, opts reconcileOptions, fieldMap map[string]string, recordsPath string) (*parsedReconcileFile, error) {
-	format := detectReconcileFormat(path, data)
-	parseOpts := reconciliation.ParseOptions{
-		SourceID:    sourceID,
-		IngestID:    "local",
-		Currency:    opts.currency,
-		Precision:   opts.precision,
-		FieldMap:    fieldMap,
-		RecordsPath: recordsPath,
-	}
-
-	amountFormat := opts.amountFormat
-	if amountFormat == "auto" {
-		amountFormat = reconciliation.DetectAmountFormat(format, data, parseOpts)
-	}
-	parseOpts.AmountFormat = amountFormat
-
-	var (
-		records []*reconciliation.Record
-		errs    []error
-	)
-	switch format {
-	case "json":
-		records, errs = reconciliation.ParseJSON(bytes.NewReader(data), parseOpts)
-	case "ofx":
-		records, errs = reconciliation.ParseOFX(bytes.NewReader(data), parseOpts)
-	default:
-		records, errs = reconciliation.ParseCSV(bytes.NewReader(data), parseOpts)
-	}
-
-	if len(errs) > 0 && len(records) == 0 {
-		return nil, fmt.Errorf("%s %s (%s): nenhum registro utilizável (%d erro(s) de leitura): %s",
-			label, path, format, len(errs), summarizeReconcileErrors(errs))
-	}
-	return &parsedReconcileFile{
-		format:       format,
-		amountFormat: amountFormat,
-		records:      records,
-		rowErrors:    errs,
-	}, nil
-}
-
-func summarizeReconcileErrors(errs []error) string {
-	const max = 3
-	parts := make([]string, 0, max+1)
-	for i, err := range errs {
-		if i >= max {
-			break
-		}
-		parts = append(parts, err.Error())
-	}
-	if len(errs) > max {
-		parts = append(parts, fmt.Sprintf("e mais %d", len(errs)-max))
-	}
-	return strings.Join(parts, "; ")
-}
-
 func writeReconcileSummary(w io.Writer, report *reconciliation.LocalReport, opts reconcileOptions) error {
 	currency := report.Config.Currency
 	outLabel := opts.outPath
