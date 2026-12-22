@@ -38,11 +38,11 @@ type transaction struct {
 
 // orderResponse is the subset of GetOrderResponse we act on.
 type orderResponse struct {
-	ID        string           `json:"id"`
-	Status    string           `json:"status"`
-	Amount    int64            `json:"amount"`
-	Charges   []chargeResponse `json:"charges"`
-	InvoiceURL string          `json:"invoice_url"`
+	ID         string           `json:"id"`
+	Status     string           `json:"status"`
+	Amount     int64            `json:"amount"`
+	Charges    []chargeResponse `json:"charges"`
+	InvoiceURL string           `json:"invoice_url"`
 }
 
 // InitiatePayment creates one closed order with a single payment and returns the
