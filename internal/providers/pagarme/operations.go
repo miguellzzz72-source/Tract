@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/miguellzzz72-source/tract/internal/providers"
 )
@@ -69,7 +71,7 @@ func (c *Client) InitiatePayment(ctx context.Context, request providers.Initiate
 		}
 	}
 
-	method, paymentDetails, err := paymentMethod(request.Method.Type)
+	method, paymentDetails, err := paymentMethod(request.Method.Type, request.ExpiresIn)
 	if err != nil {
 		return providers.PaymentResult{}, err
 	}
@@ -142,6 +144,13 @@ func (c *Client) InitiatePayment(ctx context.Context, request providers.Initiate
 	if action.RedirectURL == "" {
 		action.RedirectURL = strings.TrimSpace(charge.LastTrans.QRCodeURL)
 	}
+	if raw := strings.TrimSpace(charge.LastTrans.ExpiresAt); raw != "" {
+		// Expiry is advisory: an unparseable value must not fail a charge that
+		// Pagar.me already created.
+		if parsed, perr := time.Parse(time.RFC3339Nano, raw); perr == nil {
+			action.ExpiresAt = parsed.UTC()
+		}
+	}
 
 	return providers.PaymentResult{
 		PaymentID: providers.ExternalID(charge.ID),
@@ -162,15 +171,24 @@ func (c *Client) Refund(ctx context.Context, paymentID providers.ExternalID, amo
 	}
 
 	body := map[string]any{}
+	refundCents := int64(0)
 	if amount.MinorUnits != nil && amount.MinorUnits.Sign() > 0 {
 		cents, err := amountInCents(amount)
 		if err != nil {
 			return providers.RefundResult{}, err
 		}
+		refundCents = cents
 		body["amount"] = cents
 	}
 
-	raw, err := c.do(ctx, "DELETE", "/charges/"+url.PathEscape(id), "", body)
+	// A retried refund must not refund twice when the first response was lost.
+	// The key is derived from the charge and the amount, so a retry produces
+	// the same key while a different refund produces a different one.
+	key := "refund:" + id + ":full"
+	if refundCents > 0 {
+		key = "refund:" + id + ":" + strconv.FormatInt(refundCents, 10)
+	}
+	raw, err := c.do(ctx, "DELETE", "/charges/"+url.PathEscape(id), key, body)
 	if err != nil {
 		return providers.RefundResult{}, err
 	}
@@ -211,15 +229,22 @@ func (c *Client) Capture(ctx context.Context, authorizationID providers.External
 	}
 
 	body := map[string]any{}
+	captureCents := int64(0)
 	if amount.MinorUnits != nil && amount.MinorUnits.Sign() > 0 {
 		cents, err := amountInCents(amount)
 		if err != nil {
 			return providers.CaptureResult{}, err
 		}
+		captureCents = cents
 		body["amount"] = cents
 	}
 
-	raw, err := c.do(ctx, "POST", "/charges/"+url.PathEscape(id)+"/capture", "", body)
+	// Same reasoning as Refund: a retried capture must be the same request.
+	key := "capture:" + id + ":full"
+	if captureCents > 0 {
+		key = "capture:" + id + ":" + strconv.FormatInt(captureCents, 10)
+	}
+	raw, err := c.do(ctx, "POST", "/charges/"+url.PathEscape(id)+"/capture", key, body)
 	if err != nil {
 		return providers.CaptureResult{}, err
 	}
@@ -234,9 +259,23 @@ func (c *Client) Capture(ctx context.Context, authorizationID providers.External
 		state = providers.PaymentStateSettled
 	}
 
+	// paid_amount can be omitted on a capture response; fall back to the
+	// requested amount and then to the charge's own amount instead of recording
+	// a zero-value capture.
+	settledCents := captured.PaidAmount
+	if settledCents <= 0 {
+		settledCents = captureCents
+	}
+	if settledCents <= 0 {
+		settledCents = captured.Amount
+	}
+	if settledCents <= 0 {
+		return providers.CaptureResult{}, fmt.Errorf("pagarme capture %q returned no amount", id)
+	}
+
 	return providers.CaptureResult{
 		CaptureID: providers.ExternalID(id),
-		Amount:    providers.Money{MinorUnits: bigFromCents(captured.PaidAmount), Currency: currencyBRL, Precision: brlPrecision},
+		Amount:    providers.Money{MinorUnits: bigFromCents(settledCents), Currency: currencyBRL, Precision: brlPrecision},
 		State:     state,
 	}, nil
 }
@@ -259,10 +298,17 @@ func (c *Client) Transfer(context.Context, providers.TransferRequest) (providers
 
 // paymentMethod maps a Tract method name to Pagar.me's payment_method value and
 // the per-method object Pagar.me requires.
-func paymentMethod(method string) (string, map[string]any, error) {
+func paymentMethod(method string, expiresIn time.Duration) (string, map[string]any, error) {
 	switch strings.ToUpper(strings.TrimSpace(method)) {
 	case "PIX":
-		return "pix", map[string]any{"expires_in": 3600}, nil
+		seconds := int64(3600)
+		if expiresIn > 0 {
+			seconds = int64(expiresIn / time.Second)
+			if seconds < 1 {
+				seconds = 1
+			}
+		}
+		return "pix", map[string]any{"expires_in": seconds}, nil
 	case "BOLETO":
 		return "boleto", map[string]any{}, nil
 	case "CREDIT_CARD":

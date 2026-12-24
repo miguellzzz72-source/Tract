@@ -654,6 +654,16 @@ func (b *tractInstance) projectPaymentEvents(ctx context.Context, _ *asynq.Task)
 			Warn("payment projection: gave up on quarantined deliveries that never projected")
 	}
 
+	// Forget processed deliveries past retention, raw payload included. Without
+	// this call Prune exists only in tests and the table grows with every
+	// webhook ever received.
+	if pruned, pruneErr := store.Prune(ctx,
+		time.Now().UTC().Add(-paymentevents.DefaultRetention)); pruneErr != nil {
+		logrus.WithError(pruneErr).Warn("payment projection: could not prune processed events")
+	} else if pruned > 0 {
+		logrus.WithField("pruned", pruned).Debug("payment projection: pruned old processed events")
+	}
+
 	for result, count := range map[string]int{
 		"processed": report.Projected,
 		"skipped":   report.Skipped,

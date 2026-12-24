@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/miguellzzz72-source/tract/internal/providers"
@@ -18,6 +19,9 @@ const projectionLockKey int64 = 7712345678901
 // PostgresStore keeps deliveries in tract.payment_webhook_events.
 type PostgresStore struct {
 	db *sql.DB
+	// mu serialises the lock bookkeeping so one store instance shared by two
+	// goroutines cannot both believe they hold the advisory lock.
+	mu sync.Mutex
 	// lockConn holds the session that owns the advisory lock. pg_advisory_lock is
 	// session-scoped, so the lock must be taken and released on the same
 	// connection — taking it through the pool and releasing it through another
@@ -153,15 +157,19 @@ func (s *PostgresStore) ApplyState(ctx context.Context, rec StateRecord) error {
 			event_type = EXCLUDED.event_type,
 			event_id = EXCLUDED.event_id,
 			updated_at = EXCLUDED.updated_at
-		-- Mirrors wouldRegress in store.go: a resolved resource never goes back to
-		-- waiting for payment, and a reversed charge does not become settled again.
+		-- Mirrors wouldRegress in store.go: once a resource has an outcome it
+		-- only moves forward (settled -> refunded/disputed, disputed ->
+		-- settled/refunded, refunded -> disputed); cancelled and expired are
+		-- terminal, and a late failed/waiting event never overwrites an outcome.
 		WHERE NOT (
-			tract.payment_states.state IN ('settled','refunded','cancelled','expired','disputed')
-			AND EXCLUDED.state IN ('pending','authorized','requires_capture')
-		)
-		AND NOT (
-			tract.payment_states.state IN ('refunded','cancelled','expired')
-			AND EXCLUDED.state = 'settled'
+			(tract.payment_states.state = 'settled'
+			 AND EXCLUDED.state NOT IN ('settled','refunded','disputed'))
+			OR (tract.payment_states.state = 'disputed'
+			 AND EXCLUDED.state NOT IN ('disputed','settled','refunded'))
+			OR (tract.payment_states.state = 'refunded'
+			 AND EXCLUDED.state NOT IN ('refunded','disputed'))
+			OR (tract.payment_states.state IN ('cancelled','expired')
+			 AND EXCLUDED.state <> tract.payment_states.state)
 		)`,
 		rec.Provider, string(rec.ResourceID), string(rec.State), rec.EventType,
 		rec.EventID, rec.UpdatedAt.UTC())
@@ -209,8 +217,11 @@ func (s *PostgresStore) PruneQuarantined(ctx context.Context, before time.Time, 
 // TryLock takes the projection lock, reporting false when another worker holds
 // it. The lock lives on a dedicated connection, held until Unlock.
 func (s *PostgresStore) TryLock(ctx context.Context) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.lockConn != nil {
-		return true, nil
+		// Already held by this store: a second caller did not acquire it.
+		return false, nil
 	}
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
@@ -231,6 +242,8 @@ func (s *PostgresStore) TryLock(ctx context.Context) (bool, error) {
 
 // Unlock releases the projection lock and its connection.
 func (s *PostgresStore) Unlock(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.lockConn == nil {
 		return nil
 	}

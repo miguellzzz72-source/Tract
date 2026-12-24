@@ -40,8 +40,13 @@ func mapChargeState(status string) (providers.PaymentState, error) {
 		return providers.PaymentStateRequiresCapture, nil
 	case "paid", "overpaid":
 		return providers.PaymentStateSettled, nil
-	case "refunded", "partial_canceled", "canceled":
+	case "refunded", "partial_canceled":
 		return providers.PaymentStateRefunded, nil
+	case "canceled":
+		// A charge cancelled before payment is not a refund: no money was ever
+		// captured. Reporting "canceled" as "refunded" claimed a full refund
+		// happened.
+		return providers.PaymentStateCancelled, nil
 	case "failed", "with_error", "underpaid":
 		return providers.PaymentStateFailed, nil
 	case "chargedback":

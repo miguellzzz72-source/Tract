@@ -485,3 +485,58 @@ func TestPostgresApplyStateCarriesTheRegressionGuard(t *testing.T) {
 		t.Fatalf("unmet expectations: %v", err)
 	}
 }
+
+func TestWouldRegressCoversLateFailedAndTerminalOutcomes(t *testing.T) {
+	blocked := []struct{ existing, incoming providers.PaymentState }{
+		{providers.PaymentStateSettled, providers.PaymentStateFailed},
+		{providers.PaymentStateSettled, providers.PaymentStateCancelled},
+		{providers.PaymentStateSettled, providers.PaymentStateExpired},
+		{providers.PaymentStateSettled, providers.PaymentStatePending},
+		{providers.PaymentStateRefunded, providers.PaymentStateFailed},
+		{providers.PaymentStateRefunded, providers.PaymentStateSettled},
+		{providers.PaymentStateDisputed, providers.PaymentStateFailed},
+		{providers.PaymentStateCancelled, providers.PaymentStateSettled},
+		{providers.PaymentStateCancelled, providers.PaymentStateRefunded},
+		{providers.PaymentStateExpired, providers.PaymentStateSettled},
+		{providers.PaymentStateExpired, providers.PaymentStateDisputed},
+	}
+	for _, tc := range blocked {
+		if !wouldRegress(tc.existing, tc.incoming) {
+			t.Errorf("wouldRegress(%s -> %s) = false, want true", tc.existing, tc.incoming)
+		}
+	}
+	allowed := []struct{ existing, incoming providers.PaymentState }{
+		{providers.PaymentStateSettled, providers.PaymentStateRefunded},
+		{providers.PaymentStateSettled, providers.PaymentStateDisputed},
+		{providers.PaymentStateDisputed, providers.PaymentStateSettled},
+		{providers.PaymentStateDisputed, providers.PaymentStateRefunded},
+		{providers.PaymentStateRefunded, providers.PaymentStateDisputed},
+		{providers.PaymentStateFailed, providers.PaymentStateSettled},
+		{providers.PaymentStateSettled, providers.PaymentStateSettled},
+		{providers.PaymentStatePending, providers.PaymentStateFailed},
+	}
+	for _, tc := range allowed {
+		if wouldRegress(tc.existing, tc.incoming) {
+			t.Errorf("wouldRegress(%s -> %s) = true, want false", tc.existing, tc.incoming)
+		}
+	}
+}
+
+func TestApplyStateKeepsSettledAgainstLateFailedEvent(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	apply := func(state providers.PaymentState, eventID string) {
+		t.Helper()
+		if err := store.ApplyState(ctx, StateRecord{
+			Provider: "stripe", ResourceID: "pi_9", State: state, EventType: "test", EventID: eventID, UpdatedAt: now,
+		}); err != nil {
+			t.Fatalf("ApplyState(%s): %v", state, err)
+		}
+	}
+	apply(providers.PaymentStateSettled, "evt_1")
+	apply(providers.PaymentStateFailed, "evt_2")
+	if got := store.states["stripe\x00pi_9"].State; got != providers.PaymentStateSettled {
+		t.Fatalf("state = %q after a late failed event, want settled", got)
+	}
+}
