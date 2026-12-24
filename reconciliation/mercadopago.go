@@ -22,6 +22,7 @@ package reconciliation
 // GET /v1/payments/search and the payment resource.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -49,6 +50,14 @@ const (
 	mercadoPagoMaxSplitDepth = 12
 	// mercadoPagoPrecision is centavos.
 	mercadoPagoPrecision = 100
+	// mercadoPagoMaxPageBytes caps the response body read for one page, like
+	// the Pagar.me connector: a misbehaving provider must not exhaust memory.
+	mercadoPagoMaxPageBytes = 16 << 20
+	// mercadoPagoRangeCreated and mercadoPagoRangeUpdated are the two windows
+	// the search API can filter on. A refund changes date_last_updated, not
+	// date_created, so a refund of an older payment only appears in the second.
+	mercadoPagoRangeCreated = "date_created"
+	mercadoPagoRangeUpdated = "date_last_updated"
 )
 
 type mercadoPagoSearch struct {
@@ -103,16 +112,21 @@ func MercadoPagoPaymentsURL(from, to time.Time, offset int) string {
 
 // MercadoPagoPaymentsURLAt builds one page request against a given endpoint.
 // The endpoint is operator-owned (sandbox or stub), never reachable from a
-// source.
+// source. The window filters on date_created; the fetcher also queries
+// date_last_updated to find refunds of older payments.
 func MercadoPagoPaymentsURLAt(base string, from, to time.Time, offset int) string {
+	return mercadoPagoPaymentsURLAtRange(base, from, to, offset, mercadoPagoRangeCreated)
+}
+
+func mercadoPagoPaymentsURLAtRange(base string, from, to time.Time, offset int, rangeField string) string {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
 	if base == "" {
 		base = mercadoPagoDefaultBase
 	}
 	q := url.Values{}
-	q.Set("sort", "date_created")
+	q.Set("sort", rangeField)
 	q.Set("criteria", "desc")
-	q.Set("range", "date_created")
+	q.Set("range", rangeField)
 	q.Set("limit", strconv.Itoa(mercadoPagoPageLimit))
 	q.Set("offset", strconv.Itoa(offset))
 	if !from.IsZero() {
@@ -256,7 +270,9 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 			status := strings.ToLower(strings.TrimSpace(refund.Status))
 			switch status {
 			case "", "approved":
-			case "rejected", "in_process", "cancelled", "canceled":
+			case "rejected", "in_process", "authorized", "cancelled", "canceled":
+				// "authorized" is a refund that exists but was not captured yet:
+				// no money left the account, so there is nothing to book.
 				continue
 			default:
 				page.RowErrs = append(page.RowErrs,
@@ -308,6 +324,14 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 				refundedTotal.Abs(value)
 				residual := new(big.Int).Sub(refundedTotal, emittedRefunds)
 				if residual.Sign() > 0 {
+					// The refunds array omitted the individual dates; the payment's
+					// last update is the closest honest date for the reversal.
+					residualAt := occurredAt
+					if raw := strings.TrimSpace(payment.DateLastUpdated); raw != "" {
+						if parsed, derr := ParseTime(raw); derr == nil {
+							residualAt = parsed
+						}
+					}
 					page.Records = append(page.Records, &Record{
 						IngestID:    opts.IngestID,
 						SourceID:    opts.SourceID,
@@ -317,7 +341,7 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 						Precision:   precision,
 						Currency:    currency,
 						Description: description + " · refund",
-						OccurredAt:  occurredAt.UTC(),
+						OccurredAt:  residualAt.UTC(),
 					})
 				}
 			}
@@ -387,7 +411,14 @@ func (p *HTTPProvider) fetchMercadoPago(ctx context.Context, src *Source, from, 
 		},
 		seen: map[string]bool{},
 	}
-	if err := f.fetchWindow(ctx, from, to, 0); err != nil {
+	// First the payments created in the window, then the payments updated in the
+	// window. A refund or chargeback changes date_last_updated, not
+	// date_created, so a refund of an older payment only appears in the second
+	// pass. Overlapping payments are deduplicated by ExternalID in appendPage.
+	if err := f.fetchWindow(ctx, from, to, 0, mercadoPagoRangeCreated); err != nil {
+		return nil, nil, err
+	}
+	if err := f.fetchWindow(ctx, from, to, 0, mercadoPagoRangeUpdated); err != nil {
 		return nil, nil, err
 	}
 	return f.records, f.rowErrs, nil
@@ -404,14 +435,14 @@ type mercadoPagoFetcher struct {
 	rowErrs []error
 }
 
-func (f *mercadoPagoFetcher) fetchWindow(ctx context.Context, from, to time.Time, depth int) error {
+func (f *mercadoPagoFetcher) fetchWindow(ctx context.Context, from, to time.Time, depth int, rangeField string) error {
 	offset := 0
 	for {
 		if f.pages >= mercadoPagoMaxPages {
 			return fmt.Errorf("%w: mercado pago statement did not finish after %d pages",
 				ErrTooManyRecords, mercadoPagoMaxPages)
 		}
-		page, err := f.fetchPage(ctx, from, to, offset)
+		page, err := f.fetchPage(ctx, from, to, offset, rangeField)
 		if err != nil {
 			return err
 		}
@@ -431,10 +462,10 @@ func (f *mercadoPagoFetcher) fetchWindow(ctx context.Context, from, to time.Time
 				return fmt.Errorf("%w: mercado pago window holds %d payments and cannot be split further",
 					ErrTooManyRecords, page.Total)
 			}
-			if err := f.fetchWindow(ctx, from, mid, depth+1); err != nil {
+			if err := f.fetchWindow(ctx, from, mid, depth+1, rangeField); err != nil {
 				return err
 			}
-			return f.fetchWindow(ctx, mid, to, depth+1)
+			return f.fetchWindow(ctx, mid, to, depth+1, rangeField)
 		}
 
 		f.appendPage(page)
@@ -460,8 +491,8 @@ func (f *mercadoPagoFetcher) fetchWindow(ctx context.Context, from, to time.Time
 	}
 }
 
-func (f *mercadoPagoFetcher) fetchPage(ctx context.Context, from, to time.Time, offset int) (MercadoPagoPage, error) {
-	target := MercadoPagoPaymentsURLAt(f.base, from, to, offset)
+func (f *mercadoPagoFetcher) fetchPage(ctx context.Context, from, to time.Time, offset int, rangeField string) (MercadoPagoPage, error) {
+	target := mercadoPagoPaymentsURLAtRange(f.base, from, to, offset, rangeField)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return MercadoPagoPage{}, fmt.Errorf("build request: %w", err)
@@ -470,13 +501,21 @@ func (f *mercadoPagoFetcher) fetchPage(ctx context.Context, from, to time.Time, 
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return MercadoPagoPage{}, fmt.Errorf("fetch %s: %w", mercadoPagoHost, err)
+		return MercadoPagoPage{}, fmt.Errorf("%w: fetch %s: %w", ErrProviderUnreachable, mercadoPagoHost, err)
 	}
 	if err := checkProviderStatus(resp); err != nil {
 		return MercadoPagoPage{}, err
 	}
-	page, perr := ParseMercadoPagoPayments(resp.Body, f.opts)
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, mercadoPagoMaxPageBytes+1))
 	_ = resp.Body.Close()
+	if readErr != nil {
+		return MercadoPagoPage{}, fmt.Errorf("read %s response: %w", mercadoPagoHost, readErr)
+	}
+	if len(data) > mercadoPagoMaxPageBytes {
+		return MercadoPagoPage{}, fmt.Errorf("%w: mercado pago page exceeds %d bytes",
+			ErrTooManyRecords, mercadoPagoMaxPageBytes)
+	}
+	page, perr := ParseMercadoPagoPayments(bytes.NewReader(data), f.opts)
 	if perr != nil {
 		return MercadoPagoPage{}, perr
 	}

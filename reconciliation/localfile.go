@@ -27,6 +27,10 @@ type LocalFile struct {
 // and exception detector as the server, so a report produced in the browser
 // cannot disagree with one produced by the CLI.
 func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountFormat string) (*LocalReport, error) {
+	// Resolve the defaults before parsing: parseLocalFile needs the precision
+	// and currency, and the zero value of LocalOptions promises the same
+	// defaults the server uses.
+	opts = opts.withDefaults()
 	statementRecords, statementErrs, err := parseLocalFile(statement, "extrato", "local_statement", opts, amountFormat)
 	if err != nil {
 		return nil, err
@@ -61,7 +65,13 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 	}
 
 	if amountFormat == "" || amountFormat == "auto" {
-		amountFormat = DetectAmountFormat(format, file.Data, parseOpts)
+		detected, derr := DetectAmountFormat(format, file.Data, parseOpts)
+		if derr != nil {
+			return nil, nil, fmt.Errorf("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
+				"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
+				label, file.Name, format, parseOpts.Precision)
+		}
+		amountFormat = detected
 	}
 	parseOpts.AmountFormat = amountFormat
 
@@ -125,8 +135,16 @@ func sniffLocalText(data []byte) string {
 		}
 	}
 	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	// Format detection only needs the opening bytes; copying a 50 MB export into
+	// a string to look at its first character is waste, and in wasm it doubles
+	// the heap footprint for nothing.
+	if len(data) > sniffLimit {
+		data = data[:sniffLimit]
+	}
 	return strings.TrimSpace(string(data))
 }
+
+const sniffLimit = 4096
 
 func decodeUTF16Prefix(data []byte, order binary.ByteOrder) string {
 	const maxBytes = 4096

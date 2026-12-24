@@ -137,9 +137,21 @@ func (a Api) respondConnectError(c *gin.Context, err error) {
 		// The message is the error's own: prefixing it would repeat the same
 		// sentence twice, and the code already says which failure this is.
 		respondCode(c, apierror.ErrReconProviderRejected, err.Error(), nil)
-	default:
-		// Anything else is the provider not answering: a bad host, a 5xx, a
-		// timeout. Not the client's key, so not a 4xx that blames them.
+	case errors.Is(err, reconciliation.ErrTooManyRecords):
+		respondCode(c, apierror.ErrReconSelectionTooLarge, err.Error(), nil)
+	case errors.Is(err, reconciliation.ErrProviderUnreachable):
+		// A bad host, a 5xx, a timeout: not the client's key, so not a 4xx that
+		// blames them.
 		respondCode(c, apierror.ErrReconProviderUnreachable, err.Error(), nil)
+	case errors.Is(err, reconciliation.ErrNotANumber), errors.Is(err, reconciliation.ErrAmountPrecision),
+		errors.Is(err, reconciliation.ErrAmountRange), errors.Is(err, reconciliation.ErrEmptyValue):
+		// The provider answered, but with a payload this connector cannot read.
+		// Reporting that as "unreachable" sends the client to check their network
+		// for a provider contract problem.
+		respondCode(c, apierror.ErrReconProviderRejected, err.Error(), nil)
+	default:
+		// A storage or internal failure is ours to diagnose from the logs; the
+		// client gets an internal error rather than a misleading "provider down".
+		respondCode(c, apierror.ErrGenInternal, "provider onboarding failed", nil)
 	}
 }

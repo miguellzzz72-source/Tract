@@ -309,6 +309,11 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 		}
 	}
 
+	base, err := providerBaseURL("abacatepay", p.AbacatePayBaseURL, abacatePayDefaultBase)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	opts := ParseOptions{
 		SourceID:  src.ID,
 		Currency:  src.Currency,
@@ -322,7 +327,7 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 	)
 
 	for page := 0; page < abacatePayMaxPages; page++ {
-		target := AbacatePayStatementURLAt(p.AbacatePayBaseURL, from, to, cursor)
+		target := AbacatePayStatementURLAt(base, from, to, cursor)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
 			return nil, nil, fmt.Errorf("build request: %w", err)
@@ -334,7 +339,7 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, nil, fmt.Errorf("fetch %s: %w", abacatePayHost, err)
+			return nil, nil, fmt.Errorf("%w: fetch %s: %w", ErrProviderUnreachable, abacatePayHost, err)
 		}
 
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {

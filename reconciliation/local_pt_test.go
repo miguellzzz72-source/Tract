@@ -96,3 +96,15 @@ func TestBRNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalSignalDetailTranslatesGroupedMatches(t *testing.T) {
+	cases := map[string]string{
+		"2 transactions sum to 300.00, matching 300.00 within 0.00":                                 "2 lançamentos somam 300,00, conferindo com 300,00 dentro de 0,00",
+		"2 transactions grouped; 5 point(s) deducted because a sum of 2 is easier to hit by chance": "2 lançamentos agrupados; 5 ponto(s) descontado(s) porque uma soma de 2 é mais fácil de acertar por acaso",
+	}
+	for in, want := range cases {
+		if got := localSignalDetail(Signal{Detail: in}); got != want {
+			t.Errorf("localSignalDetail(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

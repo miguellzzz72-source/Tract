@@ -11,6 +11,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"syscall/js"
 	"time"
@@ -18,21 +19,46 @@ import (
 	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
+// maxWasmFileBytes bounds one input file. The browser already holds the file in
+// memory; copying a huge declaration into the 32-bit wasm heap would take the
+// whole tab down instead of returning an error.
+const maxWasmFileBytes = 32 << 20
+
 func main() {
 	js.Global().Set("tractReconcile", js.FuncOf(reconcile))
 	select {}
 }
 
 // reconcile(statementName, statementBytes, ledgerName, ledgerBytes) -> JSON string.
-// statementBytes / ledgerBytes are Uint8Array (or any array-like of numbers).
-func reconcile(_ js.Value, args []js.Value) any {
+// statementBytes / ledgerBytes are Uint8Array, Uint8ClampedArray or ArrayBuffer.
+//
+// Every failure, including a panic inside the reconciler, comes back as an
+// {ok:false, error} JSON string: a panic in a wasm callback terminates the Go
+// runtime and the page would lose the function for every later attempt.
+func reconcile(_ js.Value, args []js.Value) (result any) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = errorJSON(fmt.Sprintf("erro interno ao conciliar: %v", r))
+		}
+	}()
+
 	if len(args) < 4 {
 		return errorJSON("uso: tractReconcile(nomeExtrato, bytesExtrato, nomeLivro, bytesLivro)")
 	}
+	if args[0].Type() != js.TypeString || args[2].Type() != js.TypeString {
+		return errorJSON("os nomes do extrato e do livro precisam ser texto")
+	}
 	statementName := args[0].String()
-	statementData := copyBytes(args[1])
 	ledgerName := args[2].String()
-	ledgerData := copyBytes(args[3])
+
+	statementData, err := copyBytes(args[1])
+	if err != nil {
+		return errorJSON("extrato: " + err.Error())
+	}
+	ledgerData, err := copyBytes(args[3])
+	if err != nil {
+		return errorJSON("livro: " + err.Error())
+	}
 
 	if len(statementData) == 0 {
 		return errorJSON("o extrato está vazio")
@@ -83,14 +109,34 @@ func reconcile(_ js.Value, args []js.Value) any {
 	return string(out)
 }
 
-func copyBytes(v js.Value) []byte {
+// copyBytes validates the JS value before copying: js.CopyBytesToGo panics on
+// anything that is not a Uint8Array/Uint8ClampedArray, and v.Get("length") on a
+// non-object throws.
+func copyBytes(v js.Value) ([]byte, error) {
+	if v.Type() != js.TypeObject {
+		return nil, fmt.Errorf("os dados precisam ser um Uint8Array")
+	}
+	uint8Array := js.Global().Get("Uint8Array")
+	if v.InstanceOf(js.Global().Get("Uint8ClampedArray")) {
+		v = uint8Array.New(v)
+	} else if v.InstanceOf(js.Global().Get("ArrayBuffer")) {
+		v = uint8Array.New(v)
+	} else if !v.InstanceOf(uint8Array) {
+		return nil, fmt.Errorf("os dados precisam ser um Uint8Array (recebido outro tipo)")
+	}
+
 	n := v.Get("length").Int()
 	if n <= 0 {
-		return nil
+		return nil, nil
+	}
+	if n > maxWasmFileBytes {
+		return nil, fmt.Errorf("arquivo grande demais (%d bytes; máximo %d)", n, maxWasmFileBytes)
 	}
 	buf := make([]byte, n)
-	js.CopyBytesToGo(buf, v)
-	return buf
+	if copied := js.CopyBytesToGo(buf, v); copied != n {
+		return nil, fmt.Errorf("leitura incompleta dos dados")
+	}
+	return buf, nil
 }
 
 func errorJSON(msg string) string {

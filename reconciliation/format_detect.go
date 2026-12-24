@@ -13,8 +13,19 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"strings"
+)
+
+var (
+	// ErrAmountFormatAmbiguous is returned when the samples alone cannot decide
+	// between a decimal mark and a thousands separator: at precisions that allow
+	// three or more decimal places, "1.234" is both a valid plain decimal and a
+	// valid BR thousand. Guessing would be the factor-of-a-thousand error the
+	// rest of the module refuses to make, so the caller must declare the format.
+	ErrAmountFormatAmbiguous = errors.New("amount format is ambiguous at this precision")
 )
 
 // maxFormatSamples bounds how many rows detection reads. The convention of a
@@ -24,14 +35,20 @@ const maxFormatSamples = 500
 
 // DetectAmountFormat inspects a statement payload and returns the best separator
 // convention for its amount column: plain, br or us.
-func DetectAmountFormat(format string, data []byte, opts ParseOptions) string {
+//
+// It returns ErrAmountFormatAmbiguous when the samples admit two opposite
+// readings (see ErrAmountFormatAmbiguous). OFX is exempt from that error: the
+// specification fixes the dot as its decimal mark, so the plain reading is the
+// specified one when a non-conforming export leaves the samples ambiguous.
+func DetectAmountFormat(format string, data []byte, opts ParseOptions) (string, error) {
 	precision := opts.Precision
 	if precision <= 0 {
 		precision = 100
 	}
 
+	kind := strings.ToLower(strings.TrimSpace(format))
 	var samples []string
-	switch strings.ToLower(strings.TrimSpace(format)) {
+	switch kind {
 	case "csv", "":
 		samples = csvAmountSamples(data, opts.FieldMap)
 	case "json":
@@ -39,7 +56,11 @@ func DetectAmountFormat(format string, data []byte, opts ParseOptions) string {
 	case "ofx":
 		samples = ofxAmountSamples(data)
 	}
-	return inferAmountFormat(samples, precision)
+	detected, err := inferAmountFormat(samples, precision)
+	if errors.Is(err, ErrAmountFormatAmbiguous) && kind == "ofx" {
+		return FormatPlain, nil
+	}
+	return detected, err
 }
 
 func csvAmountSamples(data []byte, fieldMap map[string]string) []string {
@@ -83,7 +104,10 @@ func csvAmountSamples(data []byte, fieldMap map[string]string) []string {
 }
 
 func jsonAmountSamples(data []byte, fieldMap map[string]string, recordsPath string) []string {
-	decoder := json.NewDecoder(bytes.NewReader(data))
+	// Exports that detection recognises as JSON through a BOM or UTF-16 must be
+	// decoded the same way ParseJSON decodes them, or this decoder sees only
+	// garbage and returns no samples.
+	decoder := json.NewDecoder(bytes.NewReader(decodeStatementText(data)))
 	decoder.UseNumber()
 	var payload any
 	if err := decoder.Decode(&payload); err != nil {
@@ -128,7 +152,7 @@ func ofxAmountSamples(data []byte) []string {
 // inferAmountFormat votes on each sample's separator style and verifies the
 // winner actually parses at the requested precision. If it does not, the
 // candidate with the fewest rejected amounts wins.
-func inferAmountFormat(samples []string, precision int) string {
+func inferAmountFormat(samples []string, precision int) (string, error) {
 	cleaned := make([]string, 0, len(samples))
 	for _, sample := range samples {
 		s := strings.TrimSpace(sanitizeNumeric(sample))
@@ -142,12 +166,16 @@ func inferAmountFormat(samples []string, precision int) string {
 		cleaned = append(cleaned, s)
 	}
 	if len(cleaned) == 0 {
-		return FormatPlain
+		return FormatPlain, nil
 	}
 
-	heuristic := inferFormatFromSeparators(cleaned)
+	heuristic, ambiguous := inferFormatFromSeparators(cleaned, precision)
+	if ambiguous {
+		return "", fmt.Errorf("%w: at precision %d a value like 1.234 can be 1.234 or 1234; declare amount_format as plain, br or us",
+			ErrAmountFormatAmbiguous, precision)
+	}
 	if countAmountErrors(cleaned, precision, heuristic) == 0 {
-		return heuristic
+		return heuristic, nil
 	}
 
 	best := heuristic
@@ -160,11 +188,18 @@ func inferAmountFormat(samples []string, precision int) string {
 			best, bestErrors = candidate, errs
 		}
 	}
-	return best
+	return best, nil
 }
 
-func inferFormatFromSeparators(samples []string) string {
-	var brVotes, usVotes, plainVotes int
+// inferFormatFromSeparators returns the format the samples' separator shapes
+// point to, or ambiguous=true when the only evidence is a single separator
+// followed by three digits at a precision that allows three decimal places:
+// "1,234" and "1.234" are then valid under two opposite conventions at once.
+// Samples with both separators, multiple thousands groups, or a different
+// number of trailing digits remain decisive.
+func inferFormatFromSeparators(samples []string, precision int) (string, bool) {
+	decimals := decimalPlaces(precision)
+	var brVotes, usVotes, plainVotes, ambiguous int
 	for _, sample := range samples {
 		hasComma := strings.Contains(sample, ",")
 		hasDot := strings.Contains(sample, ".")
@@ -177,13 +212,21 @@ func inferFormatFromSeparators(samples []string) string {
 			}
 		case hasComma:
 			if commaIsThousands(sample) {
-				usVotes++
+				if decimals >= 3 && strings.Count(sample, ",") == 1 {
+					ambiguous++
+				} else {
+					usVotes++
+				}
 			} else {
 				brVotes++
 			}
 		case hasDot:
 			if dotIsThousands(sample) {
-				brVotes++
+				if decimals >= 3 && strings.Count(sample, ".") == 1 {
+					ambiguous++
+				} else {
+					brVotes++
+				}
 			} else {
 				plainVotes++
 			}
@@ -191,14 +234,26 @@ func inferFormatFromSeparators(samples []string) string {
 			plainVotes++
 		}
 	}
+	if ambiguous > 0 && brVotes == 0 && usVotes == 0 {
+		return "", true
+	}
 	switch {
 	case brVotes > usVotes && brVotes > plainVotes:
-		return FormatBR
+		return FormatBR, false
 	case usVotes > plainVotes && usVotes >= brVotes:
-		return FormatUS
+		return FormatUS, false
 	default:
-		return FormatPlain
+		return FormatPlain, false
 	}
+}
+
+// decimalPlaces is how many decimal digits a power-of-ten precision allows.
+func decimalPlaces(precision int) int {
+	places := 0
+	for p := precision; p > 1 && p%10 == 0; p /= 10 {
+		places++
+	}
+	return places
 }
 
 // commaIsThousands reports whether the comma only groups three-digit thousands

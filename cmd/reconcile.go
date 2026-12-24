@@ -95,6 +95,20 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 		return err
 	}
 
+	// A report must never overwrite one of its own inputs: the statement or
+	// ledger would be replaced by the HTML/JSON that describes it.
+	for _, out := range []struct{ flag, path string }{
+		{"--out", opts.outPath},
+		{"--json", opts.jsonPath},
+	} {
+		if out.path == "" || out.path == "-" {
+			continue
+		}
+		if sameReconcilePath(out.path, statementPath) || sameReconcilePath(out.path, ledgerPath) {
+			return fmt.Errorf("%s não pode apontar para um arquivo de entrada (%s)", out.flag, out.path)
+		}
+	}
+
 	tolerance, err := reconciliation.ParseAmount(opts.tolerance, opts.precision, reconciliation.FormatPlain)
 	if err != nil {
 		return fmt.Errorf("--tolerance inválido: %w", err)
@@ -116,15 +130,17 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 	if opts.now != nil {
 		now = opts.now
 	}
+	// The report is meant to be shared and attached to an email; the base name
+	// identifies the file without embedding the operator's home directory.
 	report, err := reconciliation.ReconcileLocalFiles(
 		reconciliation.LocalFile{
-			Name:        statementPath,
+			Name:        filepath.Base(statementPath),
 			Data:        statementData,
 			FieldMap:    opts.statementMap,
 			RecordsPath: opts.statementRecordsPath,
 		},
 		reconciliation.LocalFile{
-			Name:        ledgerPath,
+			Name:        filepath.Base(ledgerPath),
 			Data:        ledgerData,
 			FieldMap:    opts.ledgerMap,
 			RecordsPath: opts.ledgerRecordsPath,

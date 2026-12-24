@@ -424,7 +424,7 @@ func TestAbacatePayAmountsAreNeverFloats(t *testing.T) {
 // parameter or a missing header fails here too.
 func TestFetchAbacatePayAgainstABaseURL(t *testing.T) {
 	var calls int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if r.Header.Get("Authorization") != "Bearer tok_stub" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -453,7 +453,7 @@ func TestFetchAbacatePayAgainstABaseURL(t *testing.T) {
 	src := abacatePaySource()
 	src.Config.Headers = map[string]string{"Authorization": "Bearer tok_stub"}
 
-	provider := &HTTPProvider{AbacatePayBaseURL: srv.URL}
+	provider := &HTTPProvider{AbacatePayBaseURL: srv.URL, Client: srv.Client()}
 	records, rowErrs, err := provider.fetchAbacatePay(context.Background(), src,
 		time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
 		time.Date(2026, 1, 5, 23, 59, 0, 0, time.UTC))
@@ -519,5 +519,19 @@ func TestAbacatePaySignedAmountRefusesANegativeMagnitude(t *testing.T) {
 	}
 	if FormatAmount(got, 100) != "-1.00" {
 		t.Fatalf("debit = %s, want -1.00", FormatAmount(got, 100))
+	}
+}
+
+func TestFetchAbacatePayRefusesPlainHTTPBaseURL(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	provider := &HTTPProvider{AbacatePayBaseURL: "http://api.abacatepay.com", Client: srv.Client()}
+	from := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	_, _, err := provider.fetchAbacatePay(context.Background(), abacatePaySource(), from, from.Add(24*time.Hour))
+	if err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("error = %v, want an HTTPS refusal: the bearer token would travel in cleartext", err)
 	}
 }

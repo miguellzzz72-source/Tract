@@ -131,3 +131,35 @@ func TestParseCSVDetectsTabAndPipeDelimiters(t *testing.T) {
 		}
 	}
 }
+
+func TestParseJSONDecodesBOMAndLegacyEncodings(t *testing.T) {
+	plain := `[{"date":"2026-01-05","amount":"149.90","description":"Venda","external_id":"E1"}]`
+	bom := append([]byte{0xEF, 0xBB, 0xBF}, []byte(plain)...)
+
+	utf16LE := []byte{0xFF, 0xFE}
+	for _, r := range plain {
+		utf16LE = append(utf16LE, byte(r), byte(r>>8))
+	}
+
+	win1252 := []byte(`[{"date":"2026-01-05","amount":"149.90","description":"Descrio","external_id":"E1"}]`)
+	win1252 = bytes.Replace(win1252, []byte("Descrio"), []byte{'D', 'e', 's', 'c', 'r', 'i', 0xE7, 0xE3, 'o'}, 1)
+
+	for name, body := range map[string][]byte{"utf8 bom": bom, "utf16le": utf16LE, "windows-1252": win1252} {
+		records, errs := ParseJSON(bytes.NewReader(body), ParseOptions{
+			SourceID: "s", IngestID: "i", Currency: "BRL", Precision: 100, AmountFormat: FormatPlain,
+		})
+		if len(errs) > 0 {
+			t.Fatalf("%s: unexpected errors: %v", name, errs)
+		}
+		if len(records) != 1 || records[0].Amount.String() != "14990" {
+			t.Fatalf("%s: records = %+v", name, records)
+		}
+		want := "Venda"
+		if name == "windows-1252" {
+			want = "Descrição"
+		}
+		if records[0].Description != want {
+			t.Errorf("%s: description = %q, want %q", name, records[0].Description, want)
+		}
+	}
+}

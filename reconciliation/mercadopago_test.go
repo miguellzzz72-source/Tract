@@ -367,7 +367,7 @@ func TestFetchMercadoPagoPaginates(t *testing.T) {
 			t.Errorf("authorization = %q", got)
 		}
 		offset := r.URL.Query().Get("offset")
-		offsets = append(offsets, offset)
+		offsets = append(offsets, r.URL.Query().Get("range")+":"+offset)
 		if offset == "0" {
 			_, _ = w.Write([]byte(`{"paging":{"total":2},"results":[
 			  {"id":1,"status":"approved","transaction_amount":10,"date_created":"2026-12-01T10:00:00Z"}
@@ -392,8 +392,9 @@ func TestFetchMercadoPagoPaginates(t *testing.T) {
 	if len(records) != 2 {
 		t.Fatalf("records = %d, want 2", len(records))
 	}
-	if len(offsets) != 2 || offsets[0] != "0" || offsets[1] != "1" {
-		t.Fatalf("offsets = %v, want [0 1]", offsets)
+	if len(offsets) != 4 || offsets[0] != "date_created:0" || offsets[1] != "date_created:1" ||
+		offsets[2] != "date_last_updated:0" || offsets[3] != "date_last_updated:1" {
+		t.Fatalf("requests = %v, want both ranges paginated", offsets)
 	}
 }
 
@@ -401,6 +402,10 @@ func TestFetchMercadoPagoSplitsWindowAndDedupesBoundary(t *testing.T) {
 	var windows []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if q.Get("range") == mercadoPagoRangeUpdated {
+			_, _ = w.Write([]byte(`{"paging":{"total":0},"results":[]}`))
+			return
+		}
 		begin, end := q.Get("begin_date"), q.Get("end_date")
 		windows = append(windows, begin+"|"+end+"|"+q.Get("offset"))
 		payment1 := `{"id":1,"status":"approved","transaction_amount":10,"date_created":"2026-12-01T10:00:00Z"}`
@@ -599,5 +604,74 @@ func TestMercadoPagoSourceValidation(t *testing.T) {
 	withFieldMap.Config.FieldMap = map[string]string{"amount": "amount"}
 	if err := withFieldMap.Validate(); !errors.Is(err, ErrInvalidSource) {
 		t.Fatalf("error = %v, want ErrInvalidSource for field map", err)
+	}
+}
+
+func TestFetchMercadoPagoFindsRefundOfPaymentCreatedBeforeTheWindow(t *testing.T) {
+	var ranges []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ranges = append(ranges, q.Get("range"))
+		if q.Get("range") == mercadoPagoRangeUpdated {
+			if q.Get("sort") != mercadoPagoRangeUpdated {
+				t.Errorf("sort = %q, want %q", q.Get("sort"), mercadoPagoRangeUpdated)
+			}
+			_, _ = w.Write([]byte(`{"paging":{"total":1},"results":[{
+			  "id": 77, "status": "approved", "transaction_amount": 100.00,
+			  "transaction_amount_refunded": 40.00, "currency_id": "BRL",
+			  "date_created": "2026-11-01T10:00:00Z", "date_last_updated": "2026-12-10T12:00:00Z",
+			  "refunds": [{"id": "rf_77", "amount": 40.00, "date_created": "2026-12-10T12:00:00Z", "status": "approved"}]
+			}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"paging":{"total":0},"results":[]}`))
+	}))
+	defer srv.Close()
+
+	provider := &HTTPProvider{MercadoPagoBaseURL: srv.URL, Client: srv.Client()}
+	from := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	records, rowErrs, err := provider.Fetch(context.Background(), mercadoPagoTestSource(), from, from.Add(24*time.Hour))
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if len(rowErrs) != 0 {
+		t.Fatalf("row errors: %v", rowErrs)
+	}
+	if len(ranges) != 2 || ranges[0] != mercadoPagoRangeCreated || ranges[1] != mercadoPagoRangeUpdated {
+		t.Fatalf("ranges = %v, want [date_created date_last_updated]", ranges)
+	}
+	if len(records) != 2 {
+		t.Fatalf("records = %d, want gross and refund", len(records))
+	}
+	refund := records[1]
+	if refund.ExternalID != "77#refund_rf_77" || refund.Amount.String() != "-4000" {
+		t.Fatalf("refund = %s %s", refund.ExternalID, refund.Amount)
+	}
+	if got := refund.OccurredAt.UTC().Format(time.RFC3339); got != "2026-12-10T12:00:00Z" {
+		t.Fatalf("refund occurred_at = %s, want the refund date", got)
+	}
+}
+
+func TestParseMercadoPagoSkipsAuthorizedRefundAndDatesResidualByLastUpdate(t *testing.T) {
+	body := `{"paging":{"total":1},"results":[{
+	  "id": 55, "status": "approved", "transaction_amount": 100.00,
+	  "transaction_amount_refunded": 25.00,
+	  "date_created": "2026-12-01T10:00:00Z", "date_last_updated": "2026-12-09T18:30:00Z",
+	  "refunds": [{"id": "rf_auth", "amount": 25.00, "status": "authorized"}]
+	}]}`
+	page, err := ParseMercadoPagoPayments(strings.NewReader(body), ParseOptions{
+		SourceID: "src_mp", Currency: "BRL", Precision: 100,
+	})
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(page.RowErrs) != 0 {
+		t.Fatalf("authorized refund must be skipped silently, got row errors: %v", page.RowErrs)
+	}
+	if len(page.Records) != 2 || page.Records[1].ExternalID != "55#refund" {
+		t.Fatalf("records = %+v, want gross and residual refund", page.Records)
+	}
+	if got := page.Records[1].OccurredAt.UTC().Format(time.RFC3339); got != "2026-12-09T18:30:00Z" {
+		t.Fatalf("residual occurred_at = %s, want date_last_updated", got)
 	}
 }

@@ -92,7 +92,15 @@ func ParseOFX(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 				fields[name] = tokens[j].value
 			}
 		}
-		i = j
+		// An SGML export may leave the aggregate unclosed: the inner loop then
+		// stopped on the *next* <STMTTRN>. Step back one token so the outer
+		// loop's i++ lands on it and parses that transaction instead of
+		// silently skipping every other one.
+		if j < len(tokens) && tokens[j].name == "STMTTRN" {
+			i = j - 1
+		} else {
+			i = j
+		}
 
 		rec, err := buildOFXRecord(fields, opts, currency, precision)
 		if err != nil {
