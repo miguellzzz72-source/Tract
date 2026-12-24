@@ -1269,14 +1269,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ConnectAbacatePayRequest'
+              $ref: '#/components/schemas/ConnectProviderRequest'
       responses:
         '201':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/ConnectProviderResponse'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/connect/stripe:
@@ -1296,7 +1296,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/ConnectProviderResponse'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/connect/mercadopago:
@@ -1316,7 +1316,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/ConnectProviderResponse'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/connect/pagarme:
@@ -1336,7 +1336,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/ConnectProviderResponse'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/pilot-report:
@@ -3315,11 +3315,6 @@ components:
         currency: { type: string }
         precision: { type: integer }
         active: { type: boolean }
-    ConnectAbacatePayRequest:
-      type: object
-      required: [token]
-      properties:
-        token: { type: string, description: Provider credential. It is probed before anything is stored. }
     ConnectProviderRequest:
       type: object
       required: [token]
@@ -3327,6 +3322,12 @@ components:
         token: { type: string, description: Provider credential (API key, secret key or access token). It is probed before anything is stored. }
         name: { type: string }
         currency: { type: string, description: Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider's own currency. }
+    ConnectProviderResponse:
+      type: object
+      required: [source]
+      properties:
+        source: { $ref: '#/components/schemas/ReconciliationSource' }
+        first_pull: { type: object, nullable: true, description: Summary of the first pull and match run; null when no ingest was started. }
     Ingest:
       type: object
       properties:
@@ -3543,6 +3544,7 @@ components:
         residual: { type: string }
         balanced: { type: boolean }
         matched: { type: integer }
+        auto_matched: { type: integer, description: Pairs the matcher accepted without a human in the loop. }
         review: { type: integer }
         ambiguous: { type: integer }
         unmatched: { type: integer }
