@@ -15,9 +15,9 @@ Status: **funcionando e validado** em 06/12/2026.
 | Cluster Postgres | 17, UTF8 | `C:\Users\davif\tract-pgdata` |
 
 Credenciais locais de desenvolvimento:
-- Postgres: usuário `postgres`, senha `tract_local_dev_2026`, banco `tract`, schema `tract`
+- Postgres: usuário `postgres`, senha `sua_senha_local`, banco `tract`, schema `tract`
 - Redis: `127.0.0.1:6379`, sem senha, `maxmemory-policy noeviction` (exigência do Asynq)
-- Chave mestra da API: `tract_dev_master_key_2026` (header `X-Tract-Key`)
+- Chave mestra da API: `sua_chave_local` (header `X-Tract-Key`)
 
 ---
 
@@ -48,12 +48,12 @@ Dashboard da fila: `http://127.0.0.1:5001/monitoring`
 ```json
 {
   "project_name": "Tract",
-  "data_source": { "dns": "postgres://postgres:tract_local_dev_2026@127.0.0.1:5432/tract?sslmode=disable" },
+  "data_source": { "dns": "postgres://postgres:sua_senha_local@127.0.0.1:5432/tract?sslmode=disable" },
   "redis": { "dns": "127.0.0.1:6379" },
   "server": {
     "port": "5004",
     "secure": true,
-    "secret_key": "tract_dev_master_key_2026"
+    "secret_key": "sua_chave_local"
   },
   "transaction": {
     "hash_chain": { "enabled": true, "poll_interval": 2000000000, "trailing_delay": 2000000000 }
@@ -189,7 +189,7 @@ A suíte não roda sem Postgres, Redis e Typesense, e um teste que falha por fal
 **Com o Redis desta instalação:**
 
 ```bash
-"C:/Users/davif/toolchain/redis/Redis-8.12.1-Windows-x64-msys2/redis-server.exe" \
+"C:/tract/toolchain/redis/Redis-8.12.1-Windows-x64-msys2/redis-server.exe" \
   --port 6379 --maxmemory-policy noeviction --save "" --appendonly no &
 go test -vet=off -short ./...
 ```
@@ -210,16 +210,16 @@ O `devredis` serve para os pacotes que só usam fila e cache. Para o `api`, pref
 ## 6. Recompilar do zero
 
 ```bash
-cd /c/Users/davif/tract-main
-export PATH="/c/Users/davif/toolchain/go/bin:$PATH"
+cd /c/tract/tract-main
+export PATH="/c/tract/toolchain/go/bin:$PATH"
 export GOGC=20 GOMAXPROCS=2
-go build -p 1 -buildvcs=false -o /c/Users/davif/tract-runtime/tract.exe ./cmd
+go build -p 1 -buildvcs=false -o /c/tract/tract-runtime/tract.exe ./cmd
 ```
 
 Migrations (idempotente; aplica todo o diretório `sql/`):
 
 ```bash
-cd /c/Users/davif/tract-runtime
+cd /c/tract/tract-runtime
 ./tract.exe migrate up
 ```
 

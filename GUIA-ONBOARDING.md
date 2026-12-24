@@ -44,7 +44,7 @@ A primeira subida compila o binário dentro do Docker e leva alguns minutos; as 
 O `init` **gera uma chave e liga a autenticação** na primeira subida, e a imprime uma única vez:
 
 ```
-  API key (X-Tract-Key): 66aa8b819bf8fc746727619cebab0cce6bc237e149bacb43b79b64f9748bbb0d
+  API key (X-Tract-Key): <chave-gerada-pelo-init>
 ```
 
 Ela também está em `tract.json`, em `server.secret_key`, e o arquivo é criado com permissão `600` — ele contém a senha do banco e a chave. Guarde a chave agora; ela não é impressa de novo.
