@@ -176,8 +176,9 @@ func (a Api) GetAllIdentities(c *gin.Context) {
 		return
 	}
 
-	// Fall back to the legacy method when no filters are present
-	identities, err := a.tract.GetAllIdentities()
+	// No filters: honour the pagination parameters on the unfiltered query too.
+	// Calling the legacy all-rows method here made limit/offset dead letters.
+	identities, err := a.tract.GetAllIdentitiesPaginated(limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return

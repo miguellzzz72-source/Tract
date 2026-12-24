@@ -114,6 +114,7 @@ func newAPIClient(baseURL, key string) (*apiClient, error) {
 			Timeout:       apiTimeout,
 			CheckRedirect: refuseRedirects,
 		},
+		limiter: rate.NewLimiter(rate.Limit(callLimit), callBurst),
 	}, nil
 }
 
@@ -239,7 +240,10 @@ func textResult(value any) (*mcp.CallToolResult, any, error) {
 		if idx := strings.LastIndex(cut, "\n"); idx > maxResultBytes/2 {
 			cut = cut[:idx]
 		}
-		text = cut + fmt.Sprintf("\n\n[truncated at %d KB — narrow the query with limit/offset]", maxResultBytes/1024)
+		// A single line longer than the budget can end inside a multi-byte rune;
+		// drop the partial tail so the client still receives valid UTF-8.
+		cut = strings.ToValidUTF8(cut, "")
+		text = cut + fmt.Sprintf("\n\n[truncated at %d KB — narrow the query with limit/offset or a more specific tool]", maxResultBytes/1024)
 	}
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: text}},
@@ -295,9 +299,9 @@ func instantaneous(field, raw string) (string, error) {
 	return value, nil
 }
 
-// page builds the pagination query shared by the list tools. The API rejects a
-// negative limit or offset with a 400; rejecting locally gives the model a
-// clearer message and saves the round-trip.
+// page builds the pagination query shared by the list tools. A negative limit
+// or offset is rejected locally (the API answers 400), and the limit is clamped
+// to 100 so a model cannot ask for the whole ledger.
 func page(limit, offset, defaultLimit int) (url.Values, error) {
 	if limit < 0 {
 		return nil, fmt.Errorf("limit must be >= 1")
@@ -305,11 +309,8 @@ func page(limit, offset, defaultLimit int) (url.Values, error) {
 	if offset < 0 {
 		return nil, fmt.Errorf("offset must be >= 0")
 	}
-	if limit == 0 {
-		limit = defaultLimit
-	}
 	query := url.Values{}
-	query.Set("limit", strconv.Itoa(limit))
+	query.Set("limit", strconv.Itoa(clampLimit(limit, defaultLimit)))
 	query.Set("offset", strconv.Itoa(offset))
 	return query, nil
 }
@@ -317,7 +318,7 @@ func page(limit, offset, defaultLimit int) (url.Values, error) {
 // ---------------------------------------------------------------- tool args
 
 type listBalancesArgs struct {
-	Limit      int    `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 10"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 10, max 100"`
 	Offset     int    `json:"offset,omitempty" jsonschema:"records to skip for pagination"`
 	Currency   string `json:"currency,omitempty" jsonschema:"filter by ISO currency code, e.g. BRL"`
 	LedgerID   string `json:"ledger_id,omitempty" jsonschema:"filter by ledger id"`
@@ -335,7 +336,7 @@ type balanceAtArgs struct {
 	Timestamp string `json:"timestamp" jsonschema:"RFC3339 instant to reconstruct the balance at, e.g. 2026-12-01T00:00:00Z"`
 }
 type listTransactionsArgs struct {
-	Limit  int `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 20"`
+	Limit  int `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 20, max 100"`
 	Offset int `json:"offset,omitempty" jsonschema:"records to skip for pagination"`
 }
 type transactionIDArgs struct {
@@ -348,7 +349,9 @@ type runIDArgs struct {
 	RunID string `json:"run_id" jsonschema:"the workflow run id"`
 }
 type reconciliationRunArgs struct {
-	RunID string `json:"run_id" jsonschema:"the reconciliation run id"`
+	RunID  string `json:"run_id" jsonschema:"the reconciliation run id"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"maximum records to return, defaults to 50, max 100"`
+	Offset int    `json:"offset,omitempty" jsonschema:"records to skip for pagination"`
 }
 type pairIDArgs struct {
 	PairID string `json:"pair_id" jsonschema:"the reconciliation pair id"`
@@ -535,7 +538,11 @@ func addTools(server *mcp.Server, client *apiClient) {
 		if err != nil {
 			return nil, nil, err
 		}
-		return fetch(ctx, client, "/reconciliation/runs/"+id+"/exceptions", nil)
+		query, err := page(args.Limit, args.Offset, 50)
+		if err != nil {
+			return nil, nil, err
+		}
+		return fetch(ctx, client, "/reconciliation/runs/"+id+"/exceptions", query)
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -559,9 +566,10 @@ func addTools(server *mcp.Server, client *apiClient) {
 		Description: "List the ledgers in this deployment. Call this first when you do not know which " +
 			"ledger the question is about: every balance and transaction is scoped to one.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listLedgersArgs) (*mcp.CallToolResult, any, error) {
-		query := url.Values{}
-		query.Set("limit", fmt.Sprint(clampLimit(args.Limit, 20)))
-		query.Set("offset", fmt.Sprint(max(args.Offset, 0)))
+		query, err := page(args.Limit, args.Offset, 20)
+		if err != nil {
+			return nil, nil, err
+		}
 		return fetch(ctx, client, "/ledgers", query)
 	})
 
@@ -570,14 +578,17 @@ func addTools(server *mcp.Server, client *apiClient) {
 		Title:       "List identities",
 		Annotations: readOnly(),
 		Description: "List identities — the people or companies that own balances. Use it to go from a " +
-			"name the user said to the identity id that balances reference. Personal data is tokenized, " +
-			"so you will see ids, not documents.",
+			"name the user said to the identity id that balances reference. Fields are returned as stored " +
+			"(names, email, phone and address included); a field appears tokenized only if someone explicitly " +
+			"tokenized it.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listIdentitiesArgs) (*mcp.CallToolResult, any, error) {
-		query := url.Values{}
-		query.Set("limit", fmt.Sprint(clampLimit(args.Limit, 20)))
-		query.Set("offset", fmt.Sprint(max(args.Offset, 0)))
+		query, err := page(args.Limit, args.Offset, 20)
+		if err != nil {
+			return nil, nil, err
+		}
 		if kind := strings.TrimSpace(args.Type); kind != "" {
-			query.Set("type_eq", kind)
+			// The API's filterable field for an identity's type is identity_type.
+			query.Set("identity_type_eq", kind)
 		}
 		return fetch(ctx, client, "/identities", query)
 	})
