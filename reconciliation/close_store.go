@@ -145,7 +145,11 @@ func (m *MemoryStore) PilotCloses(_ context.Context, sourceID string, from, to t
 		if sourceID != "" && c.SourceID != sourceID {
 			continue
 		}
-		if c.PeriodEnd.Before(from) || c.PeriodStart.After(to) {
+		// Compare calendar dates, like the SQL predicate does: a close stored
+		// with a non-midnight instant must not fall inside or outside the window
+		// differently from Postgres, where the columns are DATE.
+		periodStart, periodEnd := dateOnly(c.PeriodStart), dateOnly(c.PeriodEnd)
+		if periodEnd.Before(from) || periodStart.After(to) {
 			continue
 		}
 		pc := &PilotClose{Close: c.clone()}

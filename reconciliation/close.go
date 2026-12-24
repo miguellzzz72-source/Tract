@@ -55,10 +55,17 @@ type Close struct {
 	Residual        *big.Int `json:"-"` // difference − adjustments: what is left unexplained
 
 	// What the run looked like at the instant of the close.
-	Matched   int `json:"matched"`
-	Review    int `json:"review"`
-	Ambiguous int `json:"ambiguous"`
-	Unmatched int `json:"unmatched"`
+	//
+	// Matched counts every paired line, including the ones a human confirmed
+	// after review; AutoMatched counts only the ones the matcher accepted with
+	// no human in the loop. The pilot report's "automatic match rate" needs the
+	// second number: a run where every pair was confirmed by hand did not match
+	// anything automatically, however correct the pairs turned out to be.
+	Matched     int `json:"matched"`
+	AutoMatched int `json:"auto_matched"`
+	Review      int `json:"review"`
+	Ambiguous   int `json:"ambiguous"`
+	Unmatched   int `json:"unmatched"`
 
 	ExceptionsTotal  int `json:"exceptions_total"`
 	ExceptionsOpen   int `json:"exceptions_open"`
@@ -159,6 +166,7 @@ func ComputeClose(in CloseInput) (*Close, error) {
 			pendingPairs = append(pendingPairs, p.ID+" ("+p.ExternalID+", "+p.Status+")")
 		case PairMatched:
 			close.Matched++
+			close.AutoMatched++
 		case PairConfirmed:
 			close.Matched++
 		case PairRejected:

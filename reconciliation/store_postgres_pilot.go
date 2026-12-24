@@ -25,7 +25,7 @@ const pilotCloseColumns = `c.id, c.run_id, c.source_id, c.currency, c.precision,
 	c.adjustments_draft, c.adjustments_approved, c.adjustments_rejected,
 	c.open_exception_ids, c.approved_adjustment_ids,
 	COALESCE(c.note, ''), c.closed_by, COALESCE(c.closed_by_key, ''), c.closed_at, c.status,
-	r.finished_at`
+	c.auto_matched, r.finished_at`
 
 // PilotCloses returns the signed closes that overlap [from, to].
 func (s *PostgresStore) PilotCloses(ctx context.Context, sourceID string, from, to time.Time) ([]*PilotClose, error) {
@@ -78,7 +78,7 @@ func scanPilotClose(row scanner) (*PilotClose, error) {
 		&c.ExceptionsLow, &c.AdjustmentsDraft, &c.AdjustmentsApproved,
 		&c.AdjustmentsRejected, &openIDs, &approvedIDs,
 		&c.Note, &c.ClosedBy, &c.ClosedByKey, &c.ClosedAt, &c.Status,
-		&finishedAt)
+		&c.AutoMatched, &finishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoClose
 	}

@@ -53,10 +53,11 @@ type CloseResponse struct {
 	// artifact the way "0.00" occasionally is.
 	Balanced bool `json:"balanced"`
 
-	Matched   int `json:"matched"`
-	Review    int `json:"review"`
-	Ambiguous int `json:"ambiguous"`
-	Unmatched int `json:"unmatched"`
+	Matched     int `json:"matched"`
+	AutoMatched int `json:"auto_matched"`
+	Review      int `json:"review"`
+	Ambiguous   int `json:"ambiguous"`
+	Unmatched   int `json:"unmatched"`
 
 	ExceptionsTotal  int `json:"exceptions_total"`
 	ExceptionsOpen   int `json:"exceptions_open"`
@@ -98,10 +99,11 @@ func NewCloseResponse(c *reconciliation.Close) CloseResponse {
 		Residual:        reconciliation.FormatAmount(c.Residual, c.Precision),
 		Balanced:        c.Residual == nil || c.Residual.Sign() == 0,
 
-		Matched:   c.Matched,
-		Review:    c.Review,
-		Ambiguous: c.Ambiguous,
-		Unmatched: c.Unmatched,
+		Matched:     c.Matched,
+		AutoMatched: c.AutoMatched,
+		Review:      c.Review,
+		Ambiguous:   c.Ambiguous,
+		Unmatched:   c.Unmatched,
 
 		ExceptionsTotal:  c.ExceptionsTotal,
 		ExceptionsOpen:   c.ExceptionsOpen,
