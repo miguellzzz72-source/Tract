@@ -121,8 +121,7 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 
 ## Community & support
 
-- **[GitHub Issues](https://github.com/miguellzzz72-source/Tract/issues)** — bugs, errors, and requests.
-- **[Discussions](https://github.com/miguellzzz72-source/Tract/discussions)** — questions and how to model a flow.
+- **[GitHub Issues](https://github.com/miguellzzz72-source/Tract/issues)** — bugs, errors, questions and requests.
 - **Security** — report privately to the maintainer instead of opening an issue.
 
 ---
@@ -386,7 +385,7 @@ No PostgreSQL, no Redis, no config file, no account, no Go toolchain. Grab the b
 tract reconcile extrato.ofx livro.csv
 ```
 
-Or run it in the browser at [tractledger.pages.dev/try](https://tractledger.pages.dev/try) — same engine compiled to WebAssembly, nothing uploaded.
+The same engine also compiles to WebAssembly (`cmd/reconcile-wasm`) so a browser page can run the reconciliation without a server; nothing is uploaded.
 
 To build it yourself instead:
 

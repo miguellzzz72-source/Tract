@@ -24,3 +24,7 @@ tests/loadtest/*.ndjson
 # material de estratégia: nunca pode ir para um repo público
 docs/gtm-pilot-playbook.md
 docs/gtm-target-list.csv
+docs/prompt-analise-*.md
+
+# instâncias provisionadas por cliente: contêm credenciais e dados financeiros
+instances/

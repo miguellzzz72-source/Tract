@@ -8,7 +8,7 @@ malformada, saldo insuficiente).
 
 Uso:
     python e2e_workflow.py
-    python e2e_workflow.py --base http://127.0.0.1:5004 --key tract_dev_master_key_2026
+    python e2e_workflow.py --base http://127.0.0.1:5004 --key "$TRACT_KEY"
     python e2e_workflow.py -v
 
 Sai com código 0 se todas as asserções passarem, 1 caso contrário.
@@ -17,13 +17,17 @@ Só usa a biblioteca padrão: roda em qualquer máquina com Python 3.8+.
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 DEFAULT_BASE = "http://127.0.0.1:5004"
-DEFAULT_KEY = "tract_dev_master_key_2026"
+# Never hardcode a deployment key: it belongs to the environment that runs the
+# script. Empty is valid only for a local, unauthenticated dev server.
+DEFAULT_KEY = os.environ.get("TRACT_KEY", "")
 
 
 class Client:
@@ -111,8 +115,11 @@ def build_graph(buyer, seller, platform):
 
 def _is_local(base):
     """True when the base URL points at this machine."""
-    host = base.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
-    return host in ("localhost", "127.0.0.1", "::1", "[::1]")
+    try:
+        host = urllib.parse.urlsplit(base).hostname
+    except ValueError:
+        return False
+    return (host or "").lower() in ("localhost", "127.0.0.1", "::1")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -121,13 +128,13 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args()
 
-    # The default key is the documented local development master key. Sending it
-    # to anything that is not this machine would hand a known credential to a
-    # remote host, so the combination is refused instead of warned about.
-    if args.key == DEFAULT_KEY and not _is_local(args.base):
+    # An empty key is only acceptable against a local dev server (secure:false).
+    # A remote deployment gets no request without a credential instead of being
+    # sent a default that might happen to match an old local setup.
+    if not args.key and not _is_local(args.base):
         sys.exit(
-            f"--base {args.base} is not local and --key is the development default.\n"
-            "Pass the key for that deployment explicitly."
+            f"--base {args.base} is not local and no API key was given.\n"
+            "Pass --key or set TRACT_KEY for that deployment."
         )
 
     api = Client(args.base, args.key, args.verbose)
