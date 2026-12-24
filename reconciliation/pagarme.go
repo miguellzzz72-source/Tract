@@ -358,7 +358,7 @@ func (f *pagarMeFetcher) fetchPage(ctx context.Context, status string, from, to 
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return PagarMePage{}, fmt.Errorf("fetch %s: %w", pagarMeHost, err)
+		return PagarMePage{}, fmt.Errorf("%w: fetch %s: %w", ErrProviderUnreachable, pagarMeHost, err)
 	}
 	if err := checkProviderStatus(resp); err != nil {
 		return PagarMePage{}, err

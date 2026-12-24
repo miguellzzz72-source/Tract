@@ -304,7 +304,7 @@ func (p *HTTPProvider) fetchStripe(ctx context.Context, src *Source, from, to ti
 
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, nil, fmt.Errorf("fetch %s: %w", stripeHost, err)
+			return nil, nil, fmt.Errorf("%w: fetch %s: %w", ErrProviderUnreachable, stripeHost, err)
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			_, _ = io.CopyN(io.Discard, resp.Body, 4096)

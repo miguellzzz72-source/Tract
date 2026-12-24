@@ -331,3 +331,28 @@ func TestImportLedgerEntriesAcceptsOFX(t *testing.T) {
 		t.Fatalf("imported/skipped = %d/%d, want 0/2", second.Imported, second.Skipped)
 	}
 }
+
+func TestParseOFXUnclosedSTMTTRNDoesNotSkipTheNextTransaction(t *testing.T) {
+	// Real SGML exports omit optional closing tags. An unclosed aggregate must
+	// not make the parser skip the transaction that follows it.
+	body := `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL</CURDEF><BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260102<TRNAMT>10.00<FITID>A<MEMO>Um</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260103<TRNAMT>20.00<FITID>B<MEMO>Dois
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260104<TRNAMT>30.00<FITID>C<MEMO>Tres
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`
+
+	records, errs := ParseOFX(strings.NewReader(body), ofxOptions())
+	if len(errs) > 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	var ids []string
+	for _, rec := range records {
+		ids = append(ids, rec.ExternalID)
+	}
+	if len(records) != 3 || ids[0] != "A" || ids[1] != "B" || ids[2] != "C" {
+		t.Fatalf("records = %d ids = %v, want A B C", len(records), ids)
+	}
+	if records[1].Amount.String() != "2000" || records[2].Amount.String() != "-3000" {
+		t.Fatalf("amounts = %s, %s", records[1].Amount, records[2].Amount)
+	}
+}

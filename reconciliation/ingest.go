@@ -1,7 +1,6 @@
 package reconciliation
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/csv"
@@ -328,7 +327,13 @@ func sameHeaderRow(line, header []string) bool {
 // or an object whose RecordsPath holds the array, which covers the shape most
 // payment APIs return.
 func ParseJSON(r io.Reader, opts ParseOptions) ([]*Record, []error) {
-	decoder := json.NewDecoder(bufio.NewReader(r))
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, []error{fmt.Errorf("read json: %w", err)}
+	}
+	// JSON exports carry the same BOM and Windows-1252/UTF-16 encodings CSV
+	// exports do; decode once on entry so the decoder sees UTF-8.
+	decoder := json.NewDecoder(bytes.NewReader(decodeStatementText(raw)))
 	// UseNumber keeps 1500.00 a string of digits instead of a float64 that has
 	// already lost the exact value before any validation can see it.
 	decoder.UseNumber()

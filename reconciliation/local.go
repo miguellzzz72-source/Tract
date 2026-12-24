@@ -556,6 +556,12 @@ func localSignalDetail(sig Signal) string {
 		{regexp.MustCompile(`^another free candidate scored (\d+), within (\d+) point\(s\)$`), func(g []string) string {
 			return "outro candidato livre pontuou " + g[1] + ", a " + g[2] + " ponto(s)"
 		}},
+		{regexp.MustCompile(`^(\d+) transactions sum to (.+), matching (.+) within (.+)$`), func(g []string) string {
+			return g[1] + " lançamentos somam " + brNumber(g[2]) + ", conferindo com " + brNumber(g[3]) + " dentro de " + brNumber(g[4])
+		}},
+		{regexp.MustCompile(`^(\d+) transactions grouped; (\d+) point\(s\) deducted because a sum of (\d+) is easier to hit by chance$`), func(g []string) string {
+			return g[1] + " lançamentos agrupados; " + g[2] + " ponto(s) descontado(s) porque uma soma de " + g[3] + " é mais fácil de acertar por acaso"
+		}},
 	}
 	for _, r := range rules {
 		if m := r.re.FindStringSubmatch(sig.Detail); m != nil {

@@ -333,3 +333,53 @@ func TestReconcileRejectsFilesWithoutUsableRecords(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestReconcileRefusesToOverwriteAnInputFile(t *testing.T) {
+	dir := t.TempDir()
+	statementContent := "data;valor;descricao\n05/01/2026;50,00;Sem par\n"
+	statement := writeReconcileTestFile(t, dir, "extrato.csv", statementContent)
+	ledger := writeReconcileTestFile(t, dir, "livro.csv", "data;valor;descricao\n05/01/2026;50,00;Sem par\n")
+
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"html over statement", []string{statement, ledger, "--out", statement}},
+		{"json over ledger", []string{statement, ledger, "--out", filepath.Join(dir, "r.html"), "--json", ledger}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := executeReconcile(t, tc.args...); err == nil || !strings.Contains(err.Error(), "não pode apontar para um arquivo de entrada") {
+				t.Fatalf("err = %v, want input-overwrite refusal", err)
+			}
+		})
+	}
+	got, err := os.ReadFile(statement)
+	if err != nil || string(got) != statementContent {
+		t.Fatalf("statement was modified: %q (%v)", got, err)
+	}
+}
+
+func TestReconcileReportNamesFilesByBaseName(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv",
+		"data;valor;descricao\n05/01/2026;50,00;Sem par\n")
+	ledger := writeReconcileTestFile(t, dir, "livro.csv",
+		"data;valor;descricao\n05/01/2026;50,00;Sem par\n")
+	reportPath := filepath.Join(dir, "report.html")
+	jsonPath := filepath.Join(dir, "report.json")
+
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", reportPath, "--json", jsonPath); err != nil {
+		t.Fatalf("reconcile failed: %v", err)
+	}
+	report := readReconcileJSONReport(t, jsonPath)
+	if report.Statement.File != "extrato.csv" || report.Ledger.File != "livro.csv" {
+		t.Fatalf("report files = %q / %q, want base names only", report.Statement.File, report.Ledger.File)
+	}
+	html, err := os.ReadFile(reportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(html), dir) {
+		t.Fatalf("HTML report leaked the local directory path %q", dir)
+	}
+}

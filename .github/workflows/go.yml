@@ -27,8 +27,13 @@ jobs:
       - name: Build
         # -o with an explicit path, not ./cmd/*.go: the file list makes the go
         # command name the binary after the first source file, and cmd/dsl.go
-        # would produce "dsl" — which is already a directory in the repository.
+        # would produce "dsl" - which is already a directory in the repository.
         run: go build -o "$RUNNER_TEMP/tract" ./cmd
+
+      - name: Build browser reconcile (wasm)
+        # The js/wasm file is hidden behind a build tag, so neither go build ./...
+        # nor go test ./... compiles it; without this step it can rot unnoticed.
+        run: GOOS=js GOARCH=wasm go build -o "$RUNNER_TEMP/tract-reconcile.wasm" ./cmd/reconcile-wasm
 
   test:
     runs-on: ubuntu-latest
