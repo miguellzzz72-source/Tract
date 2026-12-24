@@ -334,6 +334,11 @@ func TestComputeCloseCountsEveryStatus(t *testing.T) {
 	if c.Matched != 2 || c.Review != 1 || c.Ambiguous != 0 || c.Unmatched != 0 {
 		t.Fatalf("counts = %+v, want matched 2 review 1", c)
 	}
+	// Only the auto-matched pair is automatic; the human-confirmed one is
+	// matched but must not inflate the automatic match rate.
+	if c.AutoMatched != 1 {
+		t.Fatalf("auto matched = %d, want 1 (confirmed pair is not automatic)", c.AutoMatched)
+	}
 	// A rejected pair contributes nothing to the ledger total: the proposal was
 	// refused, so the ledger side of it is not evidence of anything.
 	if got := FormatAmount(c.LedgerTotal, 100); got != "300.00" {

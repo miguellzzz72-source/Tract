@@ -65,10 +65,11 @@ type PilotReport struct {
 	Closes      int `json:"closes"`
 	DaysCovered int `json:"days_covered"`
 
-	Matched   int `json:"matched"`
-	Review    int `json:"review"`
-	Ambiguous int `json:"ambiguous"`
-	Unmatched int `json:"unmatched"`
+	Matched     int `json:"matched"`
+	AutoMatched int `json:"auto_matched"`
+	Review      int `json:"review"`
+	Ambiguous   int `json:"ambiguous"`
+	Unmatched   int `json:"unmatched"`
 
 	AutoMatchBPS int `json:"auto_match_bps"`
 
@@ -102,7 +103,7 @@ func ComputePilotReport(closes []*PilotClose, from, to time.Time) *PilotReport {
 
 	days := map[string]bool{}
 	firstWeekEnd := from.AddDate(0, 0, PilotFirstWeekDays)
-	var lags []int
+	var lags []time.Duration
 	for _, pc := range closes {
 		if pc == nil || pc.Close == nil {
 			continue
@@ -110,17 +111,30 @@ func ComputePilotReport(closes []*PilotClose, from, to time.Time) *PilotReport {
 		c := pc.Close
 		r.Closes++
 		r.Matched += c.Matched
+		r.AutoMatched += c.AutoMatched
 		r.Review += c.Review
 		r.Ambiguous += c.Ambiguous
 		r.Unmatched += c.Unmatched
 		r.ExceptionsTotal += c.ExceptionsTotal
 		r.ExceptionsHigh += c.ExceptionsHigh
-		days[c.PeriodEnd.Format("2006-01-02")] = true
 
-		if !c.PeriodStart.Before(firstWeekEnd) {
-			continue
+		// A close covers every day from PeriodStart to PeriodEnd, clipped to the
+		// report period; counting only the end date would understate coverage
+		// for a multi-day close and can fall outside [from, to].
+		start, end := dateOnly(c.PeriodStart), dateOnly(c.PeriodEnd)
+		if start.Before(from) {
+			start = from
 		}
-		r.DivergencesFirstWeek += c.ExceptionsHigh + c.ExceptionsMedium
+		if end.After(to) {
+			end = to
+		}
+		for day := start; !day.After(end); day = day.AddDate(0, 0, 1) {
+			days[day.Format("2006-01-02")] = true
+		}
+
+		if c.PeriodStart.Before(firstWeekEnd) {
+			r.DivergencesFirstWeek += c.ExceptionsHigh + c.ExceptionsMedium
+		}
 
 		if pc.RunFinishedAt == nil {
 			continue
@@ -131,23 +145,27 @@ func ComputePilotReport(closes []*PilotClose, from, to time.Time) *PilotReport {
 			// folding it into the median would hide that, so it is skipped.
 			continue
 		}
-		lags = append(lags, int((lag+30*time.Second)/time.Minute))
+		lags = append(lags, lag)
 	}
 	r.DaysCovered = len(days)
 	r.CloseLagSamples = len(lags)
 	if len(lags) > 0 {
-		sort.Ints(lags)
+		sort.Slice(lags, func(i, j int) bool { return lags[i] < lags[j] })
 		mid := len(lags) / 2
-		if len(lags)%2 == 1 {
-			r.CloseLagMedianMinutes = lags[mid]
-		} else {
-			r.CloseLagMedianMinutes = (lags[mid-1] + lags[mid]) / 2
+		median := lags[mid]
+		if len(lags)%2 == 0 {
+			median = (lags[mid-1] + lags[mid]) / 2
 		}
+		// Ceiling to the minute keeps the displayed number consistent with the
+		// "<= 60 min" criterion: 60m30s is 61 min and does not pass as 60.
+		r.CloseLagMedianMinutes = int((median + time.Minute - 1) / time.Minute)
 	}
 
 	total := r.Matched + r.Review + r.Ambiguous + r.Unmatched
 	if total > 0 {
-		r.AutoMatchBPS = (r.Matched*10000 + total/2) / total
+		// Only the pairs the matcher accepted without a human count as automatic;
+		// human-confirmed pairs are in Matched (the denominator) but not here.
+		r.AutoMatchBPS = (r.AutoMatched*10000 + total/2) / total
 	}
 
 	match := PilotCriterion{
@@ -231,8 +249,8 @@ func (r *PilotReport) Markdown() string {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", c.Label, c.Target, c.Actual, status)
 	}
 	b.WriteString("\n")
-	fmt.Fprintf(&b, "Pairs: %d matched, %d review, %d ambiguous, %d unmatched.\n",
-		r.Matched, r.Review, r.Ambiguous, r.Unmatched)
+	fmt.Fprintf(&b, "Pairs: %d matched (%d automatic), %d review, %d ambiguous, %d unmatched.\n",
+		r.Matched, r.AutoMatched, r.Review, r.Ambiguous, r.Unmatched)
 	fmt.Fprintf(&b, "Findings: %d total, %d high.\n\n", r.ExceptionsTotal, r.ExceptionsHigh)
 	fmt.Fprintf(&b, "Verdict: **%s**\n\n", r.Verdict)
 	if len(r.Caveats) > 0 {
@@ -253,8 +271,10 @@ func dateOnly(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-// formatBPS renders basis points as a percentage with one decimal, e.g.
-// 9732 -> "97.3%". Basis points keep the arithmetic integral end to end.
+// formatBPS renders basis points as a percentage with one decimal, rounded to
+// nearest, e.g. 9929 -> "99.3%". Basis points keep the arithmetic integral end
+// to end.
 func formatBPS(bps int) string {
-	return fmt.Sprintf("%d.%d%%", bps/100, (bps%100)/10)
+	tenths := (bps + 5) / 10
+	return fmt.Sprintf("%d.%d%%", tenths/10, tenths%10)
 }

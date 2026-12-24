@@ -54,7 +54,7 @@ func pilotReportFixture(t *testing.T) (*gin.Engine, string) {
 			PeriodStart: day, PeriodEnd: day,
 			StatementTotal: zero, LedgerTotal: big.NewInt(0), Difference: big.NewInt(0),
 			AdjustmentTotal: big.NewInt(0), Residual: big.NewInt(0),
-			Matched: 95, Unmatched: 5,
+			Matched: 95, AutoMatched: 95, Unmatched: 5,
 			ExceptionsTotal: 1, ExceptionsHigh: 1,
 			ClosedBy: "davi", ClosedAt: finished.Add(30 * time.Minute),
 		}))

@@ -29,6 +29,7 @@ func pilotClose(day time.Time, matched, review, ambiguous, unmatched, high, medi
 			AdjustmentTotal:  zero,
 			Residual:         zero,
 			Matched:          matched,
+			AutoMatched:      matched,
 			Review:           review,
 			Ambiguous:        ambiguous,
 			Unmatched:        unmatched,
@@ -171,4 +172,61 @@ func TestMemoryPilotClosesFiltersByPeriodAndSource(t *testing.T) {
 	all, err := store.PilotCloses(ctx, "", jan1.AddDate(0, 0, 1), jan5.AddDate(0, 0, -1))
 	require.NoError(t, err)
 	assert.Empty(t, all, "a close outside the requested window must not appear")
+}
+
+func TestPilotReportMeasuresLagAcrossTheWholePeriod(t *testing.T) {
+	from := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	day1 := from
+	day10 := from.AddDate(0, 0, 9)
+	closes := []*PilotClose{
+		pilotClose(day1, 100, 0, 0, 0, 1, 0, day1.Add(9*time.Hour), day1.Add(9*time.Hour+10*time.Minute)),
+		pilotClose(day10, 100, 0, 0, 0, 2, 0, day10.Add(9*time.Hour), day10.Add(9*time.Hour+30*time.Minute)),
+	}
+	r := ComputePilotReport(closes, from, from.AddDate(0, 0, 13))
+	assert.Equal(t, 2, r.CloseLagSamples, "closes after the first week still contribute a lag sample")
+	assert.Equal(t, 20, r.CloseLagMedianMinutes)
+	assert.Equal(t, 1, r.DivergencesFirstWeek, "only the first-week close contributes to first-week divergences")
+}
+
+func TestPilotReportAutoMatchRateExcludesHumanConfirmedPairs(t *testing.T) {
+	day := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	pc := pilotClose(day, 100, 0, 0, 0, 1, 0, day.Add(time.Hour), day.Add(2*time.Hour))
+	pc.AutoMatched = 40 // the other 60 were confirmed by an operator after review
+	r := ComputePilotReport([]*PilotClose{pc}, day, day.AddDate(0, 0, 6))
+	assert.Equal(t, 100, r.Matched)
+	assert.Equal(t, 40, r.AutoMatched)
+	assert.Equal(t, 4000, r.AutoMatchBPS)
+	assert.False(t, r.Criteria[0].Pass)
+	assert.Equal(t, "40.0%", r.Criteria[0].Actual)
+}
+
+func TestPilotReportCountsEveryCoveredDayOfAMultiDayClose(t *testing.T) {
+	from := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	pc := pilotClose(from, 100, 0, 0, 0, 0, 0, from.Add(time.Hour), from.Add(2*time.Hour))
+	pc.PeriodEnd = from.AddDate(0, 0, 2) // covers Aug 1..3
+	r := ComputePilotReport([]*PilotClose{pc}, from, from.AddDate(0, 0, 4))
+	assert.Equal(t, 3, r.DaysCovered)
+	assert.Equal(t, 5, r.PeriodDays)
+	// A close that extends past the report period must not count days outside it.
+	pc.PeriodEnd = from.AddDate(0, 0, 10)
+	r = ComputePilotReport([]*PilotClose{pc}, from, from.AddDate(0, 0, 4))
+	assert.Equal(t, 5, r.DaysCovered)
+}
+
+func TestPilotReportMedianBoundaryIsNotRoundedDown(t *testing.T) {
+	day := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	// Lags of 60 and 61 minutes have a median of 60m30s, which must not pass as 60.
+	closes := []*PilotClose{
+		pilotClose(day, 100, 0, 0, 0, 1, 0, day.Add(9*time.Hour), day.Add(10*time.Hour)),
+		pilotClose(day.AddDate(0, 0, 1), 100, 0, 0, 0, 0, 0, day.AddDate(0, 0, 1).Add(9*time.Hour), day.AddDate(0, 0, 1).Add(10*time.Hour+time.Minute)),
+	}
+	r := ComputePilotReport(closes, day, day.AddDate(0, 0, 6))
+	assert.Equal(t, 61, r.CloseLagMedianMinutes)
+	assert.False(t, r.Criteria[1].Pass)
+}
+
+func TestFormatBPSRounds(t *testing.T) {
+	assert.Equal(t, "99.3%", formatBPS(9929))
+	assert.Equal(t, "95.0%", formatBPS(9500))
+	assert.Equal(t, "100.0%", formatBPS(10000))
 }
