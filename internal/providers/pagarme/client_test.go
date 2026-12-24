@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -140,6 +142,9 @@ func TestRefundSendsPartialAmountInCents(t *testing.T) {
 	if got, ok := body["amount"].(float64); !ok || int64(got) != 5000 {
 		t.Errorf("amount = %v, want 5000 cents", body["amount"])
 	}
+	if got := captured.Header.Get("Idempotency-Key"); got != "refund:ch_1:5000" {
+		t.Errorf("Idempotency-Key = %q, want refund:ch_1:5000", got)
+	}
 	if result.State != providers.PaymentStateRefunded {
 		t.Errorf("State = %q", result.State)
 	}
@@ -147,7 +152,9 @@ func TestRefundSendsPartialAmountInCents(t *testing.T) {
 
 func TestRefundFullOmitsAmount(t *testing.T) {
 	var body map[string]any
+	var captured *http.Request
 	client := newTestClient(t, func(req *http.Request) (*http.Response, error) {
+		captured = req
 		raw, _ := io.ReadAll(req.Body)
 		_ = json.Unmarshal(raw, &body)
 		return jsonResponse(200, `{"id":"ch_1","status":"refunded","amount":10000,"canceled_amount":10000}`), nil
@@ -157,6 +164,9 @@ func TestRefundFullOmitsAmount(t *testing.T) {
 	}
 	if _, present := body["amount"]; present {
 		t.Error("full refund must not send an amount")
+	}
+	if got := captured.Header.Get("Idempotency-Key"); got != "refund:ch_1:full" {
+		t.Errorf("Idempotency-Key = %q, want refund:ch_1:full", got)
 	}
 }
 
@@ -172,6 +182,9 @@ func TestCapturePostsToCapturePath(t *testing.T) {
 	}
 	if captured.Method != http.MethodPost || captured.URL.Path != "/core/v5/charges/ch_9/capture" {
 		t.Errorf("request = %s %s", captured.Method, captured.URL.Path)
+	}
+	if got := captured.Header.Get("Idempotency-Key"); got != "capture:ch_9:2000" {
+		t.Errorf("Idempotency-Key = %q, want capture:ch_9:2000", got)
 	}
 	if result.State != providers.PaymentStateSettled {
 		t.Errorf("State = %q", result.State)
@@ -250,4 +263,126 @@ func TestSupports(t *testing.T) {
 
 func base64Of(s string) string {
 	return base64.StdEncoding.EncodeToString([]byte(s))
+}
+
+func TestClassify(t *testing.T) {
+	client := newTestClient(t, func(*http.Request) (*http.Response, error) { return jsonResponse(200, `{}`), nil })
+	cases := []struct {
+		name string
+		err  error
+		want providers.ErrorClass
+	}{
+		{"nil", nil, ""},
+		{"400", &apiError{StatusCode: 400, Message: "bad"}, providers.ErrorClassTerminal},
+		{"401", &apiError{StatusCode: 401}, providers.ErrorClassTerminal},
+		{"404", &apiError{StatusCode: 404}, providers.ErrorClassTerminal},
+		{"429", &apiError{StatusCode: 429}, providers.ErrorClassRetryable},
+		{"500", &apiError{StatusCode: 500}, providers.ErrorClassRetryable},
+		{"503", &apiError{StatusCode: 503}, providers.ErrorClassRetryable},
+		{"timeout", &net.DNSError{IsTimeout: true}, providers.ErrorClassUnknown},
+		{"deadline", context.DeadlineExceeded, providers.ErrorClassUnknown},
+		{"invalid request", &providers.InvalidRequestError{Field: "currency"}, providers.ErrorClassTerminal},
+		{"unsupported", &providers.UnsupportedOperationError{Operation: "payout"}, providers.ErrorClassTerminal},
+		{"invalid money", providers.ErrInvalidMoney, providers.ErrorClassTerminal},
+		{"unclassified", errors.New("boom"), providers.ErrorClassUnknown},
+	}
+	for _, tc := range cases {
+		if got := client.Classify(tc.err); got != tc.want {
+			t.Errorf("%s: Classify = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestInitiatePaymentHonoursExpiresInAndMapsPixExpiry(t *testing.T) {
+	var body map[string]any
+	client := newTestClient(t, func(req *http.Request) (*http.Response, error) {
+		raw, _ := io.ReadAll(req.Body)
+		_ = json.Unmarshal(raw, &body)
+		return jsonResponse(200, `{"id":"or_1","status":"waiting_payment","amount":1000,
+			"charges":[{"id":"ch_1","status":"waiting_payment","amount":1000,"payment_method":"pix",
+			"last_transaction":{"qr_code":"pix","expires_at":"2026-12-24T15:00:00Z"}}]}`), nil
+	})
+	result, err := client.InitiatePayment(context.Background(), providers.InitiatePaymentRequest{
+		Amount:         brl(t, 1000),
+		IdempotencyKey: "ref_e",
+		Method:         providers.PaymentMethod{Type: "PIX"},
+		ExpiresIn:      15 * time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("InitiatePayment: %v", err)
+	}
+	payment := body["payments"].([]any)[0].(map[string]any)
+	pix, ok := payment["pix"].(map[string]any)
+	if !ok {
+		t.Fatalf("payment is missing the pix object: %v", payment)
+	}
+	if got, ok := pix["expires_in"].(float64); !ok || int64(got) != 900 {
+		t.Errorf("pix.expires_in = %v, want 900 seconds", pix["expires_in"])
+	}
+	want := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
+	if !result.Action.ExpiresAt.Equal(want) {
+		t.Errorf("Action.ExpiresAt = %s, want %s", result.Action.ExpiresAt, want)
+	}
+}
+
+func TestChargeStateMapsCanceledToCancelled(t *testing.T) {
+	got, err := mapChargeState("canceled")
+	if err != nil || got != providers.PaymentStateCancelled {
+		t.Fatalf("mapChargeState(canceled) = (%q, %v), want cancelled", got, err)
+	}
+	got, err = mapChargeState("refunded")
+	if err != nil || got != providers.PaymentStateRefunded {
+		t.Fatalf("mapChargeState(refunded) = (%q, %v), want refunded", got, err)
+	}
+}
+
+func TestCaptureFallsBackToRequestedAmountWhenPaidAmountIsMissing(t *testing.T) {
+	client := newTestClient(t, func(*http.Request) (*http.Response, error) {
+		return jsonResponse(200, `{"id":"ch_9","status":"paid"}`), nil
+	})
+	result, err := client.Capture(context.Background(), "ch_9", brl(t, 2000))
+	if err != nil {
+		t.Fatalf("Capture: %v", err)
+	}
+	if result.Amount.MinorUnits.Int64() != 2000 {
+		t.Errorf("captured amount = %s, want 2000", result.Amount.MinorUnits)
+	}
+}
+
+func TestNewRejectsUnknownWebhookMode(t *testing.T) {
+	if _, err := New(Config{BaseURL: "https://api.pagar.me/core/v5", WebhookMode: "hmac"}); err == nil {
+		t.Fatal("an unknown WebhookMode must be rejected at construction")
+	}
+}
+
+func TestWebhookEventIDDistinguishesDistinctDeliveriesAndDeduplicatesRetries(t *testing.T) {
+	client := newTestClient(t, func(*http.Request) (*http.Response, error) { return jsonResponse(200, `{}`), nil })
+	sign := func(body []byte) providers.WebhookRequest {
+		mac := hmac.New(sha256.New, []byte("whsec_test"))
+		mac.Write(body)
+		headers := http.Header{}
+		headers.Set(defaultWebhookHeader, "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		return providers.WebhookRequest{Body: body, Headers: headers}
+	}
+	first := []byte(`{"type":"charge.refunded","data":{"id":"ch_1","status":"refunded","canceled_amount":1000}}`)
+	second := []byte(`{"type":"charge.refunded","data":{"id":"ch_1","status":"refunded","canceled_amount":2000}}`)
+
+	a, err := client.ParseWebhook(sign(first))
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	retry, err := client.ParseWebhook(sign(first))
+	if err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	b, err := client.ParseWebhook(sign(second))
+	if err != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if a.ID != retry.ID {
+		t.Errorf("retry got a different event id: %q vs %q", a.ID, retry.ID)
+	}
+	if a.ID == b.ID {
+		t.Errorf("two distinct refund deliveries collapsed to the same event id %q", a.ID)
+	}
 }

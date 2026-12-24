@@ -114,6 +114,9 @@ func New(config Config) (*Client, error) {
 	if mode == "" {
 		mode = webhookModeHMAC
 	}
+	if mode != webhookModeHMAC && mode != webhookModeToken {
+		return nil, fmt.Errorf("Pagar.me WebhookMode must be %q or %q, got %q", webhookModeHMAC, webhookModeToken, config.WebhookMode)
+	}
 
 	return &Client{
 		secretKey:     strings.TrimSpace(config.SecretKey),
@@ -163,7 +166,17 @@ func (c *Client) Classify(err error) providers.ErrorClass {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return providers.ErrorClassUnknown
 	}
-	return providers.ErrorClassRetryable
+	// Input the adapter rejected before or instead of calling Pagar.me will be
+	// rejected again on every retry; classifying it retryable would burn the
+	// workflow's attempts and bury the real cause.
+	var invalidRequest *providers.InvalidRequestError
+	var unsupported *providers.UnsupportedOperationError
+	if errors.As(err, &invalidRequest) || errors.As(err, &unsupported) || errors.Is(err, providers.ErrInvalidMoney) {
+		return providers.ErrorClassTerminal
+	}
+	// Anything unclassified is not safe to retry blindly (e.g. a response that
+	// arrived but could not be decoded after the request may have been applied).
+	return providers.ErrorClassUnknown
 }
 
 // do sends one request. idempotencyKey, when non-empty, becomes the

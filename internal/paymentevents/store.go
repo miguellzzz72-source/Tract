@@ -291,27 +291,31 @@ func (s *MemoryStore) Unlock(_ context.Context) error {
 // resolved resource backwards.
 //
 // Two cases matter in practice, and both are real: a provider re-sends an older
-// transition after the newer one was projected (settled then a late processing),
-// and a charge that was refunded, cancelled or expired later receives a stale
+// transition after the newer one was projected (settled then a late processing,
+// or a succeeded payment intent followed by a late failed attempt), and a
+// charge that was refunded, cancelled or expired later receives a stale
 // success. Without a provider timestamp there is no total order, so the guard is
 // about not undoing a resolved outcome rather than about ordering events.
 func wouldRegress(existing, incoming providers.PaymentState) bool {
-	switch existing {
-	case providers.PaymentStateSettled, providers.PaymentStateRefunded,
-		providers.PaymentStateCancelled, providers.PaymentStateExpired,
-		providers.PaymentStateDisputed:
-		// A resolved resource never goes back to waiting for payment.
-		switch incoming {
-		case providers.PaymentStatePending, providers.PaymentStateAuthorized,
-			providers.PaymentStateRequiresCapture:
-			return true
-		}
+	if existing == incoming {
+		return false
 	}
 	switch existing {
-	case providers.PaymentStateRefunded, providers.PaymentStateCancelled,
-		providers.PaymentStateExpired:
-		// A reversed charge does not become settled again.
-		return incoming == providers.PaymentStateSettled
+	case providers.PaymentStateSettled:
+		// From settled, only a reversal outcome is a legitimate next state; a
+		// late pending, failed, cancelled or expired event cannot undo it.
+		return incoming != providers.PaymentStateRefunded && incoming != providers.PaymentStateDisputed
+	case providers.PaymentStateDisputed:
+		// A dispute resolves to settled (won) or refunded (lost).
+		return incoming != providers.PaymentStateSettled && incoming != providers.PaymentStateRefunded
+	case providers.PaymentStateRefunded:
+		// A dispute can still be opened on a (partially) refunded charge, but a
+		// refund is never undone by a settlement, cancellation or failure.
+		return incoming != providers.PaymentStateDisputed
+	case providers.PaymentStateCancelled, providers.PaymentStateExpired:
+		// Cancelled and expired are terminal: no later event turns them into
+		// money moved or into a different terminal outcome.
+		return true
 	}
 	return false
 }

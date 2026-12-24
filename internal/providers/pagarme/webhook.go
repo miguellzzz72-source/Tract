@@ -82,10 +82,14 @@ func (c *Client) ParseWebhook(request providers.WebhookRequest) (providers.Event
 		return providers.Event{}, fmt.Errorf("%w: webhook data has no charge id", providers.ErrInvalidWebhook)
 	}
 
+	// Pagar.me sends no event identifier. type:charge:status alone collapses two
+	// genuine deliveries that end in the same status (two partial refunds), so a
+	// short digest of the signed data is appended: an exact retry carries the
+	// same data and still deduplicates, while a distinct delivery differs.
+	payloadDigest := sha256.Sum256(envelope.Data)
 	event := providers.Event{
-		// Pagar.me sends no event identifier, so the ID is derived from what
-		// makes a delivery unique. A retry of the same transition deduplicates.
-		ID:          fmt.Sprintf("%s:%s:%s", envelope.Type, charge.ID, charge.Status),
+		ID: fmt.Sprintf("%s:%s:%s:%s", envelope.Type, charge.ID, charge.Status,
+			hex.EncodeToString(payloadDigest[:6])),
 		Type:        envelope.Type,
 		ResourceIDs: []providers.ExternalID{providers.ExternalID(charge.ID)},
 		RawData:     append(json.RawMessage(nil), envelope.Data...),
