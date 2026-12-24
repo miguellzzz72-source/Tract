@@ -71,6 +71,7 @@ func TestToolsOverTheSession(t *testing.T) {
 		"list_balances", "get_balance", "balance_at", "balance_lineage",
 		"list_transactions", "get_transaction", "find_transaction_by_reference",
 		"get_workflow_run", "list_reconciliation_exceptions", "explain_reconciliation_pair",
+		"list_ledgers", "list_identities",
 	}
 	got := map[string]bool{}
 	for _, tool := range listed.Tools {
@@ -157,9 +158,37 @@ func TestToolsOverTheSession(t *testing.T) {
 		t.Errorf("result = %q, want the API body", text)
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	if len(requests) != 1 || requests[0] != "/balances/bal_1?include=identity" {
 		t.Errorf("requests = %v, want [/balances/bal_1?include=identity]", requests)
+	}
+	mu.Unlock()
+
+	// The list tools clamp the page size, use the API's real filter field, and
+	// forward limit/offset for endpoints that default to a smaller page.
+	listCalls := []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"list_balances", map[string]any{"limit": 100000}, "/balances?limit=100&offset=0"},
+		{"list_ledgers", map[string]any{"limit": 0, "offset": 5}, "/ledgers?limit=20&offset=5"},
+		{"list_identities", map[string]any{"type": "individual", "limit": 500, "offset": 2}, "/identities?identity_type_eq=individual&limit=100&offset=2"},
+		{"list_reconciliation_exceptions", map[string]any{"run_id": "run_1", "limit": 30, "offset": 10}, "/reconciliation/runs/run_1/exceptions?limit=30&offset=10"},
+	}
+	for _, tc := range listCalls {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.tool, err)
+		}
+		if res.IsError {
+			t.Fatalf("%s failed: %s", tc.tool, resultText(t, res))
+		}
+		mu.Lock()
+		got := requests[len(requests)-1]
+		mu.Unlock()
+		if got != tc.want {
+			t.Errorf("%s requested %q, want %q", tc.tool, got, tc.want)
+		}
 	}
 }
 
@@ -309,5 +338,22 @@ func TestStdioProtocolFraming(t *testing.T) {
 		if message["jsonrpc"] != "2.0" {
 			t.Fatalf("line %q is not a JSON-RPC 2.0 message", line)
 		}
+	}
+}
+
+func TestToolCallSurfacesAnAPIErrorAsIsError(t *testing.T) {
+	client := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
+	})
+	session := connectTestServer(t, client)
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "get_balance", Arguments: map[string]any{"balance_id": "bal_1"},
+	})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if !res.IsError || !strings.Contains(resultText(t, res), "401") || !strings.Contains(resultText(t, res), "unauthorized") {
+		t.Fatalf("result = %+v, want isError carrying the API's 401 message", res)
 	}
 }

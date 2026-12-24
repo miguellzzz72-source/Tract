@@ -70,6 +70,14 @@ func (l *Tract) GetAllIdentities() ([]model.Identity, error) {
 	return l.datasource.GetAllIdentities()
 }
 
+// GetAllIdentitiesPaginated retrieves one page of identities, newest first.
+//
+// The legacy unfiltered path returned every row and ignored limit/offset; any
+// caller that pages (the MCP list_identities tool, for one) must use this.
+func (l *Tract) GetAllIdentitiesPaginated(limit, offset int) ([]model.Identity, error) {
+	return l.datasource.GetAllIdentitiesPaginated(limit, offset)
+}
+
 // GetAllIdentitiesWithFilter retrieves identities using advanced filters.
 //
 // Parameters:
