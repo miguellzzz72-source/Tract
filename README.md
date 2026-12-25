@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <video src="assets/tract-motion.mp4" poster="assets/tract-motion-poster.jpg" width="100%" controls muted loop playsinline>
+  <video src="assets/tract-motion.mp4" poster="assets/tract-motion-poster.jpg" width="100%" autoplay muted loop playsinline controls>
     <a href="assets/tract-motion.mp4">Watch the 30-second motion graphic (MP4)</a>
   </video>
 </p>
