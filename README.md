@@ -17,12 +17,10 @@
 </p>
 
 <p align="center">
-  <video src="assets/tract-motion.mp4" poster="assets/tract-motion-poster.jpg" width="100%" autoplay muted loop playsinline controls>
-    <a href="assets/tract-motion.mp4">Watch the 30-second motion graphic (MP4)</a>
-  </video>
+  <a href="assets/tract-motion.mp4"><img src="assets/tract-motion.webp" alt="30-second motion graphic: a payment lands in the PSP statement and in the ledger, reconciles automatically, posts double-entry, flags a value divergence for review, and closes the day as a signed snapshot" width="100%"></a>
 </p>
 
-<p align="center"><sub>30-second overview of the product — <a href="assets/tract-motion.mp4">open the MP4</a>.</sub></p>
+<p align="center"><sub>30-second overview (silent loop) — <a href="assets/tract-motion.mp4">open the MP4 with sound</a>.</sub></p>
 
 Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact.
 
