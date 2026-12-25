@@ -16,6 +16,14 @@
   <img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791" alt="PostgreSQL 16+">
 </p>
 
+<p align="center">
+  <video src="assets/tract-motion.mp4" poster="assets/tract-motion-poster.jpg" width="100%" controls muted loop playsinline>
+    <a href="assets/tract-motion.mp4">Watch the 30-second motion graphic (MP4)</a>
+  </video>
+</p>
+
+<p align="center"><sub>30-second overview of the product — <a href="assets/tract-motion.mp4">open the MP4</a>.</sub></p>
+
 Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact.
 
 - [x] **Double-entry ledger.** `big.Int` money, immutable history, optional hash chain. [Guarantees](#guarantees)
