@@ -464,6 +464,55 @@ func ParseTime(raw string) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("%w: %s is empty", ErrEmptyValue, FieldDate)
 	}
 
+	// A date-only export (the common case) used to try six layouts before
+	// reaching dd/mm/yyyy, allocating a ParseError per miss. Shape-match the
+	// common layouts first; the full loop below still handles everything else.
+	switch len(s) {
+	case 10:
+		switch {
+		case s[2] == '/' && s[5] == '/':
+			if t, err := time.Parse("02/01/2006", s); err == nil {
+				return t, nil
+			}
+		case s[4] == '-' && s[7] == '-':
+			if t, err := time.Parse("2006-01-02", s); err == nil {
+				return t, nil
+			}
+		case s[2] == '-' && s[5] == '-':
+			if t, err := time.Parse("02-01-2006", s); err == nil {
+				return t, nil
+			}
+		}
+	case 19:
+		switch {
+		case s[2] == '/' && s[5] == '/' && s[10] == ' ':
+			if t, err := time.Parse("02/01/2006 15:04:05", s); err == nil {
+				return t, nil
+			}
+		case s[4] == '-' && s[7] == '-' && s[10] == ' ':
+			if t, err := time.Parse("2006-01-02 15:04:05", s); err == nil {
+				return t, nil
+			}
+		case s[4] == '-' && s[7] == '-' && s[10] == 'T':
+			if t, err := time.Parse("2006-01-02T15:04:05", s); err == nil {
+				return t, nil
+			}
+		}
+	case 8:
+		digits := true
+		for i := 0; i < len(s); i++ {
+			if s[i] < '0' || s[i] > '9' {
+				digits = false
+				break
+			}
+		}
+		if digits {
+			if t, err := time.Parse("20060102", s); err == nil {
+				return t, nil
+			}
+		}
+	}
+
 	for _, layout := range dateLayouts {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, nil
@@ -512,6 +561,15 @@ func mapCSVHeader(header []string, fieldMap map[string]string) map[string]int {
 	return index
 }
 
+// headerAccents is compiled once. normalizeHeader runs for every cell of
+// every row to skip repeated header lines; building a Replacer per call was
+// hundreds of megabytes of garbage on a 10k-line statement.
+var headerAccents = strings.NewReplacer(
+	"á", "a", "à", "a", "ã", "a", "â", "a",
+	"é", "e", "ê", "e", "í", "i", "ó", "o",
+	"ô", "o", "õ", "o", "ú", "u", "ç", "c",
+)
+
 // normalizeHeader folds case, spaces, accents and punctuation so "Valor (R$)"
 // and "valor" are the same column.
 func normalizeHeader(h string) string {
@@ -530,11 +588,7 @@ func normalizeHeader(h string) string {
 		}
 		h = h[:open] + h[open+relative+1:]
 	}
-	h = strings.NewReplacer(
-		"á", "a", "à", "a", "ã", "a", "â", "a",
-		"é", "e", "ê", "e", "í", "i", "ó", "o",
-		"ô", "o", "õ", "o", "ú", "u", "ç", "c",
-	).Replace(h)
+	h = headerAccents.Replace(h)
 	var b strings.Builder
 	for _, r := range h {
 		switch {

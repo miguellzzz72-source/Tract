@@ -1,0 +1,248 @@
+package reconciliation
+
+import (
+	"fmt"
+	"math/big"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// TestMatchFastAgreesWithFullPath runs both implementations over the cases
+// that matter to the index and phase order: reference exact/embedded/contained,
+// fee tolerance, conflicting references, duplicates, groups and unpaired rows.
+func TestMatchFastAgreesWithFullPath(t *testing.T) {
+	records, candidates := fastEquivalenceFixture(t)
+	for _, groups := range []bool{false, true} {
+		cfg := MatchConfig{
+			Tolerance:    money(t, "0.50"),
+			ToleranceBps: 400,
+			Window:       DefaultWindow,
+			AllowGroups:  groups,
+		}.withDefaults()
+		if !canUseFastMatch(cfg) {
+			t.Fatalf("default auto score %d should take the fast path", cfg.AutoScore)
+		}
+		full := matchFull(records, candidates, cfg)
+		fast := matchFast(records, candidates, cfg)
+		t.Run(fmt.Sprintf("groups=%v", groups), func(t *testing.T) {
+			assertSameMatch(t, full, fast)
+		})
+	}
+}
+
+func assertSameMatch(t *testing.T, full, fast *MatchResult) {
+	t.Helper()
+	if !reflect.DeepEqual(full.Unmatched, fast.Unmatched) {
+		t.Fatalf("unmatched differs: full=%v fast=%v", full.Unmatched, fast.Unmatched)
+	}
+	if !reflect.DeepEqual(full.Consumed, fast.Consumed) {
+		t.Fatalf("consumed differs: full=%d fast=%d", len(full.Consumed), len(fast.Consumed))
+	}
+	if len(full.Pairs) != len(fast.Pairs) {
+		t.Fatalf("pair count differs: full=%d fast=%d", len(full.Pairs), len(fast.Pairs))
+	}
+	for i := range full.Pairs {
+		a, b := full.Pairs[i], fast.Pairs[i]
+		same := a.ExternalID == b.ExternalID && reflect.DeepEqual(a.InternalIDs, b.InternalIDs) &&
+			a.Score == b.Score && a.Status == b.Status && reflect.DeepEqual(a.Signals, b.Signals) &&
+			a.TimeDiff == b.TimeDiff && a.Grouped == b.Grouped && a.AmountDiff.Cmp(b.AmountDiff) == 0
+		if !same {
+			t.Fatalf("pair %d differs:\n full=%+v\n fast=%+v", i, a, b)
+		}
+	}
+}
+
+func fastEquivalenceFixture(t *testing.T) ([]*Record, []*Candidate) {
+	t.Helper()
+	var records []*Record
+	var candidates []*Candidate
+	add := func(rec *Record, cands ...*Candidate) {
+		records = append(records, rec)
+		candidates = append(candidates, cands...)
+	}
+	for i := 0; i < 64; i++ {
+		day := day0.Add(time.Duration(i%8) * 24 * time.Hour)
+		ref := fmt.Sprintf("PED-%05d", i)
+		id := func(prefix string) string { return fmt.Sprintf("%s%03d", prefix, i) }
+		switch i % 8 {
+		case 0: // exact pair
+			add(record(t, id("r"), "100.00", ref, "Pix recebido", day),
+				candidate(t, id("s"), "100.00", ref, "Venda pedido", day))
+		case 1: // net ledger: fee within 4% + fixed tolerance, same reference
+			add(record(t, id("r"), "100.00", ref, "Pix recebido", day),
+				candidate(t, id("n"), "97.10", ref, "Venda líquida", day))
+			candidates = append(candidates, candidate(t, id("x"), "97.10", fmt.Sprintf("PED-%05d", i+500), "Outro", day))
+		case 2: // no reference at all: ambiguous proposal
+			add(record(t, id("r"), "77.70", fmt.Sprintf("E12345678%05d", i), "Pix recebido", day),
+				candidate(t, id("a"), "77.70", fmt.Sprintf("PED-%05d", i+100), "Venda pedido", day),
+				candidate(t, id("b"), "77.70", fmt.Sprintf("PED-%05d", i+200), "Venda pedido", day))
+		case 3: // order number embedded in the description
+			add(record(t, id("r"), "55.00", fmt.Sprintf("E12345678%05d", i), fmt.Sprintf("Pix recebido - Pedido #%05d", i+300), day),
+				candidate(t, id("e"), "55.00", fmt.Sprintf("PED-%05d", i+300), "Venda pedido", day))
+		case 4: // order paid in one credit, items booked separately under the same ref
+			batch := fmt.Sprintf("PED-%05d", i+700)
+			add(record(t, id("r"), "150.00", batch, "Recebimento em lote - Pedido", day),
+				candidate(t, id("m1"), "100.00", batch, "Venda pedido item 1", day),
+				candidate(t, id("m2"), "50.00", batch, "Venda pedido item 2", day))
+		case 5: // reference containment (bank truncation) and a conflicting PED row
+			trunc := fmt.Sprintf("DOC-%05d", i)
+			add(record(t, id("r"), "81.00", trunc, "Recebimento cliente", day),
+				candidate(t, id("c"), "81.00", trunc+"999", "Recebimento cliente", day),
+				candidate(t, id("z"), "81.00", fmt.Sprintf("PED-%05d", i+900), "Outro", day))
+		case 6: // candidate description number matches the statement reference
+			add(record(t, id("r"), "63.50", fmt.Sprintf("PED-%05d", i+400), "Pix recebido", day),
+				candidate(t, id("d"), "63.50", "", fmt.Sprintf("Recebimento pedido %05d", i+400), day))
+		case 7: // missing statement line, with an orphan candidate of the same price
+			add(record(t, id("r"), "44.40", ref, "Pix recebido", day),
+				candidate(t, id("o"), "44.40", fmt.Sprintf("PED-%05d", i+800), "Venda pedido", day))
+		}
+	}
+	// Duplicate identical candidates make an auto pair ambiguous in both paths.
+	add(record(t, "r_twin", "123.45", "PED-TWIN", "Pix recebido", day0),
+		candidate(t, "t_twin_1", "123.45", "PED-TWIN", "Venda pedido", day0),
+		candidate(t, "t_twin_2", "123.45", "PED-TWIN", "Venda pedido", day0))
+	return records, candidates
+}
+
+// TestLookupRefCandidatesMatchesBruteForce checks the reference index returns a
+// superset of every candidate for which referenceEvidence is positive, for
+// exact, contained, embedded and long references.
+func TestLookupRefCandidatesMatchesBruteForce(t *testing.T) {
+	longRef := "1234567890" + "1234567890" + "1234567890" + "1234567890" + "1234567890" + "1234567890" + "12345678"
+	cands := []*Candidate{
+		candidate(t, "c1", "10.00", "PED-00123", "Venda pedido 00123", day0),
+		candidate(t, "c2", "10.00", "", "Recebimento pedido 00456", day0),
+		candidate(t, "c3", "10.00", "DOC-00123999", "Recebimento cliente", day0),
+		candidate(t, "c4", "10.00", "LOTE-0099", "", day0),
+		candidate(t, "c5", "10.00", longRef, "longo", day0),
+		candidate(t, "c6", "10.00", "outro", "sem número", day0),
+	}
+	entries := make([]candEntry, len(cands))
+	for i, c := range cands {
+		entries[i] = candEntry{c: c, feat: featuresFor(c.Reference, c.Description)}
+	}
+	b := newFastBucket(entries)
+	records := []partyFeatures{
+		featuresFor("PED-00123", "Pix recebido"),
+		featuresFor("PED-001234", "Pix recebido"),
+		featuresFor("E1234567820261101120000000001234", "Pix recebido - Pedido #00123"),
+		featuresFor("DOC-00123", "Recebimento"),
+		featuresFor("DOC-00123", ""),
+		featuresFor("PED-00456", ""),
+		featuresFor("12345678901234567890", "x"),
+		featuresFor("", "Recebimento pedido 00456"),
+		featuresFor("LOTE-0099", ""),
+		featuresFor("PED-00456", "Pedido #00456"),
+		featuresFor(longRef[:20], ""),
+	}
+	seen := make([]int32, len(entries))
+	for n, rf := range records {
+		hits := b.lookupRefCandidates(rf, seen, int32(n+1), nil)
+		got := map[int32]bool{}
+		for _, i := range hits {
+			if pts, _, _ := referenceEvidence(rf, entries[i].feat); pts > 0 {
+				got[i] = true
+			}
+		}
+		want := map[int32]bool{}
+		for i := range entries {
+			if pts, _, _ := referenceEvidence(rf, entries[i].feat); pts > 0 {
+				want[int32(i)] = true
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("record %d (%q/%q): lookup=%v want=%v", n, rf.ref, rf.docRefs, got, want)
+		}
+	}
+}
+
+func TestAmountEvidencePointsMatchesAmountPoints(t *testing.T) {
+	bigA, _ := new(big.Int).SetString("10000000000000000000000", 10)
+	bigB, _ := new(big.Int).SetString("9999999999999999999000", 10)
+	cases := []struct {
+		name string
+		rec  *big.Int
+		cand *big.Int
+		tol  *big.Int
+		ok   bool
+	}{
+		{"exact", big.NewInt(10000), big.NewInt(10000), big.NewInt(450), true},
+		{"inside", big.NewInt(10000), big.NewInt(9710), big.NewInt(450), true},
+		{"negative diff", big.NewInt(9710), big.NewInt(10000), big.NewInt(450), true},
+		{"outside", big.NewInt(10000), big.NewInt(9500), big.NewInt(450), false},
+		{"zero tolerance exact", big.NewInt(100), big.NewInt(100), big.NewInt(0), true},
+		{"zero tolerance gap", big.NewInt(100), big.NewInt(101), big.NewInt(0), false},
+		{"big fallback", bigA, bigB, new(big.Int).Sub(bigA, bigB), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pts, abs, bigAbs, ok := amountEvidencePoints(tc.rec, tc.cand, tc.tol)
+			if ok != tc.ok {
+				t.Fatalf("ok = %v, want %v", ok, tc.ok)
+			}
+			if !ok {
+				return
+			}
+			diff := new(big.Int).Sub(tc.rec, tc.cand)
+			if want := amountPoints(diff, tc.tol); pts != want {
+				t.Fatalf("points = %d, want %d", pts, want)
+			}
+			wantAbs := new(big.Int).Abs(diff)
+			if bigAbs != nil {
+				if bigAbs.Cmp(wantAbs) != 0 {
+					t.Fatalf("big abs = %s, want %s", bigAbs, wantAbs)
+				}
+			} else if big.NewInt(abs).Cmp(wantAbs) != 0 {
+				t.Fatalf("abs = %d, want %s", abs, wantAbs)
+			}
+		})
+	}
+}
+
+func TestMatchFastTwinCandidatesAreAmbiguous(t *testing.T) {
+	rec := record(t, "r1", "123.45", "PED-TWIN", "Pix recebido", day0)
+	cands := []*Candidate{
+		candidate(t, "t1", "123.45", "PED-TWIN", "Venda pedido", day0),
+		candidate(t, "t2", "123.45", "PED-TWIN", "Venda pedido", day0),
+	}
+	res := Match([]*Record{rec}, cands, MatchConfig{})
+	if len(res.Pairs) != 1 || res.Pairs[0].Status != PairAmbiguous {
+		t.Fatalf("pairs = %+v, want one ambiguous pair", res.Pairs)
+	}
+	detail := signalDetail(res.Pairs[0], SignalAmbiguity)
+	if detail != "another free candidate scored 95, within 1 point(s)" {
+		t.Fatalf("ambiguity detail = %q", detail)
+	}
+}
+
+// TestMatchAutoScoreWithoutReferenceUsesFullPath pins the fast-path boundary:
+// at or below 81 an exact amount + date + description pair (80 points) can be
+// within one point of an auto pair, so the full scorer must decide.
+func TestMatchAutoScoreWithoutReferenceUsesFullPath(t *testing.T) {
+	for score, wantFast := range map[int]bool{81: false, 82: true, 85: true} {
+		cfg := MatchConfig{AutoScore: score}.withDefaults()
+		if got := canUseFastMatch(cfg); got != wantFast {
+			t.Errorf("canUseFastMatch(auto=%d) = %v, want %v", score, got, wantFast)
+		}
+	}
+	rec := record(t, "r1", "100.00", "", "Recebimento cliente", day0)
+	cand := candidate(t, "t1", "100.00", "", "Recebimento cliente", day0)
+	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{AutoScore: 80})
+	if len(res.Pairs) != 1 || res.Pairs[0].Status != PairMatched || res.Pairs[0].Score != 80 {
+		t.Fatalf("auto=80 without reference: pairs=%+v", res.Pairs)
+	}
+}
+
+func TestParseTimeCommonShapes(t *testing.T) {
+	want := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	for _, raw := range []string{"02/11/2026", "2026-11-02", "02-11-2026", "20261102"} {
+		got, err := ParseTime(raw)
+		if err != nil || !got.Equal(want) {
+			t.Errorf("ParseTime(%q) = %v, %v; want %v", raw, got, err, want)
+		}
+	}
+	if _, err := ParseTime("31/02/2026"); err == nil {
+		t.Fatal("an impossible date must still be rejected")
+	}
+}
