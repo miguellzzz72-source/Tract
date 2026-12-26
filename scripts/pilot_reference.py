@@ -36,7 +36,7 @@ PERIOD_END = date(2026, 11, 30)
 
 # name, share of orders (percent)
 COHORTS = [
-    ("pix_d0", 40),
+    ("pix_d0", 36),
     ("pix_d1", 10),
     ("pix_no_ref_desc", 8),
     ("pix_e2e_only", 6),
@@ -44,6 +44,7 @@ COHORTS = [
     ("refunded_pix", 4),
     ("card_d30", 14),
     ("card_d2", 5),
+    ("grouped_batch", 4),
     ("missing_in_ledger", 3),
     ("orphan_in_ledger", 5),
 ]
@@ -57,6 +58,7 @@ COHORT_TEXT = {
     "refunded_pix": "Pix com estorno posterior (taxa não devolvida)",
     "card_d30": "cartão de crédito, líquida 30 dias depois da venda",
     "card_d2": "cartão de débito, liquidação D+2",
+    "grouped_batch": "um crédito único no extrato (total do pedido) contra 2–3 itens lançados separadamente no livro, com a ref do pedido nas duas pontas",
     "missing_in_ledger": "venda no extrato, sem lançamento no livro",
     "orphan_in_ledger": "lançamento no livro, sem venda no extrato",
 }
@@ -71,7 +73,7 @@ PRICE_POINTS = [
     (249990, 1),
 ]
 
-KIND_RANK = {"sale": 0, "net": 0, "fee": 1, "refund": 2}
+KIND_RANK = {"sale": 0, "net": 0, "batch": 0, "member": 0, "fee": 1, "refund": 2}
 
 
 def pick_price(rng: random.Random) -> int:
@@ -138,6 +140,25 @@ def build(seed: int, n_orders: int) -> tuple[list[dict], list[dict], dict]:
     ledger: list[dict] = []
 
     for idx, cohort in enumerate(assignment, start=1):
+        if cohort == "grouped_batch":
+            # One statement credit pays for the whole order; the ledger booked
+            # 2-3 items separately, all under the same order reference.
+            sale_date = PERIOD_START + timedelta(days=rng.randrange(30))
+            batch_ref = f"PED-{idx:05d}"
+            total = 0
+            for member in range(rng.choice((2, 2, 3))):
+                price = pick_price(rng)
+                total += price
+                ledger.append(row(
+                    sale_date, f"Venda pedido {idx:05d}/{member + 1}", batch_ref,
+                    price, batch_ref, cohort, "member",
+                ))
+            statement.append(row(
+                sale_date, f"Recebimento em lote - Pedido #{idx:05d}", batch_ref,
+                total, batch_ref, cohort, "batch",
+            ))
+            continue
+
         ref = f"PED-{idx:05d}"
         order = ref
         gross = pick_price(rng)
@@ -237,6 +258,8 @@ def expected_ledger_kind(cohort: str, stmt_kind: str) -> str | None:
         return None
     if cohort == "ledger_net_only":
         return "net" if stmt_kind == "sale" else None
+    if cohort == "grouped_batch":
+        return "member" if stmt_kind == "batch" else None
     return stmt_kind
 
 
@@ -246,7 +269,9 @@ def evaluate(truth_path: Path, report_path: Path) -> int:
 
     stmt = {r[0]: {"order": r[1], "cohort": r[2], "kind": r[3]} for r in truth["statement"]}
     led = {r[0]: {"order": r[1], "cohort": r[2], "kind": r[3]} for r in truth["ledger"]}
-    led_by_order_kind = {(m["order"], m["kind"]): row for row, m in led.items()}
+    led_by_order_kind = defaultdict(list)
+    for row, m in led.items():
+        led_by_order_kind[(m["order"], m["kind"])].append(row)
 
     pairs_by_stmt: dict[int, dict] = {}
     for p in report.get("pairs", []):
@@ -272,12 +297,14 @@ def evaluate(truth_path: Path, report_path: Path) -> int:
                 if pair["status"] == "matched":
                     b["false_auto"] += 1
             continue
-        expected_row = led_by_order_kind.get((meta["order"], expected_kind))
+        expected_rows = led_by_order_kind.get((meta["order"], expected_kind), [])
         if pair is None:
             b["unpaired"] += 1
             continue
         actual = sorted(int(l["id"].split("_")[1]) for l in pair["ledger"])
-        ok = expected_row in actual and len(actual) == 1
+        ok = actual == sorted(expected_rows)
+        if cohort == "grouped_batch" and not pair.get("grouped"):
+            ok = False
         status = pair["status"]
         prefix = {"matched": "auto", "review": "review", "ambiguous": "ambig"}.get(status, status)
         if ok:
