@@ -232,13 +232,7 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		currency := strings.ToUpper(strings.TrimSpace(c.Currency))
 		key := ledgerOf(c.LedgerID) + "\x00" + currency
 		byCurrency[key] = append(byCurrency[key], c)
-		e := candEntry{
-			c: c,
-			feat: partyFeatures{
-				ref:   normalizeToken(c.Reference),
-				words: tokens(c.Description),
-			},
-		}
+		e := candEntry{c: c, feat: featuresFor(c.Reference, c.Description)}
 		byAmount[key] = append(byAmount[key], e)
 		candByID[c.ID] = e
 	}
@@ -270,10 +264,7 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		start := sort.Search(len(entries), func(i int) bool {
 			return entries[i].c.Amount.Cmp(&lo) >= 0
 		})
-		feat := partyFeatures{
-			ref:   normalizeToken(rec.Reference),
-			words: tokens(rec.Description),
-		}
+		feat := featuresFor(rec.Reference, rec.Description)
 		for i := start; i < len(entries); i++ {
 			e := &entries[i]
 			if e.c.Amount.Cmp(&hi) > 0 {
@@ -339,10 +330,7 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		// pure waste: only the assigned pair is ever reported.
 		if !p.Grouped {
 			if e, found := candByID[p.InternalIDs[0]]; found {
-				recFeat := partyFeatures{
-					ref:   normalizeToken(rec.Reference),
-					words: tokens(rec.Description),
-				}
+				recFeat := featuresFor(rec.Reference, rec.Description)
 				p.Signals = explainPair(rec, e.c, recFeat, e.feat, cfg, p.AmountDiff, p.TimeDiff)
 			}
 		}
@@ -408,6 +396,19 @@ func (c MatchConfig) withDefaults() MatchConfig {
 type partyFeatures struct {
 	ref   string
 	words map[string]bool
+	// docRefs holds identifier-like numbers found in the description (order
+	// numbers, invoice ids) that can be matched against the other side's
+	// reference when the reference fields use different namespaces.
+	docRefs []string
+}
+
+// featuresFor precomputes the comparable text of one row.
+func featuresFor(reference, description string) partyFeatures {
+	return partyFeatures{
+		ref:     normalizeToken(reference),
+		words:   tokens(description),
+		docRefs: descriptionRefTokens(description),
+	}
 }
 
 // candEntry pairs a candidate with its precomputed features inside an
@@ -437,8 +438,16 @@ func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg Ma
 		return nil
 	}
 
+	refPoints, _, _ := referenceEvidence(recFeat, candFeat)
+	// Two rows that carry the same kind of document id with different numbers
+	// are different transactions. Amount and date alone must not pair them, or
+	// a missing entry gets hidden behind an unrelated orphan of the same price.
+	if refPoints == 0 && conflictingReference(recFeat.ref, candFeat.ref) {
+		return nil
+	}
+
 	points := amountPoints(&diff, cfg.Tolerance) +
-		referencePoints(recFeat.ref, candFeat.ref) +
+		refPoints +
 		datePoints(timeDiff, cfg) +
 		descriptionPoints(recFeat.words, candFeat.words)
 
@@ -462,7 +471,7 @@ func explainPair(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, 
 	if s := amountSignal(rec, diff, cfg, 1); s != nil {
 		signals = append(signals, *s)
 	}
-	if s := referenceSignal(rec, recFeat.ref, candFeat.ref); s != nil {
+	if s := referenceSignal(rec, recFeat, candFeat); s != nil {
 		signals = append(signals, *s)
 	}
 	if s := dateSignal(timeDiff, cfg); s != nil {
@@ -502,22 +511,87 @@ func amountPoints(diff, tolerance *big.Int) int {
 	return pts
 }
 
-// referencePoints scores two normalized references: exact beats containment.
-func referencePoints(left, right string) int {
+// referenceEvidence scores the evidence that ties two rows to the same
+// document. It compares the explicit references first and, when those do not
+// line up, falls back to identifier-like numbers embedded in the descriptions:
+// a PSP often writes "Pedido #00524" in the statement's description while the
+// ledger keeps "PED-00524", and the statement reference is an E2E id that can
+// never match. shorter and longer describe the winning comparison for the
+// signal detail.
+func referenceEvidence(recFeat, candFeat partyFeatures) (points int, shorter, longer string) {
+	if pts, s, l := directReference(recFeat.ref, candFeat.ref); pts > 0 {
+		return pts, s, l
+	}
+	if pts, s, l := embeddedReference(recFeat.docRefs, candFeat.ref); pts > 0 {
+		return pts, s, l
+	}
+	if pts, s, l := embeddedReference(candFeat.docRefs, recFeat.ref); pts > 0 {
+		return pts, s, l
+	}
+	return 0, "", ""
+}
+
+// directReference scores two normalized references: exact beats containment.
+func directReference(left, right string) (int, string, string) {
 	if left == "" || right == "" {
-		return 0
+		return 0, "", ""
 	}
 	if left == right {
-		return pointsReferenceExact
+		return pointsReferenceExact, left, left
 	}
 	shorter, longer := left, right
 	if len(shorter) > len(longer) {
 		shorter, longer = longer, shorter
 	}
 	if len(shorter) >= 4 && strings.Contains(longer, shorter) {
-		return pointsReferencePart
+		return pointsReferencePart, shorter, longer
 	}
-	return 0
+	return 0, "", ""
+}
+
+// embeddedReference matches an identifier-like token from one side's
+// description against the other side's reference. The token must cover at
+// least half of the reference so a short order number cannot accidentally
+// match a long end-to-end id that happens to contain the same digits.
+func embeddedReference(tokens []string, otherRef string) (int, string, string) {
+	if otherRef == "" {
+		return 0, "", ""
+	}
+	for _, token := range tokens {
+		if len(token)*2 < len(otherRef) {
+			continue
+		}
+		if token == otherRef {
+			return pointsReferenceExact, token, token
+		}
+		if strings.Contains(otherRef, token) {
+			return pointsReferencePart, token, otherRef
+		}
+	}
+	return 0, "", ""
+}
+
+// conflictingReference reports two explicit references that name the same kind
+// of document (the same alphabetic prefix, e.g. both PED) but are already
+// known not to match. Institutions name the same transaction differently across
+// systems (an E2E id against an order id), which is not a conflict; two PED
+// numbers that disagree are two different orders.
+func conflictingReference(left, right string) bool {
+	ls, rs := referenceScheme(left), referenceScheme(right)
+	return ls != "" && ls == rs
+}
+
+// referenceScheme returns the leading alphabetic prefix of a normalized
+// reference, e.g. "ped" for "ped00524". Pure numeric references have no scheme
+// because the numeric spaces of two systems can overlap without meaning the
+// same document.
+func referenceScheme(ref string) string {
+	for i := 0; i < len(ref); i++ {
+		if ref[i] < 'a' || ref[i] > 'z' {
+			return ref[:i]
+		}
+	}
+	return ref
 }
 
 // datePoints scales the date evidence by proximity within the window.
@@ -587,21 +661,23 @@ func amountSignal(rec *Record, diff *big.Int, cfg MatchConfig, members int) *Sig
 
 // referenceSignal scores the document reference. Banks truncate references, so
 // a containment match counts for less than an exact one rather than not at all.
-// Both references arrive normalized from partyFeatures.
-func referenceSignal(rec *Record, left, right string) *Signal {
-	pts := referencePoints(left, right)
+// Both sides arrive normalized from partyFeatures.
+func referenceSignal(rec *Record, recFeat, candFeat partyFeatures) *Signal {
+	pts, shorter, longer := referenceEvidence(recFeat, candFeat)
 	switch pts {
 	case pointsReferenceExact:
+		label := rec.Reference
+		if shorter != recFeat.ref {
+			// The match came from a number in the description, not from the
+			// record's reference field; quote what actually matched.
+			label = shorter
+		}
 		return &Signal{
 			Name:   SignalReference,
 			Points: pts,
-			Detail: fmt.Sprintf("reference %q matches", rec.Reference),
+			Detail: fmt.Sprintf("reference %q matches", label),
 		}
 	case pointsReferencePart:
-		shorter, longer := left, right
-		if len(shorter) > len(longer) {
-			shorter, longer = longer, shorter
-		}
 		return &Signal{
 			Name:   SignalReference,
 			Points: pts,
@@ -882,9 +958,7 @@ func normalizeToken(s string) string {
 // tokens splits a description into comparable words.
 func tokens(s string) map[string]bool {
 	out := map[string]bool{}
-	for _, raw := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r <= 127
-	}) {
+	for _, raw := range splitWords(s) {
 		if len(raw) < 3 || stopWords[raw] {
 			continue
 		}
@@ -893,15 +967,54 @@ func tokens(s string) map[string]bool {
 	return out
 }
 
+// splitWords splits on everything that is not an ASCII letter or digit, after
+// lowercasing. Non-ASCII letters stay inside a word so "cartão" is one token.
+func splitWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r <= 127
+	})
+}
+
+// descriptionRefTokens returns identifier-like numbers from a description:
+// at least five characters and at least one digit. Five because a four-digit
+// year ("2026") would otherwise link every row of the month to any reference
+// containing that year.
+func descriptionRefTokens(desc string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range splitWords(desc) {
+		if len(raw) < 5 || seen[raw] || stopWords[raw] {
+			continue
+		}
+		if !strings.ContainsAny(raw, "0123456789") {
+			continue
+		}
+		seen[raw] = true
+		out = append(out, raw)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // stopWords are the words that appear in almost every financial description and
-// therefore prove nothing. Both languages are here because a Brazilian ledger
-// routinely mixes them.
+// therefore prove nothing. Both languages and both accented and unaccented
+// spellings are here because a Brazilian ledger routinely mixes them; "pedido"
+// and "taxa" in particular used to hand free points to unrelated rows of the
+// same price.
 var stopWords = map[string]bool{
 	"the": true, "and": true, "for": true, "with": true, "from": true,
 	"pix": true, "ted": true, "doc": true, "transfer": true, "transfers": true,
 	"pagamento": true, "recebido": true, "enviada": true, "enviado": true,
 	"credito": true, "debito": true, "tarifa": true, "lancamento": true,
 	"conta": true, "corrente": true, "bank": true, "payment": true,
+	"pedido": true, "pedidos": true, "venda": true, "vendas": true,
+	"taxa": true, "taxas": true, "estorno": true, "estornos": true,
+	"cartao": true, "cartão": true, "crédito": true, "débito": true,
+	"liquida": true, "líquida": true, "liquido": true, "líquido": true,
+	"compra": true, "compras": true, "boleto": true, "boletos": true,
+	"transacao": true, "transação": true, "transacoes": true, "transações": true,
+	"referente": true, "valor": true, "valores": true,
+	"parcela": true, "parcelas": true, "fatura": true,
 }
 
 // absDuration returns the magnitude of a duration.
