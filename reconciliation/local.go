@@ -525,45 +525,48 @@ func brNumber(s string) string {
 	return out
 }
 
+// signalDetailRules are compiled once. Rebuilding them inside
+// localSignalDetail compiled nine regexes per signal, which dominated a real
+// month's report far more than the matching itself.
+var signalDetailRules = []struct {
+	re     *regexp.Regexp
+	render func(groups []string) string
+}{
+	{regexp.MustCompile(`^amount (.+) matches exactly$`), func(g []string) string {
+		return "valor " + brNumber(g[1]) + " confere exatamente"
+	}},
+	{regexp.MustCompile(`^amount differs by (.+), within the (.+) tolerance$`), func(g []string) string {
+		return "valor difere em " + brNumber(g[1]) + ", dentro da tolerância de " + brNumber(g[2])
+	}},
+	{regexp.MustCompile(`^reference "(.+)" matches$`), func(g []string) string {
+		return `referência "` + g[1] + `" confere`
+	}},
+	{regexp.MustCompile(`^reference "(.+)" is contained in "(.+)"$`), func(g []string) string {
+		return `referência "` + g[1] + `" está contida em "` + g[2] + `"`
+	}},
+	{regexp.MustCompile(`^(.+) apart$`), func(g []string) string {
+		return g[1] + " de diferença"
+	}},
+	{regexp.MustCompile(`^shares (.+)$`), func(g []string) string {
+		return "termos em comum: " + g[1]
+	}},
+	{regexp.MustCompile(`^another free candidate scored (\d+), within (\d+) point\(s\)$`), func(g []string) string {
+		return "outro candidato livre pontuou " + g[1] + ", a " + g[2] + " ponto(s)"
+	}},
+	{regexp.MustCompile(`^(\d+) transactions sum to (.+), matching (.+) within (.+)$`), func(g []string) string {
+		return g[1] + " lançamentos somam " + brNumber(g[2]) + ", conferindo com " + brNumber(g[3]) + " dentro de " + brNumber(g[4])
+	}},
+	{regexp.MustCompile(`^(\d+) transactions grouped; (\d+) point\(s\) deducted because a sum of (\d+) is easier to hit by chance$`), func(g []string) string {
+		return g[1] + " lançamentos agrupados; " + g[2] + " ponto(s) descontado(s) porque uma soma de " + g[3] + " é mais fácil de acertar por acaso"
+	}},
+}
+
 // localSignalDetail rewrites the matcher's English signal detail in the
 // report's language. It matches the few sentence shapes the matcher emits and
 // falls back to the original when a new shape appears, so a wording change
 // degrades to English instead of dropping the evidence.
 func localSignalDetail(sig Signal) string {
-	type rule struct {
-		re     *regexp.Regexp
-		render func(groups []string) string
-	}
-	rules := []rule{
-		{regexp.MustCompile(`^amount (.+) matches exactly$`), func(g []string) string {
-			return "valor " + brNumber(g[1]) + " confere exatamente"
-		}},
-		{regexp.MustCompile(`^amount differs by (.+), within the (.+) tolerance$`), func(g []string) string {
-			return "valor difere em " + brNumber(g[1]) + ", dentro da tolerância de " + brNumber(g[2])
-		}},
-		{regexp.MustCompile(`^reference "(.+)" matches$`), func(g []string) string {
-			return `referência "` + g[1] + `" confere`
-		}},
-		{regexp.MustCompile(`^reference "(.+)" is contained in "(.+)"$`), func(g []string) string {
-			return `referência "` + g[1] + `" está contida em "` + g[2] + `"`
-		}},
-		{regexp.MustCompile(`^(.+) apart$`), func(g []string) string {
-			return g[1] + " de diferença"
-		}},
-		{regexp.MustCompile(`^shares (.+)$`), func(g []string) string {
-			return "termos em comum: " + g[1]
-		}},
-		{regexp.MustCompile(`^another free candidate scored (\d+), within (\d+) point\(s\)$`), func(g []string) string {
-			return "outro candidato livre pontuou " + g[1] + ", a " + g[2] + " ponto(s)"
-		}},
-		{regexp.MustCompile(`^(\d+) transactions sum to (.+), matching (.+) within (.+)$`), func(g []string) string {
-			return g[1] + " lançamentos somam " + brNumber(g[2]) + ", conferindo com " + brNumber(g[3]) + " dentro de " + brNumber(g[4])
-		}},
-		{regexp.MustCompile(`^(\d+) transactions grouped; (\d+) point\(s\) deducted because a sum of (\d+) is easier to hit by chance$`), func(g []string) string {
-			return g[1] + " lançamentos agrupados; " + g[2] + " ponto(s) descontado(s) porque uma soma de " + g[3] + " é mais fácil de acertar por acaso"
-		}},
-	}
-	for _, r := range rules {
+	for _, r := range signalDetailRules {
 		if m := r.re.FindStringSubmatch(sig.Detail); m != nil {
 			return r.render(m)
 		}

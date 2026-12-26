@@ -226,24 +226,76 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		return DefaultLedgerID
 	}
 	byCurrency := map[string][]*Candidate{}
+	byAmount := map[string][]candEntry{}
+	candByID := make(map[string]candEntry, len(pool))
 	for _, c := range pool {
 		currency := strings.ToUpper(strings.TrimSpace(c.Currency))
 		key := ledgerOf(c.LedgerID) + "\x00" + currency
 		byCurrency[key] = append(byCurrency[key], c)
+		e := candEntry{
+			c: c,
+			feat: partyFeatures{
+				ref:   normalizeToken(c.Reference),
+				words: tokens(c.Description),
+			},
+		}
+		byAmount[key] = append(byAmount[key], e)
+		candByID[c.ID] = e
+	}
+	// Each bucket is ordered by amount so a record only visits the candidates
+	// inside its tolerance band. Scoring every record against every candidate
+	// in the ledger is quadratic and makes a real month's close unusable.
+	for key := range byAmount {
+		entries := byAmount[key]
+		sort.SliceStable(entries, func(i, j int) bool {
+			return entries[i].c.Amount.Cmp(entries[j].c.Amount) < 0
+		})
 	}
 
 	// Score every combination that passes the gates.
 	all := make([]*Pair, 0, len(records)*2)
+	var lo, hi big.Int
 	for _, rec := range records {
 		currency := strings.ToUpper(strings.TrimSpace(rec.Currency))
 		key := ledgerOf(rec.LedgerID) + "\x00" + currency
-		for _, c := range byCurrency[key] {
-			if p := score(rec, c, cfg); p != nil {
+		entries := byAmount[key]
+		if len(entries) == 0 {
+			continue
+		}
+		// A pair is only scored when the amounts are within tolerance and the
+		// instants within the window, so the amount band and the window are
+		// applied before scoring rather than inside it.
+		lo.Sub(rec.Amount, cfg.Tolerance)
+		hi.Add(rec.Amount, cfg.Tolerance)
+		start := sort.Search(len(entries), func(i int) bool {
+			return entries[i].c.Amount.Cmp(&lo) >= 0
+		})
+		feat := partyFeatures{
+			ref:   normalizeToken(rec.Reference),
+			words: tokens(rec.Description),
+		}
+		for i := start; i < len(entries); i++ {
+			e := &entries[i]
+			if e.c.Amount.Cmp(&hi) > 0 {
+				break
+			}
+			if absDuration(rec.OccurredAt.Sub(e.c.OccurredAt)) > cfg.Window {
+				continue
+			}
+			if p := score(rec, e.c, feat, e.feat, cfg); p != nil {
 				all = append(all, p)
 			}
 		}
 	}
 	sortPairs(all)
+
+	// Index the scored pairs by record so the ambiguity check below inspects
+	// only this record's rivals instead of rescanning every pair for each
+	// record, which was the other quadratic loop on a month-sized close.
+	byRecord := make(map[string][]*Pair, len(records))
+	for _, p := range all {
+		byRecord[p.ExternalID] = append(byRecord[p.ExternalID], p)
+	}
 
 	// Claim the best pairs first; each side can be used once.
 	assigned := make(map[string]*Pair, len(records))
@@ -282,9 +334,21 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 			result.Unmatched = append(result.Unmatched, rec.ID)
 			continue
 		}
+		// Signal details are built here, only for the pairs that won. Building
+		// the prose explanation for every rival scored during the pass was
+		// pure waste: only the assigned pair is ever reported.
+		if !p.Grouped {
+			if e, found := candByID[p.InternalIDs[0]]; found {
+				recFeat := partyFeatures{
+					ref:   normalizeToken(rec.Reference),
+					words: tokens(rec.Description),
+				}
+				p.Signals = explainPair(rec, e.c, recFeat, e.feat, cfg, p.AmountDiff, p.TimeDiff)
+			}
+		}
 		if p.Status != PairAmbiguous {
-			for _, rival := range all {
-				if rival.ExternalID != rec.ID || rival.InternalIDs[0] == p.InternalIDs[0] {
+			for _, rival := range byRecord[rec.ID] {
+				if rival.InternalIDs[0] == p.InternalIDs[0] {
 					continue
 				}
 				if _, taken := result.Consumed[rival.InternalIDs[0]]; taken {
@@ -338,11 +402,33 @@ func (c MatchConfig) withDefaults() MatchConfig {
 	return c
 }
 
+// partyFeatures caches the normalized reference and description tokens of a
+// row so scoring it against many counterparts does not re-parse the same text
+// for every pair.
+type partyFeatures struct {
+	ref   string
+	words map[string]bool
+}
+
+// candEntry pairs a candidate with its precomputed features inside an
+// amount-sorted bucket.
+type candEntry struct {
+	c    *Candidate
+	feat partyFeatures
+}
+
 // score evaluates one record against one candidate, returning nil when a gate
-// rejects the pair outright.
-func score(rec *Record, cand *Candidate, cfg MatchConfig) *Pair {
-	diff := new(big.Int).Sub(rec.Amount, cand.Amount)
-	if new(big.Int).Abs(diff).Cmp(cfg.Tolerance) > 0 {
+// rejects the pair outright. The features are the normalized text of each side;
+// the gates are repeated here because the amount band in Match is only an
+// index filter and the window check is shared with direct callers.
+//
+// It returns only the numeric evidence. The human-readable signals are built
+// by explainPair once a pair has won its record, which keeps the hot scoring
+// loop free of formatting work for the many rivals that are never reported.
+func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg MatchConfig) *Pair {
+	var diff big.Int
+	diff.Sub(rec.Amount, cand.Amount)
+	if diff.CmpAbs(cfg.Tolerance) > 0 {
 		return nil
 	}
 
@@ -351,25 +437,10 @@ func score(rec *Record, cand *Candidate, cfg MatchConfig) *Pair {
 		return nil
 	}
 
-	signals := make([]Signal, 0, 4)
-	points := 0
-
-	if s := amountSignal(rec, diff, cfg, 1); s != nil {
-		signals = append(signals, *s)
-		points += s.Points
-	}
-	if s := referenceSignal(rec, cand.Reference); s != nil {
-		signals = append(signals, *s)
-		points += s.Points
-	}
-	if s := dateSignal(timeDiff, cfg); s != nil {
-		signals = append(signals, *s)
-		points += s.Points
-	}
-	if s := descriptionSignal(rec.Description, cand.Description); s != nil {
-		signals = append(signals, *s)
-		points += s.Points
-	}
+	points := amountPoints(&diff, cfg.Tolerance) +
+		referencePoints(recFeat.ref, candFeat.ref) +
+		datePoints(timeDiff, cfg) +
+		descriptionPoints(recFeat.words, candFeat.words)
 
 	if points < cfg.MinScore {
 		return nil
@@ -379,32 +450,44 @@ func score(rec *Record, cand *Candidate, cfg MatchConfig) *Pair {
 		InternalIDs: []string{cand.ID},
 		Score:       points,
 		Status:      statusFor(points, cfg),
-		Signals:     signals,
-		AmountDiff:  diff,
+		AmountDiff:  new(big.Int).Set(&diff),
 		TimeDiff:    timeDiff,
 	}
 }
 
-// amountSignal scores the money. An exact match is the strongest single fact
-// about two rows; a difference inside the tolerance is a fee, and the score
-// scales down as the difference grows so a 1-cent fee outranks a 3-real one.
-func amountSignal(rec *Record, diff *big.Int, cfg MatchConfig, members int) *Signal {
-	abs := new(big.Int).Abs(diff)
-	if abs.Sign() == 0 {
-		return &Signal{
-			Name:   SignalAmount,
-			Points: pointsAmountExact,
-			Detail: fmt.Sprintf("amount %s matches exactly",
-				FormatAmount(rec.Amount, rec.Precision)),
-		}
+// explainPair builds the named signals behind an assigned pair, in the same
+// order and with the same wording the scoring pass always used.
+func explainPair(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg MatchConfig, diff *big.Int, timeDiff time.Duration) []Signal {
+	signals := make([]Signal, 0, 4)
+	if s := amountSignal(rec, diff, cfg, 1); s != nil {
+		signals = append(signals, *s)
 	}
+	if s := referenceSignal(rec, recFeat.ref, candFeat.ref); s != nil {
+		signals = append(signals, *s)
+	}
+	if s := dateSignal(timeDiff, cfg); s != nil {
+		signals = append(signals, *s)
+	}
+	if s := descriptionSignalTokens(recFeat.words, candFeat.words); s != nil {
+		signals = append(signals, *s)
+	}
+	return signals
+}
 
-	tolerance := new(big.Int).Set(cfg.Tolerance)
+// amountPoints is the point value amountSignal would award for this
+// difference: exact match, or a linear decay from full tolerance points down
+// to the floor.
+func amountPoints(diff, tolerance *big.Int) int {
+	if diff.Sign() == 0 {
+		return pointsAmountExact
+	}
 	if tolerance.Sign() == 0 {
-		return nil
+		return 0
 	}
-
-	// Linear decay from full tolerance points down to the floor.
+	abs := new(big.Int).Abs(diff)
+	if abs.Cmp(tolerance) > 0 {
+		return 0
+	}
 	span := pointsAmountExact - pointsAmountTolerance
 	remaining := new(big.Int).Sub(tolerance, abs)
 	pts := pointsAmountTolerance
@@ -416,38 +499,112 @@ func amountSignal(rec *Record, diff *big.Int, cfg MatchConfig, members int) *Sig
 		extra, _ := new(big.Float).Mul(ratio, big.NewFloat(float64(span))).Float64()
 		pts += int(extra)
 	}
-	return &Signal{
-		Name:   SignalAmount,
-		Points: pts,
-		Detail: fmt.Sprintf("amount differs by %s, within the %s tolerance",
-			FormatAmount(abs, rec.Precision),
-			FormatAmount(tolerance, rec.Precision)),
-	}
+	return pts
 }
 
-// referenceSignal scores the document reference. Banks truncate references, so
-// a containment match counts for less than an exact one rather than not at all.
-func referenceSignal(rec *Record, candidateRef string) *Signal {
-	left := normalizeToken(rec.Reference)
-	right := normalizeToken(candidateRef)
+// referencePoints scores two normalized references: exact beats containment.
+func referencePoints(left, right string) int {
 	if left == "" || right == "" {
-		return nil
+		return 0
 	}
 	if left == right {
-		return &Signal{
-			Name:   SignalReference,
-			Points: pointsReferenceExact,
-			Detail: fmt.Sprintf("reference %q matches", rec.Reference),
-		}
+		return pointsReferenceExact
 	}
 	shorter, longer := left, right
 	if len(shorter) > len(longer) {
 		shorter, longer = longer, shorter
 	}
 	if len(shorter) >= 4 && strings.Contains(longer, shorter) {
+		return pointsReferencePart
+	}
+	return 0
+}
+
+// datePoints scales the date evidence by proximity within the window.
+func datePoints(diff time.Duration, cfg MatchConfig) int {
+	abs := absDuration(diff)
+	if cfg.Window <= 0 || abs > cfg.Window {
+		return 0
+	}
+	ratio := 1 - float64(abs)/float64(cfg.Window)
+	pts := int(float64(pointsDate) * ratio)
+	if pts <= 0 {
+		return 0
+	}
+	return pts
+}
+
+// descriptionPoints scores shared description words without building the
+// display string.
+func descriptionPoints(left, right map[string]bool) int {
+	if len(left) == 0 || len(right) == 0 {
+		return 0
+	}
+	if len(left) > len(right) {
+		left, right = right, left
+	}
+	shared := 0
+	for token := range left {
+		if right[token] {
+			shared++
+		}
+	}
+	if shared == 0 {
+		return 0
+	}
+	pts := int(float64(pointsDescription) * (float64(shared) / float64(len(left))))
+	if pts <= 0 {
+		return 0
+	}
+	return pts
+}
+
+// amountSignal scores the money. An exact match is the strongest single fact
+// about two rows; a difference inside the tolerance is a fee, and the score
+// scales down as the difference grows so a 1-cent fee outranks a 3-real one.
+func amountSignal(rec *Record, diff *big.Int, cfg MatchConfig, members int) *Signal {
+	if diff.Sign() == 0 {
+		return &Signal{
+			Name:   SignalAmount,
+			Points: pointsAmountExact,
+			Detail: fmt.Sprintf("amount %s matches exactly",
+				FormatAmount(rec.Amount, rec.Precision)),
+		}
+	}
+	pts := amountPoints(diff, cfg.Tolerance)
+	if pts <= 0 {
+		return nil
+	}
+	abs := new(big.Int).Abs(diff)
+	return &Signal{
+		Name:   SignalAmount,
+		Points: pts,
+		Detail: fmt.Sprintf("amount differs by %s, within the %s tolerance",
+			FormatAmount(abs, rec.Precision),
+			FormatAmount(cfg.Tolerance, rec.Precision)),
+	}
+}
+
+// referenceSignal scores the document reference. Banks truncate references, so
+// a containment match counts for less than an exact one rather than not at all.
+// Both references arrive normalized from partyFeatures.
+func referenceSignal(rec *Record, left, right string) *Signal {
+	pts := referencePoints(left, right)
+	switch pts {
+	case pointsReferenceExact:
 		return &Signal{
 			Name:   SignalReference,
-			Points: pointsReferencePart,
+			Points: pts,
+			Detail: fmt.Sprintf("reference %q matches", rec.Reference),
+		}
+	case pointsReferencePart:
+		shorter, longer := left, right
+		if len(shorter) > len(longer) {
+			shorter, longer = longer, shorter
+		}
+		return &Signal{
+			Name:   SignalReference,
+			Points: pts,
 			Detail: fmt.Sprintf("reference %q is contained in %q", shorter, longer),
 		}
 	}
@@ -461,47 +618,38 @@ func referenceSignal(rec *Record, candidateRef string) *Signal {
 // and scales the evidence. Two different numbers would mean a pair could pass the
 // gate while scoring as if it were ancient.
 func dateSignal(diff time.Duration, cfg MatchConfig) *Signal {
-	abs := absDuration(diff)
-	if cfg.Window <= 0 || abs > cfg.Window {
-		return nil
-	}
-	ratio := 1 - float64(abs)/float64(cfg.Window)
-	pts := int(float64(pointsDate) * ratio)
+	pts := datePoints(diff, cfg)
 	if pts <= 0 {
 		return nil
 	}
 	return &Signal{
 		Name:   SignalDate,
 		Points: pts,
-		Detail: fmt.Sprintf("%s apart", humanDuration(abs)),
+		Detail: fmt.Sprintf("%s apart", humanDuration(absDuration(diff))),
 	}
 }
 
 // descriptionSignal scores shared words. It is the weakest signal on purpose:
 // two unrelated Pix transfers both say "pix recebido".
 func descriptionSignal(external, internal string) *Signal {
-	left := tokens(external)
-	right := tokens(internal)
-	if len(left) == 0 || len(right) == 0 {
-		return nil
-	}
-	shared := make([]string, 0, len(left))
-	for token := range left {
-		if right[token] {
-			shared = append(shared, token)
-		}
-	}
-	if len(shared) == 0 {
-		return nil
-	}
-	smallest := len(left)
-	if len(right) < smallest {
-		smallest = len(right)
-	}
-	ratio := float64(len(shared)) / float64(smallest)
-	pts := int(float64(pointsDescription) * ratio)
+	return descriptionSignalTokens(tokens(external), tokens(internal))
+}
+
+// descriptionSignalTokens is descriptionSignal over precomputed token sets.
+func descriptionSignalTokens(left, right map[string]bool) *Signal {
+	pts := descriptionPoints(left, right)
 	if pts <= 0 {
 		return nil
+	}
+	small, other := left, right
+	if len(small) > len(other) {
+		small, other = other, small
+	}
+	shared := make([]string, 0, len(small))
+	for token := range small {
+		if other[token] {
+			shared = append(shared, token)
+		}
 	}
 	sort.Strings(shared)
 	return &Signal{
@@ -699,9 +847,7 @@ func sortPairs(pairs []*Pair) {
 		if pairs[i].Score != pairs[j].Score {
 			return pairs[i].Score > pairs[j].Score
 		}
-		di := new(big.Int).Abs(pairs[i].AmountDiff)
-		dj := new(big.Int).Abs(pairs[j].AmountDiff)
-		if c := di.Cmp(dj); c != 0 {
+		if c := pairs[i].AmountDiff.CmpAbs(pairs[j].AmountDiff); c != 0 {
 			return c < 0
 		}
 		ai := absDuration(pairs[i].TimeDiff)
