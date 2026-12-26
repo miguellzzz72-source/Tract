@@ -558,6 +558,12 @@ var signalDetailRules = []struct {
 	{regexp.MustCompile(`^reference "(.+)" is contained in "(.+)"$`), func(g []string) string {
 		return `referência "` + g[1] + `" está contida em "` + g[2] + `"`
 	}},
+	{regexp.MustCompile(`^reference "(.+)" matches all (\d+) transactions$`), func(g []string) string {
+		return `referência "` + g[1] + `" confere em todos os ` + g[2] + ` lançamentos`
+	}},
+	{regexp.MustCompile(`^reference "(.+)" is contained in all (\d+) transactions$`), func(g []string) string {
+		return `referência "` + g[1] + `" está contida em todos os ` + g[2] + ` lançamentos`
+	}},
 	{regexp.MustCompile(`^(.+) apart$`), func(g []string) string {
 		return g[1] + " de diferença"
 	}},
@@ -572,6 +578,9 @@ var signalDetailRules = []struct {
 	}},
 	{regexp.MustCompile(`^(\d+) transactions grouped; (\d+) point\(s\) deducted because a sum of (\d+) is easier to hit by chance$`), func(g []string) string {
 		return g[1] + " lançamentos agrupados; " + g[2] + " ponto(s) descontado(s) porque uma soma de " + g[3] + " é mais fácil de acertar por acaso"
+	}},
+	{regexp.MustCompile(`^(\d+) transactions grouped; no penalty because every member carries the reference$`), func(g []string) string {
+		return g[1] + " lançamentos agrupados; sem desconto porque todos carregam a referência"
 	}},
 }
 

@@ -234,14 +234,14 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		}
 		return DefaultLedgerID
 	}
-	byCurrency := map[string][]*Candidate{}
+	byCurrency := map[string][]candEntry{}
 	byAmount := map[string][]candEntry{}
 	candByID := make(map[string]candEntry, len(pool))
 	for _, c := range pool {
 		currency := strings.ToUpper(strings.TrimSpace(c.Currency))
 		key := ledgerOf(c.LedgerID) + "\x00" + currency
-		byCurrency[key] = append(byCurrency[key], c)
 		e := candEntry{c: c, feat: featuresFor(c.Reference, c.Description)}
+		byCurrency[key] = append(byCurrency[key], e)
 		byAmount[key] = append(byAmount[key], e)
 		candByID[c.ID] = e
 	}
@@ -298,32 +298,103 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		byRecord[p.ExternalID] = append(byRecord[p.ExternalID], p)
 	}
 
-	// Claim the best pairs first; each side can be used once.
+	// Claim the strongest pairs first; each side can be used once. When groups
+	// are allowed, uncertain single pairs wait: an exact reference on every
+	// member of a batch is stronger evidence than an amount-and-date guess,
+	// and its members must not be stolen before the sum is tried.
 	assigned := make(map[string]*Pair, len(records))
-	for _, p := range all {
+	claim := func(p *Pair) bool {
 		if _, done := assigned[p.ExternalID]; done {
-			continue
+			return false
 		}
 		if _, taken := result.Consumed[p.InternalIDs[0]]; taken {
-			continue
+			return false
 		}
 		result.Consumed[p.InternalIDs[0]] = p.ExternalID
 		assigned[p.ExternalID] = p
+		return true
+	}
+	for _, p := range all {
+		if cfg.AllowGroups && p.Status != PairMatched {
+			continue
+		}
+		claim(p)
 	}
 
-	// Whatever is left may still be explained by a sum of transactions.
 	if cfg.AllowGroups {
+		// Reference-backed groups compete with an assigned pair and with any
+		// uncertain single pair the record could still get. A statement credit
+		// for a whole order can look like a near-equal single item inside the
+		// fee tolerance; only the sum carries the full reference evidence.
+		for _, rec := range records {
+			recFeat := featuresFor(rec.Reference, rec.Description)
+			if recFeat.ref == "" && len(recFeat.docRefs) == 0 {
+				continue
+			}
+			cur, done := assigned[rec.ID]
+			if done && cur.Status == PairMatched && cur.AmountDiff != nil && cur.AmountDiff.Sign() == 0 {
+				continue
+			}
+			key := ledgerOf(rec.LedgerID) + "\x00" + strings.ToUpper(strings.TrimSpace(rec.Currency))
+			var bestSingle *Pair
+			if done {
+				bestSingle = cur
+				// The current single candidate is part of the hypothesis being
+				// tested: let the group search see it.
+				for _, id := range cur.InternalIDs {
+					if result.Consumed[id] == rec.ID {
+						delete(result.Consumed, id)
+					}
+				}
+			} else {
+				for _, rival := range byRecord[rec.ID] {
+					if _, taken := result.Consumed[rival.InternalIDs[0]]; !taken {
+						bestSingle = rival
+						break
+					}
+				}
+			}
+			g := matchGroup(rec, recFeat, byCurrency[key], result.Consumed, cfg, true)
+			if g == nil || (bestSingle != nil && g.Score <= bestSingle.Score) {
+				if done {
+					for _, id := range cur.InternalIDs {
+						result.Consumed[id] = rec.ID
+					}
+				}
+				continue
+			}
+			for _, id := range g.InternalIDs {
+				result.Consumed[id] = rec.ID
+			}
+			assigned[rec.ID] = g
+		}
+
+		// The remaining single pairs are claimed now, best score first, from
+		// the candidates the groups did not need.
+		for _, p := range all {
+			if p.Status == PairMatched {
+				continue
+			}
+			claim(p)
+		}
+
+		// Whatever is still unexplained may be a sum with no reference tying
+		// it: the original opt-in behaviour, only tried when no single pair
+		// passed the minimum score.
 		for _, rec := range records {
 			if _, done := assigned[rec.ID]; done {
 				continue
 			}
+			recFeat := featuresFor(rec.Reference, rec.Description)
 			key := ledgerOf(rec.LedgerID) + "\x00" + strings.ToUpper(strings.TrimSpace(rec.Currency))
-			if g := matchGroup(rec, byCurrency[key], result.Consumed, cfg); g != nil {
-				for _, id := range g.InternalIDs {
-					result.Consumed[id] = rec.ID
-				}
-				assigned[rec.ID] = g
+			g := matchGroup(rec, recFeat, byCurrency[key], result.Consumed, cfg, false)
+			if g == nil {
+				continue
 			}
+			for _, id := range g.InternalIDs {
+				result.Consumed[id] = rec.ID
+			}
+			assigned[rec.ID] = g
 		}
 	}
 
@@ -777,131 +848,222 @@ func descriptionSignalTokens(left, right map[string]bool) *Signal {
 // Smaller groups are tried first and the first hit wins, so the answer is
 // deterministic and also the most plausible one: two rows summing to the target
 // is far less likely to be a coincidence than four.
-func matchGroup(rec *Record, candidates []*Candidate, consumed map[string]string, cfg MatchConfig) *Pair {
+// groupPoolEntry is one candidate that may take part in a sum, with the
+// reference evidence and time distance precomputed for ordering.
+type groupPoolEntry struct {
+	e      candEntry
+	refPts int
+	dist   time.Duration
+}
+
+// groupChoice is one candidate sum with the evidence behind it. The search
+// builds it without formatting prose; only the winning choice becomes a Pair
+// with signals.
+type groupChoice struct {
+	idx           []int
+	sum           *big.Int
+	diff          *big.Int
+	points        int
+	nearest       time.Duration
+	refPts        int
+	refShorter    string
+	allReferenced bool
+}
+
+func matchGroup(rec *Record, recFeat partyFeatures, candidates []candEntry, consumed map[string]string, cfg MatchConfig, requireReference bool) *Pair {
 	// Bound the pool to the ones near in time; a settlement never nets a
 	// capture from another quarter.
-	pool := make([]*Candidate, 0, len(candidates))
-	for _, c := range candidates {
-		if _, taken := consumed[c.ID]; taken {
+	pool := make([]groupPoolEntry, 0, len(candidates))
+	referenced := 0
+	for i := range candidates {
+		e := candidates[i]
+		if _, taken := consumed[e.c.ID]; taken {
 			continue
 		}
-		if cfg.Window > 0 {
-			diff := rec.OccurredAt.Sub(c.OccurredAt)
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff > cfg.Window {
-				continue
+		dist := absDuration(rec.OccurredAt.Sub(e.c.OccurredAt))
+		if cfg.Window > 0 && dist > cfg.Window {
+			continue
+		}
+		refPts, _, _ := referenceEvidence(recFeat, e.feat)
+		// Same-scheme different references are different documents; adding
+		// one to a sum would launder an unrelated row into a payout.
+		if refPts == 0 && conflictingReference(recFeat.ref, e.feat.ref) {
+			continue
+		}
+		if refPts > 0 {
+			referenced++
+		}
+		pool = append(pool, groupPoolEntry{e: e, refPts: refPts, dist: dist})
+	}
+	if requireReference && referenced < 2 {
+		return nil
+	}
+	// A record that references a document can only be the sum of entries tied
+	// to that document: mixing in an unrelated row because it happens to
+	// complete the arithmetic is how a coincidence becomes a payout.
+	if referenced > 0 {
+		filtered := pool[:0]
+		for _, p := range pool {
+			if p.refPts > 0 {
+				filtered = append(filtered, p)
 			}
 		}
-		pool = append(pool, c)
+		pool = filtered
 	}
 	if len(pool) < 2 {
 		return nil
 	}
 	sort.SliceStable(pool, func(i, j int) bool {
-		di := rec.OccurredAt.Sub(pool[i].OccurredAt)
-		if di < 0 {
-			di = -di
+		if pool[i].refPts != pool[j].refPts {
+			return pool[i].refPts > pool[j].refPts
 		}
-		dj := rec.OccurredAt.Sub(pool[j].OccurredAt)
-		if dj < 0 {
-			dj = -dj
+		if pool[i].dist != pool[j].dist {
+			return pool[i].dist < pool[j].dist
 		}
-		if di != dj {
-			return di < dj
-		}
-		return pool[i].ID < pool[j].ID
+		return pool[i].e.c.ID < pool[j].e.c.ID
 	})
 	if len(pool) > DefaultGroupPool {
 		pool = pool[:DefaultGroupPool]
 	}
 
-	target := rec.Amount
 	tol := cfg.toleranceFor(rec.Amount)
 	budget := groupNodeBudget
-
-	for size := 2; size <= cfg.MaxGroupSize && size <= len(pool); size++ {
-		chosen := make([]int, 0, size)
-		if found := searchGroup(pool, target, tol, size, 0, chosen, &budget); found != nil {
-			return buildGroupPair(rec, pool, found, cfg)
-		}
+	maxSize := cfg.MaxGroupSize
+	if maxSize > len(pool) {
+		maxSize = len(pool)
+	}
+	chosen := make([]int, 0, maxSize)
+	var best *groupChoice
+	var walk func(start int)
+	walk = func(start int) {
 		if budget <= 0 {
-			break
+			return
+		}
+		budget--
+		if len(chosen) >= 2 {
+			if c := groupScore(rec, recFeat, pool, chosen, cfg, tol); c != nil {
+				if best == nil || betterGroupChoice(c, best) {
+					best = c
+				}
+			}
+		}
+		if len(chosen) == maxSize {
+			return
+		}
+		for i := start; i < len(pool); i++ {
+			if budget <= 0 {
+				return
+			}
+			chosen = append(chosen, i)
+			walk(i + 1)
+			chosen = chosen[:len(chosen)-1]
 		}
 	}
-	return nil
+	walk(0)
+	if best == nil {
+		return nil
+	}
+	return buildGroupPair(rec, pool, best, cfg)
 }
 
-// searchGroup is a depth-first search for `size` pool entries summing to the
-// target within tolerance. It prunes on the remaining budget: once the partial
-// sum is already above target + tolerance there is no way back, because every
-// remaining candidate is added, never subtracted.
-func searchGroup(pool []*Candidate, target, tolerance *big.Int, size, start int, chosen []int, budget *int) []int {
-	if *budget <= 0 {
-		return nil
-	}
-	*budget--
-
-	if len(chosen) == size {
-		sum := new(big.Int)
-		for _, i := range chosen {
-			sum.Add(sum, pool[i].Amount)
-		}
-		if new(big.Int).Abs(new(big.Int).Sub(sum, target)).Cmp(tolerance) <= 0 {
-			return append([]int(nil), chosen...)
-		}
-		return nil
-	}
-
-	// Not enough entries left to reach the requested size.
-	remaining := size - len(chosen)
-	if len(pool)-start < remaining {
-		return nil
-	}
-
-	// Candidates are sorted by time distance, not amount, so no prefix-sum
-	// bound is available. The node budget is what keeps this bounded.
-	for i := start; i <= len(pool)-remaining; i++ {
-		chosen = append(chosen, i)
-		if found := searchGroup(pool, target, tolerance, size, i+1, chosen, budget); found != nil {
-			return found
-		}
-		chosen = chosen[:len(chosen)-1]
-		if *budget <= 0 {
-			return nil
-		}
-	}
-	return nil
-}
-
-// buildGroupPair scores a set of ledger transactions against one record.
-func buildGroupPair(rec *Record, pool []*Candidate, idx []int, cfg MatchConfig) *Pair {
+// groupScore evaluates one candidate sum without formatting any prose. An
+// exact sum beats a within-tolerance partial sum at equal score: omitting a
+// small item must not look as good as explaining every item.
+func groupScore(rec *Record, recFeat partyFeatures, pool []groupPoolEntry, idx []int, cfg MatchConfig, tol *big.Int) *groupChoice {
 	sum := new(big.Int)
-	ids := make([]string, 0, len(idx))
 	nearest := time.Duration(0)
-	var descriptions []string
+	refPts := 0
+	refShorter := ""
+	allReferenced := true
+	words := make(map[string]bool, 8)
 
 	for n, i := range idx {
-		c := pool[i]
-		sum.Add(sum, c.Amount)
-		ids = append(ids, c.ID)
-		if d := rec.OccurredAt.Sub(c.OccurredAt); n == 0 || absDuration(d) < absDuration(nearest) {
+		e := pool[i].e
+		sum.Add(sum, e.c.Amount)
+		if d := rec.OccurredAt.Sub(e.c.OccurredAt); n == 0 || absDuration(d) < absDuration(nearest) {
 			nearest = d
 		}
-		if c.Description != "" {
-			descriptions = append(descriptions, c.Description)
+		pts, shorter, _ := referenceEvidence(recFeat, e.feat)
+		if pts == 0 {
+			allReferenced = false
+		} else if refPts == 0 || pts < refPts {
+			refPts = pts
+			refShorter = shorter
+		}
+		for w := range e.feat.words {
+			words[w] = true
 		}
 	}
 
 	diff := new(big.Int).Sub(rec.Amount, sum)
-	signals := make([]Signal, 0, 4)
+	amountPts := amountPoints(diff, tol)
+	if amountPts <= 0 {
+		return nil
+	}
+	penalty := groupPenalty * (len(idx) - 1)
+	if allReferenced {
+		// A member carrying the same document reference is not a coincidence,
+		// so the arithmetic-risk penalty does not apply to it.
+		penalty = 0
+	} else {
+		refPts = 0
+		refShorter = ""
+	}
+	points := amountPts + datePoints(nearest, cfg) + descriptionPoints(recFeat.words, words) - penalty + refPts
+	if points < cfg.MinScore {
+		return nil
+	}
+	return &groupChoice{
+		idx:           append([]int(nil), idx...),
+		sum:           sum,
+		diff:          diff,
+		points:        points,
+		nearest:       nearest,
+		refPts:        refPts,
+		refShorter:    refShorter,
+		allReferenced: allReferenced && refPts > 0,
+	}
+}
+
+// betterGroupChoice orders two sums: an exact sum beats one that only fits the
+// tolerance (leaving a small sibling behind must not look as good as closing
+// the sum), then more evidence, then a closer sum, then fewer members. Equal
+// choices keep the first found, which is deterministic because the pool is
+// sorted.
+func betterGroupChoice(a, b *groupChoice) bool {
+	aExact := a.diff.Sign() == 0
+	bExact := b.diff.Sign() == 0
+	if aExact != bExact {
+		return aExact
+	}
+	if a.points != b.points {
+		return a.points > b.points
+	}
+	if c := a.diff.CmpAbs(b.diff); c != 0 {
+		return c < 0
+	}
+	return len(a.idx) < len(b.idx)
+}
+
+// buildGroupPair writes the named signals behind the winning sum.
+func buildGroupPair(rec *Record, pool []groupPoolEntry, choice *groupChoice, cfg MatchConfig) *Pair {
+	idx := choice.idx
+	ids := make([]string, 0, len(idx))
+	var descriptions []string
+	for _, i := range idx {
+		e := pool[i].e
+		ids = append(ids, e.c.ID)
+		if e.c.Description != "" {
+			descriptions = append(descriptions, e.c.Description)
+		}
+	}
+	signals := make([]Signal, 0, 5)
 	points := 0
 
-	if s := amountSignal(rec, diff, cfg, len(idx)); s != nil {
+	if s := amountSignal(rec, choice.diff, cfg, len(idx)); s != nil {
 		// Restate the detail as a sum, which is what actually happened.
 		s.Detail = fmt.Sprintf("%d transactions sum to %s, matching %s within %s",
-			len(idx), FormatAmount(sum, rec.Precision),
+			len(idx), FormatAmount(choice.sum, rec.Precision),
 			FormatAmount(rec.Amount, rec.Precision),
 			FormatAmount(cfg.toleranceFor(rec.Amount), rec.Precision))
 		signals = append(signals, *s)
@@ -910,7 +1072,15 @@ func buildGroupPair(rec *Record, pool []*Candidate, idx []int, cfg MatchConfig) 
 		return nil
 	}
 
-	if s := dateSignal(nearest, cfg); s != nil {
+	if choice.allReferenced && choice.refPts > 0 {
+		detail := fmt.Sprintf("reference %q is contained in all %d transactions", choice.refShorter, len(idx))
+		if choice.refPts == pointsReferenceExact {
+			detail = fmt.Sprintf("reference %q matches all %d transactions", choice.refShorter, len(idx))
+		}
+		signals = append(signals, Signal{Name: SignalReference, Points: choice.refPts, Detail: detail})
+		points += choice.refPts
+	}
+	if s := dateSignal(choice.nearest, cfg); s != nil {
 		signals = append(signals, *s)
 		points += s.Points
 	}
@@ -919,13 +1089,18 @@ func buildGroupPair(rec *Record, pool []*Candidate, idx []int, cfg MatchConfig) 
 		points += s.Points
 	}
 
-	penalty := groupPenalty * (len(idx) - 1)
+	penalty := 0
+	detail := fmt.Sprintf("%d transactions grouped; no penalty because every member carries the reference", len(idx))
+	if !choice.allReferenced {
+		penalty = groupPenalty * (len(idx) - 1)
+		detail = fmt.Sprintf("%d transactions grouped; %d point(s) deducted because a sum of %d is easier to hit by chance",
+			len(idx), penalty, len(idx))
+	}
 	points -= penalty
 	signals = append(signals, Signal{
 		Name:   SignalGroup,
 		Points: -penalty,
-		Detail: fmt.Sprintf("%d transactions grouped; %d point(s) deducted because a sum of %d is easier to hit by chance",
-			len(idx), penalty, len(idx)),
+		Detail: detail,
 	})
 
 	if points < cfg.MinScore {
@@ -937,8 +1112,8 @@ func buildGroupPair(rec *Record, pool []*Candidate, idx []int, cfg MatchConfig) 
 		Score:       points,
 		Status:      statusFor(points, cfg),
 		Signals:     signals,
-		AmountDiff:  diff,
-		TimeDiff:    nearest,
+		AmountDiff:  choice.diff,
+		TimeDiff:    choice.nearest,
 		Grouped:     true,
 	}
 }

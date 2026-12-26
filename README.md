@@ -391,7 +391,7 @@ No PostgreSQL, no Redis, no config file, no account, no Go toolchain. Grab the b
 tract reconcile extrato.ofx livro.csv
 ```
 
-The same engine also compiles to WebAssembly (`cmd/reconcile-wasm`) so a browser page can run the reconciliation without a server; nothing is uploaded.
+The same engine also compiles to WebAssembly (`cmd/reconcile-wasm`) so a browser page can run the reconciliation without a server; nothing is uploaded. [Try it in your browser](https://tractledger.pages.dev/try/) with the sample files or your own.
 
 To build it yourself instead:
 
@@ -730,7 +730,7 @@ The score is the sum of its signals, always. A pair that says `matched` and noth
 | reference | 20 | the document reference matches; 12 when one contains the other, because banks truncate |
 | date | 15 | linear decay across the window (45 days by default, so a D+30 card settlement still scores 5) |
 | description | 5 | shared words, ignoring the ones every row has ("pix", "tarifa", "ted") |
-| group | −5 per extra member | a sum is easier to hit by coincidence the more terms it has |
+| group | −5 per extra member | a sum is easier to hit by coincidence the more terms it has; waived when every member carries the record's reference |
 
 Three statuses come out of a pass, and they mean different things:
 
@@ -746,7 +746,9 @@ The assignment is a **global greedy pass**: every pair is scored first, then the
 
 ### Grouping: one settlement, many captures
 
-With `allow_groups`, a record that no single transaction explains is matched against a **sum**. A provider pays out one settled amount that nets several captures; storing that as N separate pairs would lose the fact that they are one explanation. The search prefers the smallest group, because two rows summing to the target is far less likely to be a coincidence than four, and it is bounded by a node budget so a pathological statement cannot hang the pass.
+With `allow_groups`, a record that no single transaction explains is matched against a **sum**. A provider pays out one settled amount that nets several captures, or one order is paid in a single credit while the ledger books each item separately; storing that as N separate pairs would lose the fact that they are one explanation. The search is bounded by a node budget so a pathological statement cannot hang the pass, and it prefers the explanation with more evidence, then an exact sum over one that only fits the tolerance, then the smallest group (two rows summing to the target is far less likely to be a coincidence than four).
+
+The sum is not a free-for-all. Same-scheme different references never join a group, and once any member carries the record's document reference only entries carrying it can join. The reference signal fires only when **every** member carries it, and in that case the per-member group penalty is waived, because a member tied by the same document is not a coincidence. An exact-reference group also competes with a single pair that only fits the tolerance (the largest item in a batch can look like a fee on the total), while uncertain single pairs wait until after groups, so a same-amount Pix line without a reference cannot take an item the order needs.
 
 ### A pair is a proposal, never a posting
 
