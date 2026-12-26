@@ -17,6 +17,7 @@ package reconciliation
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 	"math/bits"
 	"sort"
@@ -189,6 +190,17 @@ type MatchResult struct {
 // result is a function of the data alone.
 func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchResult {
 	cfg = cfg.withDefaults()
+	if canUseFastMatch(cfg) {
+		return matchFast(externals, internals, cfg)
+	}
+	return matchFull(externals, internals, cfg)
+}
+
+// matchFull scores every candidate pair up front. It is the reference path
+// for configurations where a pair without reference evidence can still clear
+// the auto score; the default thresholds use matchFast instead.
+func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchResult {
+	cfg = cfg.withDefaults()
 
 	result := &MatchResult{Consumed: map[string]string{}}
 
@@ -283,7 +295,7 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 			if absDuration(rec.OccurredAt.Sub(e.c.OccurredAt)) > cfg.Window {
 				continue
 			}
-			if p := score(rec, e.c, feat, e.feat, cfg); p != nil {
+			if p := score(rec, e.c, feat, e.feat, cfg, tol); p != nil {
 				all = append(all, p)
 			}
 		}
@@ -496,8 +508,11 @@ func (c MatchConfig) toleranceFor(amount *big.Int) *big.Int {
 // row so scoring it against many counterparts does not re-parse the same text
 // for every pair.
 type partyFeatures struct {
-	ref   string
-	words map[string]bool
+	ref string
+	// scheme is the leading alphabetic prefix of ref ("ped" for "PED-001"),
+	// precomputed here because the reference conflict gate runs per pair.
+	scheme string
+	words  map[string]bool
 	// docRefs holds identifier-like numbers found in the description (order
 	// numbers, invoice ids) that can be matched against the other side's
 	// reference when the reference fields use different namespaces.
@@ -506,11 +521,20 @@ type partyFeatures struct {
 
 // featuresFor precomputes the comparable text of one row.
 func featuresFor(reference, description string) partyFeatures {
+	ref := normalizeToken(reference)
 	return partyFeatures{
-		ref:     normalizeToken(reference),
+		ref:     ref,
+		scheme:  referenceScheme(ref),
 		words:   tokens(description),
 		docRefs: descriptionRefTokens(description),
 	}
+}
+
+// conflicts reports two references of the same document kind ("ped") with
+// different numbers. Schemes differ (an E2E id against an order id), which is
+// not a conflict.
+func (p partyFeatures) conflicts(q partyFeatures) bool {
+	return p.scheme != "" && p.scheme == q.scheme
 }
 
 // candEntry pairs a candidate with its precomputed features inside an
@@ -528,10 +552,9 @@ type candEntry struct {
 // It returns only the numeric evidence. The human-readable signals are built
 // by explainPair once a pair has won its record, which keeps the hot scoring
 // loop free of formatting work for the many rivals that are never reported.
-func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg MatchConfig) *Pair {
+func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg MatchConfig, tol *big.Int) *Pair {
 	var diff big.Int
 	diff.Sub(rec.Amount, cand.Amount)
-	tol := cfg.toleranceFor(rec.Amount)
 	if diff.CmpAbs(tol) > 0 {
 		return nil
 	}
@@ -545,7 +568,7 @@ func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg Ma
 	// Two rows that carry the same kind of document id with different numbers
 	// are different transactions. Amount and date alone must not pair them, or
 	// a missing entry gets hidden behind an unrelated orphan of the same price.
-	if refPoints == 0 && conflictingReference(recFeat.ref, candFeat.ref) {
+	if refPoints == 0 && recFeat.conflicts(candFeat) {
 		return nil
 	}
 
@@ -588,7 +611,9 @@ func explainPair(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, 
 
 // amountPoints is the point value amountSignal would award for this
 // difference: exact match, or a linear decay from full tolerance points down
-// to the floor.
+// to the floor. The common case is integer math with no allocation; the
+// 10-point span fits trivially and the exact integer quotient avoids the
+// float64 truncation that can lose a point on an exact fraction.
 func amountPoints(diff, tolerance *big.Int) int {
 	if diff.Sign() == 0 {
 		return pointsAmountExact
@@ -596,22 +621,27 @@ func amountPoints(diff, tolerance *big.Int) int {
 	if tolerance.Sign() == 0 {
 		return 0
 	}
+	const span = pointsAmountExact - pointsAmountTolerance
+	if diff.IsInt64() && tolerance.IsInt64() {
+		d, t := diff.Int64(), tolerance.Int64()
+		if d != math.MinInt64 && t > 0 && t <= math.MaxInt64/span {
+			if d < 0 {
+				d = -d
+			}
+			if d > t {
+				return 0
+			}
+			return pointsAmountTolerance + int((t-d)*span/t)
+		}
+	}
 	abs := new(big.Int).Abs(diff)
 	if abs.Cmp(tolerance) > 0 {
 		return 0
 	}
-	span := pointsAmountExact - pointsAmountTolerance
 	remaining := new(big.Int).Sub(tolerance, abs)
-	pts := pointsAmountTolerance
-	if remaining.Sign() > 0 {
-		ratio := new(big.Float).Quo(
-			new(big.Float).SetInt(remaining),
-			new(big.Float).SetInt(tolerance),
-		)
-		extra, _ := new(big.Float).Mul(ratio, big.NewFloat(float64(span))).Float64()
-		pts += int(extra)
-	}
-	return pts
+	extra := new(big.Int).Mul(remaining, big.NewInt(span))
+	extra.Quo(extra, tolerance)
+	return pointsAmountTolerance + int(extra.Int64())
 }
 
 // referenceEvidence scores the evidence that ties two rows to the same
@@ -672,16 +702,6 @@ func embeddedReference(tokens []string, otherRef string) (int, string, string) {
 		}
 	}
 	return 0, "", ""
-}
-
-// conflictingReference reports two explicit references that name the same kind
-// of document (the same alphabetic prefix, e.g. both PED) but are already
-// known not to match. Institutions name the same transaction differently across
-// systems (an E2E id against an order id), which is not a conflict; two PED
-// numbers that disagree are two different orders.
-func conflictingReference(left, right string) bool {
-	ls, rs := referenceScheme(left), referenceScheme(right)
-	return ls != "" && ls == rs
 }
 
 // referenceScheme returns the leading alphabetic prefix of a normalized
@@ -872,8 +892,10 @@ type groupChoice struct {
 
 func matchGroup(rec *Record, recFeat partyFeatures, candidates []candEntry, consumed map[string]string, cfg MatchConfig, requireReference bool) *Pair {
 	// Bound the pool to the ones near in time; a settlement never nets a
-	// capture from another quarter.
-	pool := make([]groupPoolEntry, 0, len(candidates))
+	// capture from another quarter. Start small: callers pass the whole
+	// currency bucket, and preallocating its length per record was gigabytes
+	// of garbage on a 10k-line close while the pool that survives is tiny.
+	pool := make([]groupPoolEntry, 0, 16)
 	referenced := 0
 	for i := range candidates {
 		e := candidates[i]
@@ -885,9 +907,12 @@ func matchGroup(rec *Record, recFeat partyFeatures, candidates []candEntry, cons
 			continue
 		}
 		refPts, _, _ := referenceEvidence(recFeat, e.feat)
+		if requireReference && refPts == 0 {
+			continue
+		}
 		// Same-scheme different references are different documents; adding
 		// one to a sum would launder an unrelated row into a payout.
-		if refPts == 0 && conflictingReference(recFeat.ref, e.feat.ref) {
+		if refPts == 0 && recFeat.conflicts(e.feat) {
 			continue
 		}
 		if refPts > 0 {
@@ -910,6 +935,12 @@ func matchGroup(rec *Record, recFeat partyFeatures, candidates []candEntry, cons
 		}
 		pool = filtered
 	}
+	return searchGroupPair(rec, recFeat, pool, cfg)
+}
+
+// searchGroupPair sorts and caps a collected candidate pool, searches the
+// best sum inside the node budget, and builds the winning pair.
+func searchGroupPair(rec *Record, recFeat partyFeatures, pool []groupPoolEntry, cfg MatchConfig) *Pair {
 	if len(pool) < 2 {
 		return nil
 	}
@@ -1126,32 +1157,35 @@ func statusFor(points int, cfg MatchConfig) string {
 	return PairReview
 }
 
-// sortPairs orders candidates best-first with deterministic tie-breaks. The
-// final tie-break is the external id, so two records that explain a candidate
-// equally well always resolve the same way.
+// pairBefore is the total order used to claim pairs. The final tie-break is
+// the external id, so two records that explain a candidate equally well always
+// resolve the same way.
+func pairBefore(a, b *Pair) bool {
+	if a.Score != b.Score {
+		return a.Score > b.Score
+	}
+	if c := a.AmountDiff.CmpAbs(b.AmountDiff); c != 0 {
+		return c < 0
+	}
+	ai := absDuration(a.TimeDiff)
+	aj := absDuration(b.TimeDiff)
+	if ai != aj {
+		return ai < aj
+	}
+	// A simple pair beats a grouped one at equal evidence: fewer moving
+	// parts is the better explanation.
+	if len(a.InternalIDs) != len(b.InternalIDs) {
+		return len(a.InternalIDs) < len(b.InternalIDs)
+	}
+	if a.ExternalID != b.ExternalID {
+		return a.ExternalID < b.ExternalID
+	}
+	return a.InternalIDs[0] < b.InternalIDs[0]
+}
+
+// sortPairs orders candidates best-first with deterministic tie-breaks.
 func sortPairs(pairs []*Pair) {
-	sort.SliceStable(pairs, func(i, j int) bool {
-		if pairs[i].Score != pairs[j].Score {
-			return pairs[i].Score > pairs[j].Score
-		}
-		if c := pairs[i].AmountDiff.CmpAbs(pairs[j].AmountDiff); c != 0 {
-			return c < 0
-		}
-		ai := absDuration(pairs[i].TimeDiff)
-		aj := absDuration(pairs[j].TimeDiff)
-		if ai != aj {
-			return ai < aj
-		}
-		// A simple pair beats a grouped one at equal evidence: fewer moving
-		// parts is the better explanation.
-		if len(pairs[i].InternalIDs) != len(pairs[j].InternalIDs) {
-			return len(pairs[i].InternalIDs) < len(pairs[j].InternalIDs)
-		}
-		if pairs[i].ExternalID != pairs[j].ExternalID {
-			return pairs[i].ExternalID < pairs[j].ExternalID
-		}
-		return pairs[i].InternalIDs[0] < pairs[j].InternalIDs[0]
-	})
+	sort.SliceStable(pairs, func(i, j int) bool { return pairBefore(pairs[i], pairs[j]) })
 }
 
 // normalizeToken lowercases and strips everything that is not alphanumeric, so
