@@ -67,12 +67,15 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 		return errorJSON("o livro está vazio")
 	}
 
+	// Same first-try preset as the CLI defaults: 0.50 plus 4% of the statement
+	// amount, and a 45-day window for card D+30 settlement.
 	opts := reconciliation.LocalOptions{
-		Currency:  "BRL",
-		Precision: 100,
-		Tolerance: big.NewInt(0),
-		Window:    7 * 24 * time.Hour,
-		Now:       time.Now().UTC(),
+		Currency:     "BRL",
+		Precision:    100,
+		Tolerance:    big.NewInt(50),
+		ToleranceBps: 400,
+		Window:       reconciliation.DefaultWindow,
+		Now:          time.Now().UTC(),
 	}
 
 	report, err := reconciliation.ReconcileLocalFiles(

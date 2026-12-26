@@ -54,9 +54,12 @@ const (
 	ExcIgnored  = "ignored"
 )
 
-// dateMismatchThreshold is how far apart a matched pair may be before the
-// distance itself becomes the finding. Two days is beyond the drift a value date
-// explains.
+// dateMismatchThreshold is how far apart a pair may be before the distance
+// itself becomes the finding. Two days is beyond the drift a value date
+// explains. The finding is only raised for pairs that still need review: a card
+// sale settling D+30 is expected inside the default 45-day window, and a pair
+// the matcher already auto-confirmed on exact amount and reference is not a
+// divergence an operator has to look at.
 const dateMismatchThreshold = 48 * time.Hour
 
 // Exception is one thing that does not add up, with an explanation and a
@@ -216,7 +219,7 @@ func DetectExceptions(in ExceptionInput) []*Exception {
 			})
 		}
 
-		if absDuration(p.TimeDiff) > dateMismatchThreshold {
+		if p.Status != PairMatched && absDuration(p.TimeDiff) > dateMismatchThreshold {
 			add(&Exception{
 				Kind:        ExcDateMismatch,
 				Severity:    SeverityLow,

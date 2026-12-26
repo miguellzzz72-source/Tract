@@ -217,6 +217,37 @@ func TestStartMatchWithToleranceAcceptsTheFee(t *testing.T) {
 	assert.Equal(t, "-2.90", out[0].AmountDiff)
 }
 
+// TestStartMatchWithProportionalToleranceAcceptsTheNetLedger covers the API
+// path for tolerance_percent: 100.00 gross against 95.62 net (4.38 fee) fits
+// 0.50 plus 4% of 100.00.
+func TestStartMatchWithProportionalToleranceAcceptsTheNetLedger(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	ledger := stubCandidates{list: []*reconciliation.Candidate{
+		{ID: "t1", Amount: matchMoney(t, "95.62"), Currency: "BRL", OccurredAt: midnightUTC},
+	}}
+	router := reconMatchRouter(store, ledger)
+	id := createReconSource(t, router, fileSourceBody)
+
+	body, ct := reconUpload(t, "extrato.csv", "data;valor;id\n05/01/2026;100,00;TX-1\n")
+	require.Equal(t, http.StatusCreated,
+		reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, ct).Code)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/match",
+		[]byte(`{"tolerance":"0.50","tolerance_percent":"4"}`), "application/json")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var run struct {
+		RunID     string `json:"run_id"`
+		Unmatched int    `json:"unmatched"`
+		Config    struct {
+			TolerancePercent string `json:"tolerance_percent"`
+		} `json:"config"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &run))
+	assert.Equal(t, 0, run.Unmatched, "the 4.38 fee must fit 0.50 + 4% of 100.00")
+	assert.Equal(t, "4", run.Config.TolerancePercent)
+}
+
 // TestStartMatchValidatesTheConfig covers the values that would make a run
 // meaningless.
 func TestStartMatchValidatesTheConfig(t *testing.T) {
@@ -225,10 +256,12 @@ func TestStartMatchValidatesTheConfig(t *testing.T) {
 	id := seedMatchSource(t, router)
 
 	cases := map[string]string{
-		"min above 100":   `{"min_score":200}`,
-		"auto below min":  `{"min_score":80,"auto_score":50}`,
-		"negative window": `{"window_sec":-1}`,
-		"group too big":   `{"max_group_size":11}`,
+		"min above 100":          `{"min_score":200}`,
+		"auto below min":         `{"min_score":80,"auto_score":50}`,
+		"negative window":        `{"window_sec":-1}`,
+		"group too big":          `{"max_group_size":11}`,
+		"tolerance percent text": `{"tolerance_percent":"abc"}`,
+		"tolerance percent high": `{"tolerance_percent":"101"}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

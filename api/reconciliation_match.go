@@ -314,6 +314,14 @@ func validateRunRequest(req model2.RunRequest) error {
 	if len(req.Tolerance) > 32 {
 		return errString("tolerance is too long")
 	}
+	if req.TolerancePercent != "" {
+		if len(req.TolerancePercent) > 16 {
+			return errString("tolerance_percent is too long")
+		}
+		if _, err := reconciliation.ParseTolerancePercent(req.TolerancePercent); err != nil {
+			return errString("tolerance_percent must be a percentage between 0 and 100 with at most two decimals")
+		}
+	}
 	return nil
 }
 

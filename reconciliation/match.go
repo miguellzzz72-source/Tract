@@ -18,6 +18,7 @@ package reconciliation
 import (
 	"fmt"
 	"math/big"
+	"math/bits"
 	"sort"
 	"strings"
 	"time"
@@ -77,12 +78,14 @@ const (
 	DefaultGroupPool = 15
 	// DefaultWindow is the date window when the caller declares none.
 	//
-	// It is a week rather than a day because statement dates and posting dates
-	// drift: a card capture settles days later, and a bank writes the value date,
-	// not the instant. It is bounded rather than infinite because "no window"
-	// would let a transaction from last year pair with today's record on amount
-	// and reference alone, which is the kind of match that hides a real problem.
-	DefaultWindow      = 7 * 24 * time.Hour
+	// It is 45 days because card credit settles around D+30: a sale on the 5th
+	// is only posted by the ledger on the 4th of the next month. It is bounded
+	// rather than infinite because "no window" would let a transaction from last
+	// year pair with today's record on amount and reference alone, which is the
+	// kind of match that hides a real problem. The width matters for scoring
+	// too: at D+30 of 45 days the date signal still awards 5 points, so an exact
+	// amount and reference reach the auto-match threshold (60+20+5 = 85).
+	DefaultWindow      = 45 * 24 * time.Hour
 	groupNodeBudget    = 50000
 	ambiguousTolerance = 1
 )
@@ -116,6 +119,12 @@ type MatchConfig struct {
 	// settlement nets a fee: 100.00 charged, 97.10 settled, 2.90 of fee.
 	// Nil means the amounts must be equal.
 	Tolerance *big.Int
+	// ToleranceBps is a proportional tolerance in basis points of the record
+	// amount (100 bps = 1%): the allowed difference is Tolerance plus this
+	// share, rounded up. It models a fee that is a percentage plus a fixed
+	// amount (card acquiring is often 3.99% + 0.39) without declaring a
+	// tolerance wide enough to swallow unrelated values. Zero disables it.
+	ToleranceBps int
 	// Window is the largest acceptable distance between the two instants. It
 	// gates the pair and scales the date evidence. Zero means DefaultWindow:
 	// an unbounded window would let an old transaction pair on amount alone.
@@ -259,8 +268,9 @@ func Match(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchR
 		// A pair is only scored when the amounts are within tolerance and the
 		// instants within the window, so the amount band and the window are
 		// applied before scoring rather than inside it.
-		lo.Sub(rec.Amount, cfg.Tolerance)
-		hi.Add(rec.Amount, cfg.Tolerance)
+		tol := cfg.toleranceFor(rec.Amount)
+		lo.Sub(rec.Amount, tol)
+		hi.Add(rec.Amount, tol)
 		start := sort.Search(len(entries), func(i int) bool {
 			return entries[i].c.Amount.Cmp(&lo) >= 0
 		})
@@ -387,7 +397,28 @@ func (c MatchConfig) withDefaults() MatchConfig {
 	if c.Tolerance.Sign() < 0 {
 		c.Tolerance = new(big.Int).Abs(c.Tolerance)
 	}
+	if c.ToleranceBps < 0 {
+		c.ToleranceBps = -c.ToleranceBps
+	}
+	if c.ToleranceBps > 10000 {
+		c.ToleranceBps = 10000
+	}
 	return c
+}
+
+// toleranceFor is the difference allowed for one record: the declared absolute
+// tolerance plus ToleranceBps of the record's amount, rounded up so a fee
+// computed with rounding never exceeds the bound by one cent. The record's
+// magnitude is used because fees and refunds are negative statement lines.
+func (c MatchConfig) toleranceFor(amount *big.Int) *big.Int {
+	if c.ToleranceBps <= 0 || amount == nil {
+		return c.Tolerance
+	}
+	abs := new(big.Int).Abs(amount)
+	prop := abs.Mul(abs, big.NewInt(int64(c.ToleranceBps)))
+	prop.Add(prop, big.NewInt(9999))
+	prop.Quo(prop, big.NewInt(10000))
+	return prop.Add(prop, c.Tolerance)
 }
 
 // partyFeatures caches the normalized reference and description tokens of a
@@ -429,7 +460,8 @@ type candEntry struct {
 func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg MatchConfig) *Pair {
 	var diff big.Int
 	diff.Sub(rec.Amount, cand.Amount)
-	if diff.CmpAbs(cfg.Tolerance) > 0 {
+	tol := cfg.toleranceFor(rec.Amount)
+	if diff.CmpAbs(tol) > 0 {
 		return nil
 	}
 
@@ -446,7 +478,7 @@ func score(rec *Record, cand *Candidate, recFeat, candFeat partyFeatures, cfg Ma
 		return nil
 	}
 
-	points := amountPoints(&diff, cfg.Tolerance) +
+	points := amountPoints(&diff, tol) +
 		refPoints +
 		datePoints(timeDiff, cfg) +
 		descriptionPoints(recFeat.words, candFeat.words)
@@ -595,17 +627,19 @@ func referenceScheme(ref string) string {
 }
 
 // datePoints scales the date evidence by proximity within the window.
+//
+// Integer arithmetic keeps exact fractions exact: 72h of a 45-day window is
+// 14/15 of the window and must award 14 points, while float64 computes
+// 13.999999999999998 and truncates a point away. The 128-bit intermediate
+// keeps a multi-year window times pointsDate from overflowing int64.
 func datePoints(diff time.Duration, cfg MatchConfig) int {
 	abs := absDuration(diff)
 	if cfg.Window <= 0 || abs > cfg.Window {
 		return 0
 	}
-	ratio := 1 - float64(abs)/float64(cfg.Window)
-	pts := int(float64(pointsDate) * ratio)
-	if pts <= 0 {
-		return 0
-	}
-	return pts
+	hi, lo := bits.Mul64(uint64(pointsDate), uint64(cfg.Window-abs))
+	pts, _ := bits.Div64(hi, lo, uint64(cfg.Window))
+	return int(pts)
 }
 
 // descriptionPoints scores shared description words without building the
@@ -645,7 +679,8 @@ func amountSignal(rec *Record, diff *big.Int, cfg MatchConfig, members int) *Sig
 				FormatAmount(rec.Amount, rec.Precision)),
 		}
 	}
-	pts := amountPoints(diff, cfg.Tolerance)
+	tol := cfg.toleranceFor(rec.Amount)
+	pts := amountPoints(diff, tol)
 	if pts <= 0 {
 		return nil
 	}
@@ -655,7 +690,7 @@ func amountSignal(rec *Record, diff *big.Int, cfg MatchConfig, members int) *Sig
 		Points: pts,
 		Detail: fmt.Sprintf("amount differs by %s, within the %s tolerance",
 			FormatAmount(abs, rec.Precision),
-			FormatAmount(cfg.Tolerance, rec.Precision)),
+			FormatAmount(tol, rec.Precision)),
 	}
 }
 
@@ -783,11 +818,12 @@ func matchGroup(rec *Record, candidates []*Candidate, consumed map[string]string
 	}
 
 	target := rec.Amount
+	tol := cfg.toleranceFor(rec.Amount)
 	budget := groupNodeBudget
 
 	for size := 2; size <= cfg.MaxGroupSize && size <= len(pool); size++ {
 		chosen := make([]int, 0, size)
-		if found := searchGroup(pool, target, cfg.Tolerance, size, 0, chosen, &budget); found != nil {
+		if found := searchGroup(pool, target, tol, size, 0, chosen, &budget); found != nil {
 			return buildGroupPair(rec, pool, found, cfg)
 		}
 		if budget <= 0 {
@@ -867,7 +903,7 @@ func buildGroupPair(rec *Record, pool []*Candidate, idx []int, cfg MatchConfig) 
 		s.Detail = fmt.Sprintf("%d transactions sum to %s, matching %s within %s",
 			len(idx), FormatAmount(sum, rec.Precision),
 			FormatAmount(rec.Amount, rec.Precision),
-			FormatAmount(cfg.Tolerance, rec.Precision))
+			FormatAmount(cfg.toleranceFor(rec.Amount), rec.Precision))
 		signals = append(signals, *s)
 		points += s.Points
 	} else {

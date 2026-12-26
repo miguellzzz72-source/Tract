@@ -196,8 +196,8 @@ func TestMatchWindowIsAGate(t *testing.T) {
 	if len(res.Pairs) != 1 {
 		t.Fatalf("expected a match without a window, unmatched=%v", res.Unmatched)
 	}
-	if res.Pairs[0].Score != 88 {
-		t.Fatalf("score = %d, want 88 (60 amount + 20 reference + 8 date at 72h of 168h)", res.Pairs[0].Score)
+	if res.Pairs[0].Score != 94 {
+		t.Fatalf("score = %d, want 94 (60 amount + 20 reference + 14 date at 72h of 45 days)", res.Pairs[0].Score)
 	}
 }
 

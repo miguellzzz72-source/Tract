@@ -612,6 +612,26 @@ func ParseAmount(raw string, precision int, format string) (*big.Int, error) {
 	return out, nil
 }
 
+// ParseTolerancePercent converts a proportional tolerance given in percent
+// ("4", "2.5", "0.40") into basis points of the amount (400, 250, 40). It is
+// parsed with precision 100 so "4.25" is exactly 425 bps and a third decimal is
+// rejected rather than silently rounded. Zero disables the proportional part;
+// 100% is the ceiling because a wider band would let every amount pair with
+// every other.
+func ParseTolerancePercent(raw string) (int, error) {
+	minor, err := ParseAmount(raw, 100, FormatPlain)
+	if err != nil {
+		return 0, err
+	}
+	if minor.Sign() < 0 {
+		return 0, fmt.Errorf("%w: tolerance percent cannot be negative", ErrInvalidFormat)
+	}
+	if !minor.IsInt64() || minor.Int64() > 10000 {
+		return 0, fmt.Errorf("%w: tolerance percent must be between 0 and 100", ErrInvalidFormat)
+	}
+	return int(minor.Int64()), nil
+}
+
 // numericNoise removes characters that carry no numeric meaning but appear in
 // real exports: typographic minus signs, group separators written as spaces,
 // and currency symbols.

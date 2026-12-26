@@ -298,7 +298,7 @@
   <footer>
     <div class="params">
       Moeda {{.Config.Currency}} · precisão {{.Config.Precision}} · janela {{window .Config.Window}} ·
-      tolerância {{money .Config.Tolerance .Config.Currency}} · score mínimo {{.Config.MinScore}} ·
+      tolerância {{money .Config.Tolerance .Config.Currency}}{{if nonZero .Config.TolerancePercent}} + {{.Config.TolerancePercent}}%{{end}} · score mínimo {{.Config.MinScore}} ·
       automático {{.Config.AutoScore}} · agrupamentos {{if .Config.AllowGroups}}ativos (até {{.Config.MaxGroupSize}}){{else}}desligados{{end}}
     </div>
     <div>Relatório estático gerado pelo Tract no modo local. Reexecute o comando para atualizar.</div>

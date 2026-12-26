@@ -214,6 +214,42 @@ func TestMatchRunRejectsBadTolerance(t *testing.T) {
 	if !errors.Is(err, ErrInvalidSource) {
 		t.Fatalf("err = %v, want ErrInvalidSource", err)
 	}
+	_, err = svc.MatchRun(ctx, src, "", RunConfig{TolerancePercent: "abc"}, &fakeLedger{})
+	if !errors.Is(err, ErrInvalidSource) {
+		t.Fatalf("malformed tolerance_percent: err = %v, want ErrInvalidSource", err)
+	}
+}
+
+// TestMatchRunProportionalToleranceCoversTheNetLedger checks tolerance_percent
+// is parsed into basis points and added to the absolute tolerance, covering a
+// fee that is a percentage plus a fixed cent amount.
+func TestMatchRunProportionalToleranceCoversTheNetLedger(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemoryStore()
+	src := seedSource(t, store, "data;valor;id\n05/01/2026;100,00;TX-1\n")
+
+	ledger := &fakeLedger{candidates: []*Candidate{
+		{ID: "t1", Amount: money(t, "95.62"), Currency: "BRL", OccurredAt: midnight},
+	}}
+
+	svc := &Service{Store: store}
+	run, err := svc.MatchRun(ctx, src, "", RunConfig{Tolerance: "0.50", TolerancePercent: "4"}, ledger)
+	if err != nil {
+		t.Fatalf("MatchRun: %v", err)
+	}
+	if run.Matched+run.Review+run.Ambiguous != 1 {
+		t.Fatalf("a 4.38 fee on 100.00 must fit 0.50 + 4%%: %+v", run)
+	}
+	if run.Config.TolerancePercent != "4" {
+		t.Fatalf("run config did not keep tolerance_percent: %+v", run.Config)
+	}
+	pairs, err := store.Pairs(ctx, run.ID, "", 10, 0)
+	if err != nil {
+		t.Fatalf("list pairs: %v", err)
+	}
+	if got := pairs[0].AmountDiff.String(); got != "438" {
+		t.Fatalf("amount diff = %s, want 438", got)
+	}
 }
 
 // TestMatchRunRefusesEmptySelection checks a pass with nothing to match is an

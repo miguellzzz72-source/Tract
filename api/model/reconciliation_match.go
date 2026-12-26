@@ -12,24 +12,26 @@ import (
 // source precision. It is not a number here for the same reason amounts are not:
 // a client that sends 2.9 as a float has already lost the exact value.
 type RunRequest struct {
-	IngestID     string `json:"ingest_id,omitempty"`
-	Tolerance    string `json:"tolerance,omitempty"`
-	WindowSec    int64  `json:"window_sec,omitempty"`
-	MinScore     int    `json:"min_score,omitempty"`
-	AutoScore    int    `json:"auto_score,omitempty"`
-	AllowGroups  bool   `json:"allow_groups,omitempty"`
-	MaxGroupSize int    `json:"max_group_size,omitempty"`
+	IngestID         string `json:"ingest_id,omitempty"`
+	Tolerance        string `json:"tolerance,omitempty"`
+	TolerancePercent string `json:"tolerance_percent,omitempty"`
+	WindowSec        int64  `json:"window_sec,omitempty"`
+	MinScore         int    `json:"min_score,omitempty"`
+	AutoScore        int    `json:"auto_score,omitempty"`
+	AllowGroups      bool   `json:"allow_groups,omitempty"`
+	MaxGroupSize     int    `json:"max_group_size,omitempty"`
 }
 
 // ToRunConfig converts the request into the stored configuration.
 func (r RunRequest) ToRunConfig() reconciliation.RunConfig {
 	return reconciliation.RunConfig{
-		Tolerance:    r.Tolerance,
-		Window:       time.Duration(r.WindowSec) * time.Second,
-		MinScore:     r.MinScore,
-		AutoScore:    r.AutoScore,
-		AllowGroups:  r.AllowGroups,
-		MaxGroupSize: r.MaxGroupSize,
+		Tolerance:        r.Tolerance,
+		TolerancePercent: r.TolerancePercent,
+		Window:           time.Duration(r.WindowSec) * time.Second,
+		MinScore:         r.MinScore,
+		AutoScore:        r.AutoScore,
+		AllowGroups:      r.AllowGroups,
+		MaxGroupSize:     r.MaxGroupSize,
 	}
 }
 
