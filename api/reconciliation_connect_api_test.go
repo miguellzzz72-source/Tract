@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -252,9 +253,10 @@ func TestConnectPagarMeRouteOnboardsWithBasicAuth(t *testing.T) {
 	encoded := base64.StdEncoding.EncodeToString([]byte("sk_test_123:"))
 	expectedAuth := "Basic " + encoded
 	store := reconciliation.NewMemoryStore()
+	now := time.Now().UTC().Format(time.RFC3339)
 	srv := connectStub(t, map[string]string{
-		expectedAuth: `{"data":[{"id":1,"status":"available","type":"payable",
-			"amount":1000,"fee":0,"created_at":"2026-10-01T10:00:00Z"}],"paging":{}}`,
+		expectedAuth: fmt.Sprintf(`{"data":[{"id":"1","status":"paid","type":"credit",
+			"amount":1000,"fee":0,"charge_id":"ch_1","payment_date":%q}],"paging":{}}`, now),
 	}, nil)
 	router := reconMatchRouterWithProvider(store, srv)
 

@@ -51,8 +51,8 @@ const (
 	// KindMercadoPago pulls Mercado Pago payments and books their gross amount,
 	// seller-absorbed fees and refunds as separate records.
 	KindMercadoPago = "mercadopago"
-	// KindPagarMe pulls Pagar.me balance operations and books their signed gross
-	// amount and fee as separate records.
+	// KindPagarMe pulls Pagar.me paid payables and successful transfers,
+	// booking each signed gross amount and its fee as separate records.
 	KindPagarMe = "pagarme"
 )
 

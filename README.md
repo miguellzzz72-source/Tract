@@ -483,7 +483,7 @@ Two more Brazilian connectors follow the same rule — the client pastes one cre
 | Kind | Endpoint | Credential | What becomes records |
 |---|---|---|---|
 | `mercadopago` | `GET https://api.mercadopago.com/v1/payments/search` | `Authorization: Bearer <access token>` | each settled payment as `#gross`, seller-absorbed fees as `#fee`, each approved refund (or the residual refund total) as a negative `#refund` |
-| `pagarme` | `GET https://api.pagar.me/core/v5/balance/operations` | HTTP Basic: `secret_key` as username, empty password | each settled balance operation as signed `#gross` in centavos, with a non-zero `fee` booked negated as `#fee` |
+| `pagarme` | `GET https://api.pagar.me/core/v5/payables?status=paid` and `GET https://api.pagar.me/core/v5/transfers?status=transferred` | HTTP Basic: `secret_key` as username, empty password | each paid receivable as signed `#gross` in centavos plus a negated `#fee` (sum of `fee`, `anticipation_fee` and `fraud_coverage_fee`); each successful transfer as negative `#gross` and negative `#fee` |
 
 Both connector endpoints are operator-owned settings (`TRACT_RECONCILIATION_MERCADOPAGO_BASE_URL`, `TRACT_RECONCILIATION_PAGARME_BASE_URL`) for the same SSRF reason as AbacatePay.
 
@@ -496,8 +496,10 @@ Mercado Pago properties a field map cannot express:
 
 Pagar.me properties:
 
-- Operations are queried separately for settled states `available` and `transferred`; `waiting_funds` is money the provider has not released yet and is never ingested. Results are deduplicated across statuses and pages.
-- `amount` is an integer in centavos and already signed, so it is rescaled once, never parsed as a decimal string. `created_at` falls back to `date_created` (and the movement's `created_at`) for older exports.
+- Pagar.me retired `/core/v5/balance/operations`; the connector reads its two replacements. **Payables** (`status=paid`) are the settled receivables — credits, refunds, chargebacks, reversals and agenda adjustments (`originator_model`); `waiting_funds` and `prepaid` are skipped as not settled. **Transfers** (`status=transferred`) are bank withdrawals; pending, processing, failed and canceled transfers are skipped.
+- Payables paginate with `forward_cursor` (returned in `paging.forward_cursor`) and are filtered by `payment_date_since`/`payment_date_until` calendar days covering the half-open window; records are still filtered by the exact instant. Transfers paginate with `cursor` and the `x-cursor-nextpage` response header and are filtered by the funding date (falling back to `date_created`). Both are deduplicated by external id across pages.
+- `amount` is integer centavos; payables carry it signed (a refund is negative) and fees are summed and negated as `#fee`. Transfers carry positive `amount` and `fee`; both are booked negated because the money leaves the Pagar.me account. External ids are namespaced (`payable:<id>#gross`, `transfer:<id>#gross`) so the two id spaces cannot collide; the reference is `originator_model_id`, then `charge_id`, then `transaction_id`, then the payable id (transfers use the transfer id).
+- `/settlements` is not ingested as extra statement lines: paid payables already carry each receivable (including `settlement_id`), and a settlement batch sums those same payables, so adding both would double-count the balance. `fee_collection` was discontinued and its balance adjustments now arrive as payable rows (`financial_adjustment`, `cross_balance`, `guarantee`, `ownership_assignment`).
 - Pagar.me authenticates with HTTP Basic (`base64(secret_key + ":")`). Onboarding accepts either a raw secret key or a `Basic …` header pasted from the dashboard.
 
 Onboarding endpoints (the provider is probed before anything is stored, same as AbacatePay):
@@ -509,8 +511,6 @@ curl -X POST localhost:5004/reconciliation/connect/mercadopago -H "X-Tract-Key: 
 curl -X POST localhost:5004/reconciliation/connect/pagarme -H "X-Tract-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{"token": "sk_..."}'
 ```
-
-Pagar.me has deprecated `/core/v5/balance/operations` in favour of newer financial endpoints (`/payables`, `/settlements`, `/transfers`). It remains the one endpoint that returns the complete balance ledger in a single stream, so this connector reads it until that API is retired.
 
 ### The pull runs on a schedule, not on a click
 
