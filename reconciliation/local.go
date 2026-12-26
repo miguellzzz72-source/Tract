@@ -37,9 +37,12 @@ type LocalInput struct {
 // LocalOptions bounds and configures a local match. Zero values take the same
 // defaults the server uses.
 type LocalOptions struct {
-	Currency     string
-	Precision    int
-	Tolerance    *big.Int
+	Currency  string
+	Precision int
+	Tolerance *big.Int
+	// ToleranceBps is a proportional tolerance in basis points of the record
+	// amount, added to Tolerance; zero disables it. See MatchConfig.ToleranceBps.
+	ToleranceBps int
 	Window       time.Duration
 	MinScore     int
 	AutoScore    int
@@ -60,6 +63,12 @@ func (o LocalOptions) withDefaults() LocalOptions {
 		o.Tolerance = new(big.Int)
 	} else {
 		o.Tolerance = new(big.Int).Abs(o.Tolerance)
+	}
+	if o.ToleranceBps < 0 {
+		o.ToleranceBps = -o.ToleranceBps
+	}
+	if o.ToleranceBps > 10000 {
+		o.ToleranceBps = 10000
 	}
 	if o.Window <= 0 {
 		o.Window = DefaultWindow
@@ -98,14 +107,17 @@ type LocalPeriod struct {
 
 // LocalConfigReport records the knobs used, so a report can be reproduced.
 type LocalConfigReport struct {
-	Currency     string `json:"currency"`
-	Precision    int    `json:"precision"`
-	Tolerance    string `json:"tolerance"`
-	Window       string `json:"window"`
-	MinScore     int    `json:"min_score"`
-	AutoScore    int    `json:"auto_score"`
-	AllowGroups  bool   `json:"allow_groups"`
-	MaxGroupSize int    `json:"max_group_size"`
+	Currency  string `json:"currency"`
+	Precision int    `json:"precision"`
+	Tolerance string `json:"tolerance"`
+	// TolerancePercent is the proportional part, in percentage points with two
+	// decimals ("4.00" for 400 bps). "0.00" means proportional tolerance is off.
+	TolerancePercent string `json:"tolerance_percent"`
+	Window           string `json:"window"`
+	MinScore         int    `json:"min_score"`
+	AutoScore        int    `json:"auto_score"`
+	AllowGroups      bool   `json:"allow_groups"`
+	MaxGroupSize     int    `json:"max_group_size"`
 }
 
 // LocalStats is the headline arithmetic of one local run.
@@ -247,6 +259,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 	result := Match(statement, candidates, MatchConfig{
 		LedgerID:     DefaultLedgerID,
 		Tolerance:    opts.Tolerance,
+		ToleranceBps: opts.ToleranceBps,
 		Window:       opts.Window,
 		MinScore:     opts.MinScore,
 		AutoScore:    opts.AutoScore,
@@ -307,14 +320,15 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 			Total:    FormatAmount(sumRecordAmounts(ledger), precision),
 		},
 		Config: LocalConfigReport{
-			Currency:     opts.Currency,
-			Precision:    precision,
-			Tolerance:    FormatAmount(opts.Tolerance, precision),
-			Window:       opts.Window.String(),
-			MinScore:     opts.MinScore,
-			AutoScore:    opts.AutoScore,
-			AllowGroups:  opts.AllowGroups,
-			MaxGroupSize: opts.MaxGroupSize,
+			Currency:         opts.Currency,
+			Precision:        precision,
+			Tolerance:        FormatAmount(opts.Tolerance, precision),
+			TolerancePercent: FormatAmount(big.NewInt(int64(opts.ToleranceBps)), 100),
+			Window:           opts.Window.String(),
+			MinScore:         opts.MinScore,
+			AutoScore:        opts.AutoScore,
+			AllowGroups:      opts.AllowGroups,
+			MaxGroupSize:     opts.MaxGroupSize,
 		},
 		Findings: make([]LocalFinding, 0, len(exceptions)),
 		Pairs:    make([]LocalPair, 0, len(result.Pairs)),

@@ -133,6 +133,21 @@ func TestDetectDateMismatch(t *testing.T) {
 		t.Fatalf("severity = %q, want low", far[0].Severity)
 	}
 
+	// A pair the matcher already auto-confirmed does not need a date finding
+	// for a settlement lag inside the window: exact amount and reference
+	// already answered the question the finding would ask.
+	farMatched := DetectExceptions(ExceptionInput{
+		Run: run, Source: src, Records: []*Record{rec},
+		Pairs: []*Pair{{
+			ExternalID: "r1", InternalIDs: []string{"t1"}, Score: 85,
+			Status: PairMatched, AmountDiff: money(t, "0.00"), TimeDiff: 30 * 24 * time.Hour,
+		}},
+		Now: day0,
+	})
+	if len(farMatched) != 0 {
+		t.Fatalf("an auto-matched D+30 card pair is not a finding: %+v", farMatched)
+	}
+
 	close := DetectExceptions(ExceptionInput{
 		Run: run, Source: src, Records: []*Record{rec},
 		Pairs: []*Pair{{

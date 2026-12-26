@@ -34,6 +34,7 @@ type reconcileOptions struct {
 	amountFormat         string
 	window               time.Duration
 	tolerance            string
+	tolerancePercent     string
 	minScore             int
 	autoScore            int
 	groups               bool
@@ -73,8 +74,9 @@ detected from the files themselves. Portuguese headers such as "Data da venda",
 	flags.StringVar(&opts.currency, "currency", "BRL", "Currency used when a file has no currency column")
 	flags.IntVar(&opts.precision, "precision", 100, "Minor-unit precision, a power of ten (1, 100, 1000, ...)")
 	flags.StringVar(&opts.amountFormat, "amount-format", "auto", "Amount separator convention: auto, plain, br or us")
-	flags.DurationVar(&opts.window, "window", 168*time.Hour, "Maximum date distance for a match")
-	flags.StringVar(&opts.tolerance, "tolerance", "0", "Accepted absolute amount difference, in major units (plain format)")
+	flags.DurationVar(&opts.window, "window", reconciliation.DefaultWindow, "Maximum date distance for a match (default 45 days, enough for card D+30)")
+	flags.StringVar(&opts.tolerance, "tolerance", "0.50", "Accepted absolute amount difference, in major units (plain format)")
+	flags.StringVar(&opts.tolerancePercent, "tolerance-percent", "4", "Accepted proportional difference, in percent of the statement amount; added to --tolerance and covers typical Pix/card fees")
 	flags.IntVar(&opts.minScore, "min-score", reconciliation.DefaultMinScore, "Minimum score for a proposed match")
 	flags.IntVar(&opts.autoScore, "auto-score", reconciliation.DefaultAutoScore, "Score at which a match is accepted automatically")
 	flags.BoolVar(&opts.groups, "groups", false, "Allow one statement line to match a group of ledger entries")
@@ -116,6 +118,10 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 	if tolerance.Sign() < 0 {
 		return errors.New("--tolerance não pode ser negativo")
 	}
+	toleranceBps, err := reconciliation.ParseTolerancePercent(opts.tolerancePercent)
+	if err != nil {
+		return fmt.Errorf("--tolerance-percent inválido: %w", err)
+	}
 
 	statementData, err := os.ReadFile(statementPath)
 	if err != nil {
@@ -149,6 +155,7 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 			Currency:     opts.currency,
 			Precision:    opts.precision,
 			Tolerance:    tolerance,
+			ToleranceBps: toleranceBps,
 			Window:       opts.window,
 			MinScore:     opts.minScore,
 			AutoScore:    opts.autoScore,

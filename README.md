@@ -404,7 +404,7 @@ It reads two files — statement and ledger — and writes `reconciliation-repor
 
 - **Formats are detected from content first**, then extension: OFX (SGML or XML), CSV/TSV, JSON. Brazilian headers (`Data`, `Valor (R$)`, `Descrição`, `Histórico`, …), `;` / `,` / tab delimiters and Windows-1252/UTF-16 encodings are handled without configuration; `--statement-map` / `--ledger-map` (`canonical=column`) and `--statement-records-path` / `--ledger-records-path` cover anything else.
 - **Amount separators are detected per file** (`plain`, `br`, `us`), because `1.500` cannot be guessed safely. `--amount-format` overrides detection.
-- Useful flags: `-o -` writes HTML to stdout (the summary moves to stderr), `--json relatorio.json` (or `-`) also emits the structured report, and `--fail-on high|medium|low` exits non-zero after writing the report so CI or a cron can gate on findings. `--tolerance`, `--window`, `--min-score`, `--auto-score`, `--groups` and `--precision` mirror the server's matching knobs.
+- Useful flags: `-o -` writes HTML to stdout (the summary moves to stderr), `--json relatorio.json` (or `-`) also emits the structured report, and `--fail-on high|medium|low` exits non-zero after writing the report so CI or a cron can gate on findings. `--tolerance`, `--tolerance-percent`, `--window`, `--min-score`, `--auto-score`, `--groups` and `--precision` mirror the server's matching knobs. The first-try defaults are `--tolerance 0.50` plus `--tolerance-percent 4` (covers a fee that is a percentage plus a fixed cent amount, like Pix and card acquiring) and `--window 45d` (covers card credit settling D+30).
 - Invalid flags and unreadable files fail before any report is written; the command never touches a database, queue or network.
 
 ### Money never touches a float
@@ -726,9 +726,9 @@ The score is the sum of its signals, always. A pair that says `matched` and noth
 
 | Signal | Max | Fires when |
 |---|---|---|
-| amount | 60 | exact, or scaled down to 50 inside the declared tolerance (a fee) |
+| amount | 60 | exact, or scaled down to 50 inside the declared tolerance (a fee); the effective tolerance is the fixed amount plus the percentage of the statement amount |
 | reference | 20 | the document reference matches; 12 when one contains the other, because banks truncate |
-| date | 15 | linear decay across the window |
+| date | 15 | linear decay across the window (45 days by default, so a D+30 card settlement still scores 5) |
 | description | 5 | shared words, ignoring the ones every row has ("pix", "tarifa", "ted") |
 | group | −5 per extra member | a sum is easier to hit by coincidence the more terms it has |
 

@@ -43,12 +43,16 @@ const (
 type RunConfig struct {
 	// Tolerance is a decimal string in major units, e.g. "2.90". It is parsed
 	// against the source precision when the run starts, never earlier.
-	Tolerance    string        `json:"tolerance,omitempty"`
-	Window       time.Duration `json:"window_ns,omitempty"`
-	MinScore     int           `json:"min_score,omitempty"`
-	AutoScore    int           `json:"auto_score,omitempty"`
-	AllowGroups  bool          `json:"allow_groups,omitempty"`
-	MaxGroupSize int           `json:"max_group_size,omitempty"`
+	Tolerance string `json:"tolerance,omitempty"`
+	// TolerancePercent is a proportional tolerance in percent of the record
+	// amount, e.g. "4" for 4%, added to Tolerance. It covers fee shapes that
+	// are a percentage plus a fixed cent amount; empty disables it.
+	TolerancePercent string        `json:"tolerance_percent,omitempty"`
+	Window           time.Duration `json:"window_ns,omitempty"`
+	MinScore         int           `json:"min_score,omitempty"`
+	AutoScore        int           `json:"auto_score,omitempty"`
+	AllowGroups      bool          `json:"allow_groups,omitempty"`
+	MaxGroupSize     int           `json:"max_group_size,omitempty"`
 }
 
 // Run is one matching pass.

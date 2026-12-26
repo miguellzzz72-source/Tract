@@ -122,6 +122,52 @@ func TestReconcileCSVEndToEnd(t *testing.T) {
 	}
 }
 
+// TestReconcileDefaultsCoverNetLedgerAndCardD30 is the two-minute first try on
+// the two fee shapes a Brazilian ledger actually produces: a sale booked net of
+// the acquiring fee, and a card sale that settles thirty days later. The
+// defaults must pair both, and the D+30 pair is auto-confirmed so it must not
+// leave a date_mismatch finding behind.
+func TestReconcileDefaultsCoverNetLedgerAndCardD30(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv",
+		"data;valor;descricao;documento\n"+
+			"05/01/2026;100,00;Venda;PED-1\n"+
+			"05/01/2026;129,90;Venda cartao;PED-2\n")
+	ledger := writeReconcileTestFile(t, dir, "livro.csv",
+		"data;valor;descricao;documento\n"+
+			// 100.00 less 3.99% + 0.39 of card fee, booked the same day.
+			"05/01/2026;95,62;Venda;PED-1\n"+
+			// Same sale amount, posted thirty days later (2026-02-04).
+			"04/02/2026;129,90;Venda cartao;PED-2\n")
+	reportPath := filepath.Join(dir, "report.html")
+	jsonPath := filepath.Join(dir, "report.json")
+
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", reportPath, "--json", jsonPath); err != nil {
+		t.Fatal(err)
+	}
+	report := readReconcileJSONReport(t, jsonPath)
+	if report.Config.Tolerance != "0.50" || report.Config.TolerancePercent != "4.00" || report.Config.Window != "1080h0m0s" {
+		t.Fatalf("config = %+v, want tolerance 0.50 + 4.00%% and window 1080h0m0s", report.Config)
+	}
+	if report.Stats.Matched != 2 || report.Stats.Unmatched != 0 {
+		t.Fatalf("stats = %+v, pairs = %+v", report.Stats, report.Pairs)
+	}
+	kinds := reconcileFindingKinds(report)
+	if kinds[reconciliation.ExcAmountMismatch] != 1 || kinds[reconciliation.ExcDateMismatch] != 0 {
+		t.Fatalf("finding kinds = %v, want one amount_mismatch and no date_mismatch", kinds)
+	}
+	if len(report.Pairs) != 2 || report.Pairs[0].AmountDiff != "4.38" {
+		t.Fatalf("pairs = %+v", report.Pairs)
+	}
+	html, err := os.ReadFile(reportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), "R$ 0,50 + 4.00%") {
+		t.Fatalf("HTML report does not show the effective tolerance preset")
+	}
+}
+
 func TestReconcileFailsOnFindingSeverity(t *testing.T) {
 	dir := t.TempDir()
 	statement := writeReconcileTestFile(t, dir, "extrato.csv",
@@ -209,6 +255,9 @@ func TestReconcileRejectsInvalidOptions(t *testing.T) {
 		{"same output path", []string{"--out", "same.html", "--json", "same.html"}, "mesmo arquivo"},
 		{"tolerance text", []string{"--tolerance", "abc"}, "--tolerance"},
 		{"tolerance comma", []string{"--tolerance", "2,90"}, "--tolerance"},
+		{"tolerance percent text", []string{"--tolerance-percent", "abc"}, "--tolerance-percent"},
+		{"tolerance percent negative", []string{"--tolerance-percent", "-1"}, "--tolerance-percent"},
+		{"tolerance percent above 100", []string{"--tolerance-percent", "101"}, "--tolerance-percent"},
 		{"zero window", []string{"--window", "0s"}, "--window"},
 	}
 	for _, tc := range cases {

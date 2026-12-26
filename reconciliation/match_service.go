@@ -71,6 +71,10 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	if err != nil {
 		return nil, err
 	}
+	toleranceBps, err := toleranceBpsFor(cfg)
+	if err != nil {
+		return nil, err
+	}
 
 	run := &Run{
 		ID:          newID("run_"),
@@ -157,6 +161,7 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	result := Match(records, pool, MatchConfig{
 		LedgerID:     ledgerID,
 		Tolerance:    tolerance,
+		ToleranceBps: toleranceBps,
 		Window:       cfg.Window,
 		MinScore:     cfg.MinScore,
 		AutoScore:    cfg.AutoScore,
@@ -255,6 +260,19 @@ func (s *Service) toleranceFor(src *Source, cfg RunConfig) (*big.Int, error) {
 		return nil, fmt.Errorf("%w: tolerance %q: %v", ErrInvalidSource, cfg.Tolerance, err)
 	}
 	return new(big.Int).Abs(minor), nil
+}
+
+// toleranceBpsFor turns the configured percentage into basis points,
+// rejecting malformed values before a run row is created.
+func toleranceBpsFor(cfg RunConfig) (int, error) {
+	if cfg.TolerancePercent == "" {
+		return 0, nil
+	}
+	bps, err := ParseTolerancePercent(cfg.TolerancePercent)
+	if err != nil {
+		return 0, fmt.Errorf("%w: tolerance_percent %q: %v", ErrInvalidSource, cfg.TolerancePercent, err)
+	}
+	return bps, nil
 }
 
 // recordSpan is the window of ledger transactions worth loading: the records'
