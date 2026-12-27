@@ -39,7 +39,7 @@ func providerBaseURL(name, configured, fallback string) (string, error) {
 	}
 	parsed, err := url.Parse(base)
 	if err != nil || parsed.Host == "" ||
-		(parsed.Scheme != "https" && !(parsed.Scheme == "http" && isLoopbackHost(parsed.Hostname()))) {
+		(parsed.Scheme != "https" && (parsed.Scheme != "http" || !isLoopbackHost(parsed.Hostname()))) {
 		return "", fmt.Errorf("%s base URL must use HTTPS", name)
 	}
 	return strings.TrimRight(base, "/"), nil

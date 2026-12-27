@@ -110,9 +110,7 @@ func xlsxGridCSV(grid [][]xlsxCell, amountCol int, format string) ([]byte, error
 }
 
 func plainDecimalText(s string) bool {
-	if strings.HasPrefix(s, "-") {
-		s = s[1:]
-	}
+	s = strings.TrimPrefix(s, "-")
 	if s == "" {
 		return false
 	}
@@ -152,7 +150,7 @@ func readXLSXGrid(data []byte) ([][]xlsxCell, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer rc.Close()
+		defer func() { _ = rc.Close() }()
 		return io.ReadAll(io.LimitReader(rc, xlsxMaxXMLBytes+1))
 	}
 	workbook, err := readOptional("xl/workbook.xml")
