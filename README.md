@@ -403,7 +403,7 @@ No PostgreSQL, no Redis, no config file, no account, no Go toolchain. Grab the b
 tract reconcile extrato.ofx livro.csv
 ```
 
-The same engine also compiles to WebAssembly (`cmd/reconcile-wasm`) so a browser page can run the reconciliation without a server; nothing is uploaded. [Try it in your browser](https://tractledger.pages.dev/try/) with the sample files or your own.
+The same engine also compiles to WebAssembly (`cmd/reconcile-wasm`) so a browser page can run the reconciliation without a server; nothing is uploaded. [Try it in your browser](https://tractledger.pages.dev/try/) with the sample files or your own. The browser build enables reference-backed grouping (`allow_groups`) by default because the page has no flags; the CLI keeps it behind `--groups`.
 
 To build it yourself instead:
 
@@ -855,9 +855,9 @@ curl localhost:5004/reconciliation/closes            -H "X-Tract-Key: $KEY"
 curl localhost:5004/reconciliation/closes/$CLOSE_ID  -H "X-Tract-Key: $KEY"
 ```
 
-### Known limitation: matching is scoped by currency and time, not by ledger
+### Matching is scoped to one ledger
 
-A pass loads every transaction in the source's currency inside the window, across all ledgers. For a deployment with several ledgers in the same currency that is too wide, and it is the next thing to fix in this module. It is called out here rather than hidden because it changes what a match *means*.
+A source reconciles against a single ledger: `config.ledger_id`, defaulting to the seeded `general_ledger_id` when omitted so existing sources keep working. `MatchRun` prefers a provider that implements `LedgerCandidateSource` and loads only that ledger's transactions inside the window — the bundled API does — and the matcher buckets by ledger and currency as a second gate, so a foreign candidate cannot pair even if a custom provider returns it. Records without a ledger stamp inherit the source's ledger; an unstamped candidate is treated as the default ledger, which is what callers that predate the field intended. Without the scope, a deployment with several ledgers in the same currency would match across them, and the same amount in another ledger could hide a real divergence.
 
 ---
 
