@@ -738,6 +738,8 @@ The score is the sum of its signals, always. A pair that says `matched` and noth
 | description | 5 | shared words, ignoring the ones every row has ("pix", "tarifa", "ted") |
 | group | −5 per extra member | a sum is easier to hit by coincidence the more terms it has; waived when every member carries the record's reference |
 
+Rows of the same statement document share identifier-like numbers found in their descriptions: when a sale line and its fee line carry the same E2E/transaction reference, the order number printed only on the sale line is also available to the fee line, so the fee can match the ledger entry booked under the order reference. Empty references are never grouped, and the inherited number still has to pass the normal amount, reference and window gates.
+
 Three statuses come out of a pass, and they mean different things:
 
 - **`matched`** — score ≥ 85 and no rival came within a point. No human needed.

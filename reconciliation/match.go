@@ -233,6 +233,7 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		}
 		return records[i].ID < records[j].ID
 	})
+	recFeats := statementFeatures(records)
 
 	// The candidate pool is bucketed by ledger first, then currency. A source
 	// reconciles one ledger: without this gate a transaction from another
@@ -270,7 +271,7 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	// Score every combination that passes the gates.
 	all := make([]*Pair, 0, len(records)*2)
 	var lo, hi big.Int
-	for _, rec := range records {
+	for ri, rec := range records {
 		currency := strings.ToUpper(strings.TrimSpace(rec.Currency))
 		key := ledgerOf(rec.LedgerID) + "\x00" + currency
 		entries := byAmount[key]
@@ -286,7 +287,7 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		start := sort.Search(len(entries), func(i int) bool {
 			return entries[i].c.Amount.Cmp(&lo) >= 0
 		})
-		feat := featuresFor(rec.Reference, rec.Description)
+		feat := recFeats[ri]
 		for i := start; i < len(entries); i++ {
 			e := &entries[i]
 			if e.c.Amount.Cmp(&hi) > 0 {
@@ -338,8 +339,8 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		// uncertain single pair the record could still get. A statement credit
 		// for a whole order can look like a near-equal single item inside the
 		// fee tolerance; only the sum carries the full reference evidence.
-		for _, rec := range records {
-			recFeat := featuresFor(rec.Reference, rec.Description)
+		for ri, rec := range records {
+			recFeat := recFeats[ri]
 			if recFeat.ref == "" && len(recFeat.docRefs) == 0 {
 				continue
 			}
@@ -393,11 +394,11 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		// Whatever is still unexplained may be a sum with no reference tying
 		// it: the original opt-in behaviour, only tried when no single pair
 		// passed the minimum score.
-		for _, rec := range records {
+		for ri, rec := range records {
 			if _, done := assigned[rec.ID]; done {
 				continue
 			}
-			recFeat := featuresFor(rec.Reference, rec.Description)
+			recFeat := recFeats[ri]
 			key := ledgerOf(rec.LedgerID) + "\x00" + strings.ToUpper(strings.TrimSpace(rec.Currency))
 			g := matchGroup(rec, recFeat, byCurrency[key], result.Consumed, cfg, false)
 			if g == nil {
@@ -412,7 +413,7 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 
 	// Report in canonical order, flagging the pairs whose runner-up is still
 	// available and scored within one point.
-	for _, rec := range records {
+	for ri, rec := range records {
 		p, ok := assigned[rec.ID]
 		if !ok {
 			result.Unmatched = append(result.Unmatched, rec.ID)
@@ -423,8 +424,7 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		// pure waste: only the assigned pair is ever reported.
 		if !p.Grouped {
 			if e, found := candByID[p.InternalIDs[0]]; found {
-				recFeat := featuresFor(rec.Reference, rec.Description)
-				p.Signals = explainPair(rec, e.c, recFeat, e.feat, cfg, p.AmountDiff, p.TimeDiff)
+				p.Signals = explainPair(rec, e.c, recFeats[ri], e.feat, cfg, p.AmountDiff, p.TimeDiff)
 			}
 		}
 		if p.Status != PairAmbiguous {
@@ -535,6 +535,49 @@ func featuresFor(reference, description string) partyFeatures {
 // not a conflict.
 func (p partyFeatures) conflicts(q partyFeatures) bool {
 	return p.scheme != "" && p.scheme == q.scheme
+}
+
+// statementFeatures computes the features of the statement side, sharing
+// identifier-like numbers between sibling rows that carry the same document
+// reference. A fee line often repeats the sale's E2E/transaction id and says
+// only "Taxa Pix", while the order number appears on the sale line; the ledger
+// books both under the order reference. Without the sibling's identifier the
+// fee can only match by amount and date and gets lost among same-priced fees.
+// Empty references are never grouped, and every inherited token still has to
+// pass the normal reference/amount/window gates.
+func statementFeatures(records []*Record) []partyFeatures {
+	feats := make([]partyFeatures, len(records))
+	byRef := make(map[string][]int)
+	for i, rec := range records {
+		feats[i] = featuresFor(rec.Reference, rec.Description)
+		if feats[i].ref == "" {
+			continue
+		}
+		byRef[feats[i].ref] = append(byRef[feats[i].ref], i)
+	}
+	for _, idxs := range byRef {
+		if len(idxs) < 2 {
+			continue
+		}
+		union := make(map[string]bool)
+		for _, i := range idxs {
+			for _, tok := range feats[i].docRefs {
+				union[tok] = true
+			}
+		}
+		if len(union) == 0 {
+			continue
+		}
+		merged := make([]string, 0, len(union))
+		for tok := range union {
+			merged = append(merged, tok)
+		}
+		sort.Strings(merged)
+		for _, i := range idxs {
+			feats[i].docRefs = merged
+		}
+	}
+	return feats
 }
 
 // candEntry pairs a candidate with its precomputed features inside an
@@ -690,6 +733,8 @@ func embeddedReference(tokens []string, otherRef string) (int, string, string) {
 	if otherRef == "" {
 		return 0, "", ""
 	}
+	partial := false
+	var shorter, longer string
 	for _, token := range tokens {
 		if len(token)*2 < len(otherRef) {
 			continue
@@ -697,9 +742,16 @@ func embeddedReference(tokens []string, otherRef string) (int, string, string) {
 		if token == otherRef {
 			return pointsReferenceExact, token, token
 		}
-		if strings.Contains(otherRef, token) {
-			return pointsReferencePart, token, otherRef
+		if !partial && strings.Contains(otherRef, token) {
+			// Keep scanning: an exact token later in the list is worth more
+			// than a containment hit, as when a sibling line adds a shorter
+			// number to a description that already carried the full reference.
+			partial = true
+			shorter, longer = token, otherRef
 		}
+	}
+	if partial {
+		return pointsReferencePart, shorter, longer
 	}
 	return 0, "", ""
 }

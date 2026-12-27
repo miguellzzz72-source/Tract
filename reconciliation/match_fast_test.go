@@ -234,6 +234,84 @@ func TestMatchAutoScoreWithoutReferenceUsesFullPath(t *testing.T) {
 	}
 }
 
+// TestMatchSharesIdentifiersAcrossSiblingDocumentLines covers the Pix fee
+// whose only reference is the sale's E2E id: the order number printed on the
+// sale description is shared with its sibling fee line, so the fee matches the
+// ledger entry booked under the order reference instead of tying with every
+// same-priced fee of the day.
+func TestMatchSharesIdentifiersAcrossSiblingDocumentLines(t *testing.T) {
+	e2e := "E1234567820261101120000000000123"
+	records := []*Record{
+		record(t, "r_sale", "100.00", e2e, "Pix recebido - Pedido #00123", day0),
+		record(t, "r_fee", "-0.99", e2e, "Taxa Pix", day0),
+	}
+	candidates := []*Candidate{
+		candidate(t, "t_sale", "100.00", "PED-00123", "Venda pedido 00123", day0),
+		candidate(t, "t_fee", "-0.99", "PED-00123", "Taxa pedido 00123", day0),
+		// Same amount and day under another order: without the inherited
+		// order number the fee would be ambiguous against this rival.
+		candidate(t, "t_fee_other", "-0.99", "PED-00999", "Taxa pedido 00999", day0),
+	}
+	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow}.withDefaults()
+	full := matchFull(records, candidates, cfg)
+	fast := matchFast(records, candidates, cfg)
+	assertSameMatch(t, full, fast)
+
+	byRec := map[string]*Pair{}
+	for _, p := range fast.Pairs {
+		byRec[p.ExternalID] = p
+	}
+	fee := byRec["r_fee"]
+	if fee == nil {
+		t.Fatalf("fee was not paired: pairs=%+v unmatched=%v", fast.Pairs, fast.Unmatched)
+	}
+	if fee.Status != PairMatched || fee.Score != 87 || len(fee.InternalIDs) != 1 || fee.InternalIDs[0] != "t_fee" {
+		t.Fatalf("fee pair = %+v, want matched 87 -> t_fee", fee)
+	}
+	if detail := signalDetail(fee, SignalReference); detail == "" {
+		t.Fatalf("fee pair does not explain the inherited reference: %+v", fee.Signals)
+	}
+}
+
+// TestEmbeddedReferencePrefersExactToken guards the case where a row carries
+// its full reference as a description token and a sibling adds a shorter
+// contained number: the exact match must still win.
+func TestEmbeddedReferencePrefersExactToken(t *testing.T) {
+	pts, shorter, longer := embeddedReference([]string{"00123", "ped00123"}, "ped00123")
+	if pts != pointsReferenceExact || shorter != "ped00123" || longer != "ped00123" {
+		t.Fatalf("embeddedReference = (%d, %q, %q), want exact ped00123", pts, shorter, longer)
+	}
+	pts, shorter, longer = embeddedReference([]string{"00123"}, "ped00123")
+	if pts != pointsReferencePart || shorter != "00123" || longer != "ped00123" {
+		t.Fatalf("embeddedReference = (%d, %q, %q), want partial 00123 in ped00123", pts, shorter, longer)
+	}
+}
+
+// TestStatementFeaturesDoNotGroupEmptyReferences checks two anonymous lines do
+// not lend identifiers to each other just because both lack a reference.
+func TestStatementFeaturesDoNotGroupEmptyReferences(t *testing.T) {
+	records := []*Record{
+		record(t, "r_sale", "100.00", "", "Pix recebido - Pedido #00123", day0),
+		record(t, "r_fee", "-0.99", "", "Taxa Pix", day0),
+	}
+	feats := statementFeatures(records)
+	if len(feats[1].docRefs) != 0 {
+		t.Fatalf("an empty-reference fee inherited identifiers: %v", feats[1].docRefs)
+	}
+
+	candidates := []*Candidate{
+		candidate(t, "t_sale", "100.00", "PED-00123", "Venda pedido 00123", day0),
+		candidate(t, "t_fee", "-0.99", "PED-00123", "Taxa pedido 00123", day0),
+	}
+	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow}.withDefaults()
+	res := matchFast(records, candidates, cfg)
+	for _, p := range res.Pairs {
+		if p.ExternalID == "r_fee" && (p.Status == PairMatched || p.Score != 75) {
+			t.Fatalf("fee = %+v, want the review-only 75 without inherited evidence", p)
+		}
+	}
+}
+
 func TestParseTimeCommonShapes(t *testing.T) {
 	want := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 	for _, raw := range []string{"02/11/2026", "2026-11-02", "02-11-2026", "20261102"} {

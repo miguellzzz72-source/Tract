@@ -105,7 +105,7 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	var stamp int32
 	var hitsBuf []int32
 
-	recFeats := make([]partyFeatures, len(records))
+	recFeats := statementFeatures(records)
 	recKeys := make([]string, len(records))
 	refHitsByRec := make([][]refHit, len(records))
 	refPairsByRec := make([][]*Pair, len(records))
@@ -117,8 +117,7 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	for ri, rec := range records {
 		key := bucketKey(rec.LedgerID, rec.Currency)
 		recKeys[ri] = key
-		rf := featuresFor(rec.Reference, rec.Description)
-		recFeats[ri] = rf
+		rf := recFeats[ri]
 		b := buckets[key]
 		if b == nil {
 			continue
