@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -28,16 +29,28 @@ import (
 )
 
 // providerBaseURL resolves and validates an operator-owned connector endpoint.
+// HTTPS is required because the request carries a credential; plain HTTP is
+// accepted only for loopback hosts, where the request never leaves the machine
+// and a local stub (like the e2e provider) can answer without a certificate.
 func providerBaseURL(name, configured, fallback string) (string, error) {
 	base := strings.TrimSpace(configured)
 	if base == "" {
 		base = fallback
 	}
 	parsed, err := url.Parse(base)
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+	if err != nil || parsed.Host == "" ||
+		(parsed.Scheme != "https" && !(parsed.Scheme == "http" && isLoopbackHost(parsed.Hostname()))) {
 		return "", fmt.Errorf("%s base URL must use HTTPS", name)
 	}
 	return strings.TrimRight(base, "/"), nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // providerClient returns the source's HTTP client with a bounded timeout and
