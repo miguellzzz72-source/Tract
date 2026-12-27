@@ -68,13 +68,16 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 	}
 
 	// Same first-try preset as the CLI defaults: 0.50 plus 4% of the statement
-	// amount, and a 45-day window for card D+30 settlement.
+	// amount, a 45-day window for card D+30 settlement, and reference-backed
+	// grouping on because the browser page has no flags and a batch payout is
+	// part of a normal first try.
 	opts := reconciliation.LocalOptions{
 		Currency:     "BRL",
 		Precision:    100,
 		Tolerance:    big.NewInt(50),
 		ToleranceBps: 400,
 		Window:       reconciliation.DefaultWindow,
+		AllowGroups:  true,
 		Now:          time.Now().UTC(),
 	}
 
