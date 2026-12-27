@@ -253,6 +253,40 @@ func TestMatchAutoScoreWithoutReferenceUsesFullPath(t *testing.T) {
 	}
 }
 
+// TestStatementFeaturesRejectGenericReferences checks that labels and
+// placeholders shared across many rows do not lend one row's identifiers to
+// unrelated rows, while a real document reference still does.
+func TestStatementFeaturesRejectGenericReferences(t *testing.T) {
+	for _, ref := range []string{"PIX", "NA", "0000", "111111"} {
+		records := []*Record{
+			record(t, "r_sale", "100.00", ref, "Pix recebido - Pedido #00123", day0),
+			record(t, "r_fee", "-0.99", ref, "Taxa Pix", day0),
+		}
+		feats := statementFeatures(records)
+		if len(feats[1].docRefs) != 0 {
+			t.Fatalf("ref %q: fee inherited identifiers %v", ref, feats[1].docRefs)
+		}
+	}
+	records := []*Record{record(t, "r_sale", "100.00", "PED-00042", "Pix recebido - Pedido #00123", day0)}
+	for i := 0; i <= maxSiblingLines; i++ {
+		records = append(records, record(t, fmt.Sprintf("r_fee_%d", i), "-0.99", "PED-00042", "Taxa Pix", day0))
+	}
+	feats := statementFeatures(records)
+	for i := 1; i < len(feats); i++ {
+		if len(feats[i].docRefs) != 0 {
+			t.Fatalf("oversized group row %d inherited identifiers %v", i, feats[i].docRefs)
+		}
+	}
+
+	valid := statementFeatures([]*Record{
+		record(t, "r_sale", "100.00", "PED-00042", "Pix recebido - Pedido #00123", day0),
+		record(t, "r_fee", "-0.99", "PED-00042", "Taxa Pix", day0),
+	})
+	if len(valid[1].docRefs) == 0 {
+		t.Fatal("a real document reference stopped sharing identifiers")
+	}
+}
+
 // TestMatchSharesIdentifiersAcrossSiblingDocumentLines covers the Pix fee
 // whose only reference is the sale's E2E id: the order number printed on the
 // sale description is shared with its sibling fee line, so the fee matches the
