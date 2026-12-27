@@ -692,7 +692,7 @@ The domain does not emit these. It returns a report with a per-source breakdown,
 
 ### The ledger side, by file or by push
 
-`POST /reconciliation/ledger/import` takes a CSV, JSON or OFX file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
+`POST /reconciliation/ledger/import` takes a CSV, JSON, OFX or XLSX file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
 
 The push is stricter about identity: `external_id` is **required**, while the file import derives one when the file has none. A monthly file is a closed set that gets re-sent whole; a push is an unbounded stream where a repeated entry is indistinguishable from a new one without an identity. Deriving one would silently merge two identical charges booked on the same day — the client would see one entry where it sent two.
 
