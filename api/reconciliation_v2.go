@@ -369,7 +369,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 	format := formatFromFilename(header.Filename)
 	if format == "" {
 		respondCode(c, apierror.ErrReconUploadFailed,
-			"file must end in .csv, .json or .ofx", nil)
+			"file must end in .csv, .json, .ofx or .xlsx", nil)
 		return
 	}
 
@@ -603,6 +603,8 @@ func formatFromFilename(name string) string {
 		return "json"
 	case ".ofx", ".qfx":
 		return "ofx"
+	case ".xlsx":
+		return "xlsx"
 	default:
 		return ""
 	}

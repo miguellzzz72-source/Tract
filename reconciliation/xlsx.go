@@ -64,6 +64,26 @@ func xlsxLocalCSV(data []byte, opts ParseOptions, amountFormat string) ([]byte, 
 	return final, format, nil
 }
 
+// ParseXLSX reads the first worksheet of an .xlsx upload into records with
+// the same conventions as ParseCSV. Numeric cells follow opts.AmountFormat
+// (plain when empty), matching the server's explicit separator contract.
+func ParseXLSX(r io.Reader, opts ParseOptions) ([]*Record, []error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, []error{fmt.Errorf("read xlsx: %w", err)}
+	}
+	format := strings.ToLower(strings.TrimSpace(opts.AmountFormat))
+	if format == "" || format == "auto" {
+		format = FormatPlain
+	}
+	csvData, chosen, xerr := xlsxLocalCSV(data, opts, format)
+	if xerr != nil {
+		return nil, []error{xerr}
+	}
+	opts.AmountFormat = chosen
+	return ParseCSV(bytes.NewReader(csvData), opts)
+}
+
 func xlsxGridCSV(grid [][]xlsxCell, amountCol int, format string) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)

@@ -89,8 +89,10 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		records, rowErrs = ParseJSON(r, parseOpts)
 	case "ofx":
 		records, rowErrs = ParseOFX(r, parseOpts)
+	case "xlsx":
+		records, rowErrs = ParseXLSX(r, parseOpts)
 	default:
-		return nil, fmt.Errorf("%w: format must be csv, json or ofx", ErrInvalidSource)
+		return nil, fmt.Errorf("%w: format must be csv, json, ofx or xlsx", ErrInvalidSource)
 	}
 
 	result := &ImportResult{

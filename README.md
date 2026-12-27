@@ -390,7 +390,7 @@ Every way in ends in one normalized shape:
 
 | Kind | Who initiates | Route |
 |---|---|---|
-| `file` | an operator uploads CSV, TSV, JSON or OFX | `POST /reconciliation/sources/:id/upload` |
+| `file` | an operator uploads CSV, TSV, JSON, OFX or XLSX | `POST /reconciliation/sources/:id/upload` |
 | `http` | Tract pulls from the provider | `POST /reconciliation/sources/:id/pull` |
 | `push` | the provider posts to us | `POST /reconciliation/sources/:id/records` |
 | `abacatepay`, `stripe`, `mercadopago`, `pagarme` | Tract pulls using the provider's own shape; the client supplies one credential | `POST /reconciliation/connect/<provider>` |

@@ -87,7 +87,7 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 
 	format := formatFromFilename(header.Filename)
 	if format == "" {
-		respondCode(c, apierror.ErrGenValidation, "file must end in .csv, .json or .ofx", nil)
+		respondCode(c, apierror.ErrGenValidation, "file must end in .csv, .json, .ofx or .xlsx", nil)
 		return
 	}
 

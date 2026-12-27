@@ -193,6 +193,26 @@ func TestReconcileLocalRejectsLegacyXLSAndBrokenXLSX(t *testing.T) {
 	}
 }
 
+// TestParseXLSXUsesServerAmountContract checks the exported parser used by
+// uploads and ledger imports: it follows opts.AmountFormat instead of guessing.
+func TestParseXLSXUsesServerAmountContract(t *testing.T) {
+	sheet := `
+<row r="1"><c r="A1" t="inlineStr"><is><t>Data</t></is></c><c r="B1" t="inlineStr"><is><t>Valor</t></is></c><c r="C1" t="inlineStr"><is><t>Referência</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>15/12/2026</t></is></c><c r="B2"><v>1234.56</v></c><c r="C2" t="inlineStr"><is><t>PED-9</t></is></c></row>`
+	data := makeTestXLSX(t, sheet, nil, "", false)
+	for _, format := range []string{"", FormatPlain, FormatBR, FormatUS} {
+		records, errs := ParseXLSX(bytes.NewReader(data), ParseOptions{
+			SourceID: "s", Currency: "BRL", Precision: 100, AmountFormat: format,
+		})
+		if len(errs) != 0 || len(records) != 1 {
+			t.Fatalf("format %q: records=%d errs=%v", format, len(records), errs)
+		}
+		if got := FormatAmount(records[0].Amount, 100); got != "1234.56" {
+			t.Fatalf("format %q: amount = %s, want 1234.56", format, got)
+		}
+	}
+}
+
 func TestXLSXDateFormatCode(t *testing.T) {
 	for _, code := range []string{"dd/mm/yyyy", "yyyy-mm-dd hh:mm:ss", "mmm-yy", "[h]:mm:ss", `"Data" dd/mm/yyyy`} {
 		if !isDateFormatCode(code) {

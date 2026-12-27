@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -381,7 +382,7 @@ func TestReconUploadRejectsUnsupportedExtension(t *testing.T) {
 	body, contentType := reconUpload(t, "extrato.pdf", "not really a pdf")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), ".csv, .json or .ofx")
+	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx or .xlsx")
 }
 
 // TestUploadToInactiveSourceIsRefused covers the 409. It is a distinct code
@@ -512,6 +513,50 @@ VERSION:102
 	require.Equal(t, http.StatusOK, records.Code, records.Body.String())
 	assert.Contains(t, records.Body.String(), `"amount":"10.00"`)
 	assert.Contains(t, records.Body.String(), `"amount":"-4.50"`)
+}
+
+// TestReconUploadXLSX covers the spreadsheet shape over the upload route:
+// extension detection maps .xlsx to the workbook parser.
+func TestReconUploadXLSX(t *testing.T) {
+	router := reconTestRouter(reconciliation.NewMemoryStore())
+	id := createReconSource(t, router, fileSourceBody)
+
+	body, contentType := reconUpload(t, "extrato.xlsx", reconXLSXFixture(t))
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var ing struct {
+		IngestID    string `json:"ingest_id"`
+		RecordCount int    `json:"record_count"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ing))
+	assert.Equal(t, 2, ing.RecordCount)
+
+	records := reconDo(t, router, http.MethodGet, "/reconciliation/ingests/"+ing.IngestID+"/records", nil, "")
+	require.Equal(t, http.StatusOK, records.Code, records.Body.String())
+	assert.Contains(t, records.Body.String(), `"amount":"10.00"`)
+	assert.Contains(t, records.Body.String(), `"amount":"-4.50"`)
+}
+
+func reconXLSXFixture(t *testing.T) string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	add := func(name, content string) {
+		w, err := zw.Create(name)
+		require.NoError(t, err)
+		_, err = w.Write([]byte(content))
+		require.NoError(t, err)
+	}
+	add("xl/workbook.xml", `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Extrato" sheetId="1" r:id="rId1"/></sheets></workbook>`)
+	add("xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`)
+	add("xl/worksheets/sheet1.xml", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>Data</t></is></c><c r="B1" t="inlineStr"><is><t>Valor</t></is></c><c r="C1" t="inlineStr"><is><t>Descrição</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>02/01/2026</t></is></c><c r="B2"><v>10.00</v></c><c r="C2" t="inlineStr"><is><t>PIX recebido</t></is></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>03/01/2026</t></is></c><c r="B3"><v>-4.50</v></c><c r="C3" t="inlineStr"><is><t>Tarifa</t></is></c></row>
+</sheetData></worksheet>`)
+	require.NoError(t, zw.Close())
+	return buf.String()
 }
 
 // TestUploadJSONWithNestedRecordsPath covers the provider shape: an array buried
