@@ -56,7 +56,7 @@ func reconcileCommand() *cobra.Command {
 		Short: "Reconcile a statement and a ledger file locally and write an HTML report",
 		Long: `Reconcile a bank or provider statement against a ledger export without a database.
 
-The file formats (CSV, TSV, JSON, OFX) and the amount separator convention are
+The file formats (CSV, TSV, JSON, OFX, XLSX) and the amount separator convention are
 detected from the files themselves. Portuguese headers such as "Data da venda",
 "Valor (R$)" and "Descrição" are understood without a field map; use
 --statement-map and --ledger-map (canonical=column) for anything else.`,

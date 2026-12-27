@@ -3,6 +3,7 @@ package reconciliation
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -64,28 +65,46 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		RecordsPath: file.RecordsPath,
 	}
 
-	if amountFormat == "" || amountFormat == "auto" {
-		detected, derr := DetectAmountFormat(format, file.Data, parseOpts)
-		if derr != nil {
-			return nil, nil, fmt.Errorf("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
-				"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
-				label, file.Name, format, parseOpts.Precision)
-		}
-		amountFormat = detected
+	if format == "xls" {
+		return nil, nil, fmt.Errorf("%s %s (xls): planilhas do Excel 97-2003 não são suportadas; exporte como .xlsx ou .csv", label, file.Name)
 	}
-	parseOpts.AmountFormat = amountFormat
 
 	var (
 		records []*Record
 		errs    []error
 	)
-	switch format {
-	case "json":
-		records, errs = ParseJSON(bytes.NewReader(file.Data), parseOpts)
-	case "ofx":
-		records, errs = ParseOFX(bytes.NewReader(file.Data), parseOpts)
-	default:
-		records, errs = ParseCSV(bytes.NewReader(file.Data), parseOpts)
+	if format == "xlsx" {
+		csvData, chosen, xerr := xlsxLocalCSV(file.Data, parseOpts, amountFormat)
+		if xerr != nil {
+			if errors.Is(xerr, ErrAmountFormatAmbiguous) {
+				return nil, nil, fmt.Errorf("%s %s (xlsx): não foi possível decidir o separador dos valores na precisão %d "+
+					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
+					label, file.Name, parseOpts.Precision)
+			}
+			return nil, nil, fmt.Errorf("%s %s (xlsx): %w", label, file.Name, xerr)
+		}
+		parseOpts.AmountFormat = chosen
+		records, errs = ParseCSV(bytes.NewReader(csvData), parseOpts)
+	} else {
+		if amountFormat == "" || amountFormat == "auto" {
+			detected, derr := DetectAmountFormat(format, file.Data, parseOpts)
+			if derr != nil {
+				return nil, nil, fmt.Errorf("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
+					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
+					label, file.Name, format, parseOpts.Precision)
+			}
+			amountFormat = detected
+		}
+		parseOpts.AmountFormat = amountFormat
+
+		switch format {
+		case "json":
+			records, errs = ParseJSON(bytes.NewReader(file.Data), parseOpts)
+		case "ofx":
+			records, errs = ParseOFX(bytes.NewReader(file.Data), parseOpts)
+		default:
+			records, errs = ParseCSV(bytes.NewReader(file.Data), parseOpts)
+		}
 	}
 
 	if len(errs) > 0 && len(records) == 0 {
@@ -96,6 +115,14 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 }
 
 func detectLocalFormat(name string, data []byte) string {
+	// ZIP and OLE containers are binary: check before decoding as text, so an
+	// .xlsx renamed to .bin or a .bin renamed to .xlsx still lands right.
+	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+		return "xlsx"
+	}
+	if bytes.HasPrefix(data, []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}) {
+		return "xls"
+	}
 	text := sniffLocalText(data)
 	if text != "" {
 		switch text[0] {
@@ -116,6 +143,10 @@ func detectLocalFormat(name string, data []byte) string {
 		return "ofx"
 	case ".json":
 		return "json"
+	case ".xlsx":
+		return "xlsx"
+	case ".xls":
+		return "xls"
 	case ".csv", ".tsv", ".txt":
 		return "csv"
 	}
