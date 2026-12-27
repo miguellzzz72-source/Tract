@@ -750,7 +750,7 @@ Three statuses come out of a pass, and they mean different things:
 
 - **`matched`** — score ≥ 85 and no rival came within a point. No human needed.
 - **`review`** — score ≥ 60 but below 85. A human should look.
-- **`ambiguous`** — another *free* candidate scored within one point. The matcher is saying it cannot tell these apart, which is more useful than picking one and looking certain.
+- **`ambiguous`** — another *free* candidate scored within one point. The matcher is saying it cannot tell these apart, which is more useful than picking one and looking certain. The local report and JSON list every tied alternative (in the pair's `alternatives`, best-first) so a reviewer can compare them side by side instead of hunting for the rival by hand.
 
 A run stores **one row per record it saw**, including the ones it could not explain: an unmatched record is stored with an empty `internal_ids` and no signals, so `GET /runs/:id/pairs?status=unmatched` answers *which line* is open, not just how many. A count tells an operator the size of the problem; the row tells them what to look at.
 

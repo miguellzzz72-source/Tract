@@ -167,17 +167,28 @@ type LocalSignal struct {
 	Detail string `json:"detail"`
 }
 
+// LocalAlternative is another free ledger entry that scored within one point
+// of an ambiguous pair. The reviewer gets every tied option, not just the one
+// the matcher happened to order first.
+type LocalAlternative struct {
+	Ledger     LocalEntry `json:"ledger"`
+	Score      int        `json:"score"`
+	AmountDiff string     `json:"amount_diff"`
+	TimeDiff   string     `json:"time_diff"`
+}
+
 // LocalPair is a proposed statement-to-ledger relationship.
 type LocalPair struct {
-	Statement   LocalLine     `json:"statement"`
-	Ledger      []LocalEntry  `json:"ledger"`
-	Score       int           `json:"score"`
-	Status      string        `json:"status"`
-	StatusLabel string        `json:"status_label"`
-	Signals     []LocalSignal `json:"signals"`
-	AmountDiff  string        `json:"amount_diff"`
-	TimeDiff    string        `json:"time_diff"`
-	Grouped     bool          `json:"grouped,omitempty"`
+	Statement    LocalLine          `json:"statement"`
+	Ledger       []LocalEntry       `json:"ledger"`
+	Score        int                `json:"score"`
+	Status       string             `json:"status"`
+	StatusLabel  string             `json:"status_label"`
+	Signals      []LocalSignal      `json:"signals"`
+	Alternatives []LocalAlternative `json:"alternatives,omitempty"`
+	AmountDiff   string             `json:"amount_diff"`
+	TimeDiff     string             `json:"time_diff"`
+	Grouped      bool               `json:"grouped,omitempty"`
 }
 
 // LocalFinding is one divergence that needs a human.
@@ -397,6 +408,18 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 				Label:  LocalSignalLabel(sig.Name),
 				Points: sig.Points,
 				Detail: localSignalDetail(sig),
+			})
+		}
+		for _, alt := range pair.Alternatives {
+			cand := ledgerByID[alt.InternalID]
+			if cand == nil {
+				continue
+			}
+			entry.Alternatives = append(entry.Alternatives, LocalAlternative{
+				Ledger:     localEntry(cand, precision),
+				Score:      alt.Score,
+				AmountDiff: FormatAmount(alt.AmountDiff, precision),
+				TimeDiff:   alt.TimeDiff.String(),
 			})
 		}
 		report.Pairs = append(report.Pairs, entry)

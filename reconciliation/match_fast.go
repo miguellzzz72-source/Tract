@@ -21,7 +21,6 @@ package reconciliation
 // without reference evidence can auto-confirm and must compete from the start.
 
 import (
-	"fmt"
 	"math/big"
 	"slices"
 	"sort"
@@ -354,31 +353,28 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		}
 	}
 
-	// Highest-scoring free rival for each review-assigned record. The edges are
-	// already sorted best-first, so the first free edge for a record is the
-	// rival matchFull would report.
-	freeRivalScore := make([]int16, len(records))
-	for i := range freeRivalScore {
-		freeRivalScore[i] = -1
-	}
+	// Free rivals for each review-assigned record, in the order matchFull
+	// reports them. reviewEdges is sorted by pairBefore, so one scan yields
+	// every alternative for every record without a second pass.
+	rivalAlts := make([][]Alternative, len(records))
 	for i := range reviewEdges {
 		e := &reviewEdges[i]
-		if !reviewAssigned[e.recIdx] || freeRivalScore[e.recIdx] >= 0 {
+		if !reviewAssigned[e.recIdx] {
 			continue
 		}
 		if _, taken := result.Consumed[e.cand.ID]; taken {
 			continue
 		}
-		freeRivalScore[e.recIdx] = e.score
-	}
-
-	markAmbiguous := func(p *Pair, rivalScore int) {
-		p.Status = PairAmbiguous
-		p.Signals = append(p.Signals, Signal{
-			Name:   SignalAmbiguity,
-			Points: 0,
-			Detail: fmt.Sprintf("another free candidate scored %d, within %d point(s)",
-				rivalScore, ambiguousTolerance),
+		rec := records[e.recIdx]
+		p := assigned[rec.ID]
+		if p == nil || int(e.score) < p.Score-ambiguousTolerance {
+			continue
+		}
+		rivalAlts[e.recIdx] = append(rivalAlts[e.recIdx], Alternative{
+			InternalID: e.cand.ID,
+			Score:      int(e.score),
+			AmountDiff: new(big.Int).Sub(rec.Amount, e.cand.Amount),
+			TimeDiff:   rec.OccurredAt.Sub(e.cand.OccurredAt),
 		})
 	}
 
@@ -408,7 +404,7 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 					start := sort.Search(len(entries), func(i int) bool {
 						return entries[i].c.Amount.Cmp(&lo) >= 0
 					})
-					bestRival := -1
+					var rivals []*Pair
 					for i := start; i < len(entries); i++ {
 						e := entries[i]
 						if e.c.Amount.Cmp(&hi) > 0 {
@@ -417,23 +413,23 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 						if _, taken := result.Consumed[e.c.ID]; taken {
 							continue
 						}
-						rival := score(rec, e.c, recFeats[ri], e.feat, cfg, tol)
-						if rival != nil && rival.Score > bestRival {
-							bestRival = rival.Score
+						if rival := score(rec, e.c, recFeats[ri], e.feat, cfg, tol); rival != nil {
+							rivals = append(rivals, rival)
 						}
 					}
-					if bestRival >= p.Score-ambiguousTolerance {
-						markAmbiguous(p, bestRival)
+					sortPairs(rivals)
+					if alts := rivalAlternatives(p, rivals, result.Consumed); len(alts) > 0 {
+						markAmbiguous(p, alts)
 					}
 				}
 			case reviewAssigned[ri]:
-				if rivalScore := int(freeRivalScore[ri]); rivalScore >= p.Score-ambiguousTolerance {
-					markAmbiguous(p, rivalScore)
+				if alts := rivalAlts[ri]; len(alts) > 0 {
+					markAmbiguous(p, alts)
 				}
 			default:
 				// Auto pair: only reference-positive rivals can come within one
 				// point (a non-reference pair scores at most 80).
-				bestRival := -1
+				var rivals []*Pair
 				for _, rival := range refPairsByRec[ri] {
 					if rival.InternalIDs[0] == p.InternalIDs[0] {
 						continue
@@ -441,12 +437,11 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 					if _, taken := result.Consumed[rival.InternalIDs[0]]; taken {
 						continue
 					}
-					if rival.Score > bestRival {
-						bestRival = rival.Score
-					}
+					rivals = append(rivals, rival)
 				}
-				if bestRival >= p.Score-ambiguousTolerance {
-					markAmbiguous(p, bestRival)
+				sortPairs(rivals)
+				if alts := rivalAlternatives(p, rivals, result.Consumed); len(alts) > 0 {
+					markAmbiguous(p, alts)
 				}
 			}
 		}

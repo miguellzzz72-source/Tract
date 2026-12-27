@@ -148,6 +148,18 @@ type Signal struct {
 	Detail string `json:"detail"`
 }
 
+// Alternative is another free ledger candidate that scored within
+// ambiguousTolerance of the assigned pair. It is what makes an ambiguous pair
+// actionable: the operator can see every option the matcher could not separate
+// instead of only being told that a rival exists.
+type Alternative struct {
+	InternalID string
+	Score      int
+	// AmountDiff and TimeDiff use the same sign convention as Pair.
+	AmountDiff *big.Int
+	TimeDiff   time.Duration
+}
+
 // Pair is one proposed relationship between an external record and one or more
 // ledger transactions.
 type Pair struct {
@@ -158,6 +170,10 @@ type Pair struct {
 	Score       int
 	Status      string
 	Signals     []Signal
+	// Alternatives lists the free single candidates that tied with (or came
+	// within ambiguousTolerance of) this pair. It is populated only when the
+	// status is ambiguous, ordered best-first like the pair itself.
+	Alternatives []Alternative
 	// AmountDiff is external minus internal, in minor units. For a group it is
 	// the difference against the sum.
 	AmountDiff *big.Int
@@ -428,29 +444,53 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 			}
 		}
 		if p.Status != PairAmbiguous {
-			for _, rival := range byRecord[rec.ID] {
-				if rival.InternalIDs[0] == p.InternalIDs[0] {
-					continue
-				}
-				if _, taken := result.Consumed[rival.InternalIDs[0]]; taken {
-					continue
-				}
-				if rival.Score >= p.Score-ambiguousTolerance {
-					p.Status = PairAmbiguous
-					p.Signals = append(p.Signals, Signal{
-						Name:   SignalAmbiguity,
-						Points: 0,
-						Detail: fmt.Sprintf("another free candidate scored %d, within %d point(s)",
-							rival.Score, ambiguousTolerance),
-					})
-					break
-				}
+			alts := rivalAlternatives(p, byRecord[rec.ID], result.Consumed)
+			if len(alts) > 0 {
+				markAmbiguous(p, alts)
 			}
 		}
 		result.Pairs = append(result.Pairs, p)
 	}
 
 	return result
+}
+
+// rivalAlternatives returns the free single-candidate rivals that scored within
+// ambiguousTolerance of p, in the order rivals are already sorted (best first).
+// The scan stops as soon as the score drops below the threshold, which is safe
+// because callers pass a slice ordered by pairBefore.
+func rivalAlternatives(p *Pair, rivals []*Pair, consumed map[string]string) []Alternative {
+	var alts []Alternative
+	for _, rival := range rivals {
+		if rival.Score < p.Score-ambiguousTolerance {
+			break
+		}
+		if rival.InternalIDs[0] == p.InternalIDs[0] {
+			continue
+		}
+		if _, taken := consumed[rival.InternalIDs[0]]; taken {
+			continue
+		}
+		alts = append(alts, Alternative{
+			InternalID: rival.InternalIDs[0],
+			Score:      rival.Score,
+			AmountDiff: new(big.Int).Set(rival.AmountDiff),
+			TimeDiff:   rival.TimeDiff,
+		})
+	}
+	return alts
+}
+
+// markAmbiguous turns p into an ambiguous proposal carrying every tied rival.
+func markAmbiguous(p *Pair, alts []Alternative) {
+	p.Status = PairAmbiguous
+	p.Alternatives = alts
+	p.Signals = append(p.Signals, Signal{
+		Name:   SignalAmbiguity,
+		Points: 0,
+		Detail: fmt.Sprintf("another free candidate scored %d, within %d point(s)",
+			alts[0].Score, ambiguousTolerance),
+	})
 }
 
 // withDefaults fills in the zero values.

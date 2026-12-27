@@ -164,6 +164,28 @@ func renderAttentionRows(pairs []LocalPair) template.HTML {
 			w.s(`</li>`)
 		}
 		w.s(`</ul>`)
+		if len(p.Alternatives) > 0 {
+			w.s(`<div class="alt-title">Também pontuou:</div><ul class="alts">`)
+			for _, alt := range p.Alternatives {
+				w.s(`<li><b>`)
+				w.e(FormatLocalMoney(alt.Ledger.Amount, alt.Ledger.Currency))
+				w.s(`</b> `)
+				w.e(formatLocalDate(alt.Ledger.OccurredAt))
+				if alt.Ledger.Description != "" {
+					w.s(` `)
+					w.e(alt.Ledger.Description)
+				}
+				if idLine := compactIDLine(alt.Ledger.Reference, alt.Ledger.ExternalID); idLine != "" {
+					w.s(` <span class="id">`)
+					w.e(idLine)
+					w.s(`</span>`)
+				}
+				w.s(` <span class="pts">score `)
+				w.n(alt.Score)
+				w.s(`</span></li>`)
+			}
+			w.s(`</ul>`)
+		}
 		if nonZeroAmount(p.AmountDiff) {
 			w.s(`<div class="why">Diferença de valor: `)
 			w.e(FormatLocalMoney(p.AmountDiff, p.Statement.Currency))

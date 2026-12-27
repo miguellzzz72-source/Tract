@@ -311,6 +311,13 @@ def evaluate(truth_path: Path, report_path: Path) -> int:
             b[prefix + "_ok"] += 1
         else:
             b[prefix + "_bad"] += 1
+            if status == "ambiguous" and expected_rows:
+                alt_rows = {
+                    int(a["ledger"]["id"].split("_")[1])
+                    for a in pair.get("alternatives", [])
+                }
+                if all(row in alt_rows for row in expected_rows):
+                    b["ambig_alt"] += 1
 
     orphan_rows = {int(o["id"].split("_")[1]) for o in report.get("orphans", [])}
     expected_orphans = {row for row, m in led.items() if m["cohort"] == "orphan_in_ledger"}
@@ -350,6 +357,7 @@ def evaluate(truth_path: Path, report_path: Path) -> int:
     false_auto = sum(b["false_auto"] for b in buckets.values())
     expected_none = sum(b["expected_none"] for b in buckets.values())
     wrong = auto_bad + review_bad + ambig_bad
+    alt_explained = sum(b["ambig_alt"] for b in buckets.values())
     matched_total = sum(1 for p in report.get("pairs", []) if p["status"] == "matched")
     stats = report.get("stats", {})
 
@@ -362,7 +370,7 @@ def evaluate(truth_path: Path, report_path: Path) -> int:
           f"[{auto_ok / total_rows * 100:5.1f}% of all rows]")
     print(f"  review correct   : {review_ok:5d}")
     print(f"  ambiguous correct: {ambig_ok:5d}")
-    print(f"  wrong pairs      : {wrong:5d}   (auto {auto_bad}, review {review_bad}, ambiguous {ambig_bad})")
+    print(f"  wrong pairs      : {wrong:5d}   (auto {auto_bad}, review {review_bad}, ambiguous {ambig_bad}, truth listed in ambiguous alternatives {alt_explained})")
     print(f"  unmatched (match): {unpaired:5d}")
     print(f"  false pairs      : {false_pairs:5d}  of which auto {false_auto}   (rows expected without counterpart {expected_none})")
     print(f"  tool 'matched'   : {matched_total:5d}  ({(matched_total / total_rows * 100) if total_rows else 0:5.1f}% of statement lines)")

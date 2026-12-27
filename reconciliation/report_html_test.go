@@ -121,6 +121,51 @@ func TestRenderLocalReportHTMLSplitsAttentionAndCompactMatched(t *testing.T) {
 	}
 }
 
+// TestRenderLocalReportHTMLShowsAmbiguousAlternatives proves the report lists
+// every tied ledger entry on an ambiguous row, so a reviewer does not have to
+// guess which other candidate scored the same.
+func TestRenderLocalReportHTMLShowsAmbiguousAlternatives(t *testing.T) {
+	day := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	report, err := ReconcileLocal(LocalInput{
+		Statement: []*Record{
+			localRecord("TX-1", "E12345678901234567890", "Pix recebido", "77.70", day),
+		},
+		Ledger: []*Record{
+			localRecord("LED-1", "PED-00001", "Venda pedido 1", "77.70", day),
+			localRecord("LED-2", "PED-00002", "Venda <pedido> 2", "77.70", day),
+		},
+		Options: LocalOptions{Now: localNow()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Pairs) != 1 || report.Pairs[0].Status != PairAmbiguous {
+		t.Fatalf("pairs = %+v, want one ambiguous pair", report.Pairs)
+	}
+	alts := report.Pairs[0].Alternatives
+	if len(alts) != 1 || alts[0].Score != 75 || alts[0].Ledger.Reference != "PED-00002" {
+		t.Fatalf("alternatives = %+v, want PED-00002 at score 75", alts)
+	}
+	body, err := RenderLocalReportHTML(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		"Também pontuou:",
+		"PED-00002",
+		"Venda &lt;pedido&gt; 2",
+		"score 75",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("report is missing %q", want)
+		}
+	}
+	if strings.Contains(html, "Venda <pedido>") {
+		t.Fatal("alternative description was not HTML-escaped")
+	}
+}
+
 func TestRenderLocalReportHTMLShowsFindingsInPortuguese(t *testing.T) {
 	day := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
 	report, err := ReconcileLocal(LocalInput{

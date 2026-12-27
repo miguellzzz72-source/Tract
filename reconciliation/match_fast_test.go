@@ -46,11 +46,30 @@ func assertSameMatch(t *testing.T, full, fast *MatchResult) {
 		a, b := full.Pairs[i], fast.Pairs[i]
 		same := a.ExternalID == b.ExternalID && reflect.DeepEqual(a.InternalIDs, b.InternalIDs) &&
 			a.Score == b.Score && a.Status == b.Status && reflect.DeepEqual(a.Signals, b.Signals) &&
-			a.TimeDiff == b.TimeDiff && a.Grouped == b.Grouped && a.AmountDiff.Cmp(b.AmountDiff) == 0
+			a.TimeDiff == b.TimeDiff && a.Grouped == b.Grouped && a.AmountDiff.Cmp(b.AmountDiff) == 0 &&
+			sameAlternatives(a.Alternatives, b.Alternatives)
 		if !same {
 			t.Fatalf("pair %d differs:\n full=%+v\n fast=%+v", i, a, b)
 		}
 	}
+}
+
+func sameAlternatives(a, b []Alternative) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].InternalID != b[i].InternalID || a[i].Score != b[i].Score || a[i].TimeDiff != b[i].TimeDiff {
+			return false
+		}
+		if (a[i].AmountDiff == nil) != (b[i].AmountDiff == nil) {
+			return false
+		}
+		if a[i].AmountDiff != nil && a[i].AmountDiff.Cmp(b[i].AmountDiff) != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func fastEquivalenceFixture(t *testing.T) ([]*Record, []*Candidate) {
@@ -270,6 +289,65 @@ func TestMatchSharesIdentifiersAcrossSiblingDocumentLines(t *testing.T) {
 	}
 	if detail := signalDetail(fee, SignalReference); detail == "" {
 		t.Fatalf("fee pair does not explain the inherited reference: %+v", fee.Signals)
+	}
+}
+
+// TestMatchAmbiguousListsEveryTiedAlternative checks that an ambiguous pair
+// carries every free rival within one point, deterministically ordered, and
+// that both match paths agree on the list.
+func TestMatchAmbiguousListsEveryTiedAlternative(t *testing.T) {
+	records := []*Record{record(t, "r1", "77.70", "E12345678901234567890", "Pix recebido", day0)}
+	candidates := []*Candidate{
+		candidate(t, "c3", "77.70", "PED-00003", "Venda pedido 3", day0),
+		candidate(t, "c1", "77.70", "PED-00001", "Venda pedido 1", day0),
+		candidate(t, "c2", "77.70", "PED-00002", "Venda pedido 2", day0),
+		// Five days away: date evidence drops by two points, so this one is
+		// not tied and must stay out of the alternatives.
+		candidate(t, "c4", "77.70", "PED-00004", "Venda pedido 4", day0.Add(5*24*time.Hour)),
+	}
+	for _, groups := range []bool{false, true} {
+		cfg := MatchConfig{
+			Tolerance:    money(t, "0.50"),
+			ToleranceBps: 400,
+			Window:       DefaultWindow,
+			AllowGroups:  groups,
+		}.withDefaults()
+		full := matchFull(records, candidates, cfg)
+		fast := matchFast(records, candidates, cfg)
+		assertSameMatch(t, full, fast)
+		if len(fast.Pairs) != 1 {
+			t.Fatalf("groups=%v: pairs = %+v, want one", groups, fast.Pairs)
+		}
+		p := fast.Pairs[0]
+		if p.Status != PairAmbiguous || p.Score != 75 || len(p.InternalIDs) != 1 || p.InternalIDs[0] != "c1" {
+			t.Fatalf("groups=%v: pair = %+v, want ambiguous 75 -> c1", groups, p)
+		}
+		if len(p.Alternatives) != 2 || p.Alternatives[0].InternalID != "c2" || p.Alternatives[1].InternalID != "c3" {
+			t.Fatalf("groups=%v: alternatives = %+v, want c2 then c3", groups, p.Alternatives)
+		}
+		for _, alt := range p.Alternatives {
+			if alt.Score != 75 || alt.AmountDiff == nil || alt.AmountDiff.Sign() != 0 || alt.TimeDiff != 0 {
+				t.Fatalf("groups=%v: alternative = %+v, want score 75 with exact amount/date", groups, alt)
+			}
+		}
+	}
+}
+
+// TestMatchAmbiguousKeepsUntiedRivalsOut verifies a rival more than one point
+// below the winner does not turn a review pair into an ambiguous one.
+func TestMatchAmbiguousKeepsUntiedRivalsOut(t *testing.T) {
+	records := []*Record{record(t, "r1", "77.70", "E12345678901234567890", "Pix recebido", day0)}
+	candidates := []*Candidate{
+		candidate(t, "c1", "77.70", "PED-00001", "Venda pedido 1", day0),
+		candidate(t, "c2", "77.70", "PED-00002", "Venda pedido 2", day0.Add(5*24*time.Hour)),
+	}
+	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow}.withDefaults()
+	full := matchFull(records, candidates, cfg)
+	fast := matchFast(records, candidates, cfg)
+	assertSameMatch(t, full, fast)
+	p := fast.Pairs[0]
+	if p.Status != PairReview || len(p.Alternatives) != 0 {
+		t.Fatalf("pair = %+v, want non-ambiguous review with no alternatives", p)
 	}
 }
 
