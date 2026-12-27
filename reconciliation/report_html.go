@@ -29,13 +29,52 @@ var localReportTemplate = template.Must(template.New("local-report").Funcs(templ
 	"nonZero":    nonZeroAmount,
 }).Parse(localReportTemplateSource))
 
+// reportHTMLView keeps the page shell in the template and carries the large
+// tables as prebuilt, already-escaped rows. Review and ambiguous pairs keep
+// the full evidence prose; auto-confirmed pairs are by far the majority on a
+// month-sized close and get a compact row instead. On a 10k-order close the
+// pairs table was 88% of a 30MB report.
+type reportHTMLView struct {
+	*LocalReport
+	MatchedCount   int
+	AttentionCount int
+	MatchedRows    template.HTML
+	AttentionRows  template.HTML
+	FindingsRows   template.HTML
+	OrphanRows     template.HTML
+	RejectedRows   template.HTML
+}
+
+func buildReportHTMLView(report *LocalReport) reportHTMLView {
+	attention := make([]LocalPair, 0, len(report.Pairs))
+	matched := make([]LocalPair, 0, len(report.Pairs))
+	for _, p := range report.Pairs {
+		if p.Status == PairMatched {
+			matched = append(matched, p)
+		} else {
+			attention = append(attention, p)
+		}
+	}
+	return reportHTMLView{
+		LocalReport:    report,
+		MatchedCount:   len(matched),
+		AttentionCount: len(attention),
+		MatchedRows:    renderMatchedRows(matched),
+		AttentionRows:  renderAttentionRows(attention),
+		FindingsRows:   renderFindingsRows(report.Findings),
+		OrphanRows:     renderOrphanRows(report.Orphans),
+		RejectedRows:   renderRejectedRows(report.Rejected),
+	}
+}
+
 // RenderLocalReportHTML renders the self-contained report.
 func RenderLocalReportHTML(report *LocalReport) ([]byte, error) {
 	if report == nil {
 		return nil, ErrInvalidSource
 	}
+	view := buildReportHTMLView(report)
 	var buf bytes.Buffer
-	if err := localReportTemplate.Execute(&buf, report); err != nil {
+	if err := localReportTemplate.Execute(&buf, view); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

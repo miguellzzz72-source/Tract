@@ -400,7 +400,7 @@ go build -buildvcs=false -o tract ./cmd
 ./tract reconcile extrato.ofx livro.csv
 ```
 
-It reads two files — statement and ledger — and writes `reconciliation-report.html`: a standalone pt-BR report with the matches, the evidence behind each pair and every finding. It runs the **same** pure-domain matcher and exception detector as the server (`Match`, `DetectExceptions`, `OrphansInPeriod`), so the local report cannot disagree with the product about whether a line matches or why it is missing.
+It reads two files - statement and ledger - and writes `reconciliation-report.html`: a standalone pt-BR report with the matches, the evidence behind each pair and every finding. Pairs that need review keep the full evidence prose; auto-confirmed pairs are listed in a compact table (signal labels and weights, with the full detail in `--json`). It runs the **same** pure-domain matcher and exception detector as the server (`Match`, `DetectExceptions`, `OrphansInPeriod`), so the local report cannot disagree with the product about whether a line matches or why it is missing.
 
 - **Formats are detected from content first**, then extension: OFX (SGML or XML), CSV/TSV, JSON. Brazilian headers (`Data`, `Valor (R$)`, `Descrição`, `Histórico`, …), `;` / `,` / tab delimiters and Windows-1252/UTF-16 encodings are handled without configuration; `--statement-map` / `--ledger-map` (`canonical=column`) and `--statement-records-path` / `--ledger-records-path` cover anything else.
 - **Amount separators are detected per file** (`plain`, `br`, `us`), because `1.500` cannot be guessed safely. `--amount-format` overrides detection.

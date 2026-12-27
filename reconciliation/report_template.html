@@ -35,6 +35,7 @@
     padding: 20px; margin-bottom: 16px;
   }
   .card h2 { font-size: 15px; font-weight: 500; margin: 0 0 4px; }
+  .card h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
   .card .hint { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .stat { flex: 1 1 130px; }
@@ -77,6 +78,13 @@
   .signals li { padding: 2px 0; color: var(--muted); }
   .signals .pts { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 500; }
   .signals .lbl { color: var(--ink); }
+  .compact td { padding: 7px 10px 7px 0; font-size: 12px; }
+  .compact td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .compact b { font-weight: 500; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .compact .neg { color: var(--high); }
+  .compact small { color: var(--muted); font-size: 11px; }
+  .compact .ev { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .compact td > div + div { margin-top: 2px; }
   .empty { color: var(--muted); padding: 14px 0 4px; }
   .rejected-msg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
   footer { color: var(--muted); font-size: 12px; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -92,6 +100,14 @@
       content: attr(data-label); display: block; font-size: 11px; color: var(--muted);
       text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px;
     }
+    .compact td::before {
+      display: block; font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px;
+    }
+    .compact td:nth-child(1)::before { content: "Data"; }
+    .compact td:nth-child(2)::before { content: "Extrato"; }
+    .compact td:nth-child(3)::before { content: "Livro"; }
+    .compact td:nth-child(4)::before { content: "Placar"; }
   }
   @media print {
     body { background: #fff; }
@@ -165,25 +181,7 @@
           <th>O que aconteceu</th>
         </tr>
       </thead>
-      <tbody>
-        {{range .Findings}}
-        <tr>
-          <td data-label="Gravidade"><span class="chip {{.Severity}}">{{.SeverityLabel}}</span></td>
-          <td data-label="Tipo">
-            <div>{{.KindLabel}}</div>
-            <div class="id">{{.ID}}{{if .ExternalID}} · {{.ExternalID}}{{end}}</div>
-          </td>
-          <td data-label="Valor">
-            <div class="amt{{if isNegative .Amount}} negative{{end}}">{{money .Amount .Currency}}</div>
-            <div class="date">{{date .OccurredAt}}</div>
-          </td>
-          <td data-label="O que aconteceu">
-            <div>{{.Explanation}}</div>
-            <div class="why suggest">{{.Suggestion}}</div>
-          </td>
-        </tr>
-        {{end}}
-      </tbody>
+      <tbody>{{.FindingsRows}}</tbody>
     </table>
     {{else}}
     <div class="empty">Nada em aberto — o período conciliou.</div>
@@ -192,8 +190,9 @@
 
   <div class="card">
     <h2>Conciliações</h2>
-    <div class="hint">Cada par proposto, com o placar e as evidências que o justificam.</div>
-    {{if .Pairs}}
+    <div class="hint">Pares que precisam de revisão trazem todas as evidências; os conciliados automaticamente aparecem em seguida, em formato compacto (o detalhe de cada sinal está no relatório JSON).</div>
+    {{if .AttentionCount}}
+    <h3>Precisam de atenção ({{.AttentionCount}})</h3>
     <table>
       <thead>
         <tr>
@@ -203,44 +202,24 @@
           <th style="width:32%">Evidências</th>
         </tr>
       </thead>
-      <tbody>
-        {{range .Pairs}}
-        <tr>
-          <td data-label="Status">
-            <span class="chip {{.Status}}">{{.StatusLabel}}</span>
-            <div class="score">score {{.Score}}</div>
-            {{if .Grouped}}<div class="score">{{len .Ledger}} lançamentos</div>{{end}}
-          </td>
-          <td data-label="Extrato">
-            <div class="amt{{if isNegative .Statement.Amount}} negative{{end}}">{{money .Statement.Amount .Statement.Currency}}</div>
-            <div class="date">{{date .Statement.OccurredAt}}</div>
-            {{if .Statement.Description}}<div class="desc">{{.Statement.Description}}</div>{{end}}
-            <div class="id">{{if .Statement.Reference}}{{.Statement.Reference}} · {{end}}{{.Statement.ExternalID}}</div>
-          </td>
-          <td data-label="Livro">
-            {{range .Ledger}}
-            <div class="entry">
-              <div class="amt{{if isNegative .Amount}} negative{{end}}">{{money .Amount .Currency}}</div>
-              <div class="date">{{date .OccurredAt}}</div>
-              {{if .Description}}<div class="desc">{{.Description}}</div>{{end}}
-              <div class="id">{{if .Reference}}{{.Reference}} · {{end}}{{.ExternalID}}</div>
-            </div>
-            {{end}}
-          </td>
-          <td data-label="Evidências">
-            <ul class="signals">
-              {{range .Signals}}
-              <li><span class="lbl">{{.Label}}</span> <span class="pts">{{if gt .Points 0}}+{{end}}{{.Points}}</span> — {{.Detail}}</li>
-              {{end}}
-            </ul>
-            {{if nonZero .AmountDiff}}<div class="why">Diferença de valor: {{money .AmountDiff .Statement.Currency}}</div>{{end}}
-            {{if ne .TimeDiff "0s"}}<div class="why">Diferença de data: {{.TimeDiff}}</div>{{end}}
-          </td>
-        </tr>
-        {{end}}
-      </tbody>
+      <tbody>{{.AttentionRows}}</tbody>
     </table>
-    {{else}}
+    {{end}}
+    {{if .MatchedCount}}
+    <h3>Conciliados automaticamente ({{.MatchedCount}})</h3>
+    <table class="compact">
+      <thead>
+        <tr>
+          <th style="width:90px">Data</th>
+          <th>Extrato</th>
+          <th>Livro</th>
+          <th style="width:34%">Placar</th>
+        </tr>
+      </thead>
+      <tbody>{{.MatchedRows}}</tbody>
+    </table>
+    {{end}}
+    {{if not .Pairs}}
     <div class="empty">Nenhum par conciliado entre o extrato e o livro.</div>
     {{end}}
   </div>
@@ -258,16 +237,7 @@
           <th style="width:130px">Valor</th>
         </tr>
       </thead>
-      <tbody>
-        {{range .Orphans}}
-        <tr>
-          <td data-label="Data" class="date">{{date .OccurredAt}}</td>
-          <td data-label="Identificação"><div class="id">{{.ExternalID}}</div>{{if .Reference}}<div class="id">{{.Reference}}</div>{{end}}</td>
-          <td data-label="Descrição">{{if .Description}}{{.Description}}{{else}}<span class="muted">–</span>{{end}}</td>
-          <td data-label="Valor" class="amt{{if isNegative .Amount}} negative{{end}}">{{money .Amount .Currency}}</td>
-        </tr>
-        {{end}}
-      </tbody>
+      <tbody>{{.OrphanRows}}</tbody>
     </table>
   </div>
   {{end}}
@@ -283,14 +253,7 @@
           <th>Motivo</th>
         </tr>
       </thead>
-      <tbody>
-        {{range .Rejected}}
-        <tr>
-          <td data-label="Lado">{{if eq .Side "statement"}}Extrato{{else}}Livro{{end}}</td>
-          <td data-label="Motivo" class="rejected-msg">{{.Message}}</td>
-        </tr>
-        {{end}}
-      </tbody>
+      <tbody>{{.RejectedRows}}</tbody>
     </table>
   </div>
   {{end}}

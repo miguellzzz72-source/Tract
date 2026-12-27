@@ -1,0 +1,300 @@
+package reconciliation
+
+// Table rows for the local HTML report.
+//
+// Rendering them through html/template cost about a second on a 10k close for
+// 24k rows of reflection; building the same safe markup with a strings.Builder
+// and escaping every dynamic value once is an order of magnitude cheaper and
+// lets the compact matched rows stay tiny.
+
+import (
+	stdhtml "html"
+	"html/template"
+	"strconv"
+	"strings"
+)
+
+type htmlRowsBuilder struct {
+	b strings.Builder
+}
+
+func (w *htmlRowsBuilder) s(parts ...string) {
+	for _, part := range parts {
+		w.b.WriteString(part)
+	}
+}
+
+func (w *htmlRowsBuilder) e(value string) {
+	w.b.WriteString(stdhtml.EscapeString(value))
+}
+
+func (w *htmlRowsBuilder) n(value int) {
+	w.b.WriteString(strconv.Itoa(value))
+}
+
+func (w *htmlRowsBuilder) html() template.HTML {
+	return template.HTML(w.b.String())
+}
+
+func localAmountIsNegative(amount string) bool {
+	return strings.HasPrefix(strings.TrimSpace(amount), "-")
+}
+
+// compactIDLine prefers the business reference; the derived external-id hash
+// is only shown when there is no reference.
+func compactIDLine(reference, externalID string) string {
+	if ref := strings.TrimSpace(reference); ref != "" {
+		return ref
+	}
+	return strings.TrimSpace(externalID)
+}
+
+func compactLocalEvidence(p LocalPair) string {
+	parts := make([]string, 0, len(p.Signals)+2)
+	for _, sig := range p.Signals {
+		// A compact row shows which signals fired and their weight; the full
+		// sentence is reserved for pairs that need review and for JSON.
+		parts = append(parts, sig.Label+" "+strconv.Itoa(sig.Points))
+	}
+	if nonZeroAmount(p.AmountDiff) {
+		parts = append(parts, "dif. "+FormatLocalMoney(p.AmountDiff, p.Statement.Currency))
+	}
+	if p.TimeDiff != "" && p.TimeDiff != "0s" {
+		parts = append(parts, "data "+formatLocalWindow(p.TimeDiff))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func renderFindingsRows(findings []LocalFinding) template.HTML {
+	var w htmlRowsBuilder
+	w.b.Grow(len(findings) * 420)
+	for _, f := range findings {
+		w.s(`<tr><td data-label="Gravidade"><span class="chip `)
+		w.e(f.Severity)
+		w.s(`">`)
+		w.e(f.SeverityLabel)
+		w.s(`</span></td><td data-label="Tipo"><div>`)
+		w.e(f.KindLabel)
+		w.s(`</div><div class="id">`)
+		w.e(f.ID)
+		if f.ExternalID != "" {
+			w.s(` · `)
+			w.e(f.ExternalID)
+		}
+		w.s(`</div></td><td data-label="Valor"><div class="amt`)
+		if localAmountIsNegative(f.Amount) {
+			w.s(` negative`)
+		}
+		w.s(`">`)
+		w.e(FormatLocalMoney(f.Amount, f.Currency))
+		w.s(`</div><div class="date">`)
+		w.e(formatLocalDate(f.OccurredAt))
+		w.s(`</div></td><td data-label="O que aconteceu"><div>`)
+		w.e(f.Explanation)
+		w.s(`</div><div class="why suggest">`)
+		w.e(f.Suggestion)
+		w.s(`</div></td></tr>`)
+	}
+	return w.html()
+}
+
+func renderAttentionRows(pairs []LocalPair) template.HTML {
+	var w htmlRowsBuilder
+	w.b.Grow(len(pairs) * 1200)
+	for _, p := range pairs {
+		w.s(`<tr><td data-label="Status"><span class="chip `)
+		w.e(p.Status)
+		w.s(`">`)
+		w.e(p.StatusLabel)
+		w.s(`</span><div class="score">score `)
+		w.n(p.Score)
+		w.s(`</div>`)
+		if p.Grouped {
+			w.s(`<div class="score">`)
+			w.n(len(p.Ledger))
+			w.s(` lançamentos</div>`)
+		}
+		w.s(`</td><td data-label="Extrato"><div class="amt`)
+		if localAmountIsNegative(p.Statement.Amount) {
+			w.s(` negative`)
+		}
+		w.s(`">`)
+		w.e(FormatLocalMoney(p.Statement.Amount, p.Statement.Currency))
+		w.s(`</div><div class="date">`)
+		w.e(formatLocalDate(p.Statement.OccurredAt))
+		w.s(`</div>`)
+		if p.Statement.Description != "" {
+			w.s(`<div class="desc">`)
+			w.e(p.Statement.Description)
+			w.s(`</div>`)
+		}
+		w.s(`<div class="id">`)
+		w.writeID(p.Statement.Reference, p.Statement.ExternalID)
+		w.s(`</div></td><td data-label="Livro">`)
+		for _, entry := range p.Ledger {
+			w.s(`<div class="entry"><div class="amt`)
+			if localAmountIsNegative(entry.Amount) {
+				w.s(` negative`)
+			}
+			w.s(`">`)
+			w.e(FormatLocalMoney(entry.Amount, entry.Currency))
+			w.s(`</div><div class="date">`)
+			w.e(formatLocalDate(entry.OccurredAt))
+			w.s(`</div>`)
+			if entry.Description != "" {
+				w.s(`<div class="desc">`)
+				w.e(entry.Description)
+				w.s(`</div>`)
+			}
+			w.s(`<div class="id">`)
+			w.writeID(entry.Reference, entry.ExternalID)
+			w.s(`</div></div>`)
+		}
+		w.s(`</td><td data-label="Evidências"><ul class="signals">`)
+		for _, sig := range p.Signals {
+			w.s(`<li><span class="lbl">`)
+			w.e(sig.Label)
+			w.s(`</span> <span class="pts">`)
+			if sig.Points > 0 {
+				w.s(`+`)
+			}
+			w.n(sig.Points)
+			w.s(`</span> — `)
+			w.e(sig.Detail)
+			w.s(`</li>`)
+		}
+		w.s(`</ul>`)
+		if nonZeroAmount(p.AmountDiff) {
+			w.s(`<div class="why">Diferença de valor: `)
+			w.e(FormatLocalMoney(p.AmountDiff, p.Statement.Currency))
+			w.s(`</div>`)
+		}
+		if p.TimeDiff != "0s" {
+			w.s(`<div class="why">Diferença de data: `)
+			w.e(formatLocalWindow(p.TimeDiff))
+			w.s(`</div>`)
+		}
+		w.s(`</td></tr>`)
+	}
+	return w.html()
+}
+
+func (w *htmlRowsBuilder) writeID(reference, externalID string) {
+	if reference != "" {
+		w.e(reference)
+		w.s(` · `)
+	}
+	w.e(externalID)
+}
+
+func renderMatchedRows(pairs []LocalPair) template.HTML {
+	var w htmlRowsBuilder
+	w.b.Grow(len(pairs) * 320)
+	for _, p := range pairs {
+		stmtRef := strings.TrimSpace(p.Statement.Reference)
+		w.s(`<tr><td>`)
+		w.e(formatLocalDate(p.Statement.OccurredAt))
+		w.s(`</td><td><b`)
+		if localAmountIsNegative(p.Statement.Amount) {
+			w.s(` class="neg"`)
+		}
+		w.s(`>`)
+		w.e(FormatLocalMoney(p.Statement.Amount, p.Statement.Currency))
+		w.s(`</b>`)
+		if p.Statement.Description != "" {
+			w.s(` `)
+			w.e(p.Statement.Description)
+		}
+		if idLine := compactIDLine(p.Statement.Reference, p.Statement.ExternalID); idLine != "" {
+			w.s(`<br><small>`)
+			w.e(idLine)
+			w.s(`</small>`)
+		}
+		w.s(`</td><td>`)
+		for _, entry := range p.Ledger {
+			w.s(`<div><b`)
+			if localAmountIsNegative(entry.Amount) {
+				w.s(` class="neg"`)
+			}
+			w.s(`>`)
+			w.e(FormatLocalMoney(entry.Amount, entry.Currency))
+			w.s(`</b>`)
+			if entry.Description != "" {
+				w.s(` `)
+				w.e(entry.Description)
+			}
+			w.s(` <small>`)
+			w.e(formatLocalDate(entry.OccurredAt))
+			idLine := compactIDLine(entry.Reference, entry.ExternalID)
+			if stmtRef != "" && idLine == stmtRef {
+				// Same document reference already shown on the statement side.
+				idLine = ""
+			}
+			if idLine != "" {
+				w.s(` · `)
+				w.e(idLine)
+			}
+			w.s(`</small></div>`)
+		}
+		w.s(`</td><td><span class="chip matched">Conciliado</span> <span class="score">score `)
+		w.n(p.Score)
+		w.s(`</span>`)
+		if p.Grouped {
+			w.s(` <small>`)
+			w.n(len(p.Ledger))
+			w.s(` lançamentos</small>`)
+		}
+		w.s(`<div class="ev">`)
+		w.e(compactLocalEvidence(p))
+		w.s(`</div></td></tr>`)
+	}
+	return w.html()
+}
+
+func renderOrphanRows(orphans []LocalEntry) template.HTML {
+	var w htmlRowsBuilder
+	w.b.Grow(len(orphans) * 200)
+	for _, entry := range orphans {
+		w.s(`<tr><td data-label="Data" class="date">`)
+		w.e(formatLocalDate(entry.OccurredAt))
+		w.s(`</td><td data-label="Identificação"><div class="id">`)
+		w.e(entry.ExternalID)
+		w.s(`</div>`)
+		if entry.Reference != "" {
+			w.s(`<div class="id">`)
+			w.e(entry.Reference)
+			w.s(`</div>`)
+		}
+		w.s(`</td><td data-label="Descrição">`)
+		if entry.Description != "" {
+			w.e(entry.Description)
+		} else {
+			w.s(`<span class="muted">–</span>`)
+		}
+		w.s(`</td><td data-label="Valor" class="amt`)
+		if localAmountIsNegative(entry.Amount) {
+			w.s(` negative`)
+		}
+		w.s(`">`)
+		w.e(FormatLocalMoney(entry.Amount, entry.Currency))
+		w.s(`</td></tr>`)
+	}
+	return w.html()
+}
+
+func renderRejectedRows(rows []RejectedRow) template.HTML {
+	var w htmlRowsBuilder
+	w.b.Grow(len(rows) * 160)
+	for _, row := range rows {
+		w.s(`<tr><td data-label="Lado">`)
+		if row.Side == "statement" {
+			w.s(`Extrato`)
+		} else {
+			w.s(`Livro`)
+		}
+		w.s(`</td><td data-label="Motivo" class="rejected-msg">`)
+		w.e(row.Message)
+		w.s(`</td></tr>`)
+	}
+	return w.html()
+}

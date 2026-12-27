@@ -66,6 +66,61 @@ func TestRenderLocalReportHTMLEscapesAndLocalizes(t *testing.T) {
 	}
 }
 
+// TestRenderLocalReportHTMLSplitsAttentionAndCompactMatched pins the report
+// layout on a month-sized close: pairs that need review keep the full evidence
+// prose, while auto-confirmed pairs are compact and escape user text.
+func TestRenderLocalReportHTMLSplitsAttentionAndCompactMatched(t *testing.T) {
+	day := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+	report := &LocalReport{
+		Statement: LocalSide{File: "extrato.csv", Records: 2, Total: "150.00"},
+		Ledger:    LocalSide{File: "livro.csv", Records: 2, Total: "150.00"},
+		Pairs: []LocalPair{
+			{
+				Statement: LocalLine{ID: "stmt_000001", Reference: "PED-1", Description: `<b>compra</b>`, OccurredAt: day, Amount: "100.00", Currency: "BRL"},
+				Ledger:    []LocalEntry{{ID: "led_000001", Reference: "PED-1", Description: "Venda", OccurredAt: day, Amount: "100.00", Currency: "BRL"}},
+				Score:     100, Status: PairMatched, StatusLabel: "Conciliado", AmountDiff: "0.00", TimeDiff: "0s",
+				Signals: []LocalSignal{
+					{Name: SignalAmount, Label: "Valor", Points: 60, Detail: "detalhe-auto-unico"},
+					{Name: SignalReference, Label: "Referência", Points: 20, Detail: "detalhe-auto-ref"},
+				},
+			},
+			{
+				Statement: LocalLine{ID: "stmt_000002", Reference: "PED-2", Description: "Compra", OccurredAt: day, Amount: "50.00", Currency: "BRL"},
+				Ledger:    []LocalEntry{{ID: "led_000002", Reference: "PED-2", Description: "Venda", OccurredAt: day, Amount: "50.00", Currency: "BRL"}},
+				Score:     75, Status: PairReview, StatusLabel: "Revisar", AmountDiff: "0.00", TimeDiff: "24h0m0s",
+				Signals: []LocalSignal{
+					{Name: SignalAmount, Label: "Valor", Points: 60, Detail: "detalhe-revisao-unico"},
+				},
+			},
+		},
+	}
+	body, err := RenderLocalReportHTML(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		"Precisam de atenção (1)",
+		"Conciliados automaticamente (1)",
+		"detalhe-revisao-unico",
+		`class="ev">Valor 60 · Referência 20</div>`,
+		"&lt;b&gt;compra&lt;/b&gt;",
+		"Conciliado",
+		"score 100",
+		"1 dia",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("report is missing %q", want)
+		}
+	}
+	if strings.Contains(html, "detalhe-auto-unico") || strings.Contains(html, "detalhe-auto-ref") {
+		t.Fatal("compact auto-matched row leaked full evidence prose")
+	}
+	if strings.Contains(html, "<b>compra</b>") {
+		t.Fatal("description was not HTML-escaped")
+	}
+}
+
 func TestRenderLocalReportHTMLShowsFindingsInPortuguese(t *testing.T) {
 	day := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
 	report, err := ReconcileLocal(LocalInput{
