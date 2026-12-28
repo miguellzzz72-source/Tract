@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api/middleware"
+	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
@@ -55,6 +56,25 @@ type Api struct {
 	// paymentEvents is the durable handoff for payment webhook deliveries. Nil is
 	// the same 503.
 	paymentEvents paymentevents.Store
+	// billing is the commercial layer: plans, quotas, checkout and licenses.
+	// Nil means the deployment does not meter or restrict reconciliation.
+	billing *billing.Service
+	// billingOwner is the account master-key traffic bills to.
+	billingOwner string
+}
+
+// WithBilling attaches the commercial layer (plans, monthly usage quota,
+// checkout and license issuance) to the API.
+//
+// Like WithWorkflow and WithReconciliation this is a separate step: a
+// deployment that never enables billing keeps every route unchanged and
+// unlimited, and the billing routes answer 503.
+func (a *Api) WithBilling(service *billing.Service) *Api {
+	a.billing = service
+	if service != nil {
+		a.billingOwner = service.DefaultOwner()
+	}
+	return a
 }
 
 // WithWorkflow attaches the durable workflow engine.
@@ -215,6 +235,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerPaymentWebhookRoutes(router)
 	a.registerReconciliationLedgerRoutes(router)
 	a.registerReconciliationUIRoutes(router)
+	a.registerBillingRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

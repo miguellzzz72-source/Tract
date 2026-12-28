@@ -76,6 +76,9 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 	if !a.requireMatcher(c) {
 		return
 	}
+	if !a.requireBillableAction(c) {
+		return
+	}
 	id, ok := c.Params.Get("id")
 	if !ok {
 		respondCode(c, apierror.ErrGenMissingParameter, "id is required", nil)

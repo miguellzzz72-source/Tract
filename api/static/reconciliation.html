@@ -53,7 +53,7 @@
   label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
   .err { color: var(--high); font-size: 13px; margin-top: 12px; white-space: pre-wrap; }
   .ok { color: var(--accent); font-size: 13px; margin-top: 12px; }
-  .hidden { display: none; }
+  .hidden { display: none !important; }
   .dialog {
     position: fixed; inset: 0; background: rgba(0,0,0,.28);
     display: flex; align-items: center; justify-content: center; padding: 20px;
@@ -114,6 +114,25 @@
       <div class="ok hidden" id="closeOk"></div>
       <div class="err hidden" id="closeErr"></div>
     </div>
+
+    <div class="card hidden" id="billingCard">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div style="font-weight:500">Plano e uso</div>
+        <span id="planBadge" class="chip low">–</span>
+      </div>
+      <div class="muted" style="font-size:13px" id="planLine">Carregando.</div>
+      <div style="margin-top:12px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted)">
+          <span>Linhas no mês</span><span id="usageCount">–</span>
+        </div>
+        <div style="height:8px;background:#f2f0ec;border-radius:999px;overflow:hidden;margin-top:6px">
+          <div id="usageBar" style="height:100%;width:0;background:var(--accent)"></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px" id="planActions"></div>
+      <div class="err hidden" id="billingErr"></div>
+      <div class="ok hidden" id="billingOk"></div>
+    </div>
   </div>
 </div>
 
@@ -170,6 +189,7 @@ function severityClass(s) {
 
 async function load() {
   try {
+    loadBilling();
     const list = await api("/reconciliation/runs?limit=1");
     const runs = Array.isArray(list) ? list : (list.items || []);
     if (!runs.length) {
@@ -289,6 +309,113 @@ async function closePeriod() {
   } catch (err) {
     $("closeErr").textContent = err.message;
     show($("closeErr"), true);
+  }
+}
+
+function showBillingMsg(id, msg) {
+  const el = $(id);
+  el.textContent = msg || "";
+  show(el, !!msg);
+}
+
+function billingStatusLabel(status) {
+  return ({ free: "Gratuito", trialing: "Teste grátis", active: "Ativo", grace: "Carência", expired: "Expirado" })[status] || status;
+}
+
+function billingMoney(cents) {
+  return (Number(cents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+// Billing is optional on the server: a deployment without it answers 503 and
+// the card stays hidden, exactly like a self-hosted install with no plans.
+async function loadBilling() {
+  let state;
+  try {
+    state = await api("/billing/subscription");
+  } catch (err) {
+    if (/not enabled|BILL_UNAVAILABLE/i.test(err.message)) {
+      show($("billingCard"), false);
+      return;
+    }
+    show($("billingCard"), true);
+    $("planLine").textContent = "Não foi possível carregar o plano.";
+    showBillingMsg("billingErr", err.message);
+    return;
+  }
+  const ent = state.entitlement || {};
+  show($("billingCard"), true);
+  $("planBadge").textContent = billingStatusLabel(ent.status);
+  $("planBadge").className = "chip " + (ent.blocked ? "high" : ent.status === "free" || ent.status === "expired" ? "low" : "medium");
+
+  const pieces = [`Plano ${ent.plan_name || ent.plan_id}`];
+  if (ent.status === "trialing" && ent.trial_ends_at) {
+    pieces.push("teste até " + new Date(ent.trial_ends_at).toLocaleDateString("pt-BR"));
+  }
+  if (ent.current_period_end && (ent.status === "active" || ent.status === "grace")) {
+    pieces.push("renova em " + new Date(ent.current_period_end).toLocaleDateString("pt-BR"));
+  }
+  if (ent.overage_lines > 0) {
+    pieces.push(`excedente estimado ${billingMoney(ent.estimated_overage_cents)} (${ent.overage_lines} linhas)`);
+  }
+  $("planLine").textContent = pieces.join(" · ");
+
+  const used = ent.used_lines || 0;
+  const included = ent.included_lines;
+  $("usageCount").textContent = included < 0 ? `${used} linhas (ilimitado)` : `${used} / ${included} linhas`;
+  const pct = included > 0 ? Math.min(100, (used / included) * 100) : 100;
+  $("usageBar").style.width = pct + "%";
+  $("usageBar").style.background = ent.blocked ? "var(--high)" : pct >= 80 ? "var(--medium)" : "var(--accent)";
+
+  const acts = $("planActions");
+  acts.innerHTML = "";
+  const busy = async (btn, fn) => {
+    showBillingMsg("billingErr", "");
+    showBillingMsg("billingOk", "");
+    btn.disabled = true;
+    try { await fn(); } catch (err) { showBillingMsg("billingErr", err.message); } finally { btn.disabled = false; }
+  };
+  const addAction = (label, primary, fn) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (primary) b.className = "primary";
+    b.onclick = () => busy(b, fn);
+    acts.appendChild(b);
+  };
+
+  if (ent.can_start_trial) {
+    addAction("Testar Pro por 14 dias", true, async () => {
+      await api("/billing/trial", { method: "POST", body: "{}" });
+      await loadBilling();
+      showBillingMsg("billingOk", "Teste ativado.");
+    });
+  }
+  for (const plan of (state.plans || []).filter((p) => p.self_serve && p.monthly_price_cents > 0)) {
+    addAction(`Assinar ${plan.name} · ${billingMoney(plan.monthly_price_cents)}/mês`, false, async () => {
+      const out = await api("/billing/checkout", {
+        method: "POST",
+        body: JSON.stringify({ plan_id: plan.id, interval: "monthly" }),
+      });
+      if (out && out.checkout_url) window.location.href = out.checkout_url;
+    });
+  }
+  if (state.subscription && state.subscription.manage_url) {
+    addAction("Gerenciar assinatura", false, async () => {
+      window.open(state.subscription.manage_url, "_blank", "noopener");
+    });
+  }
+  if (ent.status === "trialing" || ent.status === "active" || ent.status === "grace") {
+    addAction("Baixar licença", false, async () => {
+      const out = await api("/billing/license", { method: "POST" });
+      const blob = new Blob([out.license + "\n"], { type: "text/plain" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `tract-license-${ent.owner_id || "account"}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+      showBillingMsg("billingOk", `Licença emitida até ${new Date(out.claims.expires_at).toLocaleDateString("pt-BR")}.`);
+    });
   }
 }
 

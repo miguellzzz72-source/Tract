@@ -907,6 +907,11 @@ func TestGetResourceFromPath(t *testing.T) {
 			expected: ResourceBackup,
 		},
 		{
+			name:     "Valid billing path",
+			path:     "/billing/subscription",
+			expected: ResourceBilling,
+		},
+		{
 			name:     "Unknown resource",
 			path:     "/unknown",
 			expected: "",

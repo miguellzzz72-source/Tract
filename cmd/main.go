@@ -130,6 +130,7 @@ func NewCLI() *Tract {
 	rootCmd.AddCommand(workflowCommands())     // Command for durable financial workflows
 	rootCmd.AddCommand(dslCommands())          // Offline compiler for financial workflows
 	rootCmd.AddCommand(reconcileCommand())     // Local statement-to-ledger reconciliation
+	rootCmd.AddCommand(licenseCommands())      // Offline license issuance and verification
 
 	return &Tract{cmd: rootCmd}
 }

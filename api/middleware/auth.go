@@ -50,6 +50,7 @@ var pathToResource = map[string]Resource{
 	"workflow-activities": ResourceWorkflows,
 	"metadata":            ResourceMetadata,
 	"backup":              ResourceBackup,
+	"billing":             ResourceBilling,
 }
 
 // readQueryPaths are POST endpoints that only read data; they accept :read or :write scopes.
@@ -266,6 +267,17 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 		if c.Request != nil && c.Request.URL != nil &&
 			(strings.HasPrefix(c.Request.URL.Path, "/reconciliation/webhooks/") ||
 				strings.HasPrefix(c.Request.URL.Path, "/payments/webhooks/")) {
+			c.Next()
+			return
+		}
+
+		// Billing: the plan catalog is public pricing information, and provider
+		// webhooks authenticate themselves with the provider's signature. Both
+		// are exact/prefix-scoped so no account route opens up; every other
+		// /billing/ endpoint still requires a key.
+		if c.Request != nil && c.Request.URL != nil &&
+			(c.Request.URL.Path == "/billing/plans" ||
+				strings.HasPrefix(c.Request.URL.Path, "/billing/webhooks/")) {
 			c.Next()
 			return
 		}

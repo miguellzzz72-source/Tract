@@ -547,6 +547,129 @@ paths:
                 $ref: '#/components/schemas/Balance'
         default:
           $ref: '#/components/responses/Error'
+  /billing/plans:
+    get:
+      tags: [Billing]
+      summary: Public plan catalog
+      operationId: getBillingPlans
+      responses:
+        '200':
+          description: Plans, currency and trial length
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
+  /billing/subscription:
+    get:
+      tags: [Billing]
+      summary: Current subscription, entitlement, usage and plans
+      operationId: getBillingSubscription
+      responses:
+        '200':
+          description: Billing state for the authenticated account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/trial:
+    post:
+      tags: [Billing]
+      summary: Start the one-time cardless trial
+      operationId: startBillingTrial
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: Trial started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/checkout:
+    post:
+      tags: [Billing]
+      summary: Create a hosted checkout for a self-serve plan
+      operationId: createBillingCheckout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: Checkout URL returned by the payment provider
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/usage:
+    get:
+      tags: [Billing]
+      summary: Current period usage and recent history
+      operationId: getBillingUsage
+      responses:
+        '200':
+          description: Metered lines per period
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/license:
+    post:
+      tags: [Billing]
+      summary: Issue a signed offline license for the current plan or trial
+      operationId: createBillingLicense
+      responses:
+        '200':
+          description: License token and claims
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/webhooks/{provider}:
+    post:
+      tags: [Billing]
+      summary: Receive a signed billing provider webhook
+      operationId: receiveBillingWebhook
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '200':
+          description: Delivery accepted (new, duplicate or ignored)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
   /hooks:
     get:
       tags: [Hooks]

@@ -258,6 +258,10 @@ tract verify-chain          replay and verify the transaction hash chain
 tract workflow run <file>   execute a definition once and print its journal
 tract workflow worker       claim and execute pending runs
 tract workflow validate <f> validate a definition offline (no database)
+tract reconcile <a> <b>     reconcile two files locally (no database)
+tract license keygen        generate an Ed25519 key pair for offline licenses
+tract license issue         sign a license token for an owner and plan
+tract license verify        verify a license token offline
 ```
 
 `verify-chain` is the audit tool. It walks the sealed chain and reports the first divergence:
@@ -918,6 +922,69 @@ go build -buildvcs=false -o tract ./cmd
 
 ---
 
+## Billing, plans and licenses
+
+The commercial layer is opt-in. `billing.enabled` defaults to `false`, so a
+self-hosted deployment that never sets it keeps its routes, quotas and startup
+behaviour unchanged. When enabled, the API meters unique statement lines
+accepted by ingestion (`POST /reconciliation/sources/:id/upload`, `/pull`,
+`/push` — re-uploading a file deduplicates and is not metered twice) and
+enforces the account's plan on those routes and on matching.
+
+| Plan | Monthly | Yearly | Included lines / month | Overage |
+|---|---|---|---|---|
+| Free | R$ 0 | — | 300 (hard cap) | — |
+| Starter | R$ 497 | R$ 4.970 | 5.000 | R$ 0,05 / line |
+| Pro | R$ 1.497 | R$ 14.970 | 50.000 | R$ 0,03 / line |
+| Enterprise | on request | on request | unlimited | — |
+
+Every account gets one 14-day Pro trial with no card (`POST /billing/trial`).
+Free and trial plans are hard caps: a blocked request answers `402` with
+`BILL_QUOTA_EXCEEDED` and the entitlement in `error_detail.details`. Paid plans
+never block; usage over the included lines is priced at the plan's overage rate
+and reported as `estimated_overage_cents`.
+
+Endpoints:
+
+- `GET /billing/plans` — public catalog (no key required).
+- `GET /billing/subscription` — subscription, entitlement, usage, plans, providers.
+- `POST /billing/trial` — start the one-time trial.
+- `POST /billing/checkout` — `{plan_id, interval}`; returns the provider's hosted checkout URL.
+- `GET /billing/usage` — current period and recent history.
+- `POST /billing/license` — signed offline license token for a trial or active plan.
+- `POST /billing/webhooks/:provider` — provider webhook; `paddle` verifies the
+  `Paddle-Signature` HMAC over `ts:body`, applies `subscription.*` events
+  idempotently and ignores the rest.
+
+The same panel appears in `/reconciliation/ui` ("Plano e uso"): plan status,
+usage bar, trial button, checkout buttons and license download.
+
+Configuration (`tract.json` → `billing` or `TRACT_BILLING_*` env vars):
+
+- `enabled`, `default_owner` (account for master-key traffic, default `default`).
+- `paddle_api_key`, `paddle_webhook_secret`, `paddle_base_url`.
+- `paddle_price_starter_monthly`, `paddle_price_starter_yearly`,
+  `paddle_price_pro_monthly`, `paddle_price_pro_yearly` — Paddle price ids.
+- `license_private_key`, `license_public_key` — hex Ed25519 keys. The private
+  key stays on the issuing deployment; self-hosted installs verify with the
+  public key.
+
+Paddle setup: create the BRL prices in Paddle, register a webhook destination
+pointing at `https://<your-api>/billing/webhooks/paddle` subscribed to
+`subscription.*`, then fill the four `paddle_price_*` ids plus the API key and
+notification secret. `GET /billing/plans` and checkout refuse a plan with no
+configured price rather than guessing.
+
+Offline licenses for self-hosted contracts (no database, no config file):
+
+```bash
+tract license keygen                       # prints public_key= and private_key=
+tract license issue --private-key "$PRIV" --owner acme --plan enterprise --days 365
+tract license verify --token "$TOKEN" --public-key "$PUB"
+```
+
+---
+
 ## Known limitations
 
 Stated plainly, because they matter when evaluating this for production:
@@ -926,7 +993,7 @@ Stated plainly, because they matter when evaluating this for production:
 - **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **No licensing enforcement in the code.** The binary checks no licence and gates no feature. The restriction lives in the license, not in a runtime check: production use needs a commercial license, and that is enforced by law rather than by a flag. Anything commercial — managed hosting, support, enterprise features — belongs outside this repository.
+- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is still no customer console beyond `/reconciliation/ui`, no login/teams and no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
 

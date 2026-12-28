@@ -361,7 +361,35 @@ type Configuration struct {
 	Transaction             TransactionConfig             `json:"transaction"`
 	Reconciliation          ReconciliationConfig          `json:"reconciliation"`
 	Payments                PaymentsConfig                `json:"payments"`
+	Billing                 BillingConfig                 `json:"billing"`
 	Queue                   QueueConfig                   `json:"queue"`
+}
+
+// BillingConfig enables the commercial layer: plans, monthly usage metering,
+// subscription checkout and offline license signing.
+//
+// Enabled is deliberately opt-in. A self-hosted deployment that never sets it
+// keeps working with no quota, and attaching billing to a running installation
+// is an explicit operator decision rather than a side effect of upgrading.
+type BillingConfig struct {
+	Enabled      bool   `json:"enabled"       envconfig:"TRACT_BILLING_ENABLED"`
+	DefaultOwner string `json:"default_owner" envconfig:"TRACT_BILLING_DEFAULT_OWNER"`
+
+	// Paddle is the Merchant of Record for card subscriptions. Price IDs are
+	// created in the Paddle dashboard once per plan and interval; the checkout
+	// endpoint refuses a plan with no configured price instead of guessing.
+	PaddleAPIKey              string `json:"paddle_api_key"               envconfig:"TRACT_BILLING_PADDLE_API_KEY"`
+	PaddleWebhookSecret       string `json:"paddle_webhook_secret"        envconfig:"TRACT_BILLING_PADDLE_WEBHOOK_SECRET"`
+	PaddleBaseURL             string `json:"paddle_base_url"              envconfig:"TRACT_BILLING_PADDLE_BASE_URL"`
+	PaddlePriceStarterMonthly string `json:"paddle_price_starter_monthly" envconfig:"TRACT_BILLING_PADDLE_PRICE_STARTER_MONTHLY"`
+	PaddlePriceStarterYearly  string `json:"paddle_price_starter_yearly"  envconfig:"TRACT_BILLING_PADDLE_PRICE_STARTER_YEARLY"`
+	PaddlePriceProMonthly     string `json:"paddle_price_pro_monthly"     envconfig:"TRACT_BILLING_PADDLE_PRICE_PRO_MONTHLY"`
+	PaddlePriceProYearly      string `json:"paddle_price_pro_yearly"      envconfig:"TRACT_BILLING_PADDLE_PRICE_PRO_YEARLY"`
+
+	// License signing keys, hex-encoded Ed25519. The private key lives only on
+	// the issuing deployment; self-hosted installs verify with the public key.
+	LicensePrivateKey string `json:"license_private_key" envconfig:"TRACT_BILLING_LICENSE_PRIVATE_KEY"`
+	LicensePublicKey  string `json:"license_public_key"  envconfig:"TRACT_BILLING_LICENSE_PUBLIC_KEY"`
 }
 
 // HashChainConfig controls the background hash-chainer that seals transaction

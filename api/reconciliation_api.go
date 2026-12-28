@@ -264,6 +264,9 @@ func hostAllowed(host string, allowed []string) bool {
 // - 500 Internal Server Error: If there is an error starting the reconciliation process.
 // - 200 OK: If the reconciliation process is successfully started.
 func (a Api) StartReconciliation(c *gin.Context) {
+	if !a.requireBillableAction(c) {
+		return
+	}
 	var req struct {
 		UploadID         string   `json:"upload_id" binding:"required"`
 		Strategy         string   `json:"strategy" binding:"required"`
@@ -315,6 +318,9 @@ func (a Api) StartReconciliation(c *gin.Context) {
 // - 500 Internal Server Error: If there is an error starting the reconciliation process.
 // - 200 OK: If the reconciliation process is successfully started.
 func (a Api) InstantReconciliation(c *gin.Context) {
+	if !a.requireBillableAction(c) {
+		return
+	}
 	var req struct {
 		ExternalTransactions []model.ExternalTransaction `json:"external_transactions" binding:"required"`
 		Strategy             string                      `json:"strategy" binding:"required"`

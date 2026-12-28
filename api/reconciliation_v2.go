@@ -350,6 +350,9 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 		respondCode(c, apierror.ErrReconSourceInactive, "source is inactive", nil)
 		return
 	}
+	if !a.requireBillableAction(c) {
+		return
+	}
 
 	// Bound the body before reading a byte of it.
 	if cfg, cfgErr := config.Fetch(); cfgErr == nil && cfg.Server.MaxUploadSizeMB > 0 {
@@ -391,6 +394,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	a.recordBillableUsage(c, ing.RecordCount)
 	c.JSON(http.StatusCreated, model2.NewIngestResponse(ing))
 }
 
@@ -423,6 +427,9 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		respondCode(c, apierror.ErrReconSourceInactive, "source is inactive", nil)
 		return
 	}
+	if !a.requireBillableAction(c) {
+		return
+	}
 
 	ing, err := a.reconService().IngestHTTP(ctx, src)
 	if err != nil {
@@ -436,6 +443,7 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	a.recordBillableUsage(c, ing.RecordCount)
 	c.JSON(http.StatusCreated, model2.NewIngestResponse(ing))
 }
 
@@ -458,6 +466,9 @@ func (a Api) PushToReconciliationSource(c *gin.Context) {
 	}
 	if !src.Active {
 		respondCode(c, apierror.ErrReconSourceInactive, "source is inactive", nil)
+		return
+	}
+	if !a.requireBillableAction(c) {
 		return
 	}
 
@@ -490,6 +501,7 @@ func (a Api) PushToReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	a.recordBillableUsage(c, ing.RecordCount)
 	c.JSON(http.StatusCreated, model2.NewIngestResponse(ing))
 }
 

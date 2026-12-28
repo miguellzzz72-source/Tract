@@ -1,0 +1,208 @@
+package billing
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// PostgresStore is the durable Store. It shares the API's connection pool, the
+// same way the reconciliation store does.
+type PostgresStore struct {
+	db *sql.DB
+}
+
+// NewPostgresStore wraps an existing pool.
+func NewPostgresStore(db *sql.DB) *PostgresStore {
+	return &PostgresStore{db: db}
+}
+
+func (s *PostgresStore) Subscription(ctx context.Context, ownerID string) (*Subscription, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT owner_id, subscription_id, plan_id, interval, status, provider, provider_ref,
+		       trial_ends_at, current_period_start, current_period_end,
+		       cancel_at_period_end, manage_url, created_at, updated_at
+		FROM tract.billing_subscriptions
+		WHERE owner_id = $1`, ownerID)
+	sub, err := scanSubscription(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load subscription: %w", err)
+	}
+	return sub, nil
+}
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanSubscription(row rowScanner) (*Subscription, error) {
+	var (
+		sub                              Subscription
+		status                           string
+		trialEndsAt                      sql.NullTime
+		periodStart, periodEnd           sql.NullTime
+		cancelAtPeriodEnd                bool
+		provider, providerRef, manageURL sql.NullString
+	)
+	err := row.Scan(
+		&sub.OwnerID, &sub.SubscriptionID, &sub.PlanID, &sub.Interval, &status,
+		&provider, &providerRef, &trialEndsAt, &periodStart, &periodEnd,
+		&cancelAtPeriodEnd, &manageURL, &sub.CreatedAt, &sub.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	sub.Status = SubscriptionStatus(status)
+	sub.CancelAtPeriodEnd = cancelAtPeriodEnd
+	sub.Provider = provider.String
+	sub.ProviderRef = providerRef.String
+	sub.ManageURL = manageURL.String
+	if trialEndsAt.Valid {
+		t := trialEndsAt.Time.UTC()
+		sub.TrialEndsAt = &t
+	}
+	if periodStart.Valid {
+		t := periodStart.Time.UTC()
+		sub.CurrentPeriodStart = &t
+	}
+	if periodEnd.Valid {
+		t := periodEnd.Time.UTC()
+		sub.CurrentPeriodEnd = &t
+	}
+	return &sub, nil
+}
+
+func (s *PostgresStore) SaveSubscription(ctx context.Context, sub *Subscription) error {
+	if sub == nil || sub.OwnerID == "" {
+		return ErrOwnerRequired
+	}
+	if sub.CreatedAt.IsZero() {
+		sub.CreatedAt = time.Now().UTC()
+	}
+	if sub.UpdatedAt.IsZero() {
+		sub.UpdatedAt = sub.CreatedAt
+	}
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO tract.billing_subscriptions
+			(owner_id, subscription_id, plan_id, interval, status, provider, provider_ref,
+			 trial_ends_at, current_period_start, current_period_end,
+			 cancel_at_period_end, manage_url, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		ON CONFLICT (owner_id) DO UPDATE SET
+			subscription_id = EXCLUDED.subscription_id,
+			plan_id = EXCLUDED.plan_id,
+			interval = EXCLUDED.interval,
+			status = EXCLUDED.status,
+			provider = EXCLUDED.provider,
+			provider_ref = EXCLUDED.provider_ref,
+			trial_ends_at = EXCLUDED.trial_ends_at,
+			current_period_start = EXCLUDED.current_period_start,
+			current_period_end = EXCLUDED.current_period_end,
+			cancel_at_period_end = EXCLUDED.cancel_at_period_end,
+			manage_url = EXCLUDED.manage_url,
+			updated_at = EXCLUDED.updated_at`,
+		sub.OwnerID, sub.SubscriptionID, sub.PlanID, sub.Interval, string(sub.Status),
+		sub.Provider, sub.ProviderRef, nullTime(sub.TrialEndsAt),
+		nullTime(sub.CurrentPeriodStart), nullTime(sub.CurrentPeriodEnd),
+		sub.CancelAtPeriodEnd, sub.ManageURL, sub.CreatedAt.UTC(), sub.UpdatedAt.UTC())
+	if err != nil {
+		return fmt.Errorf("save subscription: %w", err)
+	}
+	return nil
+}
+
+func nullTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.UTC()
+}
+
+func (s *PostgresStore) Usage(ctx context.Context, ownerID, period string) (Usage, error) {
+	var u Usage
+	err := s.db.QueryRowContext(ctx, `
+		SELECT owner_id, period, lines, updated_at
+		FROM tract.billing_usage
+		WHERE owner_id = $1 AND period = $2`, ownerID, period).
+		Scan(&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Usage{OwnerID: ownerID, Period: period}, nil
+	}
+	if err != nil {
+		return Usage{}, fmt.Errorf("load usage: %w", err)
+	}
+	u.UpdatedAt = u.UpdatedAt.UTC()
+	return u, nil
+}
+
+func (s *PostgresStore) AddUsage(ctx context.Context, ownerID, period string, lines int64, at time.Time) (Usage, error) {
+	if lines < 0 {
+		lines = 0
+	}
+	var u Usage
+	err := s.db.QueryRowContext(ctx, `
+		INSERT INTO tract.billing_usage (owner_id, period, lines, updated_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (owner_id, period) DO UPDATE SET
+			lines = tract.billing_usage.lines + EXCLUDED.lines,
+			updated_at = EXCLUDED.updated_at
+		RETURNING owner_id, period, lines, updated_at`,
+		ownerID, period, lines, at.UTC()).
+		Scan(&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt)
+	if err != nil {
+		return Usage{}, fmt.Errorf("record usage: %w", err)
+	}
+	u.UpdatedAt = u.UpdatedAt.UTC()
+	return u, nil
+}
+
+func (s *PostgresStore) UsageHistory(ctx context.Context, ownerID string, limit int) ([]Usage, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT owner_id, period, lines, updated_at
+		FROM tract.billing_usage
+		WHERE owner_id = $1
+		ORDER BY period DESC
+		LIMIT COALESCE(NULLIF($2, 0), 24)`, ownerID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list usage: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []Usage
+	for rows.Next() {
+		var u Usage
+		if err := rows.Scan(&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan usage: %w", err)
+		}
+		u.UpdatedAt = u.UpdatedAt.UTC()
+		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate usage: %w", err)
+	}
+	return out, nil
+}
+
+func (s *PostgresStore) RecordWebhookEvent(ctx context.Context, ev WebhookEvent) (bool, error) {
+	if ev.Provider == "" || ev.EventID == "" {
+		return false, ErrWebhookEventMismatch
+	}
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO tract.billing_webhook_events (provider, event_id, event_type, received_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (provider, event_id) DO NOTHING`,
+		ev.Provider, ev.EventID, ev.EventType, ev.ReceivedAt.UTC())
+	if err != nil {
+		return false, fmt.Errorf("record billing webhook event: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("record billing webhook event: %w", err)
+	}
+	return n > 0, nil
+}

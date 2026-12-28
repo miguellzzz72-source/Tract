@@ -31,6 +31,7 @@ const (
 	ResourceWorkflows       Resource = "workflows"
 	ResourceMetadata        Resource = "metadata"
 	ResourceBackup          Resource = "backup"
+	ResourceBilling         Resource = "billing"
 	ResourceAll             Resource = "*"
 )
 

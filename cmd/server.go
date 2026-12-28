@@ -312,6 +312,15 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)
 			}
+			// Billing is opt-in: disabled deployments behave exactly as before,
+			// while an enabled one enforces the plan quota on ingest and match.
+			if billingSvc := billingServiceFromConfig(cfg, ds.Conn); billingSvc != nil {
+				apiInstance = apiInstance.WithBilling(billingSvc)
+				logrus.WithFields(logrus.Fields{
+					"providers": billingSvc.ProviderNames(),
+					"signing":   billingSvc.HasSigningKey(),
+				}).Info("billing: enabled")
+			}
 		} else if derr != nil {
 			logrus.WithError(derr).Warn("workflow routes disabled: database unavailable")
 		}

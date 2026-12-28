@@ -746,6 +746,10 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 		},
 	}
 	svc.Notifier = reconNotifier(b.cnf)
+	billingSvc := billingServiceFromConfig(b.cnf, ds.Conn)
+	if billingBlocksWorker(ctx, billingSvc) {
+		return nil
+	}
 
 	report, err := svc.PullOne(ctx, src, reconCandidateSource(b.cnf, b.tract, store))
 	if err != nil {
@@ -755,6 +759,7 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 	}
 
 	recordReconciliationMetrics(ctx, report)
+	billingMeterWorker(ctx, billingSvc, report.Records)
 
 	if len(report.Failed) > 0 {
 		logrus.Warn("reconciliation pull: " + report.Summary())
@@ -794,12 +799,17 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 		},
 	}
 	svc.Notifier = reconNotifier(b.cnf)
+	billingSvc := billingServiceFromConfig(b.cnf, ds.Conn)
+	if billingBlocksWorker(ctx, billingSvc) {
+		return nil
+	}
 	report, err := svc.PullAll(ctx, reconCandidateSource(b.cnf, b.tract, reconciliation.NewPostgresStore(ds.Conn)))
 	if err != nil {
 		return fmt.Errorf("reconciliation pull: %w", err)
 	}
 
 	recordReconciliationMetrics(ctx, report)
+	billingMeterWorker(ctx, billingSvc, report.Records)
 
 	if report.Empty() {
 		logrus.Debug("reconciliation pull: " + report.Summary())

@@ -161,7 +161,22 @@ const (
 	ErrWflRunNotRunnable ErrorCode = "WFL_RUN_NOT_RUNNABLE"
 	ErrWflConflict       ErrorCode = "WFL_CONFLICT"
 
-	// ADMIN — administrative operations
+	// BILL - billing, plans, usage and licenses
+	ErrBillUnavailable            ErrorCode = "BILL_UNAVAILABLE"
+	ErrBillInvalidRequest         ErrorCode = "BILL_INVALID_REQUEST"
+	ErrBillPlanUnavailable        ErrorCode = "BILL_PLAN_UNAVAILABLE"
+	ErrBillTrialAlreadyUsed       ErrorCode = "BILL_TRIAL_ALREADY_USED"
+	ErrBillQuotaExceeded          ErrorCode = "BILL_QUOTA_EXCEEDED"
+	ErrBillProviderUnavailable    ErrorCode = "BILL_PROVIDER_UNAVAILABLE"
+	ErrBillProviderRejected       ErrorCode = "BILL_PROVIDER_REJECTED"
+	ErrBillWebhookUnauthorized    ErrorCode = "BILL_WEBHOOK_UNAUTHORIZED"
+	ErrBillWebhookInvalid         ErrorCode = "BILL_WEBHOOK_INVALID"
+	ErrBillWebhookUnavailable     ErrorCode = "BILL_WEBHOOK_UNAVAILABLE"
+	ErrBillWebhookUnknownProvider ErrorCode = "BILL_WEBHOOK_UNKNOWN_PROVIDER"
+	ErrBillLicenseUnavailable     ErrorCode = "BILL_LICENSE_UNAVAILABLE"
+	ErrBillLicenseNotActive       ErrorCode = "BILL_LICENSE_NOT_ACTIVE"
+
+	// ADMIN - administrative operations
 	ErrAdminBackupFailed ErrorCode = "ADMIN_BACKUP_FAILED"
 )
 
@@ -301,6 +316,22 @@ var statusByCode = map[ErrorCode]int{
 	ErrWflNotExecutable:  http.StatusConflict,
 	ErrWflRunNotRunnable: http.StatusConflict,
 	ErrWflConflict:       http.StatusConflict,
+
+	// 402: the account hit its plan quota. Distinct from a 403 - credentials are
+	// fine, the plan is the limit - so clients can send the user to upgrade.
+	ErrBillQuotaExceeded:          http.StatusPaymentRequired,
+	ErrBillUnavailable:            http.StatusServiceUnavailable,
+	ErrBillInvalidRequest:         http.StatusBadRequest,
+	ErrBillPlanUnavailable:        http.StatusBadRequest,
+	ErrBillTrialAlreadyUsed:       http.StatusConflict,
+	ErrBillProviderUnavailable:    http.StatusServiceUnavailable,
+	ErrBillProviderRejected:       http.StatusBadGateway,
+	ErrBillWebhookUnauthorized:    http.StatusUnauthorized,
+	ErrBillWebhookInvalid:         http.StatusBadRequest,
+	ErrBillWebhookUnavailable:     http.StatusServiceUnavailable,
+	ErrBillWebhookUnknownProvider: http.StatusNotFound,
+	ErrBillLicenseUnavailable:     http.StatusServiceUnavailable,
+	ErrBillLicenseNotActive:       http.StatusConflict,
 
 	ErrAdminBackupFailed: http.StatusInternalServerError,
 
