@@ -742,6 +742,7 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
 			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
 			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
+			AsaasBaseURL:       b.cnf.Reconciliation.AsaasBaseURL,
 		},
 	}
 	svc.Notifier = reconNotifier(b.cnf)
@@ -789,6 +790,7 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
 			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
 			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
+			AsaasBaseURL:       b.cnf.Reconciliation.AsaasBaseURL,
 		},
 	}
 	svc.Notifier = reconNotifier(b.cnf)

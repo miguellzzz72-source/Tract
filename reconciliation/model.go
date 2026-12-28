@@ -54,6 +54,9 @@ const (
 	// KindPagarMe pulls Pagar.me paid payables and successful transfers,
 	// booking each signed gross amount and its fee as separate records.
 	KindPagarMe = "pagarme"
+	// KindAsaas pulls Asaas financial transactions (the account statement), one
+	// record per signed entry including fees, authenticated with access_token.
+	KindAsaas = "asaas"
 )
 
 // Adding a kind here is not enough.
@@ -63,7 +66,7 @@ const (
 // unit test has passed, because the tests use the in-memory store, which has no
 // constraints. That is exactly how abacatepay shipped broken: the Go validation
 // accepted it, the table did not. The constraint lives in sql/1794300000.sql and is
-// widened by sql/1795200000.sql and sql/1795900000.sql.
+// widened by sql/1795200000.sql, sql/1795900000.sql and sql/1796100000.sql.
 
 // Ingest statuses.
 const (
@@ -336,9 +339,9 @@ func (s *Source) Validate() error {
 		return fmt.Errorf("%w: name is required", ErrInvalidSource)
 	}
 	switch s.Kind {
-	case KindFile, KindHTTP, KindPush, KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe:
+	case KindFile, KindHTTP, KindPush, KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe, KindAsaas:
 	default:
-		return fmt.Errorf("%w: kind must be file, http, push, abacatepay, stripe, mercadopago or pagarme", ErrInvalidSource)
+		return fmt.Errorf("%w: kind must be file, http, push, abacatepay, stripe, mercadopago, pagarme or asaas", ErrInvalidSource)
 	}
 	if strings.TrimSpace(s.Currency) == "" {
 		return fmt.Errorf("%w: currency is required", ErrInvalidSource)
@@ -363,7 +366,7 @@ func (s *Source) Validate() error {
 	// they cannot know is the credential, so that is the one thing required — and
 	// the fields that would silently do nothing are refused rather than ignored.
 	switch s.Kind {
-	case KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe:
+	case KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe, KindAsaas:
 		credential := "API key"
 		switch s.Kind {
 		case KindStripe, KindPagarMe:
@@ -371,7 +374,12 @@ func (s *Source) Validate() error {
 		case KindMercadoPago:
 			credential = "access token"
 		}
-		if !hasCredential(s.Config.Headers) {
+		if s.Kind == KindAsaas {
+			if !hasHeader(s.Config.Headers, "access_token") {
+				return fmt.Errorf("%w: asaas sources need an access_token header with the API key",
+					ErrInvalidSource)
+			}
+		} else if !hasCredential(s.Config.Headers) {
 			return fmt.Errorf("%w: %s sources need an Authorization header with the %s",
 				ErrInvalidSource, s.Kind, credential)
 		}
@@ -387,6 +395,17 @@ func (s *Source) Validate() error {
 	return nil
 }
 
+// hasHeader reports whether headers carry a non-empty value under name,
+// case-insensitively.
+func hasHeader(headers map[string]string, name string) bool {
+	for key, value := range headers {
+		if strings.EqualFold(strings.TrimSpace(key), name) && strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // hasCredential reports whether the headers carry something to authenticate with.
 //
 // The value is checked for presence, never for shape: the connector cannot know
@@ -394,13 +413,7 @@ func (s *Source) Validate() error {
 // does not look like the documentation example is worse than letting the provider
 // answer 401.
 func hasCredential(headers map[string]string) bool {
-	for name, value := range headers {
-		if strings.EqualFold(strings.TrimSpace(name), "authorization") &&
-			strings.TrimSpace(value) != "" {
-			return true
-		}
-	}
-	return false
+	return hasHeader(headers, "authorization")
 }
 
 // Ingest is one fetch or upload: a batch of records that arrived together.

@@ -393,7 +393,7 @@ Every way in ends in one normalized shape:
 | `file` | an operator uploads CSV, TSV, JSON, OFX or XLSX | `POST /reconciliation/sources/:id/upload` |
 | `http` | Tract pulls from the provider | `POST /reconciliation/sources/:id/pull` |
 | `push` | the provider posts to us | `POST /reconciliation/sources/:id/records` |
-| `abacatepay`, `stripe`, `mercadopago`, `pagarme` | Tract pulls using the provider's own shape; the client supplies one credential | `POST /reconciliation/connect/<provider>` |
+| `abacatepay`, `stripe`, `mercadopago`, `pagarme`, `asaas` | Tract pulls using the provider's own shape; the client supplies one credential | `POST /reconciliation/connect/<provider>` |
 
 ### Try it in two minutes: `tract reconcile`
 
@@ -488,16 +488,17 @@ Pagination is not optional: the API returns at most 100 transactions per page, s
 
 A `200` with `success: false` is treated as a failure, not an empty statement: otherwise an expired token would report "no movement today".
 
-### Mercado Pago and Pagar.me
+### Mercado Pago, Pagar.me and Asaas
 
-Two more Brazilian connectors follow the same rule — the client pastes one credential, and the provider's URL, pagination, amount convention and payload shape stay ours:
+Three more Brazilian connectors follow the same rule — the client pastes one credential, and the provider's URL, pagination, amount convention and payload shape stay ours:
 
 | Kind | Endpoint | Credential | What becomes records |
 |---|---|---|---|
 | `mercadopago` | `GET https://api.mercadopago.com/v1/payments/search` | `Authorization: Bearer <access token>` | each settled payment as `#gross`, seller-absorbed fees as `#fee`, each approved refund (or the residual refund total) as a negative `#refund` |
 | `pagarme` | `GET https://api.pagar.me/core/v5/payables?status=paid` and `GET https://api.pagar.me/core/v5/transfers?status=transferred` | HTTP Basic: `secret_key` as username, empty password | each paid receivable as signed `#gross` in centavos plus a negated `#fee` (sum of `fee`, `anticipation_fee` and `fraud_coverage_fee`); each successful transfer as negative `#gross` and negative `#fee` |
+| `asaas` | `GET https://api.asaas.com/v3/financialTransactions` | `access_token: <API key>` | each financial transaction as one signed record in centavos (gross, fee, refund, transfer and other statement entries) |
 
-Both connector endpoints are operator-owned settings (`TRACT_RECONCILIATION_MERCADOPAGO_BASE_URL`, `TRACT_RECONCILIATION_PAGARME_BASE_URL`) for the same SSRF reason as AbacatePay.
+All connector endpoints are operator-owned settings (`TRACT_RECONCILIATION_MERCADOPAGO_BASE_URL`, `TRACT_RECONCILIATION_PAGARME_BASE_URL`, `TRACT_RECONCILIATION_ASAAS_BASE_URL`) for the same SSRF reason as AbacatePay.
 
 Mercado Pago properties a field map cannot express:
 
@@ -514,6 +515,13 @@ Pagar.me properties:
 - `/settlements` is not ingested as extra statement lines: paid payables already carry each receivable (including `settlement_id`), and a settlement batch sums those same payables, so adding both would double-count the balance. `fee_collection` was discontinued and its balance adjustments now arrive as payable rows (`financial_adjustment`, `cross_balance`, `guarantee`, `ownership_assignment`).
 - Pagar.me authenticates with HTTP Basic (`base64(secret_key + ":")`). Onboarding accepts either a raw secret key or a `Basic …` header pasted from the dashboard.
 
+Asaas properties:
+
+- The statement endpoint returns one item per financial entry, so a payment and its fee arrive as separate items (`PAYMENT_RECEIVED` and `PAYMENT_FEE`, for example); each becomes one record, and unknown `type` values are kept because the API documents new types may appear.
+- `value` is already signed and comes as a JSON number (for example `-5.99` for a fee). It is parsed as a decimal string into minor units, preserving the sign and refusing more decimals than the source precision. Dates are calendar days; the query window is sent in America/Sao_Paulo (`-03:00`).
+- Pagination is `offset` + `limit` (max 100) with `hasMore`; offset advances by the number of items returned, and a page claiming `hasMore` without items fails with `ErrTooManyRecords` instead of silently truncating.
+- Asaas authenticates with an `access_token` header (never Bearer). Onboarding stores the key there and masks it on output; the default base URL is `https://api.asaas.com` and the sandbox is `https://api-sandbox.asaas.com`.
+
 Onboarding endpoints (the provider is probed before anything is stored, same as AbacatePay):
 
 ```bash
@@ -522,6 +530,9 @@ curl -X POST localhost:5004/reconciliation/connect/mercadopago -H "X-Tract-Key: 
 
 curl -X POST localhost:5004/reconciliation/connect/pagarme -H "X-Tract-Key: $KEY" \
   -H 'Content-Type: application/json' -d '{"token": "sk_..."}'
+
+curl -X POST localhost:5004/reconciliation/connect/asaas -H "X-Tract-Key: $KEY" \
+  -H 'Content-Type: application/json' -d '{"token": "$aact_..."}'
 ```
 
 ### The pull runs on a schedule, not on a click

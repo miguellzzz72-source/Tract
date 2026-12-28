@@ -115,6 +115,33 @@ func (s *Service) ConnectMercadoPago(ctx context.Context, token, name, currency 
 	return s.connectProvider(ctx, src, cands)
 }
 
+// ConnectAsaas creates a working Asaas source from an API key.
+//
+// Asaas sends the key in an `access_token` header and quotes exclusively in
+// BRL/centavos, so neither currency nor precision is a client decision.
+func (s *Service) ConnectAsaas(ctx context.Context, token, name string, cands CandidateSource) (*Source, *Notice, error) {
+	token = normalizeProviderToken(token)
+	if token == "" {
+		return nil, nil, fmt.Errorf("%w: API key is required", ErrInvalidSource)
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "Asaas"
+	}
+
+	src := &Source{
+		Name:      strings.TrimSpace(name),
+		Kind:      KindAsaas,
+		Currency:  "BRL",
+		Precision: asaasPrecision,
+		Active:    true,
+		Config: SourceConfig{
+			Headers:    map[string]string{"access_token": token},
+			WindowDays: 1,
+		},
+	}
+	return s.connectProvider(ctx, src, cands)
+}
+
 // ConnectPagarMe creates a working Pagar.me source from a secret key.
 //
 // Pagar.me authenticates with HTTP Basic: the secret key is the username and

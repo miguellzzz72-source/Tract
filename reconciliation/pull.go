@@ -281,7 +281,7 @@ func (s *Service) noticeFor(ctx context.Context, src *Source, run *Run, records 
 // and a scheduler that "pulled" them would either do nothing or invent a request.
 func isPullable(kind string) bool {
 	switch kind {
-	case KindHTTP, KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe:
+	case KindHTTP, KindAbacatePay, KindStripe, KindMercadoPago, KindPagarMe, KindAsaas:
 		return true
 	default:
 		return false

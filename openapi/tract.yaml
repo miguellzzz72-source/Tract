@@ -1339,6 +1339,26 @@ paths:
                 $ref: '#/components/schemas/ConnectProviderResponse'
         default:
           $ref: '#/components/responses/Error'
+  /reconciliation/connect/asaas:
+    post:
+      tags: [Reconciliation]
+      summary: Connect Asaas
+      operationId: connectAsaas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectProviderRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectProviderResponse'
+        default:
+          $ref: '#/components/responses/Error'
   /reconciliation/pilot-report:
     get:
       tags: [Reconciliation]
@@ -3298,7 +3318,7 @@ components:
       properties:
         source_id: { type: string }
         name: { type: string }
-        kind: { type: string, enum: [file, http, push, abacatepay, stripe, mercadopago, pagarme] }
+        kind: { type: string, enum: [file, http, push, abacatepay, stripe, mercadopago, pagarme, asaas] }
         config: { $ref: '#/components/schemas/SourceConfig' }
         currency: { type: string }
         precision: { type: integer }
@@ -3310,7 +3330,7 @@ components:
       required: [name, kind, currency, precision]
       properties:
         name: { type: string }
-        kind: { type: string, enum: [file, http, push, abacatepay, stripe, mercadopago, pagarme] }
+        kind: { type: string, enum: [file, http, push, abacatepay, stripe, mercadopago, pagarme, asaas] }
         config: { $ref: '#/components/schemas/SourceConfig' }
         currency: { type: string }
         precision: { type: integer }

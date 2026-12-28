@@ -233,6 +233,9 @@ type ReconciliationConfig struct {
 	// PagarMeBaseURL points the Pagar.me connector at a sandbox or stub. Empty
 	// means https://api.pagar.me. Operator-owned like the others.
 	PagarMeBaseURL string `json:"pagarme_base_url" envconfig:"TRACT_RECONCILIATION_PAGARME_BASE_URL"`
+	// AsaasBaseURL points the Asaas connector at a sandbox or stub. Empty means
+	// https://api.asaas.com. Operator-owned like the others.
+	AsaasBaseURL string `json:"asaas_base_url" envconfig:"TRACT_RECONCILIATION_ASAAS_BASE_URL"`
 	// CandidateSource is where the ledger side of the match comes from: "ledger"
 	// for Tract's own transaction ledger, "erp" for entries imported from the
 	// client's ERP.

@@ -247,6 +247,84 @@ func TestConnectMercadoPagoRouteRejectsBadTokenWithoutSource(t *testing.T) {
 	assert.NotContains(t, list.Body.String(), "source_id")
 }
 
+// TestConnectAsaasRouteOnboardsWithAccessToken pins the access_token header on
+// the wire, never a Bearer Authorization, and keeps the API key out of the
+// response.
+func TestConnectAsaasRouteOnboardsWithAccessToken(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("access_token"); got != "asaas_bom" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprint(w, `{"errors":[{"code":"invalid_access_token","description":"chave inválida"}]}`)
+			return
+		}
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("Asaas request carried Authorization: %q", r.Header.Get("Authorization"))
+		}
+		if r.URL.Path != "/v3/financialTransactions" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		_, _ = fmt.Fprint(w, `{"object":"list","hasMore":false,"totalCount":1,"limit":100,"offset":0,"data":[
+			{"object":"financialTransaction","id":"ftn_1","value":100.00,"type":"PAYMENT_RECEIVED",
+			 "date":"2026-12-15","description":"Cobrança recebida","paymentId":"pay_1"}]}`)
+	}))
+	defer srv.Close()
+	router := reconMatchRouterWithProvider(store, srv)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/connect/asaas",
+		[]byte(`{"token":"asaas_bom"}`), "application/json")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var out struct {
+		Source struct {
+			SourceID  string `json:"source_id"`
+			Name      string `json:"name"`
+			Kind      string `json:"kind"`
+			Currency  string `json:"currency"`
+			Precision int    `json:"precision"`
+			Active    bool   `json:"active"`
+			Config    struct {
+				URL     string            `json:"url"`
+				Headers map[string]string `json:"headers"`
+			} `json:"config"`
+		} `json:"source"`
+		FirstPull struct {
+			Records int `json:"records"`
+		} `json:"first_pull"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+
+	assert.NotEmpty(t, out.Source.SourceID)
+	assert.Equal(t, "asaas", out.Source.Kind)
+	assert.Equal(t, "Asaas", out.Source.Name)
+	assert.Equal(t, "BRL", out.Source.Currency)
+	assert.Equal(t, 100, out.Source.Precision)
+	assert.True(t, out.Source.Active)
+	assert.Empty(t, out.Source.Config.URL)
+	assert.NotContains(t, rec.Body.String(), "asaas_bom")
+	assert.Equal(t, reconciliation.SecretMask, out.Source.Config.Headers["access_token"])
+	assert.Equal(t, 1, out.FirstPull.Records)
+}
+
+func TestConnectAsaasRouteRejectsBadKeyWithoutSource(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = fmt.Fprint(w, `{"errors":[{"code":"invalid_access_token","description":"chave inválida"}]}`)
+	}))
+	defer srv.Close()
+	router := reconMatchRouterWithProvider(store, srv)
+
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/connect/asaas",
+		[]byte(`{"token":"asaas_bad"}`), "application/json")
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "RECON_PROVIDER_REJECTED")
+
+	list := reconDo(t, router, http.MethodGet, "/reconciliation/sources", nil, "")
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	assert.NotContains(t, list.Body.String(), "source_id")
+}
+
 // TestConnectPagarMeRouteOnboardsWithBasicAuth pins the Basic credential on the
 // wire and keeps the secret out of the response.
 func TestConnectPagarMeRouteOnboardsWithBasicAuth(t *testing.T) {

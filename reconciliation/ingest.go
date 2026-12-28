@@ -731,6 +731,9 @@ type HTTPProvider struct {
 	// PagarMeBaseURL overrides the Pagar.me API endpoint for a sandbox or stub.
 	// Operator-owned, never reachable from a source.
 	PagarMeBaseURL string
+	// AsaasBaseURL overrides the Asaas API endpoint for a sandbox or stub.
+	// Operator-owned, never reachable from a source.
+	AsaasBaseURL string
 	// Client is injectable so tests do not need a network.
 	Client *http.Client
 }
@@ -753,6 +756,9 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 	}
 	if src.Kind == KindPagarMe {
 		return p.fetchPagarMe(ctx, src, from, to)
+	}
+	if src.Kind == KindAsaas {
+		return p.fetchAsaas(ctx, src, from, to)
 	}
 	if src.Kind != KindHTTP {
 		return nil, nil, fmt.Errorf("%w: source %s is %s, not http", ErrInvalidSource, src.ID, src.Kind)

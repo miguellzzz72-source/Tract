@@ -81,6 +81,9 @@ func (a Api) reconService() *reconciliation.Service {
 		if provider.PagarMeBaseURL == "" {
 			provider.PagarMeBaseURL = conf.Reconciliation.PagarMeBaseURL
 		}
+		if provider.AsaasBaseURL == "" {
+			provider.AsaasBaseURL = conf.Reconciliation.AsaasBaseURL
+		}
 	}
 	return &reconciliation.Service{Store: a.recon, HTTP: provider}
 }
