@@ -2,6 +2,7 @@ Extrato de Conta Corrente
 Conta: 12345-6  Período: 01/11/2026 a 30/11/2026
 
 Data;Histórico;Nº documento;Valor (R$)
+31/10/2026;SALDO ANTERIOR;;R$ 12.345,67
 01/11/2026;Pix recebido - Pedido #00070;E1234567820261101120000000000070;R$ 99,90
 01/11/2026;Taxa Pix;E1234567820261101120000000000070;R$ -0,99
 01/11/2026;Pix recebido - Pedido #00114;E1234567820261101120000000000114;R$ 34,90
@@ -2474,4 +2475,5 @@ Data;Histórico;Nº documento;Valor (R$)
 01/12/2026;Taxa cartão de débito;PED-00640;R$ -8,37
 01/12/2026;Cartão de débito - Pedido #00855;PED-00855;R$ 19,90
 01/12/2026;Taxa cartão de débito;PED-00855;R$ -1,18
+30/11/2026;SALDO FINAL;;R$ 98.765,43
 31/02/2026;Lançamento inválido;INV-1;R$ 10,00

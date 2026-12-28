@@ -102,6 +102,11 @@ func ParseOFX(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			i = j
 		}
 
+		// Some exports surface an opening/closing balance as a STMTTRN row.
+		if isBalanceSummary(ofxDescription(fields)) {
+			continue
+		}
+
 		rec, err := buildOFXRecord(fields, opts, currency, precision)
 		if err != nil {
 			errs = append(errs, err)

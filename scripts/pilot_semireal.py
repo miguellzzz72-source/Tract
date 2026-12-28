@@ -235,11 +235,14 @@ def statement_bank_csv(path: Path, statement: list[dict]) -> None:
         fh.write("\r\n")
         writer = csv.writer(fh, delimiter=";", lineterminator="\r\n")
         writer.writerow(BANK_HEADER)
+        # Banks often print opening/closing balances as dated, valued rows.
+        writer.writerow(["31/10/2026", "SALDO ANTERIOR", "", brl_value(1234567)])
         for n, r in enumerate(statement, 1):
             # A repeated header every page is common in internet-bank exports.
             if n > 1 and n % 40 == 1:
                 writer.writerow(BANK_HEADER)
             writer.writerow([fmt_date(r["date"]), r["desc"], r["ref"], brl_value(r["cents"])])
+        writer.writerow(["30/11/2026", "SALDO FINAL", "", brl_value(9876543)])
         # A bad row after the table must become a rejected row, not lose the file.
         writer.writerow(["31/02/2026", "Lançamento inválido", "INV-1", "R$ 10,00"])
 
@@ -346,8 +349,10 @@ def write_xlsx(path: Path, sheet_name: str, rows: list[list[tuple[str, object]]]
 def statement_xlsx(path: Path, statement: list[dict]) -> None:
     rows: list[list[tuple[str, object]]] = [[("i", "Extrato de Conta Corrente - Conta 12345-6")]]
     rows.append([("s", h) for h in BANK_HEADER])
+    rows.append([("d", date(2026, 10, 31)), ("s", "SALDO ANTERIOR"), ("s", ""), ("n", "12345.67")])
     for r in statement:
         rows.append([("d", r["date"]), ("s", r["desc"]), ("s", r["ref"]), ("n", plain_amount(r["cents"]))])
+    rows.append([("d", date(2026, 11, 30)), ("s", "SALDO FINAL"), ("s", ""), ("n", "98765.43")])
     rows.append([("i", "31/02/2026"), ("s", "Lançamento inválido"), ("s", "INV-1"), ("n", "10.00")])
     write_xlsx(path, "Extrato", rows)
 
