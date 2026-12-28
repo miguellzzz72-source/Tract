@@ -7,11 +7,16 @@ shapes that Brazilian banks and PSPs actually export:
   bank-csv/  extrato.csv  Windows-1252, preamble, repeated header, R$ amounts
   psp-ofx/   extrato.ofx  OFX 1.x SGML with FITID/REFNUM/MEMO
   erp-xlsx/  extrato.xlsx Date cells, numeric amounts, shared strings
+  legacy-xls/ extrato.xls Excel 97-2004 (BIFF) with date/money styles
 
-Each directory also has its ledger (CSV or XLSX) and a ground_truth.json that
-scripts/pilot_reference.py evaluate can score. The data stays synthetic, but the
-formats, fee rules, settlement lags, refunds, chargebacks, missing/orphan rows
-and ambiguous E2E-only Pix mirror a real close. No external download and no PII.
+The legacy-xls variant is generated when the optional Python package xlwt is
+available; the committed dataset already contains it.
+
+Each directory also has its ledger (CSV or XLS/XLSX) and a ground_truth.json
+that scripts/pilot_reference.py evaluate can score. The data stays synthetic,
+but the formats, fee rules, settlement lags, refunds, chargebacks,
+missing/orphan rows and ambiguous E2E-only Pix mirror a real close. No external
+download and no PII.
 
 Usage:
   python scripts/pilot_semireal.py generate --out demo/pilot-semireal
@@ -31,6 +36,11 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
 from pilot_reference import brl, card_fee, e2e_id, pick_price, pix_fee
+
+try:
+    import xlwt  # optional, only used for the legacy-xls variant
+except ImportError:  # pragma: no cover - optional dependency
+    xlwt = None
 
 DEFAULT_SEED = 202612
 DEFAULT_ORDERS = 1200
@@ -339,11 +349,15 @@ def write_xlsx(path: Path, sheet_name: str, rows: list[list[tuple[str, object]]]
               '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
               '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>')
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("xl/workbook.xml", workbook)
-        zf.writestr("xl/_rels/workbook.xml.rels", rels)
-        zf.writestr("xl/sharedStrings.xml", shared)
-        zf.writestr("xl/styles.xml", styles)
-        zf.writestr("xl/worksheets/sheet1.xml", sheet)
+        def add(name: str, data: str) -> None:
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, data)
+        add("xl/workbook.xml", workbook)
+        add("xl/_rels/workbook.xml.rels", rels)
+        add("xl/sharedStrings.xml", shared)
+        add("xl/styles.xml", styles)
+        add("xl/worksheets/sheet1.xml", sheet)
 
 
 def statement_xlsx(path: Path, statement: list[dict]) -> None:
@@ -364,9 +378,52 @@ def ledger_xlsx(path: Path, ledger: list[dict]) -> None:
     write_xlsx(path, "Livro", rows)
 
 
+def write_legacy_xls(path: Path, sheet_name: str, rows: list[list[tuple[str, object]]]) -> None:
+    if xlwt is None:
+        return
+    wb = xlwt.Workbook(encoding="utf-8")
+    ws = wb.add_sheet(sheet_name)
+    date_style = xlwt.XFStyle()
+    date_style.num_format_str = "DD/MM/YYYY"
+    money_style = xlwt.XFStyle()
+    money_style.num_format_str = "#,##0.00"
+    for r_idx, row_cells in enumerate(rows):
+        for c_idx, (kind, val) in enumerate(row_cells):
+            if val is None or val == "":
+                continue
+            if kind == "d":
+                ws.write(r_idx, c_idx, val, date_style)
+            elif kind == "n":
+                ws.write(r_idx, c_idx, float(val), money_style)
+            else:
+                ws.write(r_idx, c_idx, str(val))
+    wb.save(str(path))
+
+
+def statement_xls(path: Path, statement: list[dict]) -> None:
+    rows: list[list[tuple[str, object]]] = [[("i", "Extrato de Conta Corrente - Conta 12345-6")]]
+    rows.append([("s", h) for h in BANK_HEADER])
+    rows.append([("d", date(2026, 10, 31)), ("s", "SALDO ANTERIOR"), ("s", ""), ("n", "12345.67")])
+    for r in statement:
+        rows.append([("d", r["date"]), ("s", r["desc"]), ("s", r["ref"]), ("n", plain_amount(r["cents"]))])
+    rows.append([("d", date(2026, 11, 30)), ("s", "SALDO FINAL"), ("s", ""), ("n", "98765.43")])
+    rows.append([("i", "31/02/2026"), ("s", "Lançamento inválido"), ("s", "INV-1"), ("n", "10.00")])
+    write_legacy_xls(path, "Extrato", rows)
+
+
+def ledger_xls(path: Path, ledger: list[dict]) -> None:
+    rows: list[list[tuple[str, object]]] = [[("s", h) for h in ERP_HEADER]]
+    for r in ledger:
+        rows.append([("d", r["date"]), ("s", r["desc"]), ("s", r["ref"]), ("n", plain_amount(r["cents"]))])
+    write_legacy_xls(path, "Livro", rows)
+
+
 def generate(out: Path, seed: int, n_orders: int) -> None:
     statement, ledger, truth = build(seed, n_orders)
-    for name in ("bank-csv", "psp-ofx", "erp-xlsx"):
+    formats = ["bank-csv", "psp-ofx", "erp-xlsx"]
+    if xlwt is not None:
+        formats.append("legacy-xls")
+    for name in formats:
         folder = out / name
         folder.mkdir(parents=True, exist_ok=True)
         write_ground_truth(folder / "ground_truth.json", truth)
@@ -383,8 +440,15 @@ def generate(out: Path, seed: int, n_orders: int) -> None:
     statement_xlsx(xlsx / "extrato.xlsx", statement)
     ledger_xlsx(xlsx / "livro.xlsx", ledger)
 
+    if xlwt is not None:
+        xls = out / "legacy-xls"
+        statement_xls(xls / "extrato.xls", statement)
+        ledger_xls(xls / "livro.xls", ledger)
+    else:
+        print("xlwt not installed; skipped legacy-xls variant")
+
     print(f"wrote {out} ({len(statement)} statement rows, {len(ledger)} ledger rows)")
-    print(f"formats: bank-csv, psp-ofx, erp-xlsx")
+    print(f"formats: {', '.join(formats)}")
     print(f"cohorts: {truth['cohorts']}")
 
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/extrame/xls"
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -382,7 +383,7 @@ func TestReconUploadRejectsUnsupportedExtension(t *testing.T) {
 	body, contentType := reconUpload(t, "extrato.pdf", "not really a pdf")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx or .xlsx")
+	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx, .xlsx or .xls")
 }
 
 // TestUploadToInactiveSourceIsRefused covers the 409. It is a distinct code
@@ -556,6 +557,55 @@ func reconXLSXFixture(t *testing.T) string {
 <row r="3"><c r="A3" t="inlineStr"><is><t>03/01/2026</t></is></c><c r="B3"><v>-4.50</v></c><c r="C3" t="inlineStr"><is><t>Tarifa</t></is></c></row>
 </sheetData></worksheet>`)
 	require.NoError(t, zw.Close())
+	return buf.String()
+}
+
+// TestReconUploadXLS covers the legacy Excel 97-2004 shape over the upload
+// route: extension detection maps .xls to the BIFF parser.
+func TestReconUploadXLS(t *testing.T) {
+	router := reconTestRouter(reconciliation.NewMemoryStore())
+	id := createReconSource(t, router, fileSourceBody)
+
+	body, contentType := reconUpload(t, "extrato.xls", reconXLSFixture(t))
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	var ing struct {
+		IngestID    string `json:"ingest_id"`
+		RecordCount int    `json:"record_count"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ing))
+	assert.Equal(t, 2, ing.RecordCount)
+
+	records := reconDo(t, router, http.MethodGet, "/reconciliation/ingests/"+ing.IngestID+"/records", nil, "")
+	require.Equal(t, http.StatusOK, records.Code, records.Body.String())
+	assert.Contains(t, records.Body.String(), `"amount":"10.00"`)
+	assert.Contains(t, records.Body.String(), `"amount":"-4.50"`)
+}
+
+func reconXLSFixture(t *testing.T) string {
+	t.Helper()
+	wb := xls.NewWorkBook()
+	sheet, err := wb.AddSheet("Extrato")
+	require.NoError(t, err)
+	for col, h := range []string{"Data", "Valor", "Descrição"} {
+		require.NoError(t, sheet.SetString(0, col, h))
+	}
+	rows := []struct {
+		day, desc string
+		amount    float64
+	}{
+		{"02/01/2026", "PIX recebido", 10.00},
+		{"03/01/2026", "Tarifa", -4.50},
+	}
+	for i, row := range rows {
+		require.NoError(t, sheet.SetString(i+1, 0, row.day))
+		require.NoError(t, sheet.SetNumber(i+1, 1, row.amount))
+		require.NoError(t, sheet.SetString(i+1, 2, row.desc))
+	}
+	var buf bytes.Buffer
+	_, err = wb.WriteTo(&buf)
+	require.NoError(t, err)
 	return buf.String()
 }
 

@@ -172,7 +172,7 @@ func TestReconcileLocalXLSXNumericAmountWithBRDeclared(t *testing.T) {
 	}
 }
 
-func TestReconcileLocalRejectsLegacyXLSAndBrokenXLSX(t *testing.T) {
+func TestReconcileLocalRejectsBrokenXLSAndXLSX(t *testing.T) {
 	opts := LocalOptions{Currency: "BRL", Precision: 100, Now: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)}
 	ole := append([]byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, make([]byte, 16)...)
 	_, err := ReconcileLocalFiles(
@@ -180,8 +180,8 @@ func TestReconcileLocalRejectsLegacyXLSAndBrokenXLSX(t *testing.T) {
 		LocalFile{Name: "livro.csv", Data: []byte("Data;Valor\n15/12/2026;1,00\n")},
 		opts, "auto",
 	)
-	if err == nil || !strings.Contains(err.Error(), "Excel 97-2003") {
-		t.Fatalf("xls error = %v, want a clear legacy Excel message", err)
+	if err == nil || !strings.Contains(err.Error(), ".xls") {
+		t.Fatalf("broken xls error = %v, want a mention of .xls", err)
 	}
 	_, err = ReconcileLocalFiles(
 		LocalFile{Name: "extrato.xlsx", Data: []byte("not a zip")},

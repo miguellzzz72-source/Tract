@@ -65,23 +65,28 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		RecordsPath: file.RecordsPath,
 	}
 
-	if format == "xls" {
-		return nil, nil, fmt.Errorf("%s %s (xls): planilhas do Excel 97-2003 não são suportadas; exporte como .xlsx ou .csv", label, file.Name)
-	}
-
 	var (
 		records []*Record
 		errs    []error
 	)
-	if format == "xlsx" {
-		csvData, chosen, xerr := xlsxLocalCSV(file.Data, parseOpts, amountFormat)
+	if format == "xls" || format == "xlsx" {
+		var (
+			csvData []byte
+			chosen  string
+			xerr    error
+		)
+		if format == "xls" {
+			csvData, chosen, xerr = xlsLocalCSV(file.Data, parseOpts, amountFormat)
+		} else {
+			csvData, chosen, xerr = xlsxLocalCSV(file.Data, parseOpts, amountFormat)
+		}
 		if xerr != nil {
 			if errors.Is(xerr, ErrAmountFormatAmbiguous) {
-				return nil, nil, fmt.Errorf("%s %s (xlsx): não foi possível decidir o separador dos valores na precisão %d "+
+				return nil, nil, fmt.Errorf("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
 					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
-					label, file.Name, parseOpts.Precision)
+					label, file.Name, format, parseOpts.Precision)
 			}
-			return nil, nil, fmt.Errorf("%s %s (xlsx): %w", label, file.Name, xerr)
+			return nil, nil, fmt.Errorf("%s %s (%s): %w", label, file.Name, format, xerr)
 		}
 		parseOpts.AmountFormat = chosen
 		records, errs = ParseCSV(bytes.NewReader(csvData), parseOpts)

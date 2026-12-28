@@ -185,6 +185,26 @@ func TestLedgerImportAcceptsXLSX(t *testing.T) {
 	assert.Contains(t, repeat.Body.String(), `"skipped":2`)
 }
 
+// TestLedgerImportAcceptsXLS covers importing the ledger side from a legacy
+// Excel 97-2004 workbook.
+func TestLedgerImportAcceptsXLS(t *testing.T) {
+	store := reconciliation.NewMemoryStore()
+	router := ledgerRouter(store)
+
+	rec := importLedger(t, router, "livro.xls", reconXLSFixture(t), map[string]string{
+		"currency": "BRL", "precision": "100", "label": "excel-legacy",
+	})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"imported":2`)
+
+	repeat := importLedger(t, router, "livro.xls", reconXLSFixture(t), map[string]string{
+		"currency": "BRL", "precision": "100", "label": "excel-legacy",
+	})
+	require.Equal(t, http.StatusCreated, repeat.Code, repeat.Body.String())
+	assert.Contains(t, repeat.Body.String(), `"imported":0`)
+	assert.Contains(t, repeat.Body.String(), `"skipped":2`)
+}
+
 // TestLedgerImportRejectsAMalformedFieldMap keeps a typo from becoming a silent
 // "imported nothing".
 func TestLedgerImportRejectsAMalformedFieldMap(t *testing.T) {

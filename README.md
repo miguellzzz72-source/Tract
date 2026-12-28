@@ -390,7 +390,7 @@ Every way in ends in one normalized shape:
 
 | Kind | Who initiates | Route |
 |---|---|---|
-| `file` | an operator uploads CSV, TSV, JSON, OFX or XLSX | `POST /reconciliation/sources/:id/upload` |
+| `file` | an operator uploads CSV, TSV, JSON, OFX, XLSX or XLS | `POST /reconciliation/sources/:id/upload` |
 | `http` | Tract pulls from the provider | `POST /reconciliation/sources/:id/pull` |
 | `push` | the provider posts to us | `POST /reconciliation/sources/:id/records` |
 | `abacatepay`, `stripe`, `mercadopago`, `pagarme`, `asaas` | Tract pulls using the provider's own shape; the client supplies one credential | `POST /reconciliation/connect/<provider>` |
@@ -414,7 +414,7 @@ go build -buildvcs=false -o tract ./cmd
 
 It reads two files - statement and ledger - and writes `reconciliation-report.html`: a standalone pt-BR report with the matches, the evidence behind each pair and every finding. Pairs that need review keep the full evidence prose; auto-confirmed pairs are listed in a compact table (signal labels and weights, with the full detail in `--json`). It runs the **same** pure-domain matcher and exception detector as the server (`Match`, `DetectExceptions`, `OrphansInPeriod`), so the local report cannot disagree with the product about whether a line matches or why it is missing.
 
-- **Formats are detected from content first**, then extension: OFX (SGML or XML), XLSX, CSV/TSV, JSON. Brazilian headers (`Data`, `Valor (R$)`, `Descrição`, `Histórico`, …), `;` / `,` / tab delimiters and Windows-1252/UTF-16 encodings are handled without configuration; `--statement-map` / `--ledger-map` (`canonical=column`) and `--statement-records-path` / `--ledger-records-path` cover anything else. The first worksheet of an `.xlsx` workbook is read directly (shared and inline strings, numeric amounts, date cells in the 1900 or 1904 system, custom date formats); legacy `.xls` (Excel 97-2003) is refused with a message to export as `.xlsx` or `.csv`.
+- **Formats are detected from content first**, then extension: OFX (SGML or XML), XLSX, XLS, CSV/TSV, JSON. Brazilian headers (`Data`, `Valor (R$)`, `Descrição`, `Histórico`, …), `;` / `,` / tab delimiters and Windows-1252/UTF-16 encodings are handled without configuration; `--statement-map` / `--ledger-map` (`canonical=column`) and `--statement-records-path` / `--ledger-records-path` cover anything else. The first worksheet of an `.xlsx` or legacy `.xls` (Excel 97-2004/BIFF) workbook is read directly — shared/inline strings, numeric amounts, date cells with built-in or custom formats in the 1900/1904 systems — and fed through the same CSV parser used by the other formats. Statement balance rows such as `SALDO ANTERIOR`, `Saldo disponível` and `SALDO FINAL` are skipped as presentation lines, not matched as transactions.
 - **Amount separators are detected per file** (`plain`, `br`, `us`), because `1.500` cannot be guessed safely. `--amount-format` overrides detection.
 - Useful flags: `-o -` writes HTML to stdout (the summary moves to stderr), `--json relatorio.json` (or `-`) also emits the structured report, and `--fail-on high|medium|low` exits non-zero after writing the report so CI or a cron can gate on findings. `--tolerance`, `--tolerance-percent`, `--window`, `--min-score`, `--auto-score`, `--groups` and `--precision` mirror the server's matching knobs. The first-try defaults are `--tolerance 0.50` plus `--tolerance-percent 4` (covers a fee that is a percentage plus a fixed cent amount, like Pix and card acquiring) and `--window 45d` (covers card credit settling D+30).
 - Invalid flags and unreadable files fail before any report is written; the command never touches a database, queue or network.
@@ -703,7 +703,7 @@ The domain does not emit these. It returns a report with a per-source breakdown,
 
 ### The ledger side, by file or by push
 
-`POST /reconciliation/ledger/import` takes a CSV, JSON, OFX or XLSX file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
+`POST /reconciliation/ledger/import` takes a CSV, JSON, OFX, XLSX or XLS file; `POST /reconciliation/ledger/entries` takes entries as they are booked. Same table, same matcher, same idempotency — only the transport differs, because a monthly close and a real-time ERP feed are the same facts at different speeds.
 
 The push is stricter about identity: `external_id` is **required**, while the file import derives one when the file has none. A monthly file is a closed set that gets re-sent whole; a push is an unbounded stream where a repeated entry is indistinguishable from a new one without an identity. Deriving one would silently merge two identical charges booked on the same day — the client would see one entry where it sent two.
 

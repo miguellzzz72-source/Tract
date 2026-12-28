@@ -69,6 +69,10 @@ github.com/didip/tollbooth/v7 v7.0.2 h1:WYEfusYI6g64cN0qbZgekDrYfuYBZjUZd5+RlWi6
 github.com/didip/tollbooth/v7 v7.0.2/go.mod h1:RtRYfEmFGX70+ike5kSndSvLtQ3+F2EAmTI4Un/VXNc=
 github.com/envoyproxy/go-control-plane v0.9.1-0.20191026205805-5f8ba28d4473/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
 github.com/envoyproxy/protoc-gen-validate v0.1.0/go.mod h1:iSmxcyjqTsJpI2R4NaDN7+kN2VEUnK/pcBlmesArF7c=
+github.com/extrame/ole2 v0.11.0 h1:XKArQ7jZxhPubHhlPCEogPVxEg+oVBDphnk7kvBoTho=
+github.com/extrame/ole2 v0.11.0/go.mod h1:iv53L3MfFsU7RGu4Esk5bjctUWZhVJYuNefqHUyYMI4=
+github.com/extrame/xls v0.10.0 h1:5LoS73bf5ytWUoj4lycIkfrsPKQaCKnyi8dOdo6a5Sc=
+github.com/extrame/xls v0.10.0/go.mod h1:tjEXo+iYDdF173HTh6yOLPlxPdaTN1tiBiqGlOM+sPk=
 github.com/frankban/quicktest v1.14.3/go.mod h1:mgiwOwqx65TmIk1wJ6Q7wvnVMocbUorkibMOrVTHZps=
 github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHkI4W8=
 github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=

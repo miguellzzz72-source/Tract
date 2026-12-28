@@ -38,7 +38,7 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// IngestFile parses an uploaded document (CSV, JSON, OFX or XLSX).
+// IngestFile parses an uploaded document (CSV, JSON, OFX, XLSX or XLS).
 func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, format string) (*Ingest, error) {
 	ing, err := s.begin(ctx, src, time.Time{}, time.Time{})
 	if err != nil {
@@ -58,8 +58,10 @@ func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, form
 		records, rowErrs = ParseOFX(r, s.options(src, ing.ID))
 	case "xlsx":
 		records, rowErrs = ParseXLSX(r, s.options(src, ing.ID))
+	case "xls":
+		records, rowErrs = ParseXLS(r, s.options(src, ing.ID))
 	default:
-		return s.fail(ctx, ing, fmt.Errorf("%w: format must be csv, json, ofx or xlsx", ErrInvalidSource))
+		return s.fail(ctx, ing, fmt.Errorf("%w: format must be csv, json, ofx, xlsx or xls", ErrInvalidSource))
 	}
 	return s.finish(ctx, ing, records, rowErrs)
 }

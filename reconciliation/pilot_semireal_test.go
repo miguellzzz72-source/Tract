@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// TestLocalSemiRealPilotFormatsAgree pins the semi-real pilot across its three
-// statement encodings: bank CSV (cp1252, preamble, repeated header), OFX SGML
-// and XLSX. All three must produce the same stats, including the one rejected
-// invalid row and the 94.7% automatic match rate.
+// TestLocalSemiRealPilotFormatsAgree pins the semi-real pilot across its four
+// statement encodings: bank CSV (cp1252, preamble, repeated header), OFX SGML,
+// XLSX and legacy XLS. All four must produce the same stats, including the one
+// rejected invalid row and the 94.7% automatic match rate.
 func TestLocalSemiRealPilotFormatsAgree(t *testing.T) {
 	dir := filepath.Join("..", "demo", "pilot-semireal")
 	opts := LocalOptions{
@@ -44,6 +44,7 @@ func TestLocalSemiRealPilotFormatsAgree(t *testing.T) {
 		{"bank-csv", "extrato.csv", "livro.csv"},
 		{"psp-ofx", "extrato.ofx", "livro.csv"},
 		{"erp-xlsx", "extrato.xlsx", "livro.xlsx"},
+		{"legacy-xls", "extrato.xls", "livro.xls"},
 	}
 	for _, v := range variants {
 		stmt, err := os.ReadFile(filepath.Join(dir, v.name, v.stmtName))
