@@ -199,7 +199,8 @@
       <span>Vendas com taxa conferida: <strong>{{.SalesChecked}}</strong></span>
       <span>Cobrado a mais: <strong>{{money .Overcharged $.Config.Currency}}</strong></span>
       <span>Repassado com atraso: <strong>pelo menos {{money .LateTotal $.Config.Currency}}</strong></span>
-      <span>Não conferidas: <strong>{{len .Unchecked}}</strong></span>
+      <span>Prazos conferidos: <strong>{{.TermsChecked}}</strong></span>
+      <span>Não conferidas: <strong>{{len .Unchecked}}</strong> (taxa {{.UncheckedFees}} · prazo {{.UncheckedTerms}})</span>
     </div>
 
     <h3>Vendas reconhecidas por meio</h3>
@@ -214,6 +215,7 @@
 
     <h3>Repasses atrasados ({{len .Late}})</h3>
     <div class="hint">O prazo é contado da data do lançamento no livro, que deve ser a data da venda. Vencimento em sábado, domingo ou feriado passa para o próximo dia útil; só contam como feriado as datas listadas em <code>feriados</code> no contrato. O atraso é em dias corridos após o vencimento. O total é um mínimo: atraso tão longo que o par não é confirmado fica em não conferidas.</div>
+    <div class="hint">O par entre venda e repasse depende da referência: se ela identifica um cliente, e não um pedido, confirme o par antes de cobrar o PSP.</div>
     {{if .Late}}
     <table>
       <thead><tr><th>Referência</th><th>Meio</th><th>Bruto</th><th>Venda</th><th>Vencimento</th><th>Repasse</th><th>Atraso</th></tr></thead>
@@ -235,11 +237,16 @@
 
     {{if $.UncheckedCounts}}
     <details>
-      <summary>Não conferidas ({{len .Unchecked}}): contagem por conferência e motivo</summary>
-      <div class="hint">Uma linha pode aparecer em taxa e em prazo. A lista linha a linha está no relatório JSON.</div>
+      <summary>Não conferidas ({{len .Unchecked}}): contagem por motivo e lista completa</summary>
+      <div class="hint">Uma linha pode aparecer em taxa e em prazo.</div>
       <table>
         <thead><tr><th style="width:110px">Conferência</th><th>Motivo</th><th style="width:130px">Linhas</th></tr></thead>
         <tbody>{{range $.UncheckedCounts}}<tr><td>{{.Check}}</td><td>{{.Reason}}</td><td class="amt">{{.Count}}</td></tr>{{end}}</tbody>
+      </table>
+      <h3>Linha a linha</h3>
+      <table>
+        <thead><tr><th>Referência</th><th>Descrição</th><th style="width:110px">Conferência</th><th>Motivo</th></tr></thead>
+        <tbody>{{$.UncheckedRows}}</tbody>
       </table>
     </details>
     {{end}}
@@ -328,11 +335,12 @@
 </html>
 {{define "fees"}}
     <table>
-      <thead><tr><th>Referência</th><th>Meio</th><th>Bruto</th><th>Cobrado</th><th>Esperado</th><th>Diferença</th></tr></thead>
+      <thead><tr><th>Referência</th><th>Meio</th><th>Bruto</th><th>Linhas de taxa somadas</th><th>Cobrado</th><th>Esperado</th><th>Diferença</th></tr></thead>
       <tbody>{{range .Rows}}<tr>
         <td data-label="Referência">{{if .Reference}}{{.Reference}}{{else}}<span class="id">{{.RecordID}}</span>{{end}}</td>
         <td data-label="Meio">{{.Method}}</td>
         <td data-label="Bruto" class="amt">{{money .Gross $.Currency}}</td>
+        <td data-label="Linhas de taxa somadas" class="small">{{range .FeeLines}}<div>{{.Description}} <span class="amt">{{money .Amount $.Currency}}</span></div>{{end}}</td>
         <td data-label="Cobrado" class="amt">{{money .Charged $.Currency}}</td>
         <td data-label="Esperado" class="amt">{{money .Expected $.Currency}}</td>
         <td data-label="Diferença" class="amt{{if isNegative .Difference}} negative{{end}}">{{money .Difference $.Currency}}</td>

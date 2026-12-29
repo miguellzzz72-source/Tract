@@ -466,7 +466,12 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 	}
 	report.Stats = stats
 	if opts.Contract != nil {
-		report.Contract = checkContract(opts.Contract, statement, ledgerByID, result.Pairs, precision, opts.Currency)
+		report.Contract = checkContract(opts.Contract, statement, ledgerByID, result.Pairs, precision, opts.Currency, sourceQuality{
+			statementRejected: len(in.StatementErrors) > 0,
+			ledgerRejected:    len(in.LedgerErrors) > 0,
+			statementTimed:    carriesTimes(in.Statement),
+			ledgerTimed:       carriesTimes(in.Ledger),
+		})
 	}
 	return report, nil
 }

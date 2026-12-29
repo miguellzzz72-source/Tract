@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -57,8 +58,9 @@ func TestContractOvercharge(t *testing.T) {
 		t.Fatalf("report = %+v", r)
 	}
 	want := FeeFinding{RecordID: "stmt_000001", Reference: "P1", Method: "Pix",
-		Gross: "99.00", Charged: "1.50", Expected: "0.98", Difference: "0.52"}
-	if r.Over[0] != want {
+		Gross: "99.00", Charged: "1.50", Expected: "0.98", Difference: "0.52",
+		FeeLines: []FeeLine{{Description: "Taxa Pix", Amount: "-1.50"}}}
+	if !reflect.DeepEqual(r.Over[0], want) {
 		t.Errorf("over = %+v, want %+v", r.Over[0], want)
 	}
 }
@@ -146,7 +148,7 @@ func TestContractLedgerWithoutSinglePositive(t *testing.T) {
 	ledger := map[string]*Record{"a": ledgerSale("P1", old), "b": ledgerSale("P1", old), "n": pixFee("P1", "-1.00")}
 	run := func(ids ...string) *ContractReport {
 		return checkContract(mustContract(t, testContract), []*Record{sale}, ledger,
-			[]*Pair{{ExternalID: "s", InternalIDs: ids, Status: PairMatched}}, 100, "BRL")
+			[]*Pair{{ExternalID: "s", InternalIDs: ids, Status: PairMatched}}, 100, "BRL", sourceQuality{})
 	}
 	for _, ids := range [][]string{{"a", "b"}, {"n"}} {
 		r := run(ids...)
@@ -292,9 +294,9 @@ func TestContractCalendarDay(t *testing.T) {
 		sold, paid time.Time
 		paidOn     string // empty: on time
 	}{
-		{"paid at night in Brazil", nov(9), time.Date(2026, 11, 10, 22, 0, 0, 0, brt), ""},
+		{"paid at night in Brazil", nov(9), time.Date(2026, 11, 10, 20, 0, 0, 0, brt), ""},
 		{"paid the next night", nov(9), time.Date(2026, 11, 11, 22, 0, 0, 0, brt), "2026-11-11"},
-		{"sold at night in Brazil", time.Date(2026, 11, 9, 22, 0, 0, 0, brt), nov(11), "2026-11-11"},
+		{"sold at night in Brazil", time.Date(2026, 11, 9, 22, 0, 0, 0, brt), nov(12), "2026-11-12"},
 		{"dates only", nov(9), nov(10), ""},
 	} {
 		sale := pixSale("P1")
@@ -309,7 +311,7 @@ func TestContractCalendarDay(t *testing.T) {
 		}
 	}
 	night := time.Date(2026, 11, 10, 22, 0, 0, 0, brt)
-	if got := calendarDate(calendarDay(night, "USD")); got != "2026-11-11" {
+	if _, got := calendarDays(night, "USD", true); calendarDate(got) != "2026-11-11" {
 		t.Errorf("only BRL implies Brazilian time: %s", got)
 	}
 }

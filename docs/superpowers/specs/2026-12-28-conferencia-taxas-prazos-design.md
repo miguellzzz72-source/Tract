@@ -76,7 +76,17 @@ descrição contém um termo de `termos_taxa`; estorno não conta. Resultados:
 - não conferida: sem referência, mais de uma venda no grupo, meio não reconhecido,
   ou sem linha de taxa quando o contrato prevê uma (lote ou repasse líquido);
 - linha negativa da mesma referência que mencione "antecip" deixa a taxa da venda não
-  conferida, com o motivo `taxa de antecipação`, e nunca entra na soma.
+  conferida, com o motivo `taxa de antecipação`, e nunca entra na soma;
+- linha de taxa negativa da mesma referência que mencione chargeback, contestação,
+  disputa, devolução, reembolso, saque ou transferência (sem diferenciar maiúsculas ou
+  acentos) deixa a taxa da venda não conferida, com o motivo `taxa de outro evento`, e
+  nunca entra na soma. Estorno e antecipação mantêm os motivos próprios;
+- linha de taxa negativa sem referência, ou cuja referência não tem venda no extrato,
+  entra em não conferidas com o motivo `taxa sem venda`;
+- se o extrato tem linhas rejeitadas, o que seria cobrança a mais fica não conferido,
+  com o motivo `extrato com linhas rejeitadas`.
+
+Cada cobrança a mais ou a menor traz as linhas de taxa somadas (descrição e valor).
 
 Extratos em que venda e taxa não trazem a mesma referência ficam como não conferidos
 nesta versão. Em `demo/pilot-semireal` (CSV e OFX), 1.008 das 1.069 linhas positivas
@@ -89,18 +99,33 @@ vencimento → **repasse atrasado**; o item traz venda, vencimento, repasse e os
 corridos de atraso após o vencimento. Pares em revisão ou ambíguos ficam como não
 conferidos. Isso pressupõe que o livro usa a data da venda; o relatório diz isso.
 
-Dia do registro: exatamente meia-noite UTC é tratado como só data e mantido; qualquer
-outro horário, em BRL, usa a data em UTC−3.
+Dia do registro: arquivo só com datas usa a data escrita. Em BRL, se o arquivo traz
+horários, cada registro dele (inclusive meia-noite UTC, que é 21:00 em UTC−3) tem duas
+datas: em UTC e em UTC−3. Só é atraso quando há atraso nas duas; se elas discordam, o
+prazo fica não conferido, com o motivo `horário ambíguo`. O item mostra as datas em
+UTC−3.
+
+Venda cuja descrição no extrato ou no livro traz "parcela" ou "parc." fica com o prazo
+não conferido (`venda parcelada`); a taxa é conferida normalmente.
+
+Se o extrato ou o livro tem linhas rejeitadas, o que seria atraso fica não conferido
+(`extrato com linhas rejeitadas` ou `livro com linhas rejeitadas`).
+
+O par depende da referência. Se ela identifica um cliente, e não um pedido, o par
+precisa ser confirmado; o relatório, junto da tabela de atrasos, e o README dizem isso.
 
 Atraso tão longo que o motor não confirma o par fica como `par não confirmado`. Por
 isso o valor repassado com atraso é um mínimo, e o relatório diz isso.
 
 ## Relatório
 
-Seção "Taxas e prazos": totais (vendas conferidas, valor cobrado a mais, valor
-repassado com atraso, não conferidas por motivo), depois as tabelas de cobrança a
-mais, atrasos e cobrança a menor, com referência, meio, bruto, cobrado, esperado ou
-datas. O resumo do terminal ganha as mesmas duas linhas principais.
+Seção "Taxas e prazos": totais (vendas com taxa conferida, valor cobrado a mais, valor
+repassado com atraso, prazos conferidos e quantidade não conferida), depois as tabelas
+de cobrança a mais, atrasos e cobrança a menor, com referência, meio, bruto, linhas de
+taxa somadas, cobrado, esperado ou datas. As não conferidas aparecem em `<details>`,
+contadas por motivo e listadas uma a uma (referência, descrição, conferência, motivo).
+O resumo do terminal traz os mesmos totais. No JSON, `terms_checked` é a quantidade de
+prazos conferidos.
 
 Os achados ficam fora de `findings`: não mudam severidades, `--fail-on` nem o
 fechamento.

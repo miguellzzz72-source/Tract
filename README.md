@@ -447,11 +447,13 @@ tract reconcile extrato.csv livro.csv --contract contrato.json
 The report gains a "Taxas e prazos" section (and `contract` in `--json`) with overcharges, late payouts and undercharges; the terminal summary shows the main totals. These results are not findings: they do not affect severities or `--fail-on`. Without `--contract` the output does not change.
 
 - `reconhecer` is matched against the sale line's description, ignoring case and accents. `termos_taxa` marks the fee lines. Amounts and rates use a decimal point.
-- The expected fee is `max(minimo, percentual × gross + fixo)`; a difference of one cent is accepted. The fee is read from the lines that share the sale's reference.
+- The expected fee is `max(minimo, percentual × gross + fixo)`; a difference of one cent is accepted. The fee is read from the lines that share the sale's reference, and each finding lists the lines that were summed. A fee line that mentions a chargeback, dispute, refund, withdrawal or transfer (`chargeback`, `contestação`, `disputa`, `devolução`, `reembolso`, `saque`, `transferência`) is another event's fee: the sale is left unchecked.
 - `prazo_dias` is optional (without it only the fee is checked); `dias` is `corridos` (calendar) or `uteis` (business days).
 - **The term is counted from the ledger entry's date, which must be the sale date.** A due date on a weekend or holiday rolls to the next business day, and **only the dates listed in `feriados` count as holidays**.
-- The late total is a minimum: a payout so late that the matcher cannot confirm the pair is not counted.
-- Anything that cannot be checked with certainty is reported as not checked, with the reason, never as a charge or a delay. Anticipation fee lines are left unchecked.
+- **The sale and its payout are paired by reference.** If your reference identifies a customer rather than an order, confirm the pair before claiming a delay.
+- The late total is a minimum: a payout so late that the matcher cannot confirm the pair is not counted. In BRL files with times, a payout is late only if it is late by both the UTC and the UTC-3 date. Installments (`parcela`, `parc.`) are not checked for the term.
+- Rows that could not be read may explain a finding: with rejected statement rows no overcharge is reported, and with rejected rows in either file no delay is reported. Those lines are left unchecked.
+- Anything that cannot be checked with certainty is reported as not checked, with the reason, never as a charge or a delay. Anticipation fee lines are left unchecked, and so is a fee line without a sale. The HTML report lists every unchecked line; the summary shows how many terms were checked and how many checks were not done.
 - The [browser page](https://tractledger.pages.dev/try/) has no contract field yet. The WebAssembly function already accepts it: `tractReconcile(statementName, statementBytes, ledgerName, ledgerBytes, contractJSON)`.
 
 ### Money never touches a float

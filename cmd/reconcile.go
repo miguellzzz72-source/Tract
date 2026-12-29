@@ -370,7 +370,9 @@ func writeReconcileSummary(w io.Writer, report *reconciliation.LocalReport, opts
 			fmt.Sprintf("  taxas: %d venda(s) com taxa conferida · cobrado a mais: %s",
 				c.SalesChecked, reconciliation.FormatLocalMoney(c.Overcharged, currency)),
 			fmt.Sprintf("  repasses atrasados: %d · valor repassado com atraso: pelo menos %s",
-				len(c.Late), reconciliation.FormatLocalMoney(c.LateTotal, currency)))
+				len(c.Late), reconciliation.FormatLocalMoney(c.LateTotal, currency)),
+			fmt.Sprintf("  prazos conferidos: %d · não conferidas: %d (taxa %d · prazo %d)",
+				c.TermsChecked, len(c.Unchecked), c.UncheckedFees(), c.UncheckedTerms()))
 	}
 	lines = append(lines, fmt.Sprintf("  relatório HTML: %s", outLabel))
 	if opts.jsonPath != "" {

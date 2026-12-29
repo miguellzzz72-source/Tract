@@ -56,6 +56,7 @@ type reportHTMLView struct {
 	RejectedRows   template.HTML
 	// UncheckedCounts sums Contract.Unchecked; empty without a contract.
 	UncheckedCounts []uncheckedCount
+	UncheckedRows   template.HTML
 }
 
 // uncheckedCount is how many lines one check skipped for one reason.
@@ -67,9 +68,6 @@ type uncheckedCount struct {
 // countUnchecked groups by check and reason, never by line alone: the same line
 // is listed once for its fee and once for its term.
 func countUnchecked(contract *ContractReport) []uncheckedCount {
-	if contract == nil {
-		return nil
-	}
 	var out []uncheckedCount
 	at := map[uncheckedCount]int{}
 	for _, line := range contract.Unchecked {
@@ -98,7 +96,7 @@ func buildReportHTMLView(report *LocalReport) reportHTMLView {
 			attention = append(attention, p)
 		}
 	}
-	return reportHTMLView{
+	view := reportHTMLView{
 		LocalReport:    report,
 		MatchedCount:   len(matched),
 		AttentionCount: len(attention),
@@ -107,9 +105,12 @@ func buildReportHTMLView(report *LocalReport) reportHTMLView {
 		FindingsRows:   renderFindingsRows(report.Findings),
 		OrphanRows:     renderOrphanRows(report.Orphans),
 		RejectedRows:   renderRejectedRows(report.Rejected),
-
-		UncheckedCounts: countUnchecked(report.Contract),
 	}
+	if report.Contract != nil {
+		view.UncheckedCounts = countUnchecked(report.Contract)
+		view.UncheckedRows = renderUncheckedRows(report.Contract.Unchecked)
+	}
+	return view
 }
 
 // RenderLocalReportHTML renders the self-contained report.

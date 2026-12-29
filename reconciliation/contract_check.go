@@ -14,16 +14,33 @@ const (
 
 // Why a line was not checked, as the report shows it.
 const (
-	reasonNoReference   = "sem referência"
-	reasonManySales     = "mais de uma venda na mesma referência"
-	reasonFeeReversal   = "estorno de taxa"
-	reasonAnticipation  = "taxa de antecipação"
-	reasonUnknownMethod = "meio de pagamento não reconhecido"
-	reasonNoFeeLine     = "sem linha de taxa"
-	reasonOtherCurrency = "outra moeda"
-	reasonNoPair        = "par não confirmado"
-	reasonLedgerSale    = "livro sem um único lançamento positivo"
+	reasonNoReference       = "sem referência"
+	reasonManySales         = "mais de uma venda na mesma referência"
+	reasonFeeReversal       = "estorno de taxa"
+	reasonAnticipation      = "taxa de antecipação"
+	reasonOtherEvent        = "taxa de outro evento"
+	reasonFeeWithoutSale    = "taxa sem venda"
+	reasonUnknownMethod     = "meio de pagamento não reconhecido"
+	reasonNoFeeLine         = "sem linha de taxa"
+	reasonOtherCurrency     = "outra moeda"
+	reasonNoPair            = "par não confirmado"
+	reasonLedgerSale        = "livro sem um único lançamento positivo"
+	reasonInstallment       = "venda parcelada"
+	reasonAmbiguousTime     = "horário ambíguo"
+	reasonStatementRejected = "extrato com linhas rejeitadas"
+	reasonLedgerRejected    = "livro com linhas rejeitadas"
 )
+
+// otherEventTerms mark a fee charged for something other than the sale, even
+// when it carries the sale's reference. They are folded, and cut where the
+// plural changes the ending (contestação, contestações).
+var otherEventTerms = []string{
+	"chargeback", "contestac", "disputa", "devoluc", "reembolso", "saque", "transferencia",
+}
+
+// installmentTerms mark one installment of a sale, whose due date is not the
+// sale date plus the term. They are folded.
+var installmentTerms = []string{"parcela", "parc."}
 
 // feeToleranceMinor absorbs the PSP rounding differently from us.
 const feeToleranceMinor = 1
@@ -33,6 +50,7 @@ const feeToleranceMinor = 1
 // never in the other lists.
 type ContractReport struct {
 	SalesChecked int             `json:"sales_checked"`     // sales whose fee was checked
+	TermsChecked int             `json:"terms_checked"`     // sales whose payout date was checked
 	Overcharged  string          `json:"overcharged_total"` // charged minus expected, over Over only
 	LateTotal    string          `json:"late_total"`        // gross of the late sales
 	Methods      []MethodSummary `json:"methods"`           // every contract method, in contract order
@@ -59,6 +77,14 @@ type FeeFinding struct {
 	Charged    string `json:"charged"`
 	Expected   string `json:"expected"`
 	Difference string `json:"difference"`
+	// FeeLines are the statement lines Charged adds up.
+	FeeLines []FeeLine `json:"fee_lines"`
+}
+
+// FeeLine is one fee line as the statement shows it, so Amount is negative.
+type FeeLine struct {
+	Description string `json:"description"`
+	Amount      string `json:"amount"`
 }
 
 // LateFinding is a sale paid out after its due date. Dates are YYYY-MM-DD.
@@ -91,19 +117,30 @@ type UncheckedLine struct {
 	Reason      string `json:"reason"`
 }
 
+// sourceQuality is what is known about the two files beyond their records.
+type sourceQuality struct {
+	// Rows that could not be read: a missing one could explain a finding.
+	statementRejected, ledgerRejected bool
+	// The file carries times, so midnight UTC in it is an instant and not a
+	// bare date.
+	statementTimed, ledgerTimed bool
+}
+
 // referenceGroup is what the statement says under one reference.
 type referenceGroup struct {
 	sales         int
-	fee           *big.Int // sum of the fee lines, positive; nil without one
+	fee           *big.Int  // sum of feeLines, positive; nil without one
+	feeLines      []*Record // the lines summed in fee
 	reversal      bool
 	anticipation  bool
+	otherEvent    bool // a fee line belongs to another event, such as a chargeback
 	otherCurrency bool // a fee line is not in the contract's currency
 }
 
 // checkContract compares prepared statement records, and the pairs the matcher
 // already chose, with the contract. It changes neither. Lists follow the
 // statement's order.
-func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Record, pairs []*Pair, precision int, currency string) *ContractReport {
+func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Record, pairs []*Pair, precision int, currency string, quality sourceQuality) *ContractReport {
 	report := &ContractReport{
 		Methods:   make([]MethodSummary, len(c.Methods)),
 		Over:      []FeeFinding{},
@@ -124,7 +161,7 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 	overcharged, late := new(big.Int), new(big.Int)
 
 	for _, rec := range statement {
-		if rec.Amount.Sign() <= 0 {
+		if rec.Amount.Sign() == 0 {
 			continue
 		}
 		ref := strings.TrimSpace(rec.Reference)
@@ -133,6 +170,13 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 			report.Unchecked = append(report.Unchecked, UncheckedLine{
 				RecordID: rec.ID, Reference: ref, Description: rec.Description, Check: check, Reason: reason,
 			})
+		}
+		if rec.Amount.Sign() < 0 {
+			// A fee nothing can be compared with still has to be visible.
+			if c.isFee(rec.Description) && (group == nil || group.sales == 0) {
+				unchecked(checkFee, reasonFeeWithoutSale)
+			}
+			continue
 		}
 		if c.isFee(rec.Description) {
 			// With a sale in the group, the sale is the line reported.
@@ -153,14 +197,21 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 
 		if charged, expected, reason := saleFee(rec, group, method, known, currency); reason != "" {
 			unchecked(checkFee, reason)
+		} else if diff := new(big.Int).Sub(charged, expected); quality.statementRejected && diff.Cmp(big.NewInt(feeToleranceMinor)) > 0 {
+			// The unread row may be the fee's reversal or a second sale.
+			unchecked(checkFee, reasonStatementRejected)
 		} else {
 			report.SalesChecked++
-			diff := new(big.Int).Sub(charged, expected)
 			finding := FeeFinding{
 				RecordID: rec.ID, Reference: ref, Method: method.Name, Gross: gross,
 				Charged:    FormatAmount(charged, precision),
 				Expected:   FormatAmount(expected, precision),
 				Difference: FormatAmount(diff, precision),
+			}
+			for _, line := range group.feeLines {
+				finding.FeeLines = append(finding.FeeLines, FeeLine{
+					Description: line.Description, Amount: FormatAmount(line.Amount, precision),
+				})
 			}
 			if diff.CmpAbs(big.NewInt(feeToleranceMinor)) > 0 {
 				if diff.Sign() > 0 {
@@ -181,9 +232,26 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 			unchecked(checkTerm, reason)
 			continue
 		}
-		soldOn, paidOn := calendarDay(sold, currency), calendarDay(rec.OccurredAt, currency)
-		due := payoutDueDate(soldOn, *method.TermDays, method.BusinessDays, c.Holidays)
-		if paidOn.After(due) {
+		dueAfter := func(sold time.Time) time.Time {
+			return payoutDueDate(sold, *method.TermDays, method.BusinessDays, c.Holidays)
+		}
+		soldUTC, soldOn := calendarDays(sold, currency, quality.ledgerTimed)
+		paidUTC, paidOn := calendarDays(rec.OccurredAt, currency, quality.statementTimed)
+		due := dueAfter(soldOn)
+		isLate := paidOn.After(due)
+		switch {
+		case isLate != paidUTC.After(dueAfter(soldUTC)):
+			unchecked(checkTerm, reasonAmbiguousTime)
+			continue
+		case isLate && quality.statementRejected:
+			unchecked(checkTerm, reasonStatementRejected)
+			continue
+		case isLate && quality.ledgerRejected:
+			unchecked(checkTerm, reasonLedgerRejected)
+			continue
+		}
+		report.TermsChecked++
+		if isLate {
 			report.Late = append(report.Late, LateFinding{
 				RecordID: rec.ID, Reference: ref, Method: method.Name, Gross: gross,
 				SoldOn: calendarDate(soldOn), DueOn: calendarDate(due), PaidOn: calendarDate(paidOn),
@@ -200,10 +268,31 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 	return report
 }
 
+// UncheckedFees counts the lines whose fee was not checked.
+func (r *ContractReport) UncheckedFees() int { return r.uncheckedBy(checkFee) }
+
+// UncheckedTerms counts the lines whose payout date was not checked.
+func (r *ContractReport) UncheckedTerms() int { return r.uncheckedBy(checkTerm) }
+
+func (r *ContractReport) uncheckedBy(check string) int {
+	n := 0
+	for _, line := range r.Unchecked {
+		if line.Check == check {
+			n++
+		}
+	}
+	return n
+}
+
 // isFee reports whether the description carries one of the contract's fee terms.
 func (c *Contract) isFee(description string) bool {
+	return mentionsAny(description, c.FeeTerms)
+}
+
+// mentionsAny reports whether the description has one of the folded terms.
+func mentionsAny(description string, terms []string) bool {
 	text := foldText(description)
-	for _, term := range c.FeeTerms {
+	for _, term := range terms {
 		if strings.Contains(text, term) {
 			return true
 		}
@@ -236,11 +325,14 @@ func groupByReference(c *Contract, statement []*Record, currency string) map[str
 			// Money returned, or a fee charged for a refund: either way the
 			// lines no longer add up to the fee of the sale.
 			group.reversal = true
+		case mentionsAny(rec.Description, otherEventTerms):
+			group.otherEvent = true
 		default:
 			if group.fee == nil {
 				group.fee = new(big.Int)
 			}
 			group.fee.Sub(group.fee, rec.Amount)
+			group.feeLines = append(group.feeLines, rec)
 			group.otherCurrency = group.otherCurrency || rec.Currency != currency
 		}
 	}
@@ -261,6 +353,8 @@ func saleFee(rec *Record, group *referenceGroup, method ContractMethod, known bo
 		return nil, nil, reasonFeeReversal
 	case group.anticipation:
 		return nil, nil, reasonAnticipation
+	case group.otherEvent:
+		return nil, nil, reasonOtherEvent
 	case !known:
 		return nil, nil, reasonUnknownMethod
 	case group.otherCurrency:
@@ -283,8 +377,10 @@ func saleDate(rec *Record, group *referenceGroup, known bool, pair *Pair, ledger
 	switch {
 	case rec.Currency != currency:
 		return time.Time{}, reasonOtherCurrency
+	case mentionsAny(rec.Description, installmentTerms):
+		return time.Time{}, reasonInstallment
 	case group != nil && group.sales > 1:
-		// Installments: nothing says which of them the ledger entry is.
+		// Nothing says which of them the ledger entry is.
 		return time.Time{}, reasonManySales
 	case !known:
 		return time.Time{}, reasonUnknownMethod
@@ -305,19 +401,39 @@ func saleDate(rec *Record, group *referenceGroup, known bool, pair *Pair, ledger
 	if sale == nil {
 		return time.Time{}, reasonLedgerSale
 	}
+	if mentionsAny(sale.Description, installmentTerms) {
+		return time.Time{}, reasonInstallment
+	}
 	return sale.OccurredAt, ""
 }
 
-// calendarDay is the day a record happened, as midnight UTC. Exactly midnight
-// UTC means the file had only a date. Any other instant in a BRL run is read in
-// Brazilian time, or a payout made at night would land on the next day.
-func calendarDay(t time.Time, currency string) time.Time {
+// calendarDays is the day a record happened, as midnight UTC, read in UTC and in
+// Brazilian time. They differ only in a BRL run and only when the file carries
+// times: a file may write local time without an offset, which we parse as UTC,
+// so neither reading is certain by itself.
+func calendarDays(t time.Time, currency string, timed bool) (utc, local time.Time) {
 	const day = 24 * time.Hour
 	t = t.UTC()
-	if currency == "BRL" && !t.Equal(t.Truncate(day)) {
-		t = t.Add(-3 * time.Hour)
+	utc, local = t.Truncate(day), t.Truncate(day)
+	if currency == "BRL" && timed {
+		local = t.Add(-3 * time.Hour).Truncate(day)
 	}
-	return t.Truncate(day)
+	return utc, local
+}
+
+// carriesTimes reports whether a file has times and not only dates. One row is
+// enough: 21:00 in Brazil is midnight UTC, which alone looks like a bare date.
+// It needs the records as parsed, before their zone is dropped.
+func carriesTimes(records []*Record) bool {
+	midnight := func(t time.Time) bool {
+		return t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 && t.Nanosecond() == 0
+	}
+	for _, rec := range records {
+		if !midnight(rec.OccurredAt) || !midnight(rec.OccurredAt.UTC()) {
+			return true
+		}
+	}
+	return false
 }
 
 // payoutDueDate is the last day on which a sale made on sold is paid on time.

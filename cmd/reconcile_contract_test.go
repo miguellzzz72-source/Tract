@@ -46,6 +46,7 @@ func TestReconcileContractFlag(t *testing.T) {
 		"cobrado a mais: R$ 0,52",
 		"repasses atrasados: 1",
 		"pelo menos R$ 99,00",
+		"prazos conferidos: 1 · não conferidas: 0 (taxa 0 · prazo 0)",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("summary is missing %q:\n%s", want, stdout)
