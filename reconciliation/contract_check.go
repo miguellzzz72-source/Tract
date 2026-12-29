@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -38,9 +39,9 @@ var otherEventTerms = []string{
 	"chargeback", "contestac", "disputa", "devoluc", "reembolso", "saque", "transferencia",
 }
 
-// installmentTerms mark one installment of a sale, whose due date is not the
-// sale date plus the term. They are folded.
-var installmentTerms = []string{"parcela", "parc."}
+// installment marks one installment of a sale, whose due date is not the sale
+// date plus the term: parc, parc., parcela, parcelado. It reads folded text.
+var installment = regexp.MustCompile(`\bparc(el\w*)?\b`)
 
 // feeToleranceMinor absorbs the PSP rounding differently from us.
 const feeToleranceMinor = 1
@@ -237,10 +238,13 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 		}
 		soldUTC, soldOn := calendarDays(sold, currency, quality.ledgerTimed)
 		paidUTC, paidOn := calendarDays(rec.OccurredAt, currency, quality.statementTimed)
-		due := dueAfter(soldOn)
-		isLate := paidOn.After(due)
+		// Each file may write its time differently, so the readings are not
+		// paired up: late only if the earliest payout day is past the due date
+		// of the latest sale day. soldUTC and paidOn are those two.
+		isLate := paidOn.After(dueAfter(soldUTC))
+		due := dueAfter(soldOn) // shown with the Brazilian dates
 		switch {
-		case isLate != paidUTC.After(dueAfter(soldUTC)):
+		case isLate != paidUTC.After(dueAfter(soldOn)):
 			unchecked(checkTerm, reasonAmbiguousTime)
 			continue
 		case isLate && quality.statementRejected:
@@ -377,7 +381,7 @@ func saleDate(rec *Record, group *referenceGroup, known bool, pair *Pair, ledger
 	switch {
 	case rec.Currency != currency:
 		return time.Time{}, reasonOtherCurrency
-	case mentionsAny(rec.Description, installmentTerms):
+	case installment.MatchString(foldText(rec.Description)):
 		return time.Time{}, reasonInstallment
 	case group != nil && group.sales > 1:
 		// Nothing says which of them the ledger entry is.
@@ -401,7 +405,7 @@ func saleDate(rec *Record, group *referenceGroup, known bool, pair *Pair, ledger
 	if sale == nil {
 		return time.Time{}, reasonLedgerSale
 	}
-	if mentionsAny(sale.Description, installmentTerms) {
+	if installment.MatchString(foldText(sale.Description)) {
 		return time.Time{}, reasonInstallment
 	}
 	return sale.OccurredAt, ""

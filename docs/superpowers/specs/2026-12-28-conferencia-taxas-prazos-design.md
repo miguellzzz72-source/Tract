@@ -105,7 +105,7 @@ datas: em UTC e em UTC−3. Só é atraso quando há atraso nas duas; se elas di
 prazo fica não conferido, com o motivo `horário ambíguo`. O item mostra as datas em
 UTC−3.
 
-Venda cuja descrição no extrato ou no livro traz "parcela" ou "parc." fica com o prazo
+Venda cuja descrição no extrato ou no livro traz "parcela" ou "parc" fica com o prazo
 não conferido (`venda parcelada`); a taxa é conferida normalmente.
 
 Se o extrato ou o livro tem linhas rejeitadas, o que seria atraso fica não conferido

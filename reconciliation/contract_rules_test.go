@@ -105,6 +105,7 @@ func TestContractInstallments(t *testing.T) {
 	for _, tc := range []struct{ statement, ledger string }{
 		{"Pix recebido - PARCELA 2/3", "Venda Pix pedido"},
 		{"Pix recebido parc. 2/3", "Venda Pix pedido"},
+		{"Pix recebido PARC 2/3", "Venda Pix pedido"},
 		{"Pix recebido - Pedido", "Venda Pix pedido parcelada em 3x"},
 		{"Pix recebido - Pedido", "Venda Pix pedido Parc. 1/3"},
 	} {
@@ -164,6 +165,7 @@ func TestContractAmbiguousTime(t *testing.T) {
 		{"sold before 03:00, no offset", time.Date(2026, 11, 10, 1, 30, 0, 0, time.UTC), nov(11)},
 		{"paid at exactly 21:00 -03:00", nov(9), time.Date(2026, 11, 10, 21, 0, 0, 0, brt)},
 		{"paid at night in Brazil", nov(9), time.Date(2026, 11, 10, 22, 0, 0, 0, brt)},
+		{"files writing the time differently", time.Date(2026, 11, 10, 1, 0, 0, 0, time.UTC), time.Date(2026, 11, 12, 1, 0, 0, 0, time.UTC)},
 		{"sold at night in Brazil", time.Date(2026, 11, 9, 22, 0, 0, 0, brt), nov(11)},
 	} {
 		sale := pixSale("P1")
