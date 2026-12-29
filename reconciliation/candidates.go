@@ -94,6 +94,8 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		records, rowErrs = ParseJSON(r, parseOpts)
 	case "ofx":
 		records, rowErrs = ParseOFX(r, parseOpts)
+	case "pdf":
+		return nil, ErrLedgerPDF
 	case "xlsx":
 		records, rowErrs = ParseXLSX(r, parseOpts)
 	case "xls":

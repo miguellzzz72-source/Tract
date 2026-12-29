@@ -4,6 +4,7 @@ package reconciliation
 // a row may take several lines, below the amounts or centered on them.
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -267,6 +268,9 @@ func (t *pdfTable) entryOf(page int, row *pdfRow) (pdfEntry, error) {
 	} else if entry.description == "" && hasBalance && len(row.amounts) == 1 {
 		kind = pdfPoint
 	}
+	if len(row.texts[roleDate]) > 1 && !dated {
+		return entry, noPDFTable(page, "a row has two dates")
+	}
 	if kind != pdfNone {
 		// The balance may be in its own column or in that of the movements.
 		switch {
@@ -293,7 +297,7 @@ func (t *pdfTable) entryOf(page int, row *pdfRow) (pdfEntry, error) {
 		if !ok {
 			return entry, noPDFTable(page, "a row has no date")
 		}
-		entry.date = date
+		entry.date, entry.undated = date, true
 	}
 	if hasBalance {
 		entry.balance = &balance.cents
@@ -330,4 +334,69 @@ func (t *pdfTable) lastDate() (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// oneAccount refuses a file with no movements, or with more of them after the line that
+// ended the statement: that is another account, or a table of something else.
+func (t *pdfTable) oneAccount() error {
+	moved, ended := false, false
+	for i, e := range t.entries {
+		switch {
+		case e.outside:
+		case e.kind == pdfMovement && ended:
+			return noPDFTable(e.page, "there are movements after the end of the statement")
+		case e.kind == pdfMovement:
+			moved = true
+		case e.kind == pdfFinal, e.kind == pdfCredits, e.kind == pdfDebits:
+			ended = moved
+		case e.kind == pdfOpening && t.entries[max(i-1, 0)].page == e.page:
+			// At the top of a page it is the balance carried from the last one.
+			ended = moved
+		}
+	}
+	if !moved {
+		return fmt.Errorf("%w: it has no movements", ErrPDFNoTable)
+	}
+	return nil
+}
+
+// sameDating refuses a row with no date in a file that repeats the date on every row:
+// there it was lost, and no balance would tell.
+func (t *pdfTable) sameDating() error {
+	var last *pdfEntry
+	repeats, undated := false, 0
+	for i := range t.entries {
+		e := &t.entries[i]
+		if e.kind != pdfMovement {
+			continue
+		}
+		if e.undated && undated == 0 {
+			undated = e.page
+		}
+		// Every page may begin with the date, whatever the last one ended with.
+		repeats = repeats || last != nil && last.page == e.page && !e.undated && e.date.Equal(last.date)
+		last = e
+	}
+	if repeats && undated > 0 {
+		return noPDFTable(undated, "a row has no date")
+	}
+	return nil
+}
+
+// sameNotation refuses a file that writes its amounts in two ways. One amount with no D
+// or C among others that have it has no known direction.
+func (t *pdfTable) sameNotation() error {
+	all := append(slices.Clone(t.values), t.balances...)
+	for _, a := range all {
+		if a.style != all[0].style {
+			return fmt.Errorf("%w: the amounts are written in two ways", ErrPDFNoTable)
+		}
+	}
+	for _, column := range [][]pdfAmount{t.values, t.balances} {
+		marked := slices.ContainsFunc(column, func(a pdfAmount) bool { return a.marked })
+		if marked && slices.ContainsFunc(column, func(a pdfAmount) bool { return !a.marked && a.cents != 0 }) {
+			return fmt.Errorf("%w: some amounts have D or C and others do not", ErrPDFNoTable)
+		}
+	}
+	return nil
 }

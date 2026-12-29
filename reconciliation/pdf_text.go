@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"cmp"
 	"errors"
-	"fmt"
 	"math"
 	"regexp"
 	"slices"
@@ -93,7 +92,7 @@ func readPDFText(data []byte) (pages [][]pdfLine, err error) {
 	for i, page := range r.pages {
 		lines := r.page(page)
 		if len(lines) == 0 && r.image || r.unreadable > r.readable {
-			return nil, fmt.Errorf("%w (page %d)", ErrPDFNoText, i+1)
+			return nil, &pdfPageError{ErrPDFNoText, i + 1, "it has only an image, or a font that does not say what its characters are"}
 		}
 		pages = append(pages, lines)
 		readable, unreadable = readable+r.readable, unreadable+r.unreadable

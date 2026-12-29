@@ -1921,6 +1921,7 @@ paths:
     post:
       tags: [Reconciliation]
       summary: Import Reconciliation Ledger
+      description: Takes a ledger as .csv, .txt, .tsv, .json, .ofx, .qfx, .xlsx or .xls. A PDF is refused, because nothing printed in a ledger proves how it was read.
       operationId: importReconciliationLedger
       requestBody:
         required: true
@@ -2390,6 +2391,11 @@ paths:
     post:
       tags: [Reconciliation]
       summary: Upload To Reconciliation Source
+      description: >-
+        Takes a statement file. The extension says the format: .csv, .txt, .tsv, .json, .ofx, .qfx, .pdf, .xlsx or
+        .xls. A PDF needs text, not a scan, no password and at most 200 pages, and is taken whole or refused: its
+        movements have to add up to the balances it prints. A refused file answers 422 with the failed ingest, whose
+        rejected list says why.
       operationId: uploadToReconciliationSource
       parameters:
         - name: id
@@ -2399,9 +2405,12 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
       responses:
         '201':
           description: OK

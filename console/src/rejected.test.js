@@ -28,6 +28,33 @@ test('a rejected line says where it is and why, in Portuguese', () => {
   ]) assert.deepEqual(rejectedLine(line), { where, why })
 })
 
+test('a refused PDF says what to do, and where it does not add up', () => {
+  for (const [reason, why] of [
+    ['reconciliation: the PDF is protected by a password; save a copy without it', /protegido por senha.*cópia sem senha/],
+    ['reconciliation: the PDF has no text to read, as when a page was scanned', /não tem texto para ler, como/],
+    ['reconciliation: the PDF has no text to read, as when a page was scanned (page 3: it has only an image)', /na página 3/],
+    ['reconciliation: the PDF is too large or takes too long to read', /200 páginas/],
+    ['reconciliation: the PDF is damaged or built in a way that cannot be read safely', /danificado/],
+    ['reconciliation: the table of movements in the PDF was not recognised', /não foi reconhecida\./],
+    ['reconciliation: the table of movements in the PDF was not recognised (page 2: a row has no date)', /não foi reconhecida na página 2/],
+    ['reconciliation: the PDF does not print the opening balance and a balance after the last movement, so what was read cannot be checked', /saldo anterior e um saldo depois do último lançamento/],
+    ['reconciliation: a movement of the PDF cannot be stored, so none was: row 3: reconciliation: amount is not a number: "x"', /nenhum foi/],
+    ['reconciliation: the PDF does not add up: on page 2 (2026-11-05) the balance is 1108.00, but the movements read give 1180.00, a difference of -72.00',
+      /página 2, em 05\/11\/2026, o saldo impresso é 1\.108,00, mas os lançamentos lidos dão 1\.180,00 \(diferença de −72,00\)/],
+    ['reconciliation: the PDF does not add up: on page 1 (2026-11-05) the total of debits is 5.00, but the movements read give 4.00, a difference of 1.00', /o total de débitos impresso/],
+  ]) {
+    const { where, why: said } = rejectedLine({ reason })
+    assert.equal(where, '')
+    assert.match(said, why)
+  }
+  const go = ['pdf_text', 'pdf_table', 'pdf_balance', 'pdf'].map((f) => readFileSync(new URL(`../../reconciliation/${f}.go`, import.meta.url), 'utf8')).join('')
+  for (const said of [
+    'the PDF is protected by a password', 'the PDF has no text to read', 'the PDF is too large or takes too long to read', 'the PDF is damaged or built',
+    'the table of movements in the PDF was not recognised', 'the PDF does not print the opening balance', 'a movement of the PDF cannot be stored',
+    'the PDF does not add up: on page %d (%s) the %s is %s, but the movements read give %s, a difference of %s',
+  ]) assert.ok(go.includes(said), said)
+})
+
 test('the import of the book answers sentences, which read the same', () => {
   assert.deepEqual(rejectedLine('row 3: reconciliation: amount is not a number: "x"'), { where: 'Linha 3', why: 'O valor "x" não é um número' })
 })

@@ -58,7 +58,8 @@ func reconcileCommand() *cobra.Command {
 		Long: `Reconcile a bank or provider statement against a ledger export without a database.
 
 The file formats (CSV, TSV, JSON, OFX, XLSX, XLS) and the amount separator convention are
-detected from the files themselves. Portuguese headers such as "Data da venda",
+detected from the files themselves. The statement may also be a PDF with text, which is
+accepted only when its movements add up to the balances it prints. Portuguese headers such as "Data da venda",
 "Valor (R$)" and "Descrição" are understood without a field map; use
 --statement-map and --ledger-map (canonical=column) for anything else.`,
 		Args: cobra.ExactArgs(2),

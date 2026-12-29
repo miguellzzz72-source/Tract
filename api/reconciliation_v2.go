@@ -174,6 +174,7 @@ func reconErrorCode(err error) (apierror.ErrorCode, bool) {
 	case errors.Is(err, reconciliation.ErrInvalidFormat),
 		errors.Is(err, reconciliation.ErrLedgerDebitCredit),
 		errors.Is(err, reconciliation.ErrLedgerIndicator),
+		errors.Is(err, reconciliation.ErrLedgerPDF),
 		errors.Is(err, reconciliation.ErrEmptyValue),
 		errors.Is(err, reconciliation.ErrNotANumber),
 		errors.Is(err, reconciliation.ErrAmountSign),
@@ -344,7 +345,7 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 
 // --- ingestion -------------------------------------------------------------
 
-// UploadToReconciliationSource ingests a CSV or JSON document.
+// UploadToReconciliationSource ingests a statement file. A PDF is taken whole or refused.
 func (a Api) UploadToReconciliationSource(c *gin.Context) {
 	if !a.requireReconStore(c) {
 		return
@@ -390,7 +391,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 	format := formatFromFilename(header.Filename)
 	if format == "" {
 		respondCode(c, apierror.ErrReconUploadFailed,
-			"file must end in .csv, .json, .ofx, .xlsx or .xls", nil)
+			"file must end in .csv, .json, .ofx, .pdf, .xlsx or .xls", nil)
 		return
 	}
 
@@ -636,6 +637,8 @@ func formatFromFilename(name string) string {
 		return "json"
 	case ".ofx", ".qfx":
 		return "ofx"
+	case ".pdf":
+		return "pdf"
 	case ".xlsx":
 		return "xlsx"
 	case ".xls":

@@ -7,11 +7,10 @@ package reconciliation
 // movement and does not fit refuses the file.
 
 import (
+	"cmp"
 	"errors"
-	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -19,7 +18,7 @@ import (
 var ErrPDFNoTable = errors.New("reconciliation: the table of movements in the PDF was not recognised")
 
 func noPDFTable(page int, why string) error {
-	return fmt.Errorf("%w (page %d: %s)", ErrPDFNoTable, page, why)
+	return &pdfPageError{ErrPDFNoTable, page, why}
 }
 
 // No printed page comes near these. They keep a made-up one from costing hours.
@@ -92,6 +91,8 @@ type pdfEntry struct {
 	description, document string
 	// outside marks what was printed above the table.
 	outside bool
+	// undated marks a row that took the date of the one above.
+	undated bool
 }
 
 type pdfStatement struct{ entries []pdfEntry }
@@ -121,6 +122,9 @@ func readPDFTable(pages [][]pdfLine, fieldMap map[string]string) (*pdfStatement,
 	if err := t.oneAccount(); err != nil {
 		return nil, err
 	}
+	if err := t.sameDating(); err != nil {
+		return nil, err
+	}
 	if err := t.sameNotation(); err != nil {
 		return nil, err
 	}
@@ -146,7 +150,8 @@ func (t *pdfTable) divide(page int, lines []pdfLine) error {
 	if len(lines) > pdfMaxLines || slices.ContainsFunc(lines, func(l pdfLine) bool { return len(l.words) > pdfMaxWords }) {
 		return noPDFTable(page, "it has too much text")
 	}
-	headerAt := slices.IndexFunc(lines, func(l pdfLine) bool { return t.headerOf(l) != nil })
+	headers := t.headersOf(lines)
+	headerAt := slices.IndexFunc(headers, func(h pdfHeader) bool { return h.columns != nil })
 	var region *pdfRegion
 	open := func(headed bool) {
 		region = &pdfRegion{page: page, layout: t.current, headed: headed}
@@ -157,13 +162,15 @@ func (t *pdfTable) divide(page int, lines []pdfLine) error {
 		open(false)
 	}
 	rows := false
-	for i, line := range lines {
-		if header := t.headerOf(line); header != nil {
-			if err := t.enter(page, header); err != nil {
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if header := headers[i]; header.columns != nil {
+			if err := t.enter(page, header.columns); err != nil {
 				return err
 			}
 			open(true)
 			t.reopened = t.closed
+			i += header.lines - 1
 			continue
 		}
 		outside := region == nil || i < headerAt
@@ -221,78 +228,6 @@ func (t *pdfTable) enter(page int, header []pdfColumn) error {
 	}
 	t.layouts = append(t.layouts, t.current)
 	return nil
-}
-
-// pdfHeaderNames are names seen in printed statements that files do not use.
-var pdfHeaderNames = map[string]string{
-	"lancamentos": "lancamento", "historicos": "historico", "movimentacao": "historico", "movimentacoes": "historico", "movimento": "historico",
-	"data_mov": "data", "data_movimentacao": "data", "docto": "documento", "n_docto": "documento", "nr_documento": "documento",
-}
-
-// headerOf reads a line as the names of the columns, or returns nil. It needs a date, a
-// description and an amount.
-func (t *pdfTable) headerOf(line pdfLine) []pdfColumn {
-	if len(line.words) < 3 {
-		return nil
-	}
-	cells := line.cells(nil)
-	names := make([]string, len(cells))
-	columns := make([]pdfColumn, len(cells))
-	balance := -1
-	for i, cell := range cells {
-		name := normalizeHeader(cell.text)
-		names[i] = cell.text
-		for _, suffix := range []string{"_em_reais", "_em_r", "_r", "_rs"} {
-			if short, ok := strings.CutSuffix(name, suffix); ok {
-				name, names[i] = short, short
-				break
-			}
-		}
-		if known, ok := pdfHeaderNames[name]; ok && !mapsPDFColumn(t.fieldMap, cell.text) {
-			names[i] = known
-		}
-		if name == "saldo" || name == "balance" || strings.HasPrefix(name, "saldo_") && balance < 0 {
-			if balance >= 0 && columns[balance].name == "saldo" {
-				return nil
-			}
-			balance = i
-		}
-		columns[i] = pdfColumn{name: name, x0: cell.x0, x1: cell.x1}
-	}
-	index, _ := resolveCSVHeader(names, t.fieldMap)
-	set := func(field string, role pdfRole) bool {
-		i, ok := index[field]
-		if ok {
-			columns[i].role = role
-		}
-		return ok
-	}
-	if !set(FieldDate, roleDate) || !set(FieldDescription, roleDescription) {
-		return nil
-	}
-	if !set(FieldReference, roleDocument) {
-		set(FieldExternalID, roleDocument)
-	}
-	if !set(FieldAmount, roleValue) {
-		credit, debit, ok := creditDebitColumns(names, t.fieldMap)
-		if !ok {
-			return nil
-		}
-		columns[credit].role, columns[debit].role = roleCredit, roleDebit
-	}
-	if balance >= 0 && columns[balance].role == roleOther {
-		columns[balance].role = roleBalance
-	}
-	return columns
-}
-
-func mapsPDFColumn(fieldMap map[string]string, text string) bool {
-	for _, column := range fieldMap {
-		if normalizeHeader(column) == normalizeHeader(text) {
-			return true
-		}
-	}
-	return false
 }
 
 // labelsOf reads a line made only of labels and their amounts. Outside the table each
@@ -428,10 +363,7 @@ func (l *pdfLayout) fits(line pdfLine) bool {
 // joinPDFColumns merges the spaces that overlap.
 func joinPDFColumns(spaces []pdfColumn) []pdfColumn {
 	slices.SortFunc(spaces, func(a, b pdfColumn) int {
-		if a.x0 < b.x0 {
-			return -1
-		}
-		return 1
+		return cmp.Compare(a.x0, b.x0)
 	})
 	var out []pdfColumn
 	for _, s := range spaces {
@@ -442,46 +374,4 @@ func joinPDFColumns(spaces []pdfColumn) []pdfColumn {
 		out = append(out, s)
 	}
 	return out
-}
-
-// oneAccount refuses a file with no movements, or with more of them after the line that
-// ended the statement: that is another account, or a table of something else.
-func (t *pdfTable) oneAccount() error {
-	moved, ended := false, false
-	for i, e := range t.entries {
-		switch {
-		case e.outside:
-		case e.kind == pdfMovement && ended:
-			return noPDFTable(e.page, "there are movements after the end of the statement")
-		case e.kind == pdfMovement:
-			moved = true
-		case e.kind == pdfFinal, e.kind == pdfCredits, e.kind == pdfDebits:
-			ended = moved
-		case e.kind == pdfOpening && t.entries[max(i-1, 0)].page == e.page:
-			// At the top of a page it is the balance carried from the last one.
-			ended = moved
-		}
-	}
-	if !moved {
-		return fmt.Errorf("%w: it has no movements", ErrPDFNoTable)
-	}
-	return nil
-}
-
-// sameNotation refuses a file that writes its amounts in two ways. One amount with no D
-// or C among others that have it has no known direction.
-func (t *pdfTable) sameNotation() error {
-	all := append(slices.Clone(t.values), t.balances...)
-	for _, a := range all {
-		if a.style != all[0].style {
-			return fmt.Errorf("%w: the amounts are written in two ways", ErrPDFNoTable)
-		}
-	}
-	for _, column := range [][]pdfAmount{t.values, t.balances} {
-		marked := slices.ContainsFunc(column, func(a pdfAmount) bool { return a.marked })
-		if marked && slices.ContainsFunc(column, func(a pdfAmount) bool { return !a.marked && a.cents != 0 }) {
-			return fmt.Errorf("%w: some amounts have D or C and others do not", ErrPDFNoTable)
-		}
-	}
-	return nil
 }

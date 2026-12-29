@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -380,10 +381,10 @@ func TestReconUploadRejectsUnsupportedExtension(t *testing.T) {
 	router := reconTestRouter(reconciliation.NewMemoryStore())
 	id := createReconSource(t, router, fileSourceBody)
 
-	body, contentType := reconUpload(t, "extrato.pdf", "not really a pdf")
+	body, contentType := reconUpload(t, "extrato.docx", "not a statement")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx, .xlsx or .xls")
+	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx, .pdf, .xlsx or .xls")
 }
 
 // TestUploadToInactiveSourceIsRefused covers the 409. It is a distinct code
@@ -537,6 +538,55 @@ func TestReconUploadXLSX(t *testing.T) {
 	require.Equal(t, http.StatusOK, records.Code, records.Body.String())
 	assert.Contains(t, records.Body.String(), `"amount":"10.00"`)
 	assert.Contains(t, records.Body.String(), `"amount":"-4.50"`)
+}
+
+// TestReconUploadPDF covers a statement in PDF: whole when the balances prove it, and a
+// failed ingest with the reason when it cannot be read.
+func TestReconUploadPDF(t *testing.T) {
+	router := reconTestRouter(reconciliation.NewMemoryStore())
+	id := createReconSource(t, router, fileSourceBody)
+	pdf := reconPDFFixture(t)
+
+	body, contentType := reconUpload(t, "extrato.pdf", pdf)
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var ing struct {
+		IngestID    string `json:"ingest_id"`
+		RecordCount int    `json:"record_count"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ing))
+	assert.Equal(t, 2, ing.RecordCount)
+	records := reconDo(t, router, http.MethodGet, "/reconciliation/ingests/"+ing.IngestID+"/records", nil, "")
+	assert.Contains(t, records.Body.String(), `"amount":"1234.56"`)
+	assert.Contains(t, records.Body.String(), `"amount":"-4.50"`)
+
+	for name, tc := range map[string]struct{ content, reason string }{
+		"misread amount": {strings.Replace(pdf, "(1.234,56)", "(1.234,65)", 1), "a difference of -0.09"},
+		"not a pdf":      {"not really a pdf", "damaged"},
+	} {
+		body, contentType := reconUpload(t, "extrato.pdf", tc.content)
+		rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+		require.Equal(t, http.StatusUnprocessableEntity, rec.Code, "%s: %s", name, rec.Body.String())
+		var refused struct {
+			Ingest struct {
+				Status      string                        `json:"status"`
+				RecordCount int                           `json:"record_count"`
+				Rejected    []reconciliation.RejectedLine `json:"rejected"`
+			} `json:"ingest"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+		assert.Equal(t, "failed", refused.Ingest.Status, name)
+		assert.Zero(t, refused.Ingest.RecordCount, name)
+		require.Len(t, refused.Ingest.Rejected, 1, name)
+		assert.Contains(t, refused.Ingest.Rejected[0].Reason, tc.reason, name)
+	}
+}
+
+func reconPDFFixture(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile("../reconciliation/testdata/extrato.pdf")
+	require.NoError(t, err)
+	return string(data)
 }
 
 func reconXLSXFixture(t *testing.T) string {

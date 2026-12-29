@@ -211,6 +211,14 @@ func TestLedgerImportAcceptsXLSX(t *testing.T) {
 	assert.Contains(t, repeat.Body.String(), `"skipped":2`)
 }
 
+// TestLedgerImportRefusesPDF: nothing printed in a ledger proves how it was read.
+func TestLedgerImportRefusesPDF(t *testing.T) {
+	router := ledgerRouter(reconciliation.NewMemoryStore())
+	rec := importLedger(t, router, "livro.pdf", reconPDFFixture(t), map[string]string{"currency": "BRL", "precision": "100"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "a ledger cannot be a PDF")
+}
+
 // TestLedgerImportAcceptsXLS covers importing the ledger side from a legacy
 // Excel 97-2004 workbook.
 func TestLedgerImportAcceptsXLS(t *testing.T) {

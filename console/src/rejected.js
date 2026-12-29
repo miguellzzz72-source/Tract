@@ -1,7 +1,13 @@
 // The lines of a file that could not be read: where each one is and why, in Portuguese.
 // Like texts.js, a reason it does not know is shown as it came.
 
+import { day, decimal } from './format.js'
+
 const EXPECTED = { amount: 'valor', date: 'data' }
+
+const PRINTED = { balance: 'saldo', 'opening balance': 'saldo anterior', 'total of credits': 'total de créditos', 'total of debits': 'total de débitos' }
+const ASK_BANK = 'Peça ao banco o extrato em OFX ou CSV.'
+const onPage = (page) => (page ? ` na página ${page}` : '')
 
 const reasons = [
   [/^empty amount: (?:amount|TRNAMT) is required$/, () => 'O valor está em branco'],
@@ -21,6 +27,15 @@ const reasons = [
     (m) => `O valor ${m[1]} não segue o formato escolhido, como ${m[2].replace(' or ', ' ou ').replace(', with no thousands separator', ', sem separador de milhar')}`],
   [/^required column "(amount|date)" not found$/, (m) => `O arquivo não tem uma coluna de ${EXPECTED[m[1]]}`],
   [/^not an object$/, () => 'Não é um registro'],
+  [/^the PDF is protected by a password/, () => 'O PDF está protegido por senha. Salve uma cópia sem senha e envie de novo.'],
+  [/^the PDF has no text to read[^(]*(?:\(page (\d+)|$)/, (m) => `O PDF não tem texto para ler${onPage(m[1])}, como acontece com página digitalizada. ${ASK_BANK}`],
+  [/^the PDF is too large or takes too long to read/, () => 'O PDF é grande ou demorado demais para ler. O limite é de 200 páginas.'],
+  [/^the PDF is damaged or built in a way/, () => `O PDF está danificado ou foi montado de um jeito que não dá para ler com segurança. ${ASK_BANK}`],
+  [/^the table of movements in the PDF was not recognised(?: \(page (\d+)|:|$)/, (m) => `A tabela de lançamentos do PDF não foi reconhecida${onPage(m[1])}. ${ASK_BANK}`],
+  [/^the PDF does not print the opening balance/, () => 'O PDF não mostra o saldo anterior e um saldo depois do último lançamento, então não há como conferir o que foi lido.'],
+  [/^a movement of the PDF cannot be stored/, () => 'Um lançamento do PDF não pôde ser guardado, então nenhum foi.'],
+  [/^the PDF does not add up: on page (\d+) \((\S+)\) the (.+) is (\S+), but the movements read give (\S+), a difference of (\S+)$/,
+    (m) => `O PDF não fecha: na página ${m[1]}, em ${day(m[2])}, o ${PRINTED[m[3]] || m[3]} impresso é ${decimal(m[4])}, mas os lançamentos lidos dão ${decimal(m[5])} (diferença de ${decimal(m[6])}). Nada foi guardado.`],
 ]
 
 const places = [

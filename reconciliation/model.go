@@ -204,6 +204,9 @@ var (
 		"which does not say whether money came in or went out; " +
 		"send one signed amount column without the indicator, or use Entrada and Saída as its values; " +
 		"naming the indicator in field_map as direction reads debit as money out")
+	// ErrLedgerPDF refuses a ledger in PDF: no printed balance proves what was read.
+	ErrLedgerPDF = errors.New("reconciliation: a ledger cannot be a PDF, because it has no printed balance to check what was read against; " +
+		"send CSV, JSON, OFX, XLSX or XLS")
 )
 
 // MaxMinorAmount bounds a single amount to the int64 range, which is what the

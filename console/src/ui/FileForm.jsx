@@ -5,8 +5,8 @@ import { Button, Field, FilePick } from './parts.jsx'
 const FILE_TYPES = '.csv,.txt,.tsv,.ofx,.qfx,.xlsx,.xls,.json'
 
 // FileForm asks for a file and for how it writes amounts, which it reads from the file
-// when it can. onSend gets both and answers whether it worked.
-export function FileForm({ label, hint, submit, busyLabel, kind = 'solid', savedFormat = '', busy, onSend, children }) {
+// when it can. accept adds types to those every form takes. onSend gets both and answers whether it worked.
+export function FileForm({ label, hint, submit, busyLabel, kind = 'solid', savedFormat = '', accept = '', busy, onSend, children }) {
   const [file, setFile] = useState(null)
   const [format, setFormat] = useState('')
   const [sniffed, setSniffed] = useState(null)
@@ -37,7 +37,7 @@ export function FileForm({ label, hint, submit, busyLabel, kind = 'solid', saved
   return (
     <form className="form" onSubmit={send}>
       <Field label={label} hint={hint} error={checked && !file && 'Escolha um arquivo.'}>
-        <FilePick file={file} onPick={pick} accept={FILE_TYPES} />
+        <FilePick file={file} onPick={pick} accept={FILE_TYPES + accept} />
       </Field>
       {needsFormat(file) && (
         <Field

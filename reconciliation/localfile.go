@@ -72,6 +72,13 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		records []*Record
 		errs    []error
 	)
+	if format == "pdf" {
+		// Whole or refused: there are no rejected rows to report.
+		if records, errs = ParsePDF(bytes.NewReader(file.Data), parseOpts); len(errs) > 0 {
+			return nil, nil, &hiddenError{fmt.Sprintf("%s %s (pdf): %s", label, file.Name, pdfMessage(errs[0])), errs[0]}
+		}
+		return records, nil, nil
+	}
 	if format == "xls" || format == "xlsx" {
 		var (
 			csvData []byte
@@ -157,6 +164,9 @@ func detectLocalFormat(name string, data []byte) string {
 	if bytes.HasPrefix(data, []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}) {
 		return "xls"
 	}
+	if bytes.HasPrefix(data, []byte("%PDF-")) {
+		return "pdf"
+	}
 	text := sniffLocalText(data)
 	if text != "" {
 		switch text[0] {
@@ -177,6 +187,8 @@ func detectLocalFormat(name string, data []byte) string {
 		return "ofx"
 	case ".json":
 		return "json"
+	case ".pdf":
+		return "pdf"
 	case ".xlsx":
 		return "xlsx"
 	case ".xls":

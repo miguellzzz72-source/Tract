@@ -282,6 +282,40 @@ func TestPDFTextHostileFiles(t *testing.T) {
 	}
 }
 
+// A page may be full of amounts and still be answered soon.
+func TestPDFTableOnFullPages(t *testing.T) {
+	var lines []pdfLine
+	add := func(y float64, items ...pdfItem) {
+		line := pdfLine{y: y}
+		for _, it := range items {
+			line.words = append(line.words, pdfWord{text: it.text, x0: it.x, x1: it.x + 5*float64(len(it.text)), y: y, size: 10})
+		}
+		lines = append(lines, line)
+	}
+	add(9e4, at(40, 0, "Data"), at(110, 0, "Historico"), at(400, 0, "Valor"))
+	for i := 1; i < pdfMaxLines; i++ {
+		switch i % 3 {
+		case 0:
+			add(9e4-20*float64(i), at(40, 0, "02/11/2026"), at(110, 0, "PIX"), at(400, 0, "1,00"))
+		case 1:
+			add(9e4-20*float64(i), at(110, 0, "texto"))
+		case 2:
+			add(9e4-20*float64(i), at(110, 0, "saldo"), at(400, 0, "9,00"))
+		}
+	}
+	pages := make([][]pdfLine, pdfMaxPages)
+	for i := range pages {
+		pages[i] = lines
+	}
+	start := time.Now()
+	_, err := readPDFTable(pages, nil)
+	if took := time.Since(start); took > pdfTimeLimit {
+		t.Errorf("took %v (%v)", took, err)
+	} else {
+		t.Logf("took %v (%v)", took, err)
+	}
+}
+
 // Whatever is damaged, the answer is an error or the same number of pages, never a panic.
 func FuzzReadPDFText(f *testing.F) {
 	f.Add(fixturePDF([]pdfItem{at(50, 700, "x"), endingAt(500, 700, "1,00")}))

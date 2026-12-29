@@ -31,4 +31,5 @@ test('a choice the file contradicts is refused', () => {
   assert.equal(formatProblem(csv, 'br', { format: 'br', sample: '1,00' }), '')
   assert.equal(formatProblem(csv, 'us', { format: 'plain', sample: '1.00' }), '')
   assert.equal(formatProblem({ name: 'x.ofx' }, '', null), '')
+  assert.equal(formatProblem({ name: 'x.PDF' }, '', null), '')
 })

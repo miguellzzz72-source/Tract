@@ -376,6 +376,36 @@ func TestReconcileOFXStatement(t *testing.T) {
 	}
 }
 
+func TestReconcilePDFStatement(t *testing.T) {
+	dir := t.TempDir()
+	pdf, err := os.ReadFile("../reconciliation/testdata/extrato.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement := writeReconcileTestFile(t, dir, "extrato.pdf", string(pdf))
+	ledger := writeReconcileTestFile(t, dir, "livro.csv",
+		"data;valor;descricao;documento\n02/01/2026;1.234,56;Cliente exemplo;DOC-1\n03/01/2026;-4,50;Tarifa;DOC-2\n")
+	jsonPath := filepath.Join(dir, "report.json")
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", filepath.Join(dir, "report.html"), "--json", jsonPath, "--fail-on", "low"); err != nil {
+		t.Fatal(err)
+	}
+	if report := readReconcileJSONReport(t, jsonPath); report.Stats.StatementLines != 2 || report.Stats.Matched != 2 {
+		t.Fatalf("stats = %+v", report.Stats)
+	}
+
+	wrong := writeReconcileTestFile(t, dir, "errado.pdf", strings.Replace(string(pdf), "(-4,50)", "(-4,05)", 1))
+	out := filepath.Join(dir, "none.html")
+	if _, _, err := executeReconcile(t, wrong, ledger, "--out", out); err == nil || !strings.Contains(err.Error(), "não fecha: na página 1, em 03/01/2026") {
+		t.Errorf("a statement that does not add up: %v", err)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("a report was written for a refused file: %v", err)
+	}
+	if _, _, err := executeReconcile(t, ledger, statement, "--out", out); err == nil || !strings.Contains(err.Error(), "o livro não pode ser um PDF") {
+		t.Errorf("a ledger in PDF: %v", err)
+	}
+}
+
 func TestReconcileUsesFieldMaps(t *testing.T) {
 	dir := t.TempDir()
 	statement := writeReconcileTestFile(t, dir, "extrato.csv",

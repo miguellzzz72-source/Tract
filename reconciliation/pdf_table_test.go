@@ -76,6 +76,14 @@ func TestPDFTable(t *testing.T) {
 			row(628, "04/11/2026", "TARIFA", "B-3", "-1,00", "949,00"),
 		)}, []string{"p1 2026-11-02|PAGTO FORNECEDOR DE PAPEL E TINTA|B-1|-100.00", "p1 2026-11-03|PIX RECEBIDO LOJA 7|B-2|50.00", "p1 2026-11-04|TARIFA|B-3|-1.00"}},
 
+		// As a browser prints it: the names of narrow columns wrap, the others are centered.
+		"header on three lines": {[][]pdfItem{sheet([]pdfItem{at(40, 737, "Extrato"), at(200, 737, "de novembro")},
+			[]pdfItem{endingAt(450, 725, "Valor do"), endingAt(550, 725, "Saldo")}, []pdfItem{at(40, 719, "Data"), at(110, 719, "Histórico"), at(290, 719, "Documento")},
+			[]pdfItem{endingAt(450, 713, "lançamento"), endingAt(550, 713, "(R$)")}, opening, row(680, "02/11/2026", "PIX", "B-1", "100,00", "1.100,00")),
+			sheet([]pdfItem{endingAt(450, 725, "Valor do"), endingAt(550, 725, "Saldo")}, []pdfItem{at(40, 719, "Data"), at(110, 719, "Histórico"), at(290, 719, "Documento")},
+				[]pdfItem{endingAt(450, 713, "lançamento"), endingAt(550, 713, "(R$)")}, row(690, "03/11/2026", "TARIFA", "B-2", "-1,00", "1.099,00")),
+		}, []string{"p1 2026-11-02|PIX|B-1|100.00", "p2 2026-11-03|TARIFA|B-2|-1.00"}},
+
 		"header repeated and text carried to the next page": {[][]pdfItem{
 			sheet(head(720), opening, row(60, "02/11/2026", "PAGTO FORNECEDOR", "B-1", "-100,00", "900,00"), []pdfItem{at(250, 20, "Página 1 de 2")}),
 			sheet([]pdfItem{at(40, 800, "BANCO FICTÍCIO S.A.")}, head(720), []pdfItem{at(110, 700, "DE PAPEL")}, row(680, "03/11/2026", "PIX", "B-2", "50,00", "950,00")),

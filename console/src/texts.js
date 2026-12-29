@@ -132,7 +132,7 @@ const errors = {
   CONSOLE_WRONG_PASSWORD: 'A senha atual está incorreta.',
   RECON_NOT_FOUND: 'Este item não existe mais, ou não é desta conta.',
   RECON_UNAVAILABLE: 'A conciliação está indisponível neste servidor. Verifique a conexão com o banco de dados.',
-  RECON_UPLOAD_FAILED: 'O arquivo não pôde ser lido. Use CSV, OFX, XLSX, XLS ou JSON, com colunas de data e valor.',
+  RECON_UPLOAD_FAILED: 'O arquivo não pôde ser lido. Use CSV, OFX, XLSX, XLS ou JSON, com colunas de data e valor. O extrato também pode ser PDF.',
   INGEST_FAILED: 'Nada foi aproveitado deste extrato. Veja o motivo abaixo, corrija e envie de novo.',
   RECON_SOURCE_INACTIVE: 'Esta fonte está desativada. Reative-a para receber extratos.',
   RECON_ALREADY_REVIEWED: 'Outra pessoa já decidiu isto. Recarregue para ver a decisão.',
@@ -158,6 +158,9 @@ export function errorText(error) {
   }
   if (error?.code === 'RECON_UPLOAD_FAILED' && /the ledger file marks its amounts as debit or credit/.test(error.detail)) {
     return 'A indicação D/C (débito ou crédito) não diz se o dinheiro entrou ou saiu: na contabilidade, débito na conta do banco é entrada; no extrato, é saída. Envie o livro com uma coluna de valor com sinal, negativo para saída, e sem a indicação, ou troque D e C por Entrada ou Saída.'
+  }
+  if (error?.code === 'RECON_UPLOAD_FAILED' && /a ledger cannot be a PDF/.test(error.detail)) {
+    return 'O livro não pode ser um PDF: não há saldo impresso que confira a leitura. Use CSV, OFX, XLSX, XLS ou JSON.'
   }
   return errors[error?.code] || 'O servidor não conseguiu concluir. Tente de novo; se continuar, veja o detalhe técnico abaixo.'
 }
