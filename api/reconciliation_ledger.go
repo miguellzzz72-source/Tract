@@ -232,3 +232,13 @@ func declaredName(c *gin.Context, declared string) string {
 	}
 	return session.User.Email
 }
+
+// approverName is the name looked up in a rule's list of approvers. Somebody signed in to
+// the console is there by email: names are not unique, and an owner can give anybody the
+// name of an approver.
+func approverName(c *gin.Context, declared string) string {
+	if session, ok := authz.ConsoleSession(c); ok {
+		return session.User.Email
+	}
+	return strings.TrimSpace(declared)
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/model"
@@ -15,14 +16,13 @@ import (
 )
 
 const (
-	// SessionCookie holds the token of a person signed in to the console.
+	// SessionCookie holds the token of a person signed in to the console over plain HTTP.
 	SessionCookie = "tract_session"
+	// SecureSessionCookie is its name over HTTPS. Browsers take a __Host- cookie only from
+	// this very host and only over HTTPS, so a neighbouring subdomain cannot plant one.
+	SecureSessionCookie = "__Host-" + SessionCookie
 	// CSRFHeader carries the session's CSRF token on every write.
 	CSRFHeader = "X-Tract-CSRF"
-
-	// ConsolePrefix starts the console's own routes. No scope covers them, so an API
-	// key never reaches them; their handlers ask who is signed in.
-	ConsolePrefix = "/console/"
 
 	// ConsoleKeyName starts the name a signed-in person goes by where an API key's name
 	// would be. No key may have it.
@@ -35,16 +35,39 @@ const (
 	sessionKeyTTL = 365 * 24 * time.Hour
 )
 
-// publicConsolePaths answer before anybody is signed in.
-var publicConsolePaths = map[string]bool{
-	"/console/auth/status": true,
-	"/console/auth/login":  true,
+// publicConsoleRoutes answer before anybody is signed in.
+var publicConsoleRoutes = map[string]bool{
+	"GET /console/auth/status": true,
+	"POST /console/auth/login": true,
+}
+
+// sessionConsoleRoutes are the console's own routes, as the router knows them. No scope
+// covers them, so an API key never reaches them, and a session does without the check of
+// its role because their handlers ask who is signed in. A route that is not listed here is
+// refused.
+var sessionConsoleRoutes = map[string]bool{
+	"POST /console/auth/bootstrap": true,
+	"POST /console/auth/logout":    true,
+	"GET /console/auth/me":         true,
+	"POST /console/auth/password":  true,
+	"GET /console/users":           true,
+	"POST /console/users":          true,
+	"PUT /console/users/:id":       true,
 }
 
 // isConsoleAsset reports whether path is the console's static build. Like the studio's,
 // it is the same for every visitor and carries no data.
 func isConsoleAsset(path string) bool {
 	return path == "/app" || strings.HasPrefix(path, "/app/")
+}
+
+// isPublicConsole reports whether the request needs nobody signed in: those two routes,
+// and reading the static build.
+func isPublicConsole(r *http.Request) bool {
+	if isConsoleAsset(r.URL.Path) {
+		return r.Method == http.MethodGet || r.Method == http.MethodHead
+	}
+	return publicConsoleRoutes[r.Method+" "+r.URL.Path]
 }
 
 // UseSessions lets the console's cookie authenticate requests that carry no key.
@@ -67,8 +90,8 @@ func (m *AuthMiddleware) authenticateSession(c *gin.Context, secure bool) bool {
 	if m.sessions == nil || c.Request == nil || c.Request.URL == nil || len(c.Request.Header.Values(KeyHeader)) > 0 {
 		return false
 	}
-	token, err := c.Cookie(SessionCookie)
-	if err != nil || token == "" {
+	token := SessionToken(c)
+	if token == "" {
 		return false
 	}
 	active, err := m.sessions.Resolve(c.Request.Context(), token)
@@ -92,7 +115,7 @@ func (m *AuthMiddleware) authenticateSession(c *gin.Context, secure bool) bool {
 		return true
 	}
 	scopes := active.User.Role.Scopes()
-	if !strings.HasPrefix(path, ConsolePrefix) {
+	if !sessionConsoleRoutes[method+" "+c.FullPath()] {
 		if resource, action, allowed := Permits(scopes, method, path); !allowed {
 			abortWithCode(c, apierror.ErrAuthInsufficientPermissions,
 				"your role does not allow this: "+string(resource)+":"+string(action))
@@ -115,6 +138,23 @@ func (m *AuthMiddleware) authenticateSession(c *gin.Context, secure bool) bool {
 	return true
 }
 
+// SessionToken returns the token the browser sent, or nothing. Over HTTPS only the
+// __Host- cookie counts.
+func SessionToken(c *gin.Context) string {
+	token, err := c.Cookie(sessionCookieName(c))
+	if err != nil {
+		return ""
+	}
+	return token
+}
+
+func sessionCookieName(c *gin.Context) string {
+	if secureCookies(c) {
+		return SecureSessionCookie
+	}
+	return SessionCookie
+}
+
 // SetSessionCookie gives the browser its session. An empty token takes it away.
 func SetSessionCookie(c *gin.Context, token string, expiresAt time.Time) {
 	maxAge := -1
@@ -122,17 +162,30 @@ func SetSessionCookie(c *gin.Context, token string, expiresAt time.Time) {
 		maxAge = max(int(time.Until(expiresAt).Seconds()), 1)
 	}
 	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     SessionCookie,
+		Name:     sessionCookieName(c),
 		Value:    token,
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   isHTTPS(c),
+		Secure:   secureCookies(c),
 		SameSite: http.SameSiteStrictMode,
 	})
 }
 
-// isHTTPS reports whether the browser reached us over TLS, here or at a proxy.
+// secureCookies reports whether the browser is told to send the cookie over HTTPS only:
+// when it reached us over HTTPS, or when the deployment says that everybody does. Each
+// proxy on the way adds to X-Forwarded-Proto, so the browser's own connection is the first
+// value.
+func secureCookies(c *gin.Context) bool {
+	if conf, err := config.Fetch(); err == nil && conf != nil && conf.Server.SecureCookies {
+		return true
+	}
+	first, _, _ := strings.Cut(c.GetHeader("X-Forwarded-Proto"), ",")
+	return c.Request.TLS != nil || strings.EqualFold(strings.TrimSpace(first), "https")
+}
+
+// isHTTPS decides on Strict-Transport-Security, which a browser remembers for a year and
+// for every subdomain. So it takes less for an answer: TLS here, or one proxy saying so.
 func isHTTPS(c *gin.Context) bool {
 	return c.Request.TLS != nil || strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
 }

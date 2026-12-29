@@ -11,7 +11,8 @@ info:
     named API keys carry `resource:action` scopes.
 
     A person signed in to the console is authenticated by the `tract_session`
-    cookie instead, on requests without `X-Tract-Key`. Their role grants the same
+    cookie instead (`__Host-tract_session` over HTTPS), on requests without
+    `X-Tract-Key`. Their role grants the same
     scopes a key would have: `owner` has reconciliation, billing and API keys,
     `finance` has reconciliation and reads billing, `viewer` reads
     reconciliation. Every write with the cookie needs the session's token in
@@ -716,8 +717,8 @@ paths:
       description: |
         Sets the `tract_session` cookie (`HttpOnly`, `SameSite=Strict`, `Secure`
         over HTTPS). An unknown email, a wrong password and a deactivated user get
-        the same `AUTH_INVALID_CREDENTIALS`. Attempts are limited per address and
-        per email.
+        the same `AUTH_INVALID_CREDENTIALS`. Wrong passwords are limited per email
+        and address together, and far more loosely per address and per email.
       operationId: loginConsole
       security: []
       requestBody:
@@ -3212,14 +3213,15 @@ components:
       name: tract_session
       description: |
         A person signed in to the console. Ignored when `X-Tract-Key` is present.
-        Writes also need `X-Tract-CSRF`.
+        Writes also need `X-Tract-CSRF`. Over HTTPS the cookie is named
+        `__Host-tract_session`.
   responses:
     ConsoleSignedIn:
       description: Signed in
       headers:
         Set-Cookie:
           schema: { type: string }
-          description: The `tract_session` cookie.
+          description: The `tract_session` cookie, named `__Host-tract_session` over HTTPS.
       content:
         application/json:
           schema:
@@ -3963,7 +3965,7 @@ components:
       type: object
       required: [approver]
       properties:
-        approver: { type: string }
+        approver: { type: string, description: "Ignored for a person signed in to the console, who is looked up by email." }
     RejectAdjustmentRequest:
       type: object
       required: [reviewer, reason]

@@ -343,7 +343,7 @@ func (a Api) ApproveReconciliationAdjustment(c *gin.Context) {
 			withLegacyKey("errors"))
 		return
 	}
-	approver := declaredName(c, req.Approver)
+	approver := approverName(c, req.Approver)
 	if approver == "" {
 		respondCode(c, apierror.ErrGenValidation,
 			"approver is required: an approval that does not say who gave it is not one", nil)

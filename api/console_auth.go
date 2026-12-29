@@ -172,7 +172,7 @@ func (r consoleRoutes) openSession(c *gin.Context, status int, email, password s
 		return err
 	}
 	// The browser is about to forget the session it had, so nobody else should keep it.
-	if old, err := c.Cookie(authz.SessionCookie); err == nil && old != "" {
+	if old := authz.SessionToken(c); old != "" {
 		if err := r.console.Logout(ctx, old); err != nil {
 			logrus.WithError(err).Warn("console: could not end the previous session")
 		}
@@ -196,8 +196,7 @@ func (r consoleRoutes) LogoutConsole(c *gin.Context) {
 	if _, ok := requireSession(c); !ok {
 		return
 	}
-	token, _ := c.Cookie(authz.SessionCookie)
-	if err := r.console.Logout(c.Request.Context(), token); err != nil {
+	if err := r.console.Logout(c.Request.Context(), authz.SessionToken(c)); err != nil {
 		respondConsoleError(c, err)
 		return
 	}

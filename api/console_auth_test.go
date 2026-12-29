@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
@@ -58,6 +59,18 @@ func (b *browser) do(method, path, body string) *httptest.ResponseRecorder {
 	return b.request(method, path, body, nil)
 }
 
+// assertSecureCookie checks the attributes that make a browser take a __Host- cookie.
+func assertSecureCookie(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	cookies := rec.Result().Cookies()
+	require.Len(t, cookies, 1, rec.Body.String())
+	assert.Equal(t, "__Host-tract_session", cookies[0].Name)
+	assert.True(t, cookies[0].Secure)
+	assert.True(t, cookies[0].HttpOnly)
+	assert.Equal(t, "/", cookies[0].Path)
+	assert.Empty(t, cookies[0].Domain)
+}
+
 func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
@@ -72,6 +85,13 @@ func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 func (b *browser) adopt(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	b.cookie = sessionCookie(t, rec).Value
+	b.csrf = stringField(t, rec.Body.Bytes(), "csrf_token")
+}
+
+func (b *browser) adoptSecure(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	require.Len(t, rec.Result().Cookies(), 1, rec.Body.String())
+	b.cookie = rec.Result().Cookies()[0].Value
 	b.csrf = stringField(t, rec.Body.Bytes(), "csrf_token")
 }
 
@@ -90,6 +110,15 @@ func (w *isolationWorld) signIn(t *testing.T, owner, email string, role consolea
 	rec := b.do(http.MethodPost, "/console/auth/login", credentials(email, consolePassword))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	b.adopt(t, rec)
+	return b
+}
+
+// signInAs signs in a finance person with a name of their own choosing.
+func (w *isolationWorld) signInAs(t *testing.T, email, name string) *browser {
+	t.Helper()
+	b := w.signIn(t, reconciliation.DefaultOwner, email, consoleauth.RoleFinance)
+	_, err := w.console.UpdateUser(t.Context(), reconciliation.DefaultOwner, b.userID(t), consoleauth.UserChange{Name: &name})
+	require.NoError(t, err)
 	return b
 }
 
@@ -157,7 +186,7 @@ func TestConsoleLoginCookie(t *testing.T) {
 	assert.Equal(t, "/", plain.Path)
 	assert.InDelta(t, consoleauth.SessionIdle.Seconds(), plain.MaxAge, 5)
 	tls := b.request(http.MethodPost, "/console/auth/login", good, map[string]string{"X-Forwarded-Proto": "https"})
-	assert.True(t, sessionCookie(t, tls).Secure)
+	assertSecureCookie(t, tls)
 
 	wrong := b.do(http.MethodPost, "/console/auth/login", credentials("ana@empresa.com", "senha errada de teste"))
 	unknown := b.do(http.MethodPost, "/console/auth/login", credentials("ninguem@empresa.com", consolePassword))
@@ -177,6 +206,93 @@ func TestConsoleLoginCookie(t *testing.T) {
 	b.adopt(t, b.do(http.MethodPost, "/console/auth/login", good))
 	assert.Equal(t, http.StatusUnauthorized, old.do(http.MethodGet, "/console/auth/me", "").Code)
 	assert.Equal(t, http.StatusOK, b.do(http.MethodGet, "/console/auth/me", "").Code)
+}
+
+func TestSecureCookies(t *testing.T) {
+	const login = "/console/auth/login"
+	good := credentials("ana@empresa.com", consolePassword)
+	w := newIsolationWorld(t, nil, false)
+	w.signIn(t, reconciliation.DefaultOwner, "ana@empresa.com", consoleauth.RoleOwner)
+	proto := func(v string) map[string]string { return map[string]string{"X-Forwarded-Proto": v} }
+	b := &browser{w: w}
+
+	// Each proxy on the way adds what it saw. The browser's own connection comes first.
+	assertSecureCookie(t, b.request(http.MethodPost, login, good, proto("https, http")))
+	assertSecureCookie(t, b.request(http.MethodPost, login, good, proto(" HTTPS ,http")))
+	assert.False(t, sessionCookie(t, b.request(http.MethodPost, login, good, proto("http, https"))).Secure)
+
+	// Over HTTPS only the __Host- cookie counts: a neighbouring subdomain can set the other.
+	get := func(cookie, value string, header map[string]string) int {
+		req := httptest.NewRequest(http.MethodGet, "/console/auth/me", nil)
+		req.AddCookie(&http.Cookie{Name: cookie, Value: value})
+		for k, v := range header {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		w.router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	token := b.request(http.MethodPost, login, good, proto("https")).Result().Cookies()[0].Value
+	assert.Equal(t, http.StatusOK, get("__Host-tract_session", token, proto("https")))
+	assert.Equal(t, http.StatusUnauthorized, get("tract_session", token, proto("https")))
+
+	// Signing out takes that same cookie away.
+	b.adoptSecure(t, b.request(http.MethodPost, login, good, proto("https")))
+	rec := b.request(http.MethodPost, "/console/auth/logout", "", map[string]string{
+		"X-Forwarded-Proto": "https", "Cookie": "__Host-tract_session=" + b.cookie})
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	assertSecureCookie(t, rec)
+	assert.Negative(t, rec.Result().Cookies()[0].MaxAge)
+	assert.Equal(t, http.StatusUnauthorized, get("__Host-tract_session", b.cookie, proto("https")))
+
+	// A proxy that says nothing about HTTPS: the deployment does.
+	w = newIsolationWorld(t, nil, false, func(c *config.Configuration) { c.Server.SecureCookies = true })
+	_, err := w.console.CreateUser(t.Context(), reconciliation.DefaultOwner, consoleauth.NewUser{
+		Email: "ana@empresa.com", Role: consoleauth.RoleOwner, Password: consolePassword})
+	require.NoError(t, err)
+	rec = (&browser{w: w}).do(http.MethodPost, login, good)
+	assertSecureCookie(t, rec)
+	assert.Equal(t, http.StatusOK, get("__Host-tract_session", rec.Result().Cookies()[0].Value, nil))
+}
+
+// TestSessionSkipsTheRoleCheckOnlyOnConsoleRoutes: what the console adds later is refused
+// until somebody lists it, and so is a path that only looks like the console's.
+func TestSessionSkipsTheRoleCheckOnlyOnConsoleRoutes(t *testing.T) {
+	w := newIsolationWorld(t, nil, false)
+	b := w.signIn(t, reconciliation.DefaultOwner, "ana@empresa.com", consoleauth.RoleOwner)
+	reached := func(c *gin.Context) { c.Status(http.StatusTeapot) }
+	w.router.GET("/console/new", reached)
+	w.router.POST("/console/users/:id/new", reached)
+	w.router.POST("/app/new", reached)
+	w.router.GET("/app/file.js", reached)
+	w.router.POST("/console/auth/status", reached)
+
+	for _, r := range [][2]string{
+		{http.MethodGet, "/console/new"}, {http.MethodPost, "/console/users/usr_1/new"},
+		{http.MethodPost, "/app/new"}, {http.MethodPost, "/console/auth/status"},
+	} {
+		assert.Equal(t, http.StatusForbidden, b.do(r[0], r[1], `{}`).Code, "%v signed in", r)
+		assert.Equal(t, http.StatusUnauthorized, (&browser{w: w}).do(r[0], r[1], `{}`).Code, "%v signed out", r)
+	}
+	assert.Equal(t, http.StatusTeapot, (&browser{w: w}).do(http.MethodGet, "/app/file.js", "").Code)
+	assert.Equal(t, http.StatusOK, b.do(http.MethodGet, "/console/users", "").Code)
+	assert.Equal(t, http.StatusOK, b.do(http.MethodPut, "/console/users/"+b.userID(t), `{"name":"Ana"}`).Code)
+}
+
+// TestEveryConsoleRouteIsListed: one that is missing from the list refuses everybody.
+func TestEveryConsoleRouteIsListed(t *testing.T) {
+	w := newIsolationWorld(t, nil, false)
+	seen := 0
+	for _, r := range w.router.Routes() {
+		if !strings.HasPrefix(r.Path, "/console/") {
+			continue
+		}
+		seen++
+		b := w.signIn(t, reconciliation.DefaultOwner, fmt.Sprintf("u%d@empresa.com", seen), consoleauth.RoleOwner)
+		body := b.do(r.Method, strings.ReplaceAll(r.Path, ":", "x"), `{}`).Body.String()
+		assert.NotContains(t, body, string(apierror.ErrAuthInsufficientPermissions), "%s %s", r.Method, r.Path)
+	}
+	assert.Positive(t, seen)
 }
 
 func TestConsoleMe(t *testing.T) {
@@ -304,13 +420,29 @@ func TestConsoleNamesWhoDecided(t *testing.T) {
 	op := w.operator(t, "9449")
 	b := w.signIn(t, reconciliation.DefaultOwner, "bia@empresa.com", consoleauth.RoleFinance)
 
-	rec := b.do(http.MethodPost, "/reconciliation/exceptions/"+op.exceptionTwo+"/resolve",
+	impostor := w.signInAs(t, "impostor@empresa.com", "maria")
+	// A rule names the people of the console by their email, which nobody else can have.
+	rule := strings.Replace(tenantRuleBody("tarifas", op.source), `"maria"`, `"Bia@empresa.com"`, 1)
+	rec := w.do(http.MethodPost, "/reconciliation/adjustment-rules", isolationMasterKey, rule, "", nil)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	rec = b.do(http.MethodPost, "/reconciliation/exceptions/"+op.exceptionTwo+"/adjustment",
+		`{"rule_id":"`+stringField(t, rec.Body.Bytes(), "rule_id")+`"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	path := "/reconciliation/adjustments/" + stringField(t, rec.Body.Bytes(), "adjustment_id") + "/approve"
+	assertErrorCode(t, impostor.do(http.MethodPost, path, `{"approver":"bia@empresa.com"}`), http.StatusForbidden, apierror.ErrReconNotAuthorized)
+	rec = b.do(http.MethodPost, path, `{}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "bia@empresa.com", stringField(t, rec.Body.Bytes(), "approved_by"))
+
+	rec = b.do(http.MethodPost, "/reconciliation/exceptions/"+op.exceptionTwo+"/resolve",
 		`{"status":"resolved","resolution":"tarifa lançada","reviewer":"maria"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "Nome de bia@empresa.com", stringField(t, rec.Body.Bytes(), "resolved_by"))
 	assert.Equal(t, "console:bia@empresa.com", stringField(t, rec.Body.Bytes(), "resolved_by_key"))
 
-	// maria may approve; bia signed in may not do it in her name.
+	// maria may approve; bia signed in may not do it in her name, nor by being called maria.
+	rec = impostor.do(http.MethodPost, "/reconciliation/adjustments/"+op.draft+"/approve", `{"approver":"maria"}`)
+	assertErrorCode(t, rec, http.StatusForbidden, apierror.ErrReconNotAuthorized)
 	rec = b.do(http.MethodPost, "/reconciliation/adjustments/"+op.draft+"/approve", `{"approver":"maria"}`)
 	assertErrorCode(t, rec, http.StatusForbidden, apierror.ErrReconNotAuthorized)
 	rec = b.do(http.MethodPost, "/reconciliation/adjustments/"+op.draft+"/reject", `{"reviewer":"maria","reason":"x"}`)

@@ -271,8 +271,7 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 
 		// Skip auth for the console's static assets, for the same reason, and for the two
 		// routes somebody needs before being signed in.
-		if c.Request != nil && c.Request.URL != nil &&
-			(isConsoleAsset(c.Request.URL.Path) || publicConsolePaths[c.Request.URL.Path]) {
+		if c.Request != nil && c.Request.URL != nil && isPublicConsole(c.Request) {
 			c.Next()
 			return
 		}
