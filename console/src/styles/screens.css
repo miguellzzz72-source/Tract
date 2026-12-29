@@ -75,6 +75,17 @@
   }
 }
 
+/* What was left out of a file. It can be long, and the file is what matters. */
+
+.rejected {
+  display: grid;
+  gap: var(--s-1);
+  max-height: 16rem;
+  overflow: auto;
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
 /* Balance: the two bands of the mark, as wide as the lines they stand for. */
 
 .balance {

@@ -66,7 +66,8 @@
   color: var(--slate);
 }
 
-.side.carbon .side-text {
+.side.carbon .side-text,
+.side.carbon .side-date {
   color: var(--silver);
 }
 
@@ -237,6 +238,22 @@
 .finding-meta {
   color: var(--ink-2);
   font-size: var(--t-small);
+}
+
+.finding-head .check {
+  min-height: 0;
+  font-weight: inherit;
+}
+
+.finding-entry {
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.bulk {
+  display: grid;
+  gap: var(--s-4);
+  max-width: 44rem;
 }
 
 .finding > .button,

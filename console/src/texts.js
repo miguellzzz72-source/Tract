@@ -2,6 +2,7 @@
 // says the same thing in Portuguese. A sentence it does not know is shown as it came,
 // so a change of wording on the server never hides the evidence.
 
+import { entryName, withoutIds } from './entries.js'
 import { day, decimal } from './format.js'
 
 const span = (text) =>
@@ -29,8 +30,9 @@ const signalSentences = [
 const findingSentences = [
   [/^statement line (.+) of (\S+) on (\S+) has no ledger transaction inside the matching window$/,
     (m) => `A linha ${unquote(m[1])}, de ${decimal(m[2])} em ${day(m[3])}, não tem lançamento no livro.`],
-  [/^ledger transaction (.+) of (\S+) on (\S+) has no statement line$/,
-    (m) => `O lançamento ${unquote(m[1])}, de ${decimal(m[2])} em ${day(m[3])}, não aparece no extrato.`],
+  // An entry without a reference leaves the name empty.
+  [/^ledger transaction (.*) of (\S+) on (\S+) has no statement line$/,
+    (m, finding) => `O lançamento ${unquote(m[1]) || nameless(finding)}, de ${decimal(m[2])} em ${day(m[3])}, não aparece no extrato.`],
   [/^statement line (.+) of (\S+) matches more than one ledger transaction equally well; the matcher chose (\S+) .*$/,
     (m) => `A linha ${unquote(m[1])}, de ${decimal(m[2])}, combina igualmente bem com mais de um lançamento.`],
   [/^statement line (.+) differs from ledger (\S+) by (\S+) \(statement (\S+), ledger (\S+)\)$/,
@@ -43,19 +45,23 @@ function unquote(text) {
   return text.replace(/^"(.*)"$/, '$1')
 }
 
-function translate(sentences, text) {
+const nameless = ({ ledger_entries: entries = [] }) => (entries[0] && entryName(entries[0])) || 'sem identificação'
+
+function translate(sentences, text, subject) {
   for (const [pattern, render] of sentences) {
     const match = pattern.exec(text || '')
-    if (match) return render(match)
+    if (match) return render(match, subject)
   }
   return text || ''
 }
 
 export const signalDetail = (detail) => translate(signalSentences, detail)
 
-// A line without an identifier of its own is called by its description.
-export const findingExplanation = (finding, record) => translate(findingSentences,
-  (finding.explanation || '').replace(/^(statement line )[0-9a-f]{32}\b/, `$1${(record?.description || 'sem identificador').replaceAll('$', '$$$$')}`))
+// A line without an identifier of its own is called by its description, and an entry of
+// the book by what is written on it, even in a sentence nobody translated.
+export const findingExplanation = (finding, record) => withoutIds(translate(findingSentences,
+  (finding.explanation || '').replace(/^(statement line )[0-9a-f]{32}\b/, (_, start) => start + (record?.description || 'sem identificador')),
+  finding), finding)
 
 export const signalNames = {
   amount: 'Valor', reference: 'Referência', date: 'Data', description: 'Descrição', group: 'Agrupamento', ambiguity: 'Ambiguidade',
@@ -127,7 +133,7 @@ const errors = {
   RECON_NOT_FOUND: 'Este item não existe mais, ou não é desta conta.',
   RECON_UNAVAILABLE: 'A conciliação está indisponível neste servidor. Verifique a conexão com o banco de dados.',
   RECON_UPLOAD_FAILED: 'O arquivo não pôde ser lido. Use CSV, OFX, XLSX, XLS ou JSON, com colunas de data e valor.',
-  INGEST_FAILED: 'Nada foi aproveitado deste extrato. Veja o motivo no detalhe técnico, corrija e envie de novo.',
+  INGEST_FAILED: 'Nada foi aproveitado deste extrato. Veja o motivo abaixo, corrija e envie de novo.',
   RECON_SOURCE_INACTIVE: 'Esta fonte está desativada. Reative-a para receber extratos.',
   RECON_ALREADY_REVIEWED: 'Outra pessoa já decidiu isto. Recarregue para ver a decisão.',
   RECON_ALREADY_CLOSED: 'Esta conciliação já foi assinada.',

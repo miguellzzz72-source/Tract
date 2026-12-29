@@ -6,6 +6,7 @@ import { useAction } from '../ui/hooks.js'
 import { BookWarning } from '../ui/Shell.jsx'
 import { FileForm } from '../ui/FileForm.jsx'
 import { Failure, Field, Notice, Section } from '../ui/parts.jsx'
+import { Rejected } from '../ui/Rejected.jsx'
 
 const FLAG = 'tract.console.livro'
 
@@ -68,12 +69,7 @@ function Imported({ result: { imported, skipped, rejected = [] } }) {
     <Notice tone={nothing ? 'error' : 'plain'} title={nothing ? 'Nada foi importado' : plural(imported, 'lançamento importado', 'lançamentos importados')}>
       {nothing && <p>Nenhuma linha do arquivo pôde ser lida. Confira se há colunas de data e de valor.</p>}
       {skipped > 0 && <p>{plural(skipped, 'já estava no livro e foi mantido', 'já estavam no livro e foram mantidos')}.</p>}
-      {rejected.length > 0 && (
-        <details>
-          <summary>{plural(rejected.length, 'linha não pôde ser lida', 'linhas não puderam ser lidas')}</summary>
-          <ul className="code" lang="en">{rejected.slice(0, 20).map((r, i) => <li key={i}>{r}</li>)}</ul>
-        </details>
-      )}
+      <Rejected ingest={{ rejected: rejected.slice(0, 100), rejected_count: rejected.length }} open />
     </Notice>
   )
 }

@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { entryLabel } from '../entries.js'
 import { recon } from '../api.js'
 import { day, moment, money, plural } from '../format.js'
 import { loadRecords } from '../records.js'
 import { go, href } from '../router.js'
 import { useSession } from '../session.jsx'
+import { outcome, toggle } from '../selection.js'
 import { findingExplanation, findingKinds, severities } from '../texts.js'
+import { Bulk } from '../ui/Bulk.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { Button, Choice, Empty, Failure, Field, LinkButton, Loaded, Loading, Page, Section } from '../ui/parts.jsx'
+import { Button, Choice, Empty, Failure, Field, LinkButton, Loaded, Loading, Notice, Page, Section } from '../ui/parts.jsx'
 
 const PAGE = 100
 
@@ -48,32 +51,66 @@ export function Findings({ runId }) {
 
 function List({ run }) {
   const runId = run.run_id
+  const { canWrite } = useSession()
   const [status, setStatus] = useState('open')
+  const [kind, setKind] = useState('')
   const [pages, setPages] = useState(1)
+  const [selected, setSelected] = useState(() => new Set())
   const state = useLoad(async () => {
     const batches = await Promise.all(
-      Array.from({ length: pages }, (_, i) => recon.findings(runId, { status, limit: PAGE, offset: i * PAGE })))
+      Array.from({ length: pages }, (_, i) => recon.findings(runId, { status, kind, limit: PAGE, offset: i * PAGE })))
     return { findings: batches.flat(), more: batches.at(-1).length === PAGE }
-  }, [runId, status, pages])
+  }, [runId, status, kind, pages])
+  // An answer may arrive after the filter changed: reload what is on screen by then.
+  const reload = useRef(state.reload)
+  reload.current = state.reload
   const [done, setDone] = useState(0)
+  const [decided, setDecided] = useState(null)
   // Only to name the lines. The findings stand without it.
   const records = useLoad(() => loadRecords(run), [run])
+  // A selection belongs to the filter it was made in: nobody decides what they cannot see.
+  const filter = (set) => (value) => { set(value); setPages(1); setSelected(new Set()); setDecided(null) }
+  const choosing = canWrite && status === 'open'
 
   return (
     <Section>
-      <Choice label="Situação" value={status} onChange={(v) => { setStatus(v); setPages(1) }} options={[['open', 'Abertos'], ['resolved', 'Resolvidos'], ['ignored', 'Dispensados']]} />
+      <Choice label="Situação" value={status} onChange={filter(setStatus)} options={[['open', 'Abertos'], ['resolved', 'Resolvidos'], ['ignored', 'Dispensados']]} />
+      <div className="picker"><Field label="Tipo">
+        <select value={kind} onChange={(e) => filter(setKind)(e.target.value)}>
+          <option value="">Todos os tipos</option>
+          {Object.entries(findingKinds).map(([key, { name }]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </Field></div>
+      {choosing && (
+        <Bulk
+          key={kind} runId={runId} kind={kind} selected={selected} onSelect={setSelected}
+          onDone={(answer) => { setDecided(outcome(answer)); setPages(1); reload.current() }}
+          available={state.data?.findings.length > 0}
+        />
+      )}
+      {decided && <Notice title={decided.title}>{decided.left && <p>{decided.left}</p>}</Notice>}
       <p className="visually-hidden" role="status">{done > 0 ? `${plural(done, 'achado resolvido', 'achados resolvidos')} agora.` : ''}</p>
       {state.loading ? <Loading label="Carregando os achados" /> : state.error ? <Failure error={state.error} onRetry={state.retry} /> : (
         <>
           {state.data.findings.length === 0 ? (
-            status === 'open' ? (
+            status === 'open' && !kind ? (
               <Empty title="Nada em aberto" action={<LinkButton kind="solid" href={href('conciliacoes', runId)}>Ir para o fechamento</LinkButton>}>
                 Tudo desta conciliação foi decidido. O próximo passo é assinar o fechamento.
               </Empty>
-            ) : <p className="note">Nenhum achado nesta situação.</p>
+            ) : <p className="note">{kind ? 'Nenhum achado deste tipo nesta situação.' : 'Nenhum achado nesta situação.'}</p>
           ) : (
             <ul className="findings">
-              {state.data.findings.map((f) => <Finding key={f.exception_id} finding={f} record={records.data?.get(f.record_id)} onDone={() => { setDone(done + 1); state.reload() }} />)}
+              {state.data.findings.map((f) => (
+                <Finding
+                  key={f.exception_id} finding={f} record={records.data?.get(f.record_id)}
+                  selected={selected.has(f.exception_id)} onSelect={choosing ? () => setSelected((old) => toggle(old, f.exception_id)) : null}
+                  onDone={() => {
+                    setDone(done + 1)
+                    setSelected((old) => (old.has(f.exception_id) ? toggle(old, f.exception_id) : old))
+                    reload.current()
+                  }}
+                />
+              ))}
             </ul>
           )}
           {state.data.more && <Button onClick={() => setPages(pages + 1)}>Mostrar mais achados</Button>}
@@ -83,7 +120,7 @@ function List({ run }) {
   )
 }
 
-function Finding({ finding, record, onDone }) {
+function Finding({ finding, record, selected, onSelect, onDone }) {
   const { canWrite } = useSession()
   const [resolving, setResolving] = useState(false)
   const kind = findingKinds[finding.kind] || { name: finding.kind, next: '' }
@@ -91,10 +128,13 @@ function Finding({ finding, record, onDone }) {
   return (
     <li className={`finding ${isOpen ? 'open' : 'decided'}`}>
       <div className="finding-head">
-        <h3>{kind.name}</h3>
+        <h3>
+          {onSelect ? <label className="check"><input type="checkbox" checked={selected} onChange={onSelect} /> {kind.name}</label> : kind.name}
+        </h3>
         <p className="finding-amount">{money(finding.amount, finding.currency)}</p>
       </div>
       <p>{findingExplanation(finding, record)}</p>
+      {finding.ledger_entries?.length > 0 && <p className="finding-entry">No livro: {finding.ledger_entries.map(entryLabel).join('; ')}</p>}
       {isOpen && <p className="note">{kind.next}</p>}
       <p className="finding-meta">{severities[finding.severity] || finding.severity}, de {day(finding.occurred_at)}</p>
       {finding.status !== 'open' && (
