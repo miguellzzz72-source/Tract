@@ -29,8 +29,11 @@ func main() {
 	select {}
 }
 
-// reconcile(statementName, statementBytes, ledgerName, ledgerBytes) -> JSON string.
+// reconcile(statementName, statementBytes, ledgerName, ledgerBytes, contractJSON?)
+// -> JSON string.
 // statementBytes / ledgerBytes are Uint8Array, Uint8ClampedArray or ArrayBuffer.
+// contractJSON is the text of the PSP contract; absent, undefined, null or empty
+// means no fee and payout check.
 //
 // Every failure, including a panic inside the reconciler, comes back as an
 // {ok:false, error} JSON string: a panic in a wasm callback terminates the Go
@@ -43,7 +46,7 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 	}()
 
 	if len(args) < 4 {
-		return errorJSON("uso: tractReconcile(nomeExtrato, bytesExtrato, nomeLivro, bytesLivro)")
+		return errorJSON("uso: tractReconcile(nomeExtrato, bytesExtrato, nomeLivro, bytesLivro, contratoJSON?)")
 	}
 	if args[0].Type() != js.TypeString || args[2].Type() != js.TypeString {
 		return errorJSON("os nomes do extrato e do livro precisam ser texto")
@@ -67,6 +70,11 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 		return errorJSON("o livro está vazio")
 	}
 
+	contract, err := contractArg(args)
+	if err != nil {
+		return errorJSON(err.Error())
+	}
+
 	// Same first-try preset as the CLI defaults: 0.50 plus 4% of the statement
 	// amount, a 45-day window for card D+30 settlement, and reference-backed
 	// grouping on because the browser page has no flags and a batch payout is
@@ -79,6 +87,7 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 		Window:       reconciliation.DefaultWindow,
 		AllowGroups:  true,
 		Now:          time.Now().UTC(),
+		Contract:     contract,
 	}
 
 	report, err := reconciliation.ReconcileLocalFiles(
@@ -113,6 +122,25 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 		return errorJSON("serializar resultado: " + err.Error())
 	}
 	return string(out)
+}
+
+// contractArg reads the optional fifth argument. A contract that cannot be read
+// is an error, never a report that silently skips the check.
+func contractArg(args []js.Value) (*reconciliation.Contract, error) {
+	if len(args) < 5 || args[4].IsUndefined() || args[4].IsNull() {
+		return nil, nil
+	}
+	if args[4].Type() != js.TypeString {
+		return nil, fmt.Errorf("o contrato precisa ser o texto do JSON")
+	}
+	text := args[4].String()
+	if text == "" {
+		return nil, nil
+	}
+	if len(text) > maxWasmFileBytes {
+		return nil, fmt.Errorf("contrato grande demais (%d bytes; máximo %d)", len(text), maxWasmFileBytes)
+	}
+	return reconciliation.ParseContract([]byte(text), 100)
 }
 
 // copyBytes validates the JS value before copying: js.CopyBytesToGo panics on

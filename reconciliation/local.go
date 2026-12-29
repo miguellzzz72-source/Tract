@@ -49,6 +49,8 @@ type LocalOptions struct {
 	AllowGroups  bool
 	MaxGroupSize int
 	Now          time.Time
+	// Contract, when set, also checks fees and payout terms after matching.
+	Contract *Contract
 }
 
 func (o LocalOptions) withDefaults() LocalOptions {
@@ -226,6 +228,7 @@ type LocalReport struct {
 	Pairs       []LocalPair       `json:"pairs"`
 	Orphans     []LocalEntry      `json:"orphans"`
 	Rejected    []RejectedRow     `json:"rejected"`
+	Contract    *ContractReport   `json:"contract,omitempty"`
 }
 
 // ReconcileLocal runs the pure-domain matcher and exception detector over two
@@ -462,6 +465,14 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 		}
 	}
 	report.Stats = stats
+	if opts.Contract != nil {
+		report.Contract = checkContract(opts.Contract, statement, ledgerByID, result.Pairs, precision, opts.Currency, sourceQuality{
+			statementRejected: len(in.StatementErrors) > 0,
+			ledgerRejected:    len(in.LedgerErrors) > 0,
+			statementTimed:    carriesTimes(in.Statement),
+			ledgerTimed:       carriesTimes(in.Ledger),
+		})
+	}
 	return report, nil
 }
 

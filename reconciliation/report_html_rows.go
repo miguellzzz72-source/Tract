@@ -320,3 +320,25 @@ func renderRejectedRows(rows []RejectedRow) template.HTML {
 	}
 	return w.html()
 }
+
+func renderUncheckedRows(lines []UncheckedLine) template.HTML {
+	var w htmlRowsBuilder
+	for _, line := range lines {
+		w.s(`<tr><td data-label="Referência">`)
+		if line.Reference != "" {
+			w.e(line.Reference)
+		} else {
+			w.s(`<span class="id">`)
+			w.e(line.RecordID)
+			w.s(`</span>`)
+		}
+		w.s(`</td><td data-label="Descrição">`)
+		w.e(line.Description)
+		w.s(`</td><td data-label="Conferência">`)
+		w.e(line.Check)
+		w.s(`</td><td data-label="Motivo">`)
+		w.e(line.Reason)
+		w.s("</td></tr>\n")
+	}
+	return w.html()
+}
