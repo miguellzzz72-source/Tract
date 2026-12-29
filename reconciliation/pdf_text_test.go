@@ -327,3 +327,20 @@ func FuzzReadPDFText(f *testing.F) {
 		}
 	})
 }
+
+// The same from the content of the pages on, which a damaged file seldom reaches.
+func FuzzPDFStatement(f *testing.F) {
+	for _, pages := range proofPages() {
+		f.Add(contentOf(pages[0]), contentOf(pages[len(pages)-1]))
+	}
+	f.Fuzz(func(t *testing.T, first, second string) {
+		pages, err := readPDFText(pdfWithStreams("<</Font <</F1 3 0 R>>>>", pdfStream("", first), pdfStream("", second)))
+		if err != nil {
+			return
+		}
+		statement, err := readPDFTable(pages, nil)
+		if err == nil {
+			_ = statement.check()
+		}
+	})
+}
