@@ -32,14 +32,14 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 	// and currency, and the zero value of LocalOptions promises the same
 	// defaults the server uses.
 	opts = opts.withDefaults()
-	statementRecords, statementErrs, err := parseLocalFile(statement, "extrato", "local_statement", opts, amountFormat)
+	statementRecords, statementErrs, err := parseLocalFile(statement, "extrato", "local_statement", opts, amountFormat, false)
 	if err != nil {
 		return nil, err
 	}
 	if len(statementRecords) == 0 {
 		return nil, fmt.Errorf("extrato %s não tem nenhum registro utilizável", statement.Name)
 	}
-	ledgerRecords, ledgerErrs, err := parseLocalFile(ledger, "livro", "local_ledger", opts, amountFormat)
+	ledgerRecords, ledgerErrs, err := parseLocalFile(ledger, "livro", "local_ledger", opts, amountFormat, true)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 	})
 }
 
-func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string) ([]*Record, []error, error) {
+func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string, isLedger bool) ([]*Record, []error, error) {
 	format := detectLocalFormat(file.Name, file.Data)
 	declared := amountFormat != "" && amountFormat != "auto"
 	parseOpts := ParseOptions{
@@ -64,6 +64,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		Precision:   opts.Precision,
 		FieldMap:    file.FieldMap,
 		RecordsPath: file.RecordsPath,
+		ledger:      isLedger,
 	}
 
 	var (
@@ -113,6 +114,13 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		}
 	}
 
+	if len(errs) == 1 && errors.Is(errs[0], ErrLedgerDebitCredit) {
+		return nil, nil, fmt.Errorf("%s %s (%s): as colunas Débito e Crédito não dizem se o dinheiro entrou ou saiu, "+
+			"porque na contabilidade um débito na conta do banco é entrada e no extrato é saída; "+
+			"use uma coluna de valor com sinal (negativo para saída) ou as colunas Entrada e Saída, "+
+			"ou, no comando, indique a coluna de valor com --ledger-map amount=NOME_DA_COLUNA",
+			label, file.Name, format)
+	}
 	for _, rowErr := range errs {
 		var mismatch *AmountFormatError
 		if !errors.As(rowErr, &mismatch) {

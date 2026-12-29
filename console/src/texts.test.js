@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { findingExplanation, signalDetail } from './texts.js'
+import { errorText, findingExplanation, signalDetail } from './texts.js'
 import { day, decimal, distance, money, subtract } from './format.js'
 import { parse } from './router.js'
 
@@ -37,6 +37,13 @@ test('findings are told in Portuguese', () => {
   const unnamed = { explanation: `statement line ${'ab12'.repeat(8)} is 5d away from ledger cand_1` }
   assert.equal(findingExplanation(unnamed), 'A linha sem identificador está a 5 dias do lançamento no livro.')
   assert.equal(findingExplanation(unnamed, { description: 'PIX R$ 1' }), 'A linha PIX R$ 1 está a 5 dias do lançamento no livro.')
+})
+
+test('a book with debit and credit columns is refused with the way out', () => {
+  const said = 'reconciliation: the ledger file has debit and credit columns'
+  assert.match(errorText({ code: 'RECON_UPLOAD_FAILED', detail: `${said}, whose sign ...` }), /Débito e Crédito.*coluna de valor com sinal/)
+  assert.match(errorText({ code: 'RECON_UPLOAD_FAILED', detail: 'currency is required' }), /colunas de data e valor/)
+  assert.ok(readFileSync(new URL('../../reconciliation/model.go', import.meta.url), 'utf8').includes(said))
 })
 
 test('a finding names the entry and never its internal identifier', () => {

@@ -81,6 +81,18 @@ led-2,-42.42,2026-01-06,DOC-3,Taxa avulsa
 	assert.Equal(t, 100, out.Precision)
 }
 
+// In the books a debit to the bank account is money in; the file is refused whole
+// instead of being stored with the signs a bank would give it.
+func TestLedgerImportRefusesDebitAndCreditColumns(t *testing.T) {
+	router := ledgerRouter(reconciliation.NewMemoryStore())
+	rec := importLedger(t, router, "razao.csv", "Data;Débito;Crédito\n02/01/2026;10,00;\n", map[string]string{
+		"currency": "BRL", "precision": "100", "amount_format": "br",
+	})
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "RECON_UPLOAD_FAILED")
+	assert.Contains(t, rec.Body.String(), "the ledger file has debit and credit columns")
+}
+
 // TestLedgerImportIsIdempotentOverHttp is what makes a monthly import safe: the
 // file usually covers the month and a bit of the one before.
 func TestLedgerImportIsIdempotentOverHttp(t *testing.T) {

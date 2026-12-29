@@ -16,6 +16,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -78,6 +79,7 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		Precision:    opts.Precision,
 		FieldMap:     opts.FieldMap,
 		AmountFormat: opts.AmountFormat,
+		ledger:       true,
 	}
 
 	var (
@@ -99,6 +101,9 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		return nil, fmt.Errorf("%w: format must be csv, json, ofx, xlsx or xls", ErrInvalidSource)
 	}
 
+	if len(rowErrs) == 1 && errors.Is(rowErrs[0], ErrLedgerDebitCredit) {
+		return nil, ErrLedgerDebitCredit
+	}
 	if err := amountFormatConflict(rowErrs); err != nil {
 		return nil, err
 	}

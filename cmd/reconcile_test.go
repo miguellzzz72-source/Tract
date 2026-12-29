@@ -52,6 +52,46 @@ func reconcileFindingKinds(report reconciliation.LocalReport) map[string]int {
 	return out
 }
 
+func TestReconcileReadsCreditAndDebitColumns(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv",
+		"Extrato de Conta Corrente\n"+
+			"Data;Histórico;Documento;Crédito (R$);Débito (R$);Saldo (R$)\n"+
+			"04/01/2026;SALDO ANTERIOR;;;;1.000,00\n"+
+			"05/01/2026;Recebimento;DOC-1;1.234,56;;2.234,56\n"+
+			"06/01/2026;Tarifa;DOC-2;;1,99;2.232,57\n")
+	ledger := writeReconcileTestFile(t, dir, "livro.csv",
+		"Data;Valor;Descrição;Documento\n"+
+			"05/01/2026;1.234,56;Recebimento;DOC-1\n"+
+			"06/01/2026;-R$ 1,99;Tarifa;DOC-2\n")
+	jsonPath := filepath.Join(dir, "report.json")
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", filepath.Join(dir, "report.html"), "--json", jsonPath); err != nil {
+		t.Fatalf("reconcile failed: %v", err)
+	}
+	report := readReconcileJSONReport(t, jsonPath)
+	if report.Stats.StatementLines != 2 || report.Stats.Matched != 2 ||
+		report.Stats.RejectedStatement+report.Stats.RejectedLedger != 0 {
+		t.Fatalf("stats = %+v, want both lines paired", report.Stats)
+	}
+}
+
+func TestReconcileRefusesDebitAndCreditInTheLedger(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv", "Data;Valor;Saldo\n05/01/2026;10,00;10,00\n")
+	ledger := writeReconcileTestFile(t, dir, "razao.csv", "Data;Débito;Crédito;Movimento\n05/01/2026;10,00;;10,00\n")
+	reportPath := filepath.Join(dir, "report.html")
+	_, _, err := executeReconcile(t, statement, ledger, "--out", reportPath)
+	if err == nil || !strings.Contains(err.Error(), "--ledger-map amount=") {
+		t.Fatalf("err = %v, want the refusal with the way out", err)
+	}
+	if _, serr := os.Stat(reportPath); !os.IsNotExist(serr) {
+		t.Fatalf("a report was written (stat err %v)", serr)
+	}
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", reportPath, "--ledger-map", "amount=Movimento"); err != nil {
+		t.Fatalf("mapped amount: %v", err)
+	}
+}
+
 func TestReconcileCSVEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	statement := writeReconcileTestFile(t, dir, "extrato.csv",

@@ -26,6 +26,7 @@ import (
 	"math/big"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/shopspring/decimal"
 )
@@ -190,6 +191,13 @@ var (
 	ErrAmountRange     = errors.New("reconciliation: amount exceeds the representable range")
 	ErrInvalidFormat   = errors.New("reconciliation: unknown amount format")
 	ErrInvalidSource   = errors.New("reconciliation: invalid source")
+	// ErrLedgerDebitCredit refuses a ledger file whose amounts are only told apart
+	// by a debit and a credit column. In the books a debit to the bank account is
+	// money in; on the bank's statement it is money out. Nothing in the file says
+	// which one was meant, and the wrong one inverts every entry.
+	ErrLedgerDebitCredit = errors.New("reconciliation: the ledger file has debit and credit columns, " +
+		"which do not say whether money came in or went out; " +
+		"send one signed amount column, or name it in field_map as amount")
 )
 
 // MaxMinorAmount bounds a single amount to the int64 range, which is what the
@@ -730,25 +738,32 @@ var numericNoise = strings.NewReplacer(
 	" ", "", // a plain space inside a number can only be a group separator
 )
 
-// currencyPrefixes are stripped when they lead an amount. They are unambiguous
-// because none of them can begin a number.
+// currencyPrefixes are stripped when they lead an amount, on either side of its
+// sign. They are unambiguous because none of them can begin a number.
 var currencyPrefixes = []string{"R$", "US$", "$", "€", "£", "¥"}
+
+// signMarks is every character that can stand between the start of a value and
+// its currency symbol: a sign, in the spellings numericNoise folds into a hyphen,
+// or the opening parenthesis of a negative.
+const signMarks = "(+-\u2212\u2012\u2010\u2011"
 
 // sanitizeNumeric normalizes an amount's presentation without changing its
 // value. It never decides a sign or a decimal mark; that stays with ParseAmount
-// and the declared format.
+// and the declared format. What precedes the symbol is kept, so "-R$ -1,00"
+// still reaches ParseAmount with its two signs.
 func sanitizeNumeric(raw string) string {
 	s := strings.TrimSpace(raw)
-	if s == "" {
-		return ""
-	}
+	number := strings.TrimLeftFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune(signMarks, r)
+	})
+	sign := s[:len(s)-len(number)]
 	for _, prefix := range currencyPrefixes {
-		if strings.HasPrefix(s, prefix) {
-			s = strings.TrimSpace(s[len(prefix):])
+		if strings.HasPrefix(number, prefix) {
+			number = strings.TrimSpace(number[len(prefix):])
 			break
 		}
 	}
-	return numericNoise.Replace(s)
+	return numericNoise.Replace(sign + number)
 }
 
 // errContradictsFormat is normalizeSeparators' verdict on a number that follows
