@@ -321,7 +321,17 @@ func setupMetadataQueuesTract(t *testing.T, mockDS *mocks.MockDataSource, webhoo
 
 func listWebhookTasks(t *testing.T, redisAddr, queueName string) []*asynq.TaskInfo {
 	t.Helper()
-	return listQueuedTasks(t, redisAddr, queueName)
+	// system.error is left out: it reaches this queue from the process-wide
+	// error notifier, often reporting a goroutine an earlier test left running.
+	var tasks []*asynq.TaskInfo
+	for _, task := range listQueuedTasks(t, redisAddr, queueName) {
+		var wh NewWebhook
+		require.NoError(t, json.Unmarshal(task.Payload, &wh))
+		if wh.Event != "system.error" {
+			tasks = append(tasks, task)
+		}
+	}
+	return tasks
 }
 
 // metadataEvents returns queued webhook tasks for one event and one entity id.
@@ -1122,4 +1132,19 @@ func TestPrepareTransactionForSearchIndexPreservesTypesenseFields(t *testing.T) 
 	assert.Equal(t, true, normalized["inflight"], "Typesense upsert must not default inflight to false")
 	assert.Equal(t, true, normalized["allow_overdraft"])
 	assert.Equal(t, effectiveDate.Unix(), normalized["effective_date"])
+}
+
+// A background goroutine left over from an earlier test reports its failure
+// through the process-wide error notifier, which sends to whichever Tract was
+// set up last. Those system.error events are not what these tests count.
+func TestListWebhookTasks_IgnoresStraySystemErrors(t *testing.T) {
+	b, queueName := setupMetadataWebhookTract(t, new(mocks.MockDataSource), "http://localhost:1/webhooks")
+	require.NoError(t, b.SendWebhook(NewWebhook{Event: "system.error", Payload: map[string]interface{}{"error": "left over"}}))
+	require.NoError(t, b.SendWebhook(NewWebhook{Event: "ledger.metadata.updated", Payload: map[string]interface{}{}}))
+
+	tasks := listWebhookTasks(t, b.Config().Redis.Dns, queueName)
+
+	require.Len(t, tasks, 1)
+	event, _ := decodeMetadataWebhook(t, tasks[0])
+	assert.Equal(t, "ledger.metadata.updated", event)
 }
