@@ -1037,7 +1037,9 @@ Stated plainly, because they matter when evaluating this for production:
 Business Source License 1.1 — see [LICENSE.md](LICENSE.md) and [NOTICE](NOTICE).
 
 You can read, copy, modify and redistribute the code, and use it for
-development, testing and evaluation. **Production use requires a commercial
+development, testing and evaluation. Production use is free up to **300 statement
+lines and 300 ledger transactions a month**, as long as you do not offer Tract to
+third parties as a service. Beyond that, **production use requires a commercial
 license** from the copyright holder; write to j4633705@gmail.com. On 2030-12-07
 this version converts to Apache License 2.0 and the restriction disappears.
 

@@ -7,7 +7,25 @@ Licensor:             João
 Licensed Work:        Tract
                       The Licensed Work is (c) 2024-2026 João
 
-Additional Use Grant: None
+Additional Use Grant: You may make production use of the Licensed Work, free of
+                      charge, as long as all of the following hold:
+
+                      (a) in every calendar month, you and your Affiliates,
+                          counting all your deployments together, ingest no
+                          more than 300 unique statement lines and record no
+                          more than 300 ledger transactions; and
+
+                      (b) you do not offer the Licensed Work to third parties
+                          as a hosted or managed service, or as part of a
+                          product or service whose value derives entirely or
+                          substantially from the functionality of the Licensed
+                          Work.
+
+                      A "statement line" is one movement read from a bank or
+                      payment provider statement; reading the same line again
+                      does not count twice. An "Affiliate" is an entity that
+                      controls, is controlled by or is under common control
+                      with you.
 
 Change Date:          2030-12-07
 
