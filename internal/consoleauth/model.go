@@ -48,6 +48,7 @@ var (
 	ErrAlreadySetUp       = errors.New("the first user already exists; sign in instead")
 	ErrLastOwner          = errors.New("the last active owner cannot be deactivated or change role")
 	ErrInvalidUser        = errors.New("invalid user")
+	ErrBusy               = errors.New("too many people are signing in right now; try again in a moment")
 	ErrPasswordLength     = fmt.Errorf("the password needs at least %d characters and at most %d bytes",
 		MinPasswordChars, MaxPasswordBytes)
 )

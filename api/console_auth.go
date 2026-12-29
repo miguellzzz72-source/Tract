@@ -77,6 +77,7 @@ func respondConsoleError(c *gin.Context, err error) {
 		{consoleauth.ErrNoUser, apierror.ErrConUserNotFound},
 		{consoleauth.ErrLastOwner, apierror.ErrConLastOwner},
 		{consoleauth.ErrAlreadySetUp, apierror.ErrConAlreadySetUp},
+		{consoleauth.ErrBusy, apierror.ErrConBusy},
 	} {
 		if errors.Is(err, known.err) {
 			respondCode(c, known.code, err.Error(), nil)
@@ -116,7 +117,8 @@ type consoleCredentials struct {
 
 // BootstrapConsole creates the first user and signs them in.
 func (r consoleRoutes) BootstrapConsole(c *gin.Context) {
-	if !r.limits.allow(c, r.clientIP(c), "") {
+	attempt, ok := r.limits.begin(c, r.clientIP(c), "")
+	if !ok {
 		return
 	}
 	if !hasMasterKey(c) {
@@ -124,6 +126,7 @@ func (r consoleRoutes) BootstrapConsole(c *gin.Context) {
 			"creating the first user needs the master key (server.secret_key) in "+authz.KeyHeader, nil)
 		return
 	}
+	attempt.excuse()
 	var req consoleCredentials
 	if !bindConsoleJSON(c, &req) {
 		return
@@ -135,7 +138,7 @@ func (r consoleRoutes) BootstrapConsole(c *gin.Context) {
 		return
 	}
 	logrus.WithField("user_id", user.ID).Info("console: first user created")
-	r.openSession(c, http.StatusCreated, user.Email, req.Password)
+	_ = r.openSession(c, http.StatusCreated, user.Email, req.Password)
 }
 
 // LoginConsole signs somebody in.
@@ -144,13 +147,21 @@ func (r consoleRoutes) LoginConsole(c *gin.Context) {
 	if !bindConsoleJSON(c, &req) {
 		return
 	}
-	if !r.limits.allow(c, r.clientIP(c), req.Email) {
+	attempt, ok := r.limits.begin(c, r.clientIP(c), req.Email)
+	if !ok {
 		return
 	}
-	r.openSession(c, http.StatusOK, req.Email, req.Password)
+	switch err := r.openSession(c, http.StatusOK, req.Email, req.Password); {
+	case err == nil:
+		attempt.succeed()
+	case !errors.Is(err, consoleauth.ErrInvalidCredentials):
+		attempt.excuse()
+	}
 }
 
-func (r consoleRoutes) openSession(c *gin.Context, status int, email, password string) {
+// openSession signs somebody in. It answers the request either way, and returns why it
+// failed.
+func (r consoleRoutes) openSession(c *gin.Context, status int, email, password string) error {
 	ctx := c.Request.Context()
 	active, err := r.console.Login(ctx, email, password)
 	if err != nil {
@@ -158,7 +169,7 @@ func (r consoleRoutes) openSession(c *gin.Context, status int, email, password s
 			logrus.WithField("client_ip", r.clientIP(c)).Warn("console: sign-in refused")
 		}
 		respondConsoleError(c, err)
-		return
+		return err
 	}
 	// The browser is about to forget the session it had, so nobody else should keep it.
 	if old, err := c.Cookie(authz.SessionCookie); err == nil && old != "" {
@@ -168,6 +179,7 @@ func (r consoleRoutes) openSession(c *gin.Context, status int, email, password s
 	}
 	authz.SetSessionCookie(c, active.Token, active.ExpiresAt)
 	c.JSON(status, r.sessionResponse(active))
+	return nil
 }
 
 // requireSession answers 401 when nobody is signed in, which includes the master key.
@@ -217,10 +229,15 @@ func (r consoleRoutes) ChangeConsolePassword(c *gin.Context) {
 	if !bindConsoleJSON(c, &req) {
 		return
 	}
-	if !r.limits.allow(c, r.clientIP(c), active.User.Email) {
+	attempt, ok := r.limits.begin(c, r.clientIP(c), active.User.Email)
+	if !ok {
 		return
 	}
-	if err := r.console.ChangePassword(c.Request.Context(), active.User, req.Current, req.New); err != nil {
+	err := r.console.ChangePassword(c.Request.Context(), active.User, req.Current, req.New)
+	if !errors.Is(err, consoleauth.ErrWrongPassword) {
+		attempt.excuse()
+	}
+	if err != nil {
 		respondConsoleError(c, err)
 		return
 	}

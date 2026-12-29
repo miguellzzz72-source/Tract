@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/typesense/typesense-go/typesense/api"
@@ -67,6 +68,8 @@ type Api struct {
 	// trustsProxies is set when server.trusted_proxies names the proxies whose
 	// X-Forwarded-For can be believed; see clientIP.
 	trustsProxies bool
+	// proxyWarning says once that a proxy seems to be missing from that list.
+	proxyWarning *sync.Once
 	// signupKeyCreate overrides API key creation for signup. Nil uses the
 	// tract service; tests inject a recorder so no database is needed.
 	signupKeyCreate signupKeyCreator
@@ -316,7 +319,8 @@ func NewAPI(b *tract.Tract) *Api {
 		c.JSON(200, "server running...")
 	})
 
-	return &Api{tract: b, router: r, auth: auth, trustsProxies: trustProxies(r, conf.Server.TrustedProxies)}
+	return &Api{tract: b, router: r, auth: auth,
+		trustsProxies: trustProxies(r, conf.Server.TrustedProxies), proxyWarning: &sync.Once{}}
 }
 
 func logrusAccessLogger() gin.HandlerFunc {

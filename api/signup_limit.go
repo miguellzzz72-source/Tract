@@ -63,6 +63,15 @@ func (a Api) clientIP(c *gin.Context) string {
 	if a.trustsProxies {
 		return c.ClientIP()
 	}
+	if c.GetHeader("X-Forwarded-For") != "" {
+		// Once: the header is the caller's to repeat.
+		a.proxyWarning.Do(func() {
+			logrus.WithField("connection_from", c.RemoteIP()).Warn("X-Forwarded-For was ignored because " +
+				"server.trusted_proxies is empty. If a reverse proxy is in front of Tract, set it " +
+				"(TRACT_SERVER_TRUSTED_PROXIES) to the proxy's address: until then all visitors share one " +
+				"address in the sign-in and signup limits, and one of them can use them up for everybody")
+		})
+	}
 	return c.RemoteIP()
 }
 

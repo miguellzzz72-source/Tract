@@ -117,6 +117,7 @@ const errors = {
   GEN_PAYLOAD_TOO_LARGE: 'O arquivo é maior do que o servidor aceita. Divida em partes menores.',
   GEN_VALIDATION_ERROR: 'O servidor recusou os dados. Confira os campos e tente de novo.',
   CONSOLE_UNAVAILABLE: 'O servidor está sem banco de dados para o login. Verifique a conexão com o PostgreSQL.',
+  CONSOLE_BUSY: 'Muita gente está entrando agora. Espere alguns segundos e tente de novo.',
   CONSOLE_ALREADY_SET_UP: 'O primeiro usuário já foi criado. Entre com e-mail e senha.',
   CONSOLE_EMAIL_TAKEN: 'Já existe um usuário com este e-mail.',
   CONSOLE_USER_NOT_FOUND: 'Este usuário não existe mais. Recarregue a lista.',

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/miguellzzz72-source/tract/billing"
@@ -17,6 +18,9 @@ import (
 // defaultHashCost takes about a quarter of a second, which a person does not notice
 // and a list of guesses does.
 const defaultHashCost = 12
+
+// maxWorkWait is how long a password waits for its turn to be checked.
+const maxWorkWait = 5 * time.Second
 
 // Config adjusts the service. The zero value is what production uses.
 type Config struct {
@@ -33,11 +37,16 @@ type Service struct {
 	// as long as it does for a known one.
 	decoy   []byte
 	compare func(hash, password []byte) error
+	// work has one place for each password hashed at the same time. Anybody can ask for
+	// that without being signed in, so all of them together get half the processors.
+	work     chan struct{}
+	workWait time.Duration
 }
 
 // NewService builds the service on a store.
 func NewService(store Store, cfg Config) (*Service, error) {
-	s := &Service{store: store, now: cfg.Now, cost: cfg.HashCost, compare: bcrypt.CompareHashAndPassword}
+	s := &Service{store: store, now: cfg.Now, cost: cfg.HashCost, compare: bcrypt.CompareHashAndPassword,
+		work: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)), workWait: maxWorkWait}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -79,7 +88,7 @@ func (s *Service) Bootstrap(ctx context.Context, req NewUser) (*User, error) {
 		return nil, ErrAlreadySetUp
 	}
 	req.Role = RoleOwner
-	user, err := s.newUser(DefaultOwner, req)
+	user, err := s.newUser(ctx, DefaultOwner, req)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +111,10 @@ func (s *Service) Login(ctx context.Context, email, password string) (*Active, e
 			user, hash = found, []byte(found.PasswordHash)
 		}
 	}
-	matches := s.matches(hash, password)
+	matches, err := s.matches(ctx, hash, password)
+	if err != nil {
+		return nil, err
+	}
 	if user == nil || user.DisabledAt != nil || !matches {
 		return nil, ErrInvalidCredentials
 	}
@@ -155,10 +167,12 @@ func (s *Service) ChangePassword(ctx context.Context, user *User, current, next 
 	if err != nil {
 		return err
 	}
-	if !s.matches([]byte(stored.PasswordHash), current) {
+	if ok, err := s.matches(ctx, []byte(stored.PasswordHash), current); err != nil {
+		return err
+	} else if !ok {
 		return ErrWrongPassword
 	}
-	hash, err := s.hash(next)
+	hash, err := s.hash(ctx, next)
 	if err != nil {
 		return err
 	}
@@ -174,7 +188,7 @@ func (s *Service) Users(ctx context.Context, ownerID string) ([]*User, error) {
 
 // CreateUser adds a person to an account.
 func (s *Service) CreateUser(ctx context.Context, ownerID string, req NewUser) (*User, error) {
-	user, err := s.newUser(ownerID, req)
+	user, err := s.newUser(ctx, ownerID, req)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +212,7 @@ func (s *Service) UpdateUser(ctx context.Context, ownerID, userID string, change
 		update.Name = &name
 	}
 	if change.Password != nil {
-		hash, err := s.hash(*change.Password)
+		hash, err := s.hash(ctx, *change.Password)
 		if err != nil {
 			return nil, err
 		}
@@ -209,7 +223,7 @@ func (s *Service) UpdateUser(ctx context.Context, ownerID, userID string, change
 
 var errUnknownRole = fmt.Errorf("%w: role must be owner, finance or viewer", ErrInvalidUser)
 
-func (s *Service) newUser(ownerID string, req NewUser) (*User, error) {
+func (s *Service) newUser(ctx context.Context, ownerID string, req NewUser) (*User, error) {
 	email, err := validateEmail(req.Email)
 	if err != nil {
 		return nil, err
@@ -221,7 +235,7 @@ func (s *Service) newUser(ownerID string, req NewUser) (*User, error) {
 	if !req.Role.valid() {
 		return nil, errUnknownRole
 	}
-	hash, err := s.hash(req.Password)
+	hash, err := s.hash(ctx, req.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -232,10 +246,27 @@ func (s *Service) newUser(ownerID string, req NewUser) (*User, error) {
 	}, nil
 }
 
-func (s *Service) hash(password string) (string, error) {
+// startWork waits for a place to hash a password in, and returns what frees it.
+func (s *Service) startWork(ctx context.Context) (func(), error) {
+	ctx, cancel := context.WithTimeout(ctx, s.workWait)
+	defer cancel()
+	select {
+	case s.work <- struct{}{}:
+		return func() { <-s.work }, nil
+	case <-ctx.Done():
+		return nil, ErrBusy
+	}
+}
+
+func (s *Service) hash(ctx context.Context, password string) (string, error) {
 	if err := validatePassword(password); err != nil {
 		return "", err
 	}
+	done, err := s.startWork(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.cost)
 	if err != nil {
 		return "", fmt.Errorf("console: hash password: %w", err)
@@ -245,9 +276,14 @@ func (s *Service) hash(password string) (string, error) {
 
 // matches always pays for the comparison. bcrypt ignores what comes after its limit, so
 // a longer password is refused afterwards.
-func (s *Service) matches(hash []byte, password string) bool {
-	err := s.compare(hash, []byte(password))
-	return err == nil && len(password) <= MaxPasswordBytes
+func (s *Service) matches(ctx context.Context, hash []byte, password string) (bool, error) {
+	done, err := s.startWork(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	err = s.compare(hash, []byte(password))
+	return err == nil && len(password) <= MaxPasswordBytes, nil
 }
 
 // newToken returns 256 random bits. crypto/rand does not fail: it stops the process.

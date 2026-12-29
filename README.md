@@ -755,7 +755,8 @@ An owner then adds the others, in the console or at `/console/users`. There is n
 - The cookie is `HttpOnly`, `SameSite=Strict` and `Secure` over HTTPS (directly or with `X-Forwarded-Proto: https`). Every write with it needs the `X-Tract-CSRF` token that sign-in returns. The database holds only the SHA-256 of the cookie.
 - A session lasts 12 hours without use and 7 days at most. Signing out ends it; changing the password or deactivating the user ends all of that user's.
 - Decisions made in the console are signed with the user's name, and `*_key` reads `console:<email>`. A name sent in the request is ignored: the session already proves who it is.
-- Sign-in attempts are limited per address and per email. Behind a proxy, set `server.trusted_proxies`, or every visitor shares one address.
+- Wrong passwords are limited per email and address together, so failing on purpose with somebody's email does not lock them out. Much higher limits per address and per email slow down guesses that are spread out. A sign-in that works is never counted, and at most half the processors check passwords at the same time (`503 CONSOLE_BUSY` after five seconds in the queue).
+- Behind a proxy, set `server.trusted_proxies`. Without it every visitor shares one address, and one of them can use up the attempts of all. The server logs a warning when `X-Forwarded-For` arrives and the setting is empty.
 - An owner may create API keys that last up to one year. Keys belong to the account, so deactivating their creator does not revoke them.
 - Lost the only owner's password? The master key can set a new one: `PUT /console/users/:id` with `{"password":"..."}`.
 

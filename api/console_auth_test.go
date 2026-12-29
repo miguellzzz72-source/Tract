@@ -179,24 +179,6 @@ func TestConsoleLoginCookie(t *testing.T) {
 	assert.Equal(t, http.StatusOK, b.do(http.MethodGet, "/console/auth/me", "").Code)
 }
 
-func TestConsoleLoginLimits(t *testing.T) {
-	w := newIsolationWorld(t, nil, false)
-	try := func(address, email string) int {
-		return (&browser{w: w, address: address}).do(http.MethodPost, "/console/auth/login",
-			credentials(email, "senha errada de teste")).Code
-	}
-	for i := range loginBurst {
-		require.Equal(t, http.StatusUnauthorized, try("10.0.0.1", fmt.Sprintf("u%d@empresa.com", i)))
-	}
-	assert.Equal(t, http.StatusTooManyRequests, try("10.0.0.1", "outro@empresa.com"), "one address, many emails")
-
-	for i := range loginBurst {
-		require.Equal(t, http.StatusUnauthorized, try(fmt.Sprintf("10.0.1.%d", i), "ana@empresa.com"))
-	}
-	assert.Equal(t, http.StatusTooManyRequests, try("10.0.2.1", " ANA@empresa.com"), "one email, many addresses")
-	assert.Equal(t, http.StatusUnauthorized, try("10.0.2.1", "bia@empresa.com"))
-}
-
 func TestConsoleMe(t *testing.T) {
 	w := newIsolationWorld(t, nil, true, func(c *config.Configuration) { c.Reconciliation.CandidateSource = " ERP " })
 	b := w.signIn(t, reconciliation.DefaultOwner, "bia@empresa.com", consoleauth.RoleFinance)

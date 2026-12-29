@@ -43,6 +43,7 @@ func TestStatusForCode(t *testing.T) {
 		{ErrConLastOwner, http.StatusConflict},
 		{ErrConPasswordInvalid, http.StatusBadRequest},
 		{ErrConWrongPassword, http.StatusForbidden},
+		{ErrConBusy, http.StatusServiceUnavailable},
 		{ErrAPIKeyNotFound, http.StatusNotFound},
 		{ErrAPIKeyOwnerRequired, http.StatusBadRequest},
 		{ErrAPIKeyInvalid, http.StatusBadRequest},

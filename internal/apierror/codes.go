@@ -47,6 +47,7 @@ const (
 	ErrConLastOwner       ErrorCode = "CONSOLE_LAST_OWNER"
 	ErrConPasswordInvalid ErrorCode = "CONSOLE_PASSWORD_INVALID"
 	ErrConWrongPassword   ErrorCode = "CONSOLE_WRONG_PASSWORD"
+	ErrConBusy            ErrorCode = "CONSOLE_BUSY"
 
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
@@ -232,6 +233,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrConLastOwner:       http.StatusConflict,
 	ErrConPasswordInvalid: http.StatusBadRequest,
 	ErrConWrongPassword:   http.StatusForbidden,
+	ErrConBusy:            http.StatusServiceUnavailable,
 
 	ErrAPIKeyNotFound:      http.StatusNotFound,
 	ErrAPIKeyOwnerRequired: http.StatusBadRequest,
