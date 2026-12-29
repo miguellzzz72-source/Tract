@@ -101,9 +101,9 @@ func isolationCases() map[string]isolationCase {
 				t.Errorf("count = %d, %v", n, err)
 			}
 		},
-		"AppendCandidates": func(t *testing.T, s Store, _, _ isolationIDs) {
+		"AppendCandidates": func(t *testing.T, s Store, _, b isolationIDs) {
 			// Both accounts stored PED-1 while seeding. Within one it is a repeat.
-			stored, skipped, err := s.AppendCandidates(ctx, []*StoredCandidate{isolationCandidate()})
+			stored, skipped, err := s.AppendCandidates(ctx, []*StoredCandidate{isolationCandidate(b.owner)})
 			if err != nil || stored != 0 || skipped != 1 {
 				t.Errorf("repeat = %d stored, %d skipped, %v", stored, skipped, err)
 			}
@@ -113,6 +113,22 @@ func isolationCases() map[string]isolationCase {
 			if err != nil || len(list) != 1 {
 				t.Errorf("window = %d entries, %v; want only B's", len(list), err)
 			}
+		},
+		"LedgerEntries": func(t *testing.T, s Store, _, b isolationIDs) {
+			// Both accounts hold a row with this very id.
+			want := isolationCandidate(b.owner)
+			list, err := s.LedgerEntries(ctx, []string{want.ID, "cand_missing"})
+			if err != nil || len(list) != 1 {
+				t.Errorf("entries = %d, %v; want only B's", len(list), err)
+			}
+			for _, e := range list {
+				if e.ID != want.ID || e.ExternalID != sharedExternalID || e.Reference != want.Reference ||
+					e.Description != want.Description || !e.OccurredAt.Equal(day0) {
+					t.Errorf("entry = %+v", e)
+				}
+			}
+			list, err = s.LedgerEntries(ctx, nil)
+			wantNone(t, "no ids", list, err)
 		},
 		"RecordWebhookEvent": func(t *testing.T, s Store, a, b isolationIDs) {
 			_, err := s.RecordWebhookEvent(ctx, "log_other", a.source, "checkout.completed", day0)
@@ -178,6 +194,14 @@ func isolationCases() map[string]isolationCase {
 		"ResolveException": func(t *testing.T, s Store, a, _ isolationIDs) {
 			_, err := s.ResolveException(ctx, a.exception, ExcResolved, "x", actor, day0)
 			wantErr(t, "resolve", err, ErrNoException)
+		},
+		"ResolveExceptions": func(t *testing.T, s Store, a, b isolationIDs) {
+			for what, run := range map[string]string{"run of A": a.run, "finding of A": b.run} {
+				n, err := s.ResolveExceptions(ctx, run, []string{a.exception, a.exception2}, ExcResolved, "x", actor, day0)
+				if err != nil || n != 0 {
+					t.Errorf("%s: changed %d, %v", what, n, err)
+				}
+			}
 		},
 		"CountExceptions": func(t *testing.T, s Store, a, _ isolationIDs) {
 			counts, err := s.CountExceptions(ctx, a.run)

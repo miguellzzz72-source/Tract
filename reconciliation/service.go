@@ -163,6 +163,7 @@ func (s *Service) begin(ctx context.Context, src *Source, from, to time.Time) (*
 // One amount that contradicts the declared format fails the whole ingest: it says
 // the format is wrong, which puts every other row in doubt too.
 func (s *Service) finish(ctx context.Context, ing *Ingest, records []*Record, rowErrs []error) (*Ingest, error) {
+	ing.RejectedCount, ing.Rejected = len(rowErrs), rejectedLines(rowErrs)
 	if err := amountFormatConflict(rowErrs); err != nil {
 		return s.fail(ctx, ing, err)
 	}
@@ -237,7 +238,8 @@ func summarize(errs []error) string {
 	}
 	out := b.String()
 	if len(out) > 900 {
-		out = out[:900] + "..."
+		// The cut may land inside a character, and PostgreSQL refuses half of one.
+		out = strings.ToValidUTF8(out[:900], "") + "..."
 	}
 	return out
 }

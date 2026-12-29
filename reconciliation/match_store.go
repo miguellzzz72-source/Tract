@@ -434,11 +434,8 @@ func (m *MemoryStore) ResolveException(_ context.Context, id, status, resolution
 	if e.Status != ExcOpen {
 		return nil, fmt.Errorf("%w: exception is %s", ErrExceptionClosed, e.Status)
 	}
-	if status != ExcResolved && status != ExcIgnored {
-		return nil, fmt.Errorf("%w: %s", ErrInvalidDecision, status)
-	}
-	if strings.TrimSpace(resolution) == "" {
-		return nil, fmt.Errorf("%w: a resolution must say what was done", ErrInvalidDecision)
+	if err := checkResolution(status, resolution); err != nil {
+		return nil, err
 	}
 	e.Status = status
 	e.Resolution = resolution

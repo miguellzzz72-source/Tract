@@ -429,6 +429,9 @@ type Ingest struct {
 	Error        string     `json:"error,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	// RejectedCount is how many rows could not be read. Rejected names the first of them.
+	RejectedCount int            `json:"rejected_count"`
+	Rejected      []RejectedLine `json:"rejected,omitempty"`
 }
 
 // Record is one normalized external transaction.

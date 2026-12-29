@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
@@ -13,6 +14,37 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
+
+// GetTransactionLabels reads what a person recognises several transactions by: the
+// reference, the description and the date. Only those fields and the id are filled, and
+// ids that do not exist are left out.
+func (d Datasource) GetTransactionLabels(ctx context.Context, ids []string) ([]*model.Transaction, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := d.Conn.QueryContext(ctx, `
+		SELECT transaction_id, COALESCE(reference, ''), COALESCE(description, ''), created_at
+		FROM tract.transactions
+		WHERE transaction_id = ANY($1)
+	`, pq.Array(ids))
+	if err != nil {
+		return nil, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to retrieve transactions", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]*model.Transaction, 0, len(ids))
+	for rows.Next() {
+		txn := &model.Transaction{}
+		if err := rows.Scan(&txn.TransactionID, &txn.Reference, &txn.Description, &txn.CreatedAt); err != nil {
+			return nil, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to scan transaction", err)
+		}
+		out = append(out, txn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to retrieve transactions", err)
+	}
+	return out, nil
+}
 
 func (d Datasource) GetTransactionsByCriteria(ctx context.Context, minAmount, maxAmount *float64, currency *string, minDate, maxDate *time.Time, limit int, offset int64) ([]*model.Transaction, error) {
 	ctx, span := otel.Tracer("transaction.database").Start(ctx, "GetTransactionsByCriteria")

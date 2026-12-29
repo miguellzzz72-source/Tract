@@ -182,15 +182,25 @@ func (s *PostgresStore) CreateIngest(ctx context.Context, ing *Ingest) error {
 }
 
 func (s *PostgresStore) UpdateIngest(ctx context.Context, ing *Ingest) error {
+	rejected := []byte("[]")
+	if len(ing.Rejected) > 0 {
+		var err error
+		if rejected, err = json.Marshal(ing.Rejected); err != nil {
+			return fmt.Errorf("marshal rejected rows: %w", err)
+		}
+	}
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_ingests
 		SET status = $2,
 		    record_count = $3,
 		    skipped_count = $4,
 		    error = NULLIF($5, ''),
-		    finished_at = $6
+		    finished_at = $6,
+		    rejected = $8,
+		    rejected_count = $9
 		WHERE id = $1 AND owner_id = $7`,
-		ing.ID, ing.Status, ing.RecordCount, ing.SkippedCount, ing.Error, ing.FinishedAt, s.owner)
+		ing.ID, ing.Status, ing.RecordCount, ing.SkippedCount, ing.Error, ing.FinishedAt, s.owner,
+		rejected, ing.RejectedCount)
 	if err != nil {
 		return fmt.Errorf("update ingest: %w", err)
 	}
@@ -203,7 +213,8 @@ func (s *PostgresStore) UpdateIngest(ctx context.Context, ing *Ingest) error {
 func (s *PostgresStore) Ingest(ctx context.Context, id string) (*Ingest, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, source_id, status, window_start, window_end,
-		       record_count, skipped_count, COALESCE(error, ''), created_at, finished_at
+		       record_count, skipped_count, COALESCE(error, ''), created_at, finished_at,
+		       rejected, rejected_count
 		FROM tract.reconciliation_ingests
 		WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanIngest(row)
@@ -212,7 +223,8 @@ func (s *PostgresStore) Ingest(ctx context.Context, id string) (*Ingest, error) 
 func (s *PostgresStore) Ingests(ctx context.Context, sourceID, status string, limit, offset int) ([]*Ingest, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, source_id, status, window_start, window_end,
-		       record_count, skipped_count, COALESCE(error, ''), created_at, finished_at
+		       record_count, skipped_count, COALESCE(error, ''), created_at, finished_at,
+		       rejected, rejected_count
 		FROM tract.reconciliation_ingests
 		WHERE owner_id = $5
 		  AND ($1 = '' OR source_id = $1)
@@ -436,14 +448,19 @@ func scanIngest(row scanner) (*Ingest, error) {
 		ing        Ingest
 		windowFrom sql.NullTime
 		windowTo   sql.NullTime
+		rejected   []byte
 	)
 	err := row.Scan(&ing.ID, &ing.SourceID, &ing.Status, &windowFrom, &windowTo,
-		&ing.RecordCount, &ing.SkippedCount, &ing.Error, &ing.CreatedAt, &ing.FinishedAt)
+		&ing.RecordCount, &ing.SkippedCount, &ing.Error, &ing.CreatedAt, &ing.FinishedAt,
+		&rejected, &ing.RejectedCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoIngest
 	}
 	if err != nil {
 		return nil, fmt.Errorf("scan ingest: %w", err)
+	}
+	if err := json.Unmarshal(rejected, &ing.Rejected); err != nil {
+		return nil, fmt.Errorf("decode rejected rows: %w", err)
 	}
 	if windowFrom.Valid {
 		ing.WindowStart = windowFrom.Time
@@ -1039,11 +1056,8 @@ func (s *PostgresStore) Exception(ctx context.Context, id string) (*Exception, e
 
 // ResolveException records a decision, refusing to overwrite an earlier one.
 func (s *PostgresStore) ResolveException(ctx context.Context, id, status, resolution string, actor Actor, at time.Time) (*Exception, error) {
-	if status != ExcResolved && status != ExcIgnored {
-		return nil, fmt.Errorf("%w: %s", ErrInvalidDecision, status)
-	}
-	if strings.TrimSpace(resolution) == "" {
-		return nil, fmt.Errorf("%w: a resolution must say what was done", ErrInvalidDecision)
+	if err := checkResolution(status, resolution); err != nil {
+		return nil, err
 	}
 
 	res, err := s.db.ExecContext(ctx, `

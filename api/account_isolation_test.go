@@ -111,6 +111,12 @@ func (l *countedLedger) Candidates(ctx context.Context, currency string, precisi
 	return l.CandidateSource.Candidates(ctx, currency, precision, from, to)
 }
 
+// LedgerEntries counts too: an account's own import names everything it can see.
+func (l *countedLedger) LedgerEntries(context.Context, []string) ([]*reconciliation.LedgerEntry, error) {
+	l.calls++
+	return nil, nil
+}
+
 // isolationCheckout records what a checkout was created for.
 type isolationCheckout struct{ owners []string }
 
