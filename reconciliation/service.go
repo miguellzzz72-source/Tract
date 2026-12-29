@@ -181,10 +181,19 @@ func (s *Service) finish(ctx context.Context, ing *Ingest, records []*Record, ro
 	finished := s.now()
 	ing.FinishedAt = &finished
 
-	if err := s.Store.UpdateIngest(ctx, ing); err != nil {
+	if err := s.closeIngest(ctx, ing); err != nil {
 		return nil, err
 	}
 	return ing, nil
+}
+
+// closeIngest writes the final state of an ingest. The context that ran out may be the
+// very reason it ended, so the write does not depend on it: a row left "running" says
+// that nobody knows what happened.
+func (s *Service) closeIngest(ctx context.Context, ing *Ingest) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return s.Store.UpdateIngest(ctx, ing)
 }
 
 // fail closes the ingest in failed state. It returns the original error so the
@@ -194,7 +203,7 @@ func (s *Service) fail(ctx context.Context, ing *Ingest, cause error) (*Ingest, 
 	ing.Error = cause.Error()
 	finished := s.now()
 	ing.FinishedAt = &finished
-	if err := s.Store.UpdateIngest(ctx, ing); err != nil && !errors.Is(err, ErrNoIngest) {
+	if err := s.closeIngest(ctx, ing); err != nil && !errors.Is(err, ErrNoIngest) {
 		// The status write failing is secondary; the caller's error is the one
 		// that explains what went wrong.
 		return ing, cause
