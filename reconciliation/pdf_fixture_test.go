@@ -6,9 +6,12 @@ package reconciliation
 import (
 	"bytes"
 	"compress/zlib"
+	"context"
 	"fmt"
 	"strings"
 )
+
+func testClock() pdfClock { return startPDFClock(context.Background()) }
 
 // pdfItem is a text on a page. Every character is half its size wide.
 type pdfItem struct {
@@ -130,4 +133,40 @@ func fixturePDF(pages ...[]pdfItem) []byte {
 		contents[i] = contentOf(items)
 	}
 	return pdfWithContents(contents...)
+}
+
+// pdfSpec is a page with something of its own beside the text.
+type pdfSpec struct {
+	content string
+	// dict goes into the page and resources into its resources.
+	dict, resources string
+	// stream replaces the whole content object, and noContent points it to nothing.
+	stream    string
+	noContent bool
+}
+
+// buildPDF writes pages that may use extra objects, numbered from 6. The font is F1.
+func buildPDF(catalog string, extra []string, pages ...pdfSpec) []byte {
+	objects := append([]string{"<</Type /Catalog /Pages 2 0 R " + catalog + ">>", ""}, fontObjects(3)...)
+	objects = append(objects, extra...)
+	var kids []string
+	for _, page := range pages {
+		n := len(objects) + 1
+		kids = append(kids, fmt.Sprintf("%d 0 R", n))
+		contents := n + 1
+		if page.noContent {
+			contents = 9999
+		}
+		box := "/MediaBox [0 0 595 842]"
+		if strings.Contains(page.dict, "/MediaBox") {
+			box = ""
+		}
+		stream := page.stream
+		if stream == "" {
+			stream = flateStream("", page.content)
+		}
+		objects = append(objects, fmt.Sprintf("<</Type /Page /Parent 2 0 R %s %s /Resources <</Font <</F1 3 0 R>> %s>> /Contents %d 0 R>>", box, page.dict, page.resources, contents), stream)
+	}
+	objects[1] = fmt.Sprintf("<</Type /Pages /Kids [%s] /Count %d>>", strings.Join(kids, " "), len(kids))
+	return writePDF(objects, "")
 }

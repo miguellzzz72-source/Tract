@@ -14,12 +14,13 @@ import (
 	"encoding/ascii85"
 	"errors"
 	"io"
-	"time"
+	"strconv"
+	"strings"
+
+	"github.com/ledongthuc/pdf"
 )
 
 const (
-	// pdfTimeLimit bounds the reading of one file, waiting for a turn included.
-	pdfTimeLimit = 20 * time.Second
 	// pdfMaxStream bounds one unpacked stream. The text of a page has some kilobytes.
 	pdfMaxStream = 4 << 20
 	// pdfMaxRun bounds one uninterrupted read, which is what a single object can cost:
@@ -31,14 +32,10 @@ const (
 	pdfMaxUnpacked = 1 << 30
 )
 
-// pdfReaders is how many files are read at a time, so that the limits above add up to
-// something a small server has.
-var pdfReaders = make(chan struct{}, 2)
-
 // pdfMeter is the file as the library sees it.
 type pdfMeter struct {
-	data     []byte
-	deadline time.Time
+	data  []byte
+	clock pdfClock
 	// streams is the unpacked size of the stream at each offset; -1 is over the limit.
 	streams map[int64]int64
 	budget  int64
@@ -49,8 +46,8 @@ type pdfMeter struct {
 }
 
 // newPDFMeter measures every stream of the file.
-func newPDFMeter(data []byte, deadline time.Time) (*pdfMeter, error) {
-	m := &pdfMeter{data: data, deadline: deadline, streams: map[int64]int64{}, budget: pdfMaxXref}
+func newPDFMeter(data []byte, clock pdfClock) (*pdfMeter, error) {
+	m := &pdfMeter{data: data, clock: clock, streams: map[int64]int64{}, budget: pdfMaxXref}
 	if !pdfFiltersKnown(data) {
 		return nil, ErrPDFInvalid
 	}
@@ -69,13 +66,13 @@ func newPDFMeter(data []byte, deadline time.Time) (*pdfMeter, error) {
 			return nil, err
 		}
 		unpacked.Reset()
-		unpackPDFStream(&unpacked, data[start:])
+		known := unpackPDFStream(&unpacked, data[start:])
 		size := int64(unpacked.Len())
 		if total += unpacked.Len(); total > pdfMaxUnpacked {
 			return nil, ErrPDFTooLarge
 		}
-		if size > pdfMaxStream {
-			// An image may well be this large, and is never read.
+		if size > pdfMaxStream || !known {
+			// An image may well be like this, and is never read.
 			size = -1
 		} else if at, _ := nextPDFStream(unpacked.Bytes(), 0); at >= 0 || !pdfFiltersKnown(unpacked.Bytes()) {
 			// A stream declared inside another would be read without being measured.
@@ -87,8 +84,8 @@ func newPDFMeter(data []byte, deadline time.Time) (*pdfMeter, error) {
 
 // check reports whether there is still time.
 func (m *pdfMeter) check() error {
-	if m.err == nil && time.Now().After(m.deadline) {
-		m.err = ErrPDFTooLarge
+	if m.err == nil {
+		m.err = m.clock.check()
 	}
 	return m.err
 }
@@ -122,6 +119,20 @@ func (m *pdfMeter) ReadAt(p []byte, off int64) (int, error) {
 	return n, nil
 }
 
+// mustEnd refuses a stream whose length is not the one it has: what is after the length
+// would be left out in silence.
+func (m *pdfMeter) mustEnd(stream pdf.Value) {
+	written := stream.String()
+	offset, err := strconv.Atoi(written[strings.LastIndexByte(written, '@')+1:])
+	end := int64(offset) + stream.Key("Length").Int64()
+	if err != nil || end < int64(offset) || end > int64(len(m.data)) {
+		refusePDF(ErrPDFInvalid)
+	}
+	if rest := m.data[end:]; !bytes.HasPrefix(rest[min(skipPDFSpace(rest, 0), len(rest)):], []byte("endstream")) {
+		refusePDF(ErrPDFInvalid)
+	}
+}
+
 // nextPDFStream finds the next "stream" keyword from pos. start is where its data
 // begins, or -1 when the word does not open a stream; end is where to look from next, or
 // -1 at the end of the file.
@@ -148,17 +159,25 @@ func nextPDFStream(data []byte, pos int) (start, end int) {
 }
 
 // unpackPDFStream unpacks what the library would, one byte past the limit at most. Data
-// in another format unpacks to nothing: the library does not read it either.
-func unpackPDFStream(dst *bytes.Buffer, data []byte) {
+// in another format unpacks to nothing: the library does not read it either. It is not
+// known when the first bytes do not tell the format.
+func unpackPDFStream(dst *bytes.Buffer, data []byte) (known bool) {
 	flate, err := zlib.NewReader(bytes.NewReader(data))
 	if err != nil {
+		// The start is enough to tell ASCII85 with something packed in it, and the rest
+		// of a file may be long.
+		var start [5]byte
+		if n, _ := io.ReadFull(&ascii85Text{r: bytes.NewReader(data[:min(len(data), 4096)])}, start[:]); n < len(start) {
+			return len(data) <= 4096 || bytes.IndexByte(data[:4096], '~') >= 0
+		}
 		flate, err = zlib.NewReader(ascii85.NewDecoder(&ascii85Text{r: bytes.NewReader(data)}))
 	}
 	if err != nil {
-		return
+		return true
 	}
 	// Damaged data still unpacks up to the damage, for the library as for us.
 	_, _ = io.Copy(dst, io.LimitReader(flate, pdfMaxStream+1))
+	return true
 }
 
 // ascii85Text drops what is not ASCII85 and stops at its end mark.
@@ -268,18 +287,12 @@ func lowerASCII(c byte) byte {
 	return c
 }
 
+// skipPDFSpace passes a little white space. A comment, or much space, where a filter
+// should be is what no producer writes, and following it would let a file make this
+// search as long as it likes.
 func skipPDFSpace(data []byte, pos int) int {
-	for pos < len(data) {
-		switch {
-		case isPDFSpace(data[pos]):
-			pos++
-		case data[pos] == '%':
-			for pos < len(data) && data[pos] != '\n' && data[pos] != '\r' {
-				pos++
-			}
-		default:
-			return pos
-		}
+	for end := min(len(data), pos+64); pos < end && isPDFSpace(data[pos]); {
+		pos++
 	}
 	return pos
 }

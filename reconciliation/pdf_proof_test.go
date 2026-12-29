@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -40,7 +41,7 @@ func proofPages() map[string][][]pdfItem {
 // repeats them.
 func TestPDFDamageIsNeverSilent(t *testing.T) {
 	read := func(pages [][]pdfItem) (string, error) {
-		records, errs := ParsePDF(bytes.NewReader(fixturePDF(pages...)), pdfOpts)
+		records, errs := ParsePDF(context.Background(), bytes.NewReader(fixturePDF(pages...)), pdfOpts)
 		if len(errs) > 0 {
 			return "", errs[0]
 		}
@@ -60,6 +61,14 @@ func TestPDFDamageIsNeverSilent(t *testing.T) {
 		},
 		"one row lower": func(it pdfItem) []pdfItem {
 			it.y -= 20
+			return []pdfItem{it}
+		},
+		"off the page": func(it pdfItem) []pdfItem {
+			it.x += 700
+			return []pdfItem{it}
+		},
+		"too small to read": func(it pdfItem) []pdfItem {
+			it.size = 0.5
 			return []pdfItem{it}
 		},
 		"in the next column": func(it pdfItem) []pdfItem {

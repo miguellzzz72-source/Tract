@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -30,7 +31,9 @@ var (
 	pdfAmountBR = regexp.MustCompile(`^(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})$`)
 	pdfAmountUS = regexp.MustCompile(`^(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})$`)
 	pdfAmountAt = regexp.MustCompile(`^([-+]?)(?:R\$)?([-+]?)(\(?)(?:R\$)?([\d.,]+)(\)?)([-+]|\([-+]\))?(D|C|DB|CR)?$`)
-	pdfDashes   = strings.NewReplacer("−", "-", "–", "-", "—", "-", "\u00a0", "", "\u2009", "", "\u202f", "")
+	// pdfSeparators drops all that is not a digit or a sign.
+	pdfSeparators = strings.NewReplacer(".", "", ",", "", "(", "", ")", "")
+	pdfDashes     = strings.NewReplacer("−", "-", "–", "-", "—", "-", "\u00a0", "", "\u2009", "", "\u202f", "")
 )
 
 // parsePDFAmount reads an amount written with no spaces. One with two signs, or with a
@@ -48,12 +51,12 @@ func parsePDFAmount(text string) (pdfAmount, bool) {
 			return pdfAmount{}, false
 		}
 	}
-	digits := strings.NewReplacer(".", "", ",", "").Replace(number[1]) + number[2]
+	digits := pdfSeparators.Replace(number[1]) + number[2]
 	cents, err := strconv.ParseInt(digits, 10, 64)
 	if err != nil || len(digits) > 13 {
 		return pdfAmount{}, false
 	}
-	signs := strings.NewReplacer("(", "", ")", "").Replace(m[1] + m[2] + m[6])
+	signs := pdfSeparators.Replace(m[1] + m[2] + m[6])
 	if m[3] != "" {
 		signs += "-"
 	}
@@ -93,6 +96,9 @@ type pdfCell struct {
 // typewriter font has the widest one, 0.6.
 const pdfJoin = 0.65
 
+// pdfMaxAmountText is longer than any amount with its sign and currency.
+const pdfMaxAmountText = 40
+
 type pdfAmountSpan struct {
 	from, to int // words
 	x0, x1   float64
@@ -104,6 +110,10 @@ type pdfAmountSpan struct {
 func amountsIn(words []pdfWord) []pdfAmountSpan {
 	var out []pdfAmountSpan
 	for i := 0; i < len(words); {
+		if !strings.ContainsAny(words[i].text[:1], "0123456789-+(R\xe2") {
+			i++ // no amount begins like this
+			continue
+		}
 		found := pdfAmountSpan{to: i}
 		text := ""
 		for j := i; j < min(i+5, len(words)); j++ {
@@ -112,11 +122,16 @@ func amountsIn(words []pdfWord) []pdfAmountSpan {
 				near := gap <= pdfJoin
 				currency := strings.HasSuffix(words[j-1].text, "R$")
 				direction := slices.Contains([]string{"D", "C", "DB", "CR"}, words[j].text)
+				if isPDFDigit(words[j-1].text[len(words[j-1].text)-1]) && isPDFDigit(words[j].text[0]) {
+					break // a number is never two words
+				}
 				if !near && !(currency && gap <= 12) && !(direction && gap <= 8) {
 					break
 				}
 			}
-			text += words[j].text
+			if text += words[j].text; len(text) > pdfMaxAmountText {
+				break
+			}
 			if a, ok := parsePDFAmount(text); ok {
 				x1 := words[j].x1
 				if a.marked && found.to > i {
@@ -136,6 +151,8 @@ func amountsIn(words []pdfWord) []pdfAmountSpan {
 	return out
 }
 
+func isPDFDigit(c byte) bool { return c >= '0' && c <= '9' }
+
 func wordsText(words []pdfWord) string {
 	texts := make([]string, len(words))
 	for i, w := range words {
@@ -148,13 +165,17 @@ func wordsText(words []pdfWord) string {
 // starts. An amount beside a word is part of the text: "TARIFA 12,50 NO MÊS".
 func (l pdfLine) cells(starts []float64) []pdfCell {
 	var out []pdfCell
-	amounts := amountsIn(l.words)
+	amounts := l.amounts
 	near := func(i int) bool {
 		return i > 0 && i < len(l.words) && l.words[i].x0-l.words[i-1].x1 <= pdfJoin*l.words[i].size
 	}
-	inAmount := func(i int) bool {
-		return slices.ContainsFunc(amounts, func(a pdfAmountSpan) bool { return i >= a.from && i < a.to })
+	taken := make([]bool, len(l.words))
+	for _, a := range amounts {
+		for i := a.from; i < a.to; i++ {
+			taken[i] = true
+		}
 	}
+	inAmount := func(i int) bool { return taken[i] }
 	begins := func(i int) bool {
 		return slices.ContainsFunc(starts, func(x float64) bool { return x-1.5 < l.words[i].x0 && l.words[i].x0 < x+1.5 })
 	}
@@ -201,13 +222,30 @@ func (l pdfLine) startsWithDate() bool { return len(l.words) > 0 && isPDFDate(l.
 // pdfYears gives a year to the dates printed without one.
 type pdfYears struct{ from, to time.Time }
 
+var (
+	pdfPeriodNames = wordSet("periodo extrato movimentacao movimentacoes lancamentos")
+	pdfPeriodWords = wordSet("periodo extrato movimentacao movimentacoes lancamentos conta corrente consulta consultado referencia data mes por no na do da de entre")
+)
+
+// namesPeriod reports whether a text only announces the period of the statement. That of
+// a comparison, or of a year accumulated, is another.
+func namesPeriod(text string) bool {
+	words := strings.FieldsFunc(balanceAccentReplacer.Replace(strings.ToLower(text)), func(r rune) bool { return !unicode.IsLetter(r) })
+	return slices.ContainsFunc(words, func(w string) bool { return pdfPeriodNames[w] }) &&
+		!slices.ContainsFunc(words, func(w string) bool { return !pdfPeriodWords[w] })
+}
+
 // pdfPeriodOf finds the one period the file says it covers.
-func pdfPeriodOf(pages [][]pdfLine) (years pdfYears) {
+func pdfPeriodOf(pages []pdfPage) (years pdfYears) {
 	for _, page := range pages {
-		for _, line := range page {
-			for _, m := range pdfPeriod.FindAllStringSubmatch(wordsText(line.words), -1) {
-				from, err1 := time.Parse("02/01/2006", m[1])
-				to, err2 := time.Parse("02/01/2006", m[2])
+		for _, line := range page.lines {
+			text := wordsText(line.words)
+			for _, at := range pdfPeriod.FindAllStringSubmatchIndex(text, -1) {
+				if !namesPeriod(text[:at[0]]) {
+					continue
+				}
+				from, err1 := time.Parse("02/01/2006", text[at[2]:at[3]])
+				to, err2 := time.Parse("02/01/2006", text[at[4]:at[5]])
 				if err1 != nil || err2 != nil || to.Before(from) || !to.Before(from.AddDate(1, 0, 0)) {
 					continue
 				}

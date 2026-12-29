@@ -7,11 +7,11 @@ import (
 
 func pdfErr(t *testing.T, items ...[]pdfItem) error {
 	t.Helper()
-	pages, err := readPDFText(fixturePDF(items...))
+	pages, err := readPDFText(testClock(), fixturePDF(items...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	statement, err := readPDFTable(pages, nil)
+	statement, err := readPDFTable(testClock(), pages, nil)
 	if err != nil {
 		t.Fatalf("readPDFTable: %v", err)
 	}

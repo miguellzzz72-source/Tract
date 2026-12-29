@@ -19,8 +19,12 @@ import (
 
 const (
 	pdfUnreadable = "\uFFFD"
-	// pdfMaxFontEntries bounds the characters and widths one font may describe.
-	pdfMaxFontEntries = 1 << 17
+	// pdfMaxFontEntries bounds the characters and widths all the fonts of a file may
+	// describe, and pdfMaxFonts how many there are.
+	pdfMaxFontEntries = 1 << 19
+	pdfMaxFonts       = 1000
+	// pdfMaxGlyphText is the longest text of one glyph, in bytes. A ligature has three.
+	pdfMaxGlyphText = 16
 )
 
 type pdfFont struct {
@@ -33,10 +37,12 @@ type pdfFont struct {
 	defaultWidth float64
 	// height turns the size of the font into the size of its letters.
 	height float64
+	// spend counts entries towards the limit of the file, and looks at the clock.
+	spend func(entries int)
 }
 
-func newPDFFont(dict pdf.Value) *pdfFont {
-	f := &pdfFont{text: map[uint32]string{}, widths: map[uint32]float64{}, height: 1}
+func newPDFFont(dict pdf.Value, spend func(int)) *pdfFont {
+	f := &pdfFont{text: map[uint32]string{}, widths: map[uint32]float64{}, height: 1, spend: spend}
 	if dict.Key("Subtype").Name() == "Type0" {
 		f.wide = true
 		f.compositeWidths(dict.Key("DescendantFonts").Index(0))
@@ -46,6 +52,7 @@ func newPDFFont(dict pdf.Value) *pdfFont {
 		}
 		return f
 	}
+	f.spend(512)
 	f.simpleEncoding(dict)
 	f.readToUnicode(dict.Key("ToUnicode"))
 	f.simpleWidths(dict)
@@ -70,14 +77,14 @@ func (f *pdfFont) compositeWidths(font pdf.Value) {
 		f.defaultWidth = dw.Float64() / 1000
 	}
 	// Either "first [w w w]" or "first last w".
-	w, entries := font.Key("W"), 0
+	w := font.Key("W")
 	for i := 0; i+1 < w.Len(); {
 		first := w.Index(i).Int64()
 		if list := w.Index(i + 1); list.Kind() == pdf.Array {
+			f.spend(list.Len() + 1)
 			for j := 0; j < list.Len(); j++ {
 				f.widths[uint32(first)+uint32(j)] = list.Index(j).Float64() / 1000
 			}
-			entries += list.Len()
 			i += 2
 			continue
 		}
@@ -85,11 +92,9 @@ func (f *pdfFont) compositeWidths(font pdf.Value) {
 		if first < 0 || last > 0xFFFF {
 			refusePDF(ErrPDFInvalid)
 		}
+		f.spend(int(max(last-first, 0)) + 1)
 		for code := first; code <= last; code++ {
 			f.widths[uint32(code)] = width
-		}
-		if entries += int(max(last-first, 0)) + 1; entries > pdfMaxFontEntries {
-			refusePDF(ErrPDFTooLarge)
 		}
 		i += 3
 	}
@@ -168,56 +173,85 @@ func (f *pdfFont) readToUnicode(stream pdf.Value) {
 	if stream.Kind() != pdf.Stream {
 		return
 	}
-	entries := 0
-	set := func(code uint32, text string) {
-		if entries++; entries > pdfMaxFontEntries {
-			refusePDF(ErrPDFTooLarge)
-		}
-		if text = strings.Trim(text, "\x00"); text != "" && !strings.Contains(text, pdfUnreadable) {
-			f.text[code] = text
-		}
-	}
 	data, err := io.ReadAll(io.LimitReader(stream.Reader(), pdfMaxStream))
 	if err != nil {
 		refusePDF(ErrPDFInvalid)
 	}
-	// The map is a program, of which only the lists of codes matter.
-	var args []string
-	list := -1 // where the open bracket is
-	for _, token := range cmapTokens.FindAll(data, -1) {
-		switch text := string(token); {
-		case text == "beginbfchar", text == "beginbfrange":
-			args, list = nil, -1
-		case text == "endbfchar":
-			for i := 0; i+1 < len(args); i += 2 {
-				set(cmapCode(args[i]), utf16Text(args[i+1]))
+	set := func(code uint32, text string) {
+		switch text = strings.Trim(text, "\x00"); {
+		case len(text) > pdfMaxGlyphText, strings.Contains(text, pdfUnreadable):
+			delete(f.text, code)
+		case text != "":
+			f.text[code] = text
+		}
+	}
+	// The map is a program, of which only the lists of codes matter. An item is a text,
+	// or a list of them.
+	type item struct {
+		text []byte
+		list [][]byte
+	}
+	var items []item
+	inList, inCodes := false, false
+	for at := cmapTokens.FindIndex(data); at != nil; at = cmapTokens.FindIndex(data) {
+		token := data[at[0]:at[1]]
+		data = data[at[1]:]
+		f.spend(0)
+		switch string(token[:min(len(token), 16)]) {
+		case "beginbfchar", "beginbfrange":
+			items, inList, inCodes = nil, false, true
+		case "endbfchar":
+			f.spend(len(items) / 2)
+			for i := 0; i+1 < len(items); i += 2 {
+				set(cmapCode(items[i].text), utf16Text(items[i+1].text))
 			}
-		case text == "endbfrange":
-			for i := 0; i+2 < len(args); i += 3 {
-				first, last := cmapCode(args[i]), cmapCode(args[i+1])
+			items, inCodes = nil, false
+		case "endbfrange":
+			for i := 0; i+2 < len(items); i += 3 {
+				first, last, to := cmapCode(items[i].text), cmapCode(items[i+1].text), items[i+2]
 				if last > 0xFFFF {
 					refusePDF(ErrPDFInvalid)
 				}
-				each := strings.Split(args[i+2], cmapSeparator)
+				if to.list != nil {
+					f.spend(len(to.list))
+					for j, text := range to.list {
+						if code := first + uint32(j); code <= last {
+							set(code, utf16Text(text))
+						}
+					}
+					continue
+				}
+				if first > last {
+					continue
+				}
+				f.spend(int(last-first) + 1)
+				start := []rune(utf16Text(to.text))
 				for code := first; code <= last; code++ {
-					if len(each) == 1 {
-						set(code, shiftedText(utf16Text(each[0]), rune(code-first)))
-					} else if n := int(code-first) + 1; n < len(each) {
-						set(code, utf16Text(each[n]))
+					set(code, string(start))
+					if len(start) > 0 {
+						start[len(start)-1]++
 					}
 				}
 			}
-		case text == "[":
-			list = len(args)
-			args = append(args, "")
-		case text == "]":
-			list = -1
-		case text[0] == '<' && text != "<<":
-			if list >= 0 {
-				args[list] += cmapSeparator + text
-			} else {
-				args = append(args, text)
+			items, inCodes = nil, false
+		case "[":
+			items, inList = append(items, item{list: [][]byte{}}), true
+		case "]":
+			inList = false
+		default:
+			if token[0] != '<' || len(token) == 2 && token[1] == '<' || !inCodes {
+				continue
 			}
+			if last := len(items) - 1; inList {
+				if items[last].list = append(items[last].list, token); len(items[last].list) > 0x10000 {
+					refusePDF(ErrPDFInvalid)
+				}
+			} else {
+				items = append(items, item{text: token})
+			}
+		}
+		if len(items) > pdfMaxFontEntries {
+			refusePDF(ErrPDFTooLarge)
 		}
 	}
 }
@@ -226,21 +260,22 @@ func (f *pdfFont) readToUnicode(stream pdf.Value) {
 // be passed over.
 var cmapTokens = regexp.MustCompile(`%[^\r\n]*|\([^)]*\)|<<|>>|<[^<>]*>|\[|\]|[a-z]+`)
 
-// cmapSeparator joins the items of a list, which begins with one.
-const cmapSeparator = ","
-
-func cmapBytes(token string) []byte {
-	digits := strings.Join(strings.Fields(strings.Trim(token, "<>")), "")
-	raw, err := hex.DecodeString(digits)
+// cmapBytes reads a code or a text of a map. One longer than any of them can be says
+// nothing that can be read.
+func cmapBytes(token []byte) []byte {
+	if len(token) > 6*pdfMaxGlyphText {
+		return []byte{0xFF, 0xFD}
+	}
+	raw, err := hex.DecodeString(strings.Join(strings.Fields(strings.Trim(string(token), "<>")), ""))
 	if err != nil {
 		refusePDF(ErrPDFInvalid)
 	}
 	return raw
 }
 
-func cmapCode(token string) uint32 {
+func cmapCode(token []byte) uint32 {
 	raw := cmapBytes(token)
-	if len(raw) == 0 || len(raw) > 4 || token[0] != '<' {
+	if len(raw) == 0 || len(raw) > 4 {
 		refusePDF(ErrPDFInvalid)
 	}
 	code := uint32(0)
@@ -250,23 +285,13 @@ func cmapCode(token string) uint32 {
 	return code
 }
 
-func utf16Text(token string) string {
+func utf16Text(token []byte) string {
 	raw := cmapBytes(token)
 	units := make([]uint16, len(raw)/2)
 	for i := range units {
 		units[i] = uint16(raw[2*i])<<8 | uint16(raw[2*i+1])
 	}
 	return string(utf16.Decode(units))
-}
-
-// shiftedText is the text a range gives to the code that many places after its first.
-func shiftedText(text string, by rune) string {
-	runes := []rune(text)
-	if len(runes) == 0 {
-		return ""
-	}
-	runes[len(runes)-1] += by
-	return string(runes)
 }
 
 // glyphText is the character a glyph name stands for, or "".

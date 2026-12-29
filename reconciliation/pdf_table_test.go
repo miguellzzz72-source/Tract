@@ -33,11 +33,11 @@ func sheet(parts ...[]pdfItem) []pdfItem { return slices.Concat(parts...) }
 // movementsOf is what a file says, one movement per string, or its refusal.
 func movementsOf(t *testing.T, data []byte) ([]string, error) {
 	t.Helper()
-	pages, err := readPDFText(data)
+	pages, err := readPDFText(testClock(), data)
 	if err != nil {
 		t.Fatalf("readPDFText: %v", err)
 	}
-	statement, err := readPDFTable(pages, nil)
+	statement, err := readPDFTable(testClock(), pages, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -73,8 +73,8 @@ func TestPDFTable(t *testing.T) {
 		"text below the first line, rows touching": {[][]pdfItem{sheet(head(720), opening,
 			row(688, "02/11/2026", "PAGTO FORNECEDOR", "B-1", "-100,00", "900,00"), []pdfItem{at(110, 676, "DE PAPEL"), at(110, 664, "E TINTA")},
 			row(652, "03/11/2026", "PIX RECEBIDO", "B-2", "50,00", "950,00"), []pdfItem{at(110, 640, "LOJA 7")},
-			row(628, "04/11/2026", "TARIFA", "B-3", "-1,00", "949,00"),
-		)}, []string{"p1 2026-11-02|PAGTO FORNECEDOR DE PAPEL E TINTA|B-1|-100.00", "p1 2026-11-03|PIX RECEBIDO LOJA 7|B-2|50.00", "p1 2026-11-04|TARIFA|B-3|-1.00"}},
+			row(628, "04/11/2026", "TARIFA", "B-3", "-1,00", "949,00"), []pdfItem{at(110, 616, "DO MÊS")},
+		)}, []string{"p1 2026-11-02|PAGTO FORNECEDOR DE PAPEL E TINTA|B-1|-100.00", "p1 2026-11-03|PIX RECEBIDO LOJA 7|B-2|50.00", "p1 2026-11-04|TARIFA DO MÊS|B-3|-1.00"}},
 
 		// As a browser prints it: the names of narrow columns wrap, the others are centered.
 		"header on three lines": {[][]pdfItem{sheet([]pdfItem{at(40, 737, "Extrato"), at(200, 737, "de novembro")},
@@ -115,7 +115,7 @@ func TestPDFTable(t *testing.T) {
 		)}, []string{"p1 2026-11-02|A||-100.00", "p1 2026-11-03|B||-100.00", "p1 2026-11-04|C||-100.00"}},
 
 		"subtotals and limits between the rows": {[][]pdfItem{sheet(head(720), opening, row(680, "02/11/2026", "PIX", "", "100,00", "1.100,00"),
-			printed(660, "Saldo disponível", "6.100,00"), printed(640, "Total do dia", "100,00"), row(620, "", "TARIFA", "", "-1,00", "1.099,00"),
+			printed(660, "Saldo disponível", "6.100,00"), printed(640, "Total do dia", "100,00"), row(620, "02/11/2026", "TARIFA", "", "-1,00", "1.099,00"),
 			row(600, "03/11/2026", "SALDO BLOQUEADO", "", "", "5,00"), row(580, "04/11/2026", "PIX", "", "1,00", "1.100,00"),
 		)}, []string{"p1 2026-11-02|PIX||100.00", "p1 2026-11-02|TARIFA||-1.00", "p1 2026-11-04|PIX||1.00"}},
 
@@ -124,8 +124,8 @@ func TestPDFTable(t *testing.T) {
 			[]pdfItem{at(40.3, 680, "02/11/2026"), at(110.3, 680, "PIX 1100"), at(290.3, 680, "D11"), endingAt(450.3, 680, "1.100,00"), endingAt(550.3, 680, "2.100,00")},
 		)}, []string{"p1 2026-11-02|PIX 1100|D11|1100.00"}},
 
-		"dollar style": {[][]pdfItem{sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1,000.00"), row(680, "02/11/2026", "PIX", "", "1,234.56", "2,234.56"))},
-			[]string{"p1 2026-11-02|PIX||1234.56"}},
+		"dollar style": {[][]pdfItem{sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1,000.00"), row(680, "13/11/2026", "PIX", "", "1,234.56", "2,234.56"))},
+			[]string{"p1 2026-11-13|PIX||1234.56"}},
 	} {
 		got, err := movementsOf(t, fixturePDF(tc.pages...))
 		if err != nil || !slices.Equal(got, tc.want) {
@@ -188,7 +188,7 @@ func TestPDFTableRefusals(t *testing.T) {
 			row(700, "", "PIX", "", "5,00", "1.105,00"),
 		},
 		"last row with amounts nobody can place": {sheet(head(720), opening, pix, []pdfItem{at(100, 660, "03/11/2026TARIFA 1,00 1.099,00")})},
-		"line too long":                          {sheet(head(720), opening, pix, []pdfItem{{x: 0, y: 660, size: 0.1, text: strings.Repeat("1,00 ", 5000)}})},
+		"line too long":                          {sheet(head(720), opening, pix, []pdfItem{{x: 0, y: 660, size: 1.1, text: strings.Repeat("a ", 400)}})},
 		"D and C on some amounts only":           {sheet(head(720), opening, row(680, "02/11/2026", "PIX", "", "100,00 C", "1.100,00"), row(660, "03/11/2026", "PIX", "", "50,00", "1.150,00"))},
 		"minus and C":                            {sheet(head(720), opening, row(680, "02/11/2026", "PIX", "", "-100,00 C", "1.100,00"))},
 		"two conventions":                        {sheet(head(720), opening, row(680, "02/11/2026", "PIX", "", "100.00", "1.100,00"))},

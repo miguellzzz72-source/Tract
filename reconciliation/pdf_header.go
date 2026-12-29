@@ -26,10 +26,11 @@ type pdfHeader struct {
 func (t *pdfTable) headersOf(lines []pdfLine) []pdfHeader {
 	out := make([]pdfHeader, len(lines))
 	for i := 0; i < len(lines); i++ {
+		t.mustGoOn()
 		var cells []pdfCell
 		for n := 1; n <= 4 && i+n <= len(lines); n++ {
 			line := lines[i+n-1]
-			if n > 1 && lines[i+n-2].y-line.y > pdfLeading*line.words[0].size || len(amountsIn(line.words)) > 0 {
+			if n > 1 && lines[i+n-2].y-line.y > pdfLeading*line.words[0].size || len(line.amounts) > 0 {
 				break
 			}
 			cells = stackCells(cells, line.cells(nil))

@@ -6,6 +6,7 @@ package reconciliation
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -14,23 +15,38 @@ import (
 	"unicode"
 )
 
-// ParsePDF reads a statement in PDF into records, with the conventions of ParseCSV. It
-// returns records or one error, never both.
-func ParsePDF(r io.Reader, opts ParseOptions) (records []*Record, errs []error) {
+// ParsePDF waits for its turn and reads a statement in PDF into records, with the
+// conventions of ParseCSV. It returns records or one error, never both.
+func ParsePDF(ctx context.Context, r io.Reader, opts ParseOptions) ([]*Record, []error) {
+	if opts.ledger {
+		return nil, []error{ErrLedgerPDF}
+	}
+	done, err := pdfQueue.take(ctx, opts.owner)
+	if err != nil {
+		return nil, []error{err}
+	}
+	defer done()
+	return parsePDF(ctx, r, opts)
+}
+
+// parsePDF is ParsePDF for who already has the turn, which is held until the balances
+// are proven.
+func parsePDF(ctx context.Context, r io.Reader, opts ParseOptions) (records []*Record, errs []error) {
 	// Whatever a file nobody foresaw breaks here, it costs that file and not the server.
 	defer func() {
 		if recover() != nil {
 			records, errs = nil, []error{ErrPDFInvalid}
 		}
 	}()
-	if opts.ledger {
-		return nil, []error{ErrLedgerPDF}
-	}
-	data, err := io.ReadAll(r)
+	clock := startPDFClock(ctx)
+	data, err := io.ReadAll(io.LimitReader(r, MaxPDFBytes+1))
 	if err != nil {
 		return nil, []error{fmt.Errorf("read pdf: %w", err)}
 	}
-	table, format, err := pdfLocalCSV(data, opts, opts.AmountFormat)
+	if len(data) > MaxPDFBytes {
+		return nil, []error{ErrPDFTooLarge}
+	}
+	table, format, err := pdfLocalCSV(clock, data, opts)
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -49,12 +65,12 @@ func ParsePDF(r io.Reader, opts ParseOptions) (records []*Record, errs []error) 
 // pdfLocalCSV turns the movements of a statement into CSV bytes. The amount format a
 // source declares settles a doubt that is not there: only amounts with two decimals are
 // read, and the balances prove them. The one returned is that of the CSV.
-func pdfLocalCSV(data []byte, opts ParseOptions, _ string) ([]byte, string, error) {
-	pages, err := readPDFText(data)
+func pdfLocalCSV(clock pdfClock, data []byte, opts ParseOptions) ([]byte, string, error) {
+	pages, err := readPDFText(clock, data)
 	if err != nil {
 		return nil, "", err
 	}
-	statement, err := readPDFTable(pages, opts.FieldMap)
+	statement, err := readPDFTable(clock, pages, opts.FieldMap)
 	if err != nil {
 		return nil, "", err
 	}
@@ -120,7 +136,12 @@ func pdfMessage(err error) string {
 	case errors.Is(err, ErrPDFNoText):
 		return "o PDF não tem texto para ler" + page + ", como acontece com página digitalizada; peça ao banco um PDF com texto, OFX ou CSV"
 	case errors.Is(err, ErrPDFTooLarge):
-		return fmt.Sprintf("o PDF é grande ou demorado demais para ler (no máximo %d páginas)", pdfMaxPages)
+		return fmt.Sprintf("o PDF é grande ou demorado demais para ler (no máximo %d páginas e %d MB)", pdfMaxPages, MaxPDFBytes>>20)
+	case errors.Is(err, ErrPDFBusy):
+		return "há outros PDFs sendo lidos agora; tente de novo em alguns segundos"
+	case errors.Is(err, ErrPDFInvalid) && at != nil:
+		return "o PDF tem" + page + " valores ou datas que não aparecem para quem lê, ou um campo, carimbo ou anotação por cima do texto; " +
+			"não dá para saber o que vale, então peça ao banco o extrato em OFX ou CSV"
 	case errors.Is(err, ErrPDFInvalid):
 		return "o PDF está danificado ou foi montado de um jeito que não dá para ler com segurança; peça ao banco o extrato em OFX ou CSV"
 	case errors.Is(err, ErrPDFNoTable):

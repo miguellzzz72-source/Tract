@@ -120,6 +120,8 @@ type ParseOptions struct {
 	// debit and credit mean the opposite. See ErrLedgerDebitCredit and
 	// ErrLedgerIndicator.
 	ledger bool
+	// owner is the account the file is of, or empty where there are no accounts.
+	owner string
 	// file marks a JSON payload that is a whole file, not a push or a pull. The other
 	// formats only come as files.
 	file bool

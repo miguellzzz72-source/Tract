@@ -23,8 +23,10 @@ func noPDFTable(page int, why string) error {
 
 // No printed page comes near these. They keep a made-up one from costing hours.
 const (
-	pdfMaxLines = 1000
-	pdfMaxWords = 200
+	pdfMaxLines    = 1000   // on a page
+	pdfMaxWords    = 200    // on a line
+	pdfMaxWordText = 400    // bytes
+	pdfMaxAllWords = 400000 // in the file
 )
 
 type pdfRole int
@@ -61,6 +63,9 @@ type pdfLayout struct {
 	// money and text are where the contents of the rows were found to be.
 	money, text []pdfColumn
 	regions     []*pdfRegion
+	// below and above count the rows whose text goes on under their first line, and
+	// those whose text begins over their last.
+	below, above map[pdfRole]int
 }
 
 // pdfRegion is what one page has of the table.
@@ -71,12 +76,18 @@ type pdfRegion struct {
 	headed bool
 	lines  []pdfLine
 	labels []pdfLabel
+
+	rows    []*pdfRow
+	columns map[pdfRole][]pdfText
 }
 
 // pdfLabel is a line that only says a balance or a total.
 type pdfLabel struct {
 	y     float64
 	entry pdfEntry
+	// amount is where the amount is.
+	amount pdfCell
+	dated  bool
 }
 
 // pdfEntry is a movement, or an amount the movements have to agree with.
@@ -99,10 +110,32 @@ type pdfStatement struct{ entries []pdfEntry }
 
 // readPDFTable reads the statement printed in the pages. fieldMap names columns the
 // aliases do not cover, as for any other file.
-func readPDFTable(pages [][]pdfLine, fieldMap map[string]string) (*pdfStatement, error) {
-	t := &pdfTable{years: pdfPeriodOf(pages), fieldMap: fieldMap}
-	for i, lines := range pages {
-		if err := t.divide(i+1, lines); err != nil {
+func readPDFTable(clock pdfClock, pages []pdfPage, fieldMap map[string]string) (statement *pdfStatement, err error) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			statement, err = nil, pdfRefusal(nil, cause)
+		}
+	}()
+	if err := checkPDFSize(pages); err != nil {
+		return nil, err
+	}
+	if err := checkPDFNumbering(pages); err != nil {
+		return nil, err
+	}
+	pages = slices.Clone(pages)
+	for i := range pages {
+		pages[i].lines = slices.Clone(pages[i].lines)
+	}
+	t := &pdfTable{clock: clock, years: pdfPeriodOf(pages), fieldMap: fieldMap, preamble: map[string]bool{}}
+	for _, page := range pages {
+		for i := range page.lines {
+			t.mustGoOn()
+			page.lines[i].amounts = amountsIn(page.lines[i].words)
+		}
+	}
+	t.dayFirst = !t.years.from.IsZero() && (t.years.from.Day() > 12 || t.years.to.Day() > 12)
+	for i, page := range pages {
+		if err := t.divide(i+1, page); err != nil {
 			return nil, err
 		}
 	}
@@ -110,28 +143,30 @@ func readPDFTable(pages [][]pdfLine, fieldMap map[string]string) (*pdfStatement,
 		return nil, ErrPDFNoTable
 	}
 	for _, layout := range t.layouts {
-		if err := layout.locate(); err != nil {
+		if err := t.locate(layout); err != nil {
 			return nil, err
 		}
 	}
 	for _, region := range t.regions {
-		if err := t.readRegion(region); err != nil {
+		if err := t.findRows(region); err != nil {
 			return nil, err
 		}
 	}
-	if err := t.oneAccount(); err != nil {
-		return nil, err
+	for _, region := range t.regions {
+		if err := t.readRows(region); err != nil {
+			return nil, err
+		}
 	}
-	if err := t.sameDating(); err != nil {
-		return nil, err
-	}
-	if err := t.sameNotation(); err != nil {
-		return nil, err
+	for _, check := range []func() error{t.oneAccount, t.noPageTwice, t.sureDates, t.sameNotation} {
+		if err := check(); err != nil {
+			return nil, err
+		}
 	}
 	return &pdfStatement{entries: t.entries}, nil
 }
 
 type pdfTable struct {
+	clock    pdfClock
 	years    pdfYears
 	fieldMap map[string]string
 	layouts  []*pdfLayout
@@ -143,29 +178,41 @@ type pdfTable struct {
 	entries          []pdfEntry
 	// values and balances are how the amounts of each column were written.
 	values, balances []pdfAmount
+	// preamble is what is printed above the first table. Pages may repeat it.
+	preamble map[string]bool
+	// account is the number of the account, and dayFirst and slashed what the dates show
+	// of their order.
+	account           string
+	dayFirst, slashed bool
+}
+
+func (t *pdfTable) mustGoOn() {
+	if err := t.clock.check(); err != nil {
+		refusePDF(err)
+	}
 }
 
 // divide separates the lines of a page into those of the table and the others.
-func (t *pdfTable) divide(page int, lines []pdfLine) error {
-	if len(lines) > pdfMaxLines || slices.ContainsFunc(lines, func(l pdfLine) bool { return len(l.words) > pdfMaxWords }) {
-		return noPDFTable(page, "it has too much text")
-	}
+func (t *pdfTable) divide(number int, page pdfPage) error {
+	lines := page.lines
 	headers := t.headersOf(lines)
 	headerAt := slices.IndexFunc(headers, func(h pdfHeader) bool { return h.columns != nil })
+	began, ended := t.current != nil, t.closed
 	var region *pdfRegion
 	open := func(headed bool) {
-		region = &pdfRegion{page: page, layout: t.current, headed: headed}
+		region = &pdfRegion{page: number, layout: t.current, headed: headed}
 		t.current.regions = append(t.current.regions, region)
 		t.regions = append(t.regions, region)
 	}
-	if headerAt < 0 && t.current != nil {
+	if headerAt < 0 && began {
 		open(false)
 	}
 	rows := false
 	for i := 0; i < len(lines); i++ {
+		t.mustGoOn()
 		line := lines[i]
 		if header := headers[i]; header.columns != nil {
-			if err := t.enter(page, header.columns); err != nil {
+			if err := t.enter(number, header.columns); err != nil {
 				return err
 			}
 			open(true)
@@ -174,8 +221,13 @@ func (t *pdfTable) divide(page int, lines []pdfLine) error {
 			continue
 		}
 		outside := region == nil || i < headerAt
-		labels := t.labelsOf(page, line, outside)
-		if len(labels) > 0 {
+		amounts := len(line.amounts)
+		if amounts == 0 && (outside || t.closed || !region.headed && !rows) {
+			if err := t.sameAccount(number, line); err != nil {
+				return err
+			}
+		}
+		if labels := t.labelsOf(number, line, outside); len(labels) > 0 {
 			for _, label := range labels {
 				if outside {
 					if label.entry.kind != pdfPoint {
@@ -183,22 +235,33 @@ func (t *pdfTable) divide(page int, lines []pdfLine) error {
 					}
 					continue
 				}
-				if t.closed && label.entry.kind == pdfPoint {
-					continue
-				}
 				region.labels = append(region.labels, label)
 				t.closed = t.closed || rows && label.entry.kind != pdfPoint && label.entry.kind != pdfOther
 			}
 			continue
 		}
-		if outside || t.closed {
-			if (line.startsWithDate() || t.reopened) && len(amountsIn(line.words)) > 0 || t.closed && !rows && t.current.fits(line) {
-				return noPDFTable(page, "there are movements outside the table")
+		switch {
+		case outside:
+			text := wordsText(line.words)
+			if amounts > 0 && (line.startsWithDate() || began && t.current.fits(line) && !t.preamble[text]) {
+				return noPDFTable(number, "there are movements outside the table")
 			}
-			continue
+			if !began {
+				t.preamble[text] = true
+			}
+		case t.closed:
+			if amounts > 0 && (line.startsWithDate() || t.reopened || t.current.fits(line)) {
+				return noPDFTable(number, "there are amounts after the end of the statement")
+			}
+		default:
+			region.lines = append(region.lines, line)
+			rows = rows || amounts > 0
 		}
-		region.lines = append(region.lines, line)
-		rows = rows || len(amountsIn(line.words)) > 0
+	}
+	// A page with no rows and an image larger than a logo may be a scan of rows. Before
+	// the table it may also be a cover, unless the image is most of it.
+	if began && !ended && !rows && len(region.labels) == 0 && page.picture > 0.03 || !began && t.current == nil && page.picture > 0.4 {
+		return noPDFTable(number, "it is an image, and part of the statement may be in it")
 	}
 	return nil
 }
@@ -222,7 +285,7 @@ func (t *pdfTable) enter(page int, header []pdfColumn) error {
 			return nil
 		}
 	}
-	t.current = &pdfLayout{header: header}
+	t.current = &pdfLayout{header: header, below: map[pdfRole]int{}, above: map[pdfRole]int{}}
 	for _, column := range header {
 		t.current.starts = append(t.current.starts, column.x0)
 	}
@@ -233,7 +296,7 @@ func (t *pdfTable) enter(page int, header []pdfColumn) error {
 // labelsOf reads a line made only of labels and their amounts. Outside the table each
 // amount belongs to the text beside it; in the table, the whole line is one row.
 func (t *pdfTable) labelsOf(page int, line pdfLine, outside bool) []pdfLabel {
-	amounts := amountsIn(line.words)
+	amounts := line.amounts
 	if len(amounts) == 0 || !outside && len(amounts) > 1 {
 		return nil
 	}
@@ -251,6 +314,7 @@ func (t *pdfTable) labelsOf(page int, line pdfLine, outside bool) []pdfLabel {
 			}
 		}
 		var entry pdfEntry
+		dated := len(words) > 0 && isPDFDate(words[0].text)
 		if len(words) > 0 && isPDFDate(words[0].text) && (outside || t.closed) {
 			entry.date, _ = t.years.date(words[0].text)
 			words = words[1:]
@@ -267,18 +331,19 @@ func (t *pdfTable) labelsOf(page int, line pdfLine, outside bool) []pdfLabel {
 			return nil
 		}
 		entry.kind, entry.page, entry.amount, entry.outside = kind, page, a.amount.cents, outside
-		out = append(out, pdfLabel{y: line.y, entry: entry})
+		out = append(out, pdfLabel{y: line.y, entry: entry, amount: pdfCell{x0: a.x0, x1: a.x1, amount: &a.amount}, dated: dated})
 	}
 	return out
 }
 
 // locate finds the space each column takes, from all the rows under the header. Two
 // columns never share a place, so the words of one are apart from those of the others.
-func (l *pdfLayout) locate() error {
+func (t *pdfTable) locate(l *pdfLayout) error {
 	var money, text []pdfColumn
 	page := l.regions[0].page
 	for _, region := range l.regions {
 		for _, line := range region.lines {
+			t.mustGoOn()
 			cells := line.cells(l.starts)
 			if !slices.ContainsFunc(cells, func(c pdfCell) bool { return c.amount != nil }) {
 				continue

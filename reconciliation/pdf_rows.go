@@ -4,7 +4,6 @@ package reconciliation
 // a row may take several lines, below the amounts or centered on them.
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -34,7 +33,8 @@ const (
 	pdfApart = 2.2
 )
 
-func (t *pdfTable) readRegion(region *pdfRegion) error {
+// findRows finds the rows of a page and the text beside each one.
+func (t *pdfTable) findRows(region *pdfRegion) error {
 	layout, page := region.layout, region.page
 	type parts struct {
 		line  pdfLine
@@ -43,6 +43,7 @@ func (t *pdfTable) readRegion(region *pdfRegion) error {
 	lines := make([]parts, len(region.lines))
 	var rows []*pdfRow
 	for i, line := range region.lines {
+		t.mustGoOn()
 		lines[i] = parts{line, line.cells(layout.starts)}
 		if !slices.ContainsFunc(lines[i].cells, layout.isMoney) {
 			continue
@@ -81,8 +82,29 @@ func (t *pdfTable) readRegion(region *pdfRegion) error {
 			}
 		}
 	}
+	region.rows, region.columns = rows, columns
+	for role, texts := range columns {
+		for len(texts) > 0 {
+			block := textBlock(texts)
+			texts = texts[len(block):]
+			if len(block) > 1 && slices.ContainsFunc(block, func(t pdfText) bool { return t.row >= 0 }) {
+				if block[0].row < 0 {
+					layout.above[role]++
+				}
+				if block[len(block)-1].row < 0 {
+					layout.below[role]++
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// readRows puts the text of a page in its rows and the rows among the entries.
+func (t *pdfTable) readRows(region *pdfRegion) error {
+	t.mustGoOn()
 	for _, role := range []pdfRole{roleDescription, roleDocument} {
-		above, err := joinPDFTexts(page, columns[role], rows, role)
+		above, err := region.joinTexts(role)
 		if err != nil {
 			return err
 		}
@@ -90,7 +112,7 @@ func (t *pdfTable) readRegion(region *pdfRegion) error {
 			t.continueText(above)
 		}
 	}
-	return t.addEntries(region, rows)
+	return t.addEntries(region, region.rows)
 }
 
 func (l *pdfLayout) isMoney(c pdfCell) bool {
@@ -138,7 +160,7 @@ func (l *pdfLayout) looseLine(page int, line pdfLine, cells []pdfCell, columns m
 	}
 	// What is left aside must not be a row that was not understood.
 	text := wordsText(line.words)
-	amounts := len(amountsIn(line.words))
+	amounts := len(line.amounts)
 	if foreign && (amounts > 0 || looksLikeMoney.MatchString(text) || strings.Contains(text, pdfUnreadable)) ||
 		amounts > 1 || amounts > 0 && pdfDateStart.MatchString(text) {
 		return noPDFTable(page, "a line with an amount was not understood")
@@ -155,24 +177,42 @@ func (l *pdfLayout) looseLine(page int, line pdfLine, cells []pdfCell, columns m
 	return nil
 }
 
-// joinPDFTexts gives the lines of a column to the rows. It returns those above the first
+// textBlock is the lines at the start of a column that are close enough to be one text.
+func textBlock(texts []pdfText) []pdfText {
+	n := 1
+	for n < len(texts) && texts[n-1].y-texts[n].y <= pdfLeading*texts[n].size {
+		n++
+	}
+	return texts[:n]
+}
+
+// joinTexts gives the lines of a column to the rows. It returns those above the first
 // row, which may go on with the last row of the page before.
-func joinPDFTexts(page int, texts []pdfText, rows []*pdfRow, role pdfRole) (above []string, err error) {
+func (region *pdfRegion) joinTexts(role pdfRole) (above []string, err error) {
+	texts, rows := region.columns[role], region.rows
 	give := func(row int, lines ...pdfText) {
 		for _, line := range lines {
 			rows[row].texts[role] = append(rows[row].texts[role], line.text)
 		}
 	}
-	unclear := noPDFTable(page, "it is not clear to which row a text belongs")
+	unclear := noPDFTable(region.page, "it is not clear to which row a text belongs")
+	// nearer says whether what is between two lines goes with the upper one: the one it
+	// is closer to or, at the same distance, the one the rest of the table points to.
+	nearer := func(up, down float64) (upper, ok bool) {
+		below, above := region.layout.below[role], region.layout.above[role]
+		switch {
+		case up < 0.9*down:
+			return true, true
+		case down < 0.9*up:
+			return false, true
+		}
+		return below > 0, (below > 0) != (above > 0)
+	}
 	last := math.Inf(1)
 	for len(texts) > 0 {
-		n := 1
-		for n < len(texts) && texts[n-1].y-texts[n].y <= pdfLeading*texts[n].size {
-			n++
-		}
-		block := texts[:n]
-		texts = texts[n:]
-		top, bottom := block[0], block[n-1]
+		block := textBlock(texts)
+		texts = texts[len(block):]
+		top, bottom := block[0], block[len(block)-1]
 		before := last
 		last = bottom.y
 
@@ -191,15 +231,34 @@ func joinPDFTexts(page int, texts []pdfText, rows []*pdfRow, role pdfRole) (abov
 		case len(level) == 1 && len(beside) == 0:
 			give(level[0], block...)
 		case len(level) > 1 && len(beside) == 0:
-			current := -1
-			for _, line := range block {
-				if line.row >= 0 {
-					current = line.row
+			for i := 0; i < len(block); {
+				if block[i].row >= 0 {
+					give(block[i].row, block[i])
+					i++
+					continue
 				}
-				if current < 0 {
-					return nil, unclear
+				end := i
+				for end < len(block) && block[end].row < 0 {
+					end++
 				}
-				give(current, line)
+				// The lines of i to end are level with no row.
+				to := 0
+				switch {
+				case i == 0:
+					to = block[end].row
+				case end == len(block):
+					to = block[i-1].row
+				default:
+					upper, ok := nearer(block[i-1].y-block[i].y, block[end-1].y-block[end].y)
+					if !ok {
+						return nil, unclear
+					}
+					if to = block[end].row; upper {
+						to = block[i-1].row
+					}
+				}
+				give(to, block[i:end]...)
+				i = end
 			}
 		case len(level)+len(beside) > 0:
 			return nil, unclear
@@ -214,9 +273,22 @@ func joinPDFTexts(page int, texts []pdfText, rows []*pdfRow, role pdfRole) (abov
 				for _, line := range block {
 					above = append(above, line.text)
 				}
-			} else if previous >= 0 && before-top.y <= pdfApart*top.size {
-				give(previous, block...)
+				continue
 			}
+			up := before - top.y
+			if previous < 0 || up > pdfApart*top.size {
+				continue
+			}
+			if previous+1 < len(rows) && bottom.y-rows[previous+1].y <= pdfApart*top.size {
+				upper, ok := nearer(up, bottom.y-rows[previous+1].y)
+				if !ok {
+					return nil, unclear
+				}
+				if !upper {
+					previous++
+				}
+			}
+			give(previous, block...)
 		}
 	}
 	return above, nil
@@ -233,6 +305,13 @@ func (t *pdfTable) continueText(texts []string) {
 // addEntries turns the rows and the labels of a page into entries, from top to bottom.
 func (t *pdfTable) addEntries(region *pdfRegion, rows []*pdfRow) error {
 	labels := region.labels
+	for _, label := range labels {
+		// A balance that is not of the account, in the column of the movements, may be one.
+		role, _ := region.layout.roleOf(label.amount)
+		if label.entry.kind == pdfOther && label.entry.amount != 0 && role != roleBalance && role.money() && (label.dated || !t.closed) {
+			return noPDFTable(region.page, "a line may be a movement or a balance")
+		}
+	}
 	for _, row := range rows {
 		for len(labels) > 0 && labels[0].y > row.y {
 			t.entries = append(t.entries, labels[0].entry)
@@ -271,6 +350,9 @@ func (t *pdfTable) entryOf(page int, row *pdfRow) (pdfEntry, error) {
 	if len(row.texts[roleDate]) > 1 && !dated {
 		return entry, noPDFTable(page, "a row has two dates")
 	}
+	if kind == pdfOther && slices.ContainsFunc([]pdfRole{roleValue, roleCredit, roleDebit}, func(r pdfRole) bool { return row.amounts[r].cents != 0 }) {
+		return entry, noPDFTable(page, "a line may be a movement or a balance")
+	}
 	if kind != pdfNone {
 		// The balance may be in its own column or in that of the movements.
 		switch {
@@ -283,6 +365,15 @@ func (t *pdfTable) entryOf(page int, row *pdfRow) (pdfEntry, error) {
 		}
 		entry.kind = kind
 		return entry, nil
+	}
+
+	if printed == "" && !slices.ContainsFunc([]pdfRole{roleValue, roleCredit, roleDebit, roleBalance}, func(r pdfRole) bool { return row.amounts[r].cents != 0 }) {
+		// "Juros 0,00", among the rows or under them. There is no money in it.
+		entry.kind = pdfOther
+		return entry, nil
+	}
+	if m := pdfDateText.FindStringSubmatch(printed); m != nil && m[6] == "" {
+		t.slashed, t.dayFirst = true, t.dayFirst || m[1] > "12"
 	}
 
 	entry.kind = pdfMovement
@@ -334,69 +425,4 @@ func (t *pdfTable) lastDate() (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
-}
-
-// oneAccount refuses a file with no movements, or with more of them after the line that
-// ended the statement: that is another account, or a table of something else.
-func (t *pdfTable) oneAccount() error {
-	moved, ended := false, false
-	for i, e := range t.entries {
-		switch {
-		case e.outside:
-		case e.kind == pdfMovement && ended:
-			return noPDFTable(e.page, "there are movements after the end of the statement")
-		case e.kind == pdfMovement:
-			moved = true
-		case e.kind == pdfFinal, e.kind == pdfCredits, e.kind == pdfDebits:
-			ended = moved
-		case e.kind == pdfOpening && t.entries[max(i-1, 0)].page == e.page:
-			// At the top of a page it is the balance carried from the last one.
-			ended = moved
-		}
-	}
-	if !moved {
-		return fmt.Errorf("%w: it has no movements", ErrPDFNoTable)
-	}
-	return nil
-}
-
-// sameDating refuses a row with no date in a file that repeats the date on every row:
-// there it was lost, and no balance would tell.
-func (t *pdfTable) sameDating() error {
-	var last *pdfEntry
-	repeats, undated := false, 0
-	for i := range t.entries {
-		e := &t.entries[i]
-		if e.kind != pdfMovement {
-			continue
-		}
-		if e.undated && undated == 0 {
-			undated = e.page
-		}
-		// Every page may begin with the date, whatever the last one ended with.
-		repeats = repeats || last != nil && last.page == e.page && !e.undated && e.date.Equal(last.date)
-		last = e
-	}
-	if repeats && undated > 0 {
-		return noPDFTable(undated, "a row has no date")
-	}
-	return nil
-}
-
-// sameNotation refuses a file that writes its amounts in two ways. One amount with no D
-// or C among others that have it has no known direction.
-func (t *pdfTable) sameNotation() error {
-	all := append(slices.Clone(t.values), t.balances...)
-	for _, a := range all {
-		if a.style != all[0].style {
-			return fmt.Errorf("%w: the amounts are written in two ways", ErrPDFNoTable)
-		}
-	}
-	for _, column := range [][]pdfAmount{t.values, t.balances} {
-		marked := slices.ContainsFunc(column, func(a pdfAmount) bool { return a.marked })
-		if marked && slices.ContainsFunc(column, func(a pdfAmount) bool { return !a.marked && a.cents != 0 }) {
-			return fmt.Errorf("%w: some amounts have D or C and others do not", ErrPDFNoTable)
-		}
-	}
-	return nil
 }

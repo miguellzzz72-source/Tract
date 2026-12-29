@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -74,7 +75,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 	)
 	if format == "pdf" {
 		// Whole or refused: there are no rejected rows to report.
-		if records, errs = ParsePDF(bytes.NewReader(file.Data), parseOpts); len(errs) > 0 {
+		if records, errs = ParsePDF(context.Background(), bytes.NewReader(file.Data), parseOpts); len(errs) > 0 {
 			return nil, nil, &hiddenError{fmt.Sprintf("%s %s (pdf): %s", label, file.Name, pdfMessage(errs[0])), errs[0]}
 		}
 		return records, nil, nil

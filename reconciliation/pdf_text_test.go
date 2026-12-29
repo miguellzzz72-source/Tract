@@ -14,13 +14,13 @@ import (
 // pdfLines renders what was read as one string per line, with words split by a space.
 func pdfLines(t *testing.T, data []byte) [][]string {
 	t.Helper()
-	pages, err := readPDFText(data)
+	pages, err := readPDFText(testClock(), data)
 	if err != nil {
 		t.Fatalf("readPDFText: %v", err)
 	}
 	out := make([][]string, len(pages))
 	for i, page := range pages {
-		for _, line := range page {
+		for _, line := range page.lines {
 			words := make([]string, len(line.words))
 			for j, w := range line.words {
 				words[j] = w.text
@@ -32,17 +32,17 @@ func pdfLines(t *testing.T, data []byte) [][]string {
 }
 
 func TestPDFTextHasPositions(t *testing.T) {
-	pages, err := readPDFText(fixturePDF(
+	pages, err := readPDFText(testClock(), fixturePDF(
 		[]pdfItem{at(50, 700, "Histórico"), endingAt(500, 700, "1.234,56"), at(50, 680, "SAÍDA Nº 9")},
 		[]pdfItem{at(60, 100, "fim")},
 	))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pages) != 2 || len(pages[0]) != 2 || len(pages[0][0].words) != 2 {
+	if len(pages) != 2 || len(pages[0].lines) != 2 || len(pages[0].lines[0].words) != 2 {
 		t.Fatalf("pages = %+v", pages)
 	}
-	word, amount := pages[0][0].words[0], pages[0][0].words[1]
+	word, amount := pages[0].lines[0].words[0], pages[0].lines[0].words[1]
 	if word.text != "Histórico" || word.x0 != 50 || math.Abs(word.x1-95) > 0.01 || word.y != 700 || word.size != 10 {
 		t.Errorf("word = %+v", word)
 	}
@@ -68,16 +68,16 @@ func TestPDFTextOperators(t *testing.T) {
 		"one by one":   "BT /F1 10 Tf 50 700 Td " + fixtureHex("A") + " Tj " + fixtureHex("B") + " Tj 60 0 Td " + b + " Tj ET",
 		"q and Q":      "BT /F1 10 Tf ET q 1 0 0 1 500 0 cm Q BT 50 700 Td " + a + " Tj 60 0 Td " + b + " Tj ET",
 	} {
-		pages, err := readPDFText(pdfWithContents(content))
+		pages, err := readPDFText(testClock(), pdfWithContents(content))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if len(pages[0]) != 1 || len(pages[0][0].words) != 2 {
+		if len(pages[0].lines) != 1 || len(pages[0].lines[0].words) != 2 {
 			t.Errorf("%s: %+v", name, pages[0])
 			continue
 		}
-		w := pages[0][0].words
+		w := pages[0].lines[0].words
 		if w[0].text != "AB" || w[1].text != "CD" || math.Abs(w[0].x0-50) > 0.01 || math.Abs(w[1].x0-110) > 0.01 || math.Abs(w[0].y-700) > 0.01 {
 			t.Errorf("%s: %+v", name, w)
 		}
@@ -180,13 +180,13 @@ func TestPDFTextRefusals(t *testing.T) {
 		"inline image":     {pdfWithContents(word + " BI /W 1 /H 1 ID ( EI " + word), ErrPDFInvalid},
 		"sideways amounts": {pdfWithContents(word + " BT /F1 10 Tf 0 1 -1 0 300 50 Tm " + fixtureHex("10/11/2026 1.234,56") + " Tj ET"), ErrPDFInvalid},
 	} {
-		pages, err := readPDFText(tc.data)
+		pages, err := readPDFText(testClock(), tc.data)
 		if !errors.Is(err, tc.want) || pages != nil {
 			t.Errorf("%s: %d page(s), err = %v, want %v", name, len(pages), err, tc.want)
 		}
 	}
 	// Padding after the end is what some mail gateways add.
-	if _, err := readPDFText(append(bytes.Clone(ok), make([]byte, 300)...)); err != nil {
+	if _, err := readPDFText(testClock(), append(bytes.Clone(ok), make([]byte, 300)...)); err != nil {
 		t.Errorf("padding after the end: %v", err)
 	}
 }
@@ -263,7 +263,7 @@ func TestPDFTextHostileFiles(t *testing.T) {
 			}
 		}()
 		start := time.Now()
-		pages, err := readPDFText(data)
+		pages, err := readPDFText(testClock(), data)
 		took := time.Since(start)
 		close(done)
 		<-watched
@@ -303,12 +303,12 @@ func TestPDFTableOnFullPages(t *testing.T) {
 			add(9e4-20*float64(i), at(110, 0, "saldo"), at(400, 0, "9,00"))
 		}
 	}
-	pages := make([][]pdfLine, pdfMaxPages)
+	pages := make([]pdfPage, 150)
 	for i := range pages {
-		pages[i] = lines
+		pages[i] = pdfPage{lines: lines}
 	}
 	start := time.Now()
-	_, err := readPDFTable(pages, nil)
+	_, err := readPDFTable(testClock(), pages, nil)
 	if took := time.Since(start); took > pdfTimeLimit {
 		t.Errorf("took %v (%v)", took, err)
 	} else {
@@ -321,7 +321,7 @@ func FuzzReadPDFText(f *testing.F) {
 	f.Add(fixturePDF([]pdfItem{at(50, 700, "x"), endingAt(500, 700, "1,00")}))
 	f.Add(pdfWithStreams("<</Font <</F1 3 0 R>>>>", pdfStream("", contentOf([]pdfItem{at(50, 700, "x")}))))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		pages, err := readPDFText(data)
+		pages, err := readPDFText(testClock(), data)
 		if (pages == nil) == (err == nil) {
 			t.Fatalf("%d page(s) and err %v", len(pages), err)
 		}
@@ -334,11 +334,11 @@ func FuzzPDFStatement(f *testing.F) {
 		f.Add(contentOf(pages[0]), contentOf(pages[len(pages)-1]))
 	}
 	f.Fuzz(func(t *testing.T, first, second string) {
-		pages, err := readPDFText(pdfWithStreams("<</Font <</F1 3 0 R>>>>", pdfStream("", first), pdfStream("", second)))
+		pages, err := readPDFText(testClock(), pdfWithStreams("<</Font <</F1 3 0 R>>>>", pdfStream("", first), pdfStream("", second)))
 		if err != nil {
 			return
 		}
-		statement, err := readPDFTable(pages, nil)
+		statement, err := readPDFTable(testClock(), pages, nil)
 		if err == nil {
 			_ = statement.check()
 		}

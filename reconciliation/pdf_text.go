@@ -9,13 +9,12 @@ package reconciliation
 
 import (
 	"bytes"
-	"cmp"
+	"crypto/sha256"
 	"errors"
 	"math"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/ledongthuc/pdf"
 )
@@ -30,35 +29,23 @@ var (
 const (
 	pdfMaxPages  = 200
 	pdfMaxGlyphs = 1 << 20
-	pdfMaxForms  = 5000
+	// pdfMaxPageGlyphs is ten times a page of small print.
+	pdfMaxPageGlyphs = 100000
+	pdfMaxForms      = 5000
 	// pdfMaxDepth bounds the page tree and drawings inside drawings.
 	pdfMaxDepth = 32
 )
 
-type pdfWord struct {
-	text   string
-	x0, x1 float64
-	y      float64 // of the baseline, growing upwards
-	size   float64
-}
-
-// pdfLine is the words on one baseline, from left to right.
-type pdfLine struct {
-	y     float64
-	words []pdfWord
+// pdfPage is the text of a page.
+type pdfPage struct {
+	lines []pdfLine
+	// picture is how much of the page is images, or curved shapes, which letters may be.
+	picture float64
 }
 
 // readPDFText returns the lines of each page from top to bottom, or the reason why the
 // file cannot be read. It never returns part of a file.
-func readPDFText(data []byte) (pages [][]pdfLine, err error) {
-	deadline := time.Now().Add(pdfTimeLimit)
-	select {
-	case pdfReaders <- struct{}{}:
-		defer func() { <-pdfReaders }()
-	case <-time.After(pdfTimeLimit):
-		return nil, ErrPDFTooLarge
-	}
-
+func readPDFText(clock pdfClock, data []byte) (pages []pdfPage, err error) {
 	var meter *pdfMeter
 	defer func() {
 		if cause := recover(); cause != nil {
@@ -74,7 +61,7 @@ func readPDFText(data []byte) (pages [][]pdfLine, err error) {
 	if end := bytes.LastIndex(data, []byte(mark)); end >= 0 && len(data)-end < 1024 {
 		data = data[:end+len(mark)]
 	}
-	if meter, err = newPDFMeter(data, deadline); err != nil {
+	if meter, err = newPDFMeter(data, clock); err != nil {
 		return nil, err
 	}
 	file, err := pdf.NewReader(meter, int64(len(data)))
@@ -86,24 +73,23 @@ func readPDFText(data []byte) (pages [][]pdfLine, err error) {
 	}
 	meter.budget = pdfMaxUnpacked
 
-	r := &pdfTextReader{meter: meter, fonts: map[string]*pdfFont{}}
-	r.collect(file.Trailer().Key("Root").Key("Pages"), pdf.Value{}, 0, 0)
-	var readable, unreadable int
-	for i, page := range r.pages {
-		lines := r.page(page)
-		if len(lines) == 0 && r.image || r.unreadable > r.readable {
+	catalog := file.Trailer().Key("Root")
+	r := &pdfTextReader{meter: meter, catalog: catalog, fonts: map[[sha256.Size]byte]*pdfFont{}}
+	r.collect(catalog.Key("Pages"), pdfPageNode{box: pdfEverywhere}, 0)
+	for i, node := range r.pages {
+		page := r.page(node)
+		if len(page.lines) == 0 && r.image || r.unreadable > r.readable {
 			return nil, &pdfPageError{ErrPDFNoText, i + 1, "it has only an image, or a font that does not say what its characters are"}
 		}
-		pages = append(pages, lines)
-		readable, unreadable = readable+r.readable, unreadable+r.unreadable
+		r.done = append(r.done, page)
 	}
-	if meter.err != nil {
-		return nil, meter.err
+	if err := meter.check(); err != nil {
+		return nil, err
 	}
-	if readable <= unreadable {
+	if !slices.ContainsFunc(r.done, func(p pdfPage) bool { return len(p.lines) > 0 }) {
 		return nil, ErrPDFNoText
 	}
-	return pages, nil
+	return r.done, nil
 }
 
 func popPDFArgs(stack *pdf.Stack) []pdf.Value {
@@ -114,66 +100,59 @@ func popPDFArgs(stack *pdf.Stack) []pdf.Value {
 	return args
 }
 
-type pdfPageNode struct {
-	dict, resources pdf.Value
-	rotate          int64
-}
-
 // pdfTextReader follows the operators of the pages.
 type pdfTextReader struct {
-	meter *pdfMeter
-	pages []pdfPageNode
-	nodes int
-	fonts map[string]*pdfFont
-	drawn int // glyphs so far
-	forms int
+	meter       *pdfMeter
+	catalog     pdf.Value
+	pages       []pdfPageNode
+	done        []pdfPage
+	nodes       int
+	fonts       map[[sha256.Size]byte]*pdfFont
+	fontEntries int
+	steps       int
+	drawn       int // glyphs so far
+	forms       int
+	compared    int
 
 	// Of the page being read.
+	box                  pdfRect
 	glyphs               []pdfWord
+	marks                []pdfMark
+	paints               []pdfPaint
 	sideways             strings.Builder
 	readable, unreadable int
 	image                bool
+	// inked is how much of the page is images and curved shapes.
+	inked float64
+	// layersOff is how many layers that do not show are open.
+	layersOff int
+}
+
+// mustGoOn stops the reading when the time is over.
+func (r *pdfTextReader) mustGoOn() {
+	if err := r.meter.check(); err != nil {
+		refusePDF(err)
+	}
+}
+
+// spend counts what the fonts describe.
+func (r *pdfTextReader) spend(entries int) {
+	if r.fontEntries += entries; r.fontEntries > pdfMaxFontEntries {
+		refusePDF(ErrPDFTooLarge)
+	}
+	if r.steps++; entries > 1000 || r.steps%1024 == 0 {
+		r.mustGoOn()
+	}
 }
 
 func refusePDF(err error) { panic(errPDFAbort{err}) }
 
-func (r *pdfTextReader) collect(node, resources pdf.Value, rotate int64, depth int) {
-	if r.nodes++; depth > pdfMaxDepth || r.nodes > 10*pdfMaxPages {
-		refusePDF(ErrPDFTooLarge)
-	}
-	if node.Kind() != pdf.Dict {
-		refusePDF(ErrPDFInvalid)
-	}
-	if own := node.Key("Resources"); !own.IsNull() {
-		resources = own
-	}
-	if own := node.Key("Rotate"); !own.IsNull() {
-		rotate = own.Int64()
-	}
-	kids := node.Key("Kids")
-	if kids.Kind() != pdf.Array {
-		if r.pages = append(r.pages, pdfPageNode{node, resources, rotate}); len(r.pages) > pdfMaxPages {
-			refusePDF(ErrPDFTooLarge)
-		}
-		return
-	}
-	before := len(r.pages)
-	if node.Key("Count").Int64() > pdfMaxPages {
-		refusePDF(ErrPDFTooLarge)
-	}
-	for i := 0; i < kids.Len(); i++ {
-		r.collect(kids.Index(i), resources, rotate, depth+1)
-	}
-	if int64(len(r.pages)-before) != node.Key("Count").Int64() {
-		refusePDF(ErrPDFInvalid)
-	}
-}
-
 // looksLikeMoney is an amount with cents, wherever it is.
 var looksLikeMoney = regexp.MustCompile(`\d[.,]\d{2}(\D|$)`)
 
-func (r *pdfTextReader) page(node pdfPageNode) []pdfLine {
-	r.glyphs, r.image, r.readable, r.unreadable = nil, false, 0, 0
+func (r *pdfTextReader) page(node pdfPageNode) pdfPage {
+	r.glyphs, r.marks, r.paints, r.image, r.inked, r.layersOff = nil, nil, nil, false, 0, 0
+	r.readable, r.unreadable = 0, 0
 	r.sideways.Reset()
 
 	// Seen upright, whatever way the page is turned. Where the origin falls does not
@@ -184,9 +163,19 @@ func (r *pdfTextReader) page(node pdfPageNode) []pdfLine {
 	if !ok {
 		refusePDF(ErrPDFInvalid)
 	}
-	drawing := &pdfDrawing{reader: r, resources: node.resources, state: pdfState{ctm: turn, scale: 1}}
+	r.box = pdfEverywhere
+	if !math.IsInf(node.box.x0, 0) {
+		r.box = turn.rect(node.box.x0-1, node.box.y0-1, node.box.x1+1, node.box.y1+1)
+	}
+	r.checkAnnotations(node.dict.Key("Annots"))
+	drawing := &pdfDrawing{reader: r, resources: node.resources, state: pdfState{
+		ctm: turn, scale: 1, clip: pdfEverywhere, fill: pdfGray(0), stroke: pdfGray(0), fillAlpha: 1, strokeAlpha: 1}}
 	switch contents := node.dict.Key("Contents"); contents.Kind() {
 	case pdf.Null:
+		// A page with no content has no such key. This one points to what is not there.
+		if slices.Contains(node.dict.Keys(), "Contents") {
+			refusePDF(ErrPDFInvalid)
+		}
 	case pdf.Array:
 		// One by one: read as a single stream, the last operator of a part would be
 		// glued to the first of the next.
@@ -199,7 +188,14 @@ func (r *pdfTextReader) page(node pdfPageNode) []pdfLine {
 	if looksLikeMoney.MatchString(r.sideways.String()) {
 		refusePDF(ErrPDFInvalid)
 	}
-	return joinPDFLines(r.glyphs)
+	page := pdfPage{picture: r.inked / r.box.area()}
+	if math.IsInf(r.box.x0, 0) && r.inked > 0 {
+		page.picture = 1 // of a page that does not say its size
+	}
+	if len(r.glyphs) > 0 && (!r.image || slices.ContainsFunc(r.marks, func(m pdfMark) bool { return !m.hidden })) {
+		page.lines = joinPDFLines(r.visible())
+	}
+	return page
 }
 
 type pdfMatrix [6]float64
@@ -219,7 +215,13 @@ type pdfState struct {
 	size, scale          float64
 	charSpace, wordSpace float64
 	leading, rise        float64
-	hidden               bool
+	// mode is how letters are drawn; 3 is not at all.
+	mode int
+
+	clip                   pdfRect
+	fill, stroke           pdfColor
+	fillSpace, strokeSpace pdfSpace
+	fillAlpha, strokeAlpha float64
 }
 
 // pdfDrawing is a page, or a drawing used by one.
@@ -230,20 +232,24 @@ type pdfDrawing struct {
 	saved      []pdfState
 	text, line pdfMatrix
 	depth      int
+	fonts      map[string]*pdfFont // by the names the resources give them
+	path       []pdfSubpath
+	// clipping is set when the path being made will cut what comes after it.
+	clipping bool
+	// marked says of each open part of the content whether it is on a layer that is off.
+	marked []bool
 }
 
-// pdfIgnored are the operators that draw no text and move none.
-var pdfIgnored = wordSet("b B b* B* BDC BMC BT BX c CS cs d d0 d1 DP EMC ET EX f F f* G g gs h i j J K k l m M MP n " +
-	"re RG rg ri s S SC sc SCN scn sh v w W W* y")
+// pdfIgnored are the operators that change nothing of what shows.
+var pdfIgnored = wordSet("BX d d0 d1 DP ET EX h i j J M MP ri w")
 
 func (d *pdfDrawing) run(stream pdf.Value) {
 	if stream.Kind() != pdf.Stream || stream.Key("Length").Kind() != pdf.Integer {
 		refusePDF(ErrPDFInvalid)
 	}
+	d.reader.meter.mustEnd(stream)
 	pdf.Interpret(stream, func(stack *pdf.Stack, op string) {
-		if d.reader.meter.check() != nil {
-			refusePDF(ErrPDFTooLarge)
-		}
+		d.reader.mustGoOn()
 		d.do(op, popPDFArgs(stack))
 	})
 }
@@ -299,8 +305,10 @@ func (d *pdfDrawing) do(op string, args []pdf.Value) {
 	case "Ts":
 		s.rise = number(1)
 	case "Tr":
-		mode := number(1)
-		s.hidden = mode == 3 || mode == 7
+		// From 4 on, letters also cut what comes after them.
+		if s.mode = int(number(1)); s.mode < 0 || s.mode > 3 {
+			refusePDF(ErrPDFInvalid)
+		}
 	case "Td":
 		newLine(number(2), number(1))
 	case "TD":
@@ -335,6 +343,9 @@ func (d *pdfDrawing) do(op string, args []pdf.Value) {
 	case "Do":
 		d.draw(operand(1, pdf.Name).Name())
 	default:
+		if d.doPaint(op, args, number) {
+			return
+		}
 		// An image written among the operators cannot be told from them, and what is
 		// not an operator may be two with nothing between.
 		if !pdfIgnored[op] {
@@ -344,17 +355,27 @@ func (d *pdfDrawing) do(op string, args []pdf.Value) {
 }
 
 func (d *pdfDrawing) font(name string) *pdfFont {
+	if font, ok := d.fonts[name]; ok {
+		return font
+	}
 	dict := d.resources.Key("Font").Key(name)
 	if dict.Kind() != pdf.Dict {
 		return nil
 	}
 	// The dictionary written out names the objects it uses, so equal ones are one font.
-	key := dict.String()
+	key := sha256.Sum256([]byte(dict.String()))
 	font, ok := d.reader.fonts[key]
 	if !ok {
-		font = newPDFFont(dict)
+		if len(d.reader.fonts) >= pdfMaxFonts {
+			refusePDF(ErrPDFTooLarge)
+		}
+		font = newPDFFont(dict, d.reader.spend)
 		d.reader.fonts[key] = font
 	}
+	if d.fonts == nil {
+		d.fonts = map[string]*pdfFont{}
+	}
+	d.fonts[name] = font
 	return font
 }
 
@@ -378,13 +399,14 @@ func (d *pdfDrawing) show(raw string) {
 			code = code<<8 | uint32(raw[i+1])
 		}
 		text, width := s.font.show(code)
-		if r.drawn++; r.drawn > pdfMaxGlyphs || len(text) > 64 {
+		if r.drawn++; r.drawn > pdfMaxGlyphs || len(r.glyphs) > pdfMaxPageGlyphs {
 			refusePDF(ErrPDFTooLarge)
 		}
-		place := pdfMatrix{s.size * s.scale, 0, 0, s.size, 0, s.rise}.mul(d.text).mul(s.ctm)
-		if !s.hidden {
-			r.place(text, place, width, s.font.height)
+		if r.drawn%1024 == 0 {
+			r.mustGoOn()
 		}
+		place := pdfMatrix{s.size * s.scale, 0, 0, s.size, 0, s.rise}.mul(d.text).mul(s.ctm)
+		d.place(text, place, width)
 		space := s.charSpace
 		if step == 1 && code == ' ' {
 			space += s.wordSpace
@@ -393,30 +415,44 @@ func (d *pdfDrawing) show(raw string) {
 	}
 }
 
-func (r *pdfTextReader) place(text string, at pdfMatrix, width, height float64) {
-	if text == pdfUnreadable {
-		r.unreadable++
-	} else if strings.TrimSpace(text) != "" {
-		r.readable++
-	}
-	size := math.Hypot(at[2], at[3]) * height
+func (d *pdfDrawing) place(text string, at pdfMatrix, width float64) {
+	r := d.reader
+	size := math.Hypot(at[2], at[3]) * d.state.font.height
 	if !(size > 0) {
 		return
 	}
 	if at[0] <= 0 || at[3] <= 0 || math.Abs(at[1]) > 0.05*at[0] {
-		r.sideways.WriteString(text)
+		if d.state.mode != 3 {
+			r.sideways.WriteString(text)
+		}
 		return
 	}
-	x0, x1 := at[4], at[4]+width*at[0]
-	r.glyphs = append(r.glyphs, pdfWord{text: text, x0: x0, x1: max(x0, x1), y: at[5], size: size})
+	g := pdfWord{text: text, x0: at[4], x1: max(at[4], at[4]+width*at[0]), y: at[5], size: size}
+	mark := d.mark(letterBox(g))
+	if !mark.hidden {
+		if text == pdfUnreadable {
+			r.unreadable++
+		} else if strings.TrimSpace(text) != "" {
+			r.readable++
+		}
+	}
+	r.glyphs, r.marks = append(r.glyphs, g), append(r.marks, mark)
 }
 
 // draw follows a drawing kept apart from the page.
 func (d *pdfDrawing) draw(name string) {
 	object := d.resources.Key("XObject").Key(name)
+	if !object.Key("OC").IsNull() && d.reader.layerOff(object, "OC") {
+		d.reader.layersOff++
+		defer func() { d.reader.layersOff-- }()
+	}
 	switch object.Key("Subtype").Name() {
 	case "Image":
 		d.reader.image = true
+		box := d.state.ctm.rect(0, 0, 1, 1).and(d.state.clip)
+		d.reader.inked += box.area()
+		solid := object.Key("SMask").IsNull() && object.Key("Mask").IsNull() && !object.Key("ImageMask").Bool()
+		d.reader.paint(pdfPaint{box: box, hides: solid && d.state.fillAlpha >= pdfOpaque})
 	case "Form":
 		if d.reader.forms++; d.depth >= pdfMaxDepth || d.reader.forms > pdfMaxForms {
 			refusePDF(ErrPDFTooLarge)
@@ -432,64 +468,14 @@ func (d *pdfDrawing) draw(name string) {
 			}
 			inner.state.ctm = matrix.mul(inner.state.ctm)
 		}
+		if box := object.Key("BBox"); box.Len() == 4 {
+			inner.state.clip = inner.state.clip.and(inner.state.ctm.rect(box.Index(0).Float64(), box.Index(1).Float64(), box.Index(2).Float64(), box.Index(3).Float64()))
+		}
 		inner.run(object)
+		for range inner.marked {
+			inner.closeMark()
+		}
 	default:
 		refusePDF(ErrPDFInvalid)
 	}
-}
-
-// joinPDFLines puts the characters of a page in lines and words.
-func joinPDFLines(glyphs []pdfWord) []pdfLine {
-	slices.SortStableFunc(glyphs, func(a, b pdfWord) int { return cmp.Compare(b.y, a.y) })
-	var lines []pdfLine
-	for len(glyphs) > 0 {
-		n := 1
-		for n < len(glyphs) && glyphs[0].y-glyphs[n].y <= 0.15*min(glyphs[0].size, glyphs[n].size) {
-			n++
-		}
-		if words := joinPDFWords(glyphs[:n]); len(words) > 0 {
-			lines = append(lines, pdfLine{y: words[0].y, words: words})
-		}
-		glyphs = glyphs[n:]
-	}
-	return lines
-}
-
-func joinPDFWords(glyphs []pdfWord) []pdfWord {
-	slices.SortStableFunc(glyphs, func(a, b pdfWord) int { return cmp.Compare(a.x0, b.x0) })
-	var words []pdfWord
-	var text strings.Builder
-	open := false
-	flush := func() {
-		if open {
-			words[len(words)-1].text = text.String()
-		}
-		text.Reset()
-		open = false
-	}
-	var before pdfWord
-	for _, g := range glyphs {
-		if strings.TrimSpace(g.text) == "" {
-			flush()
-			continue
-		}
-		// Bold is sometimes the same text drawn again, a hair to the side.
-		shift := g.x0 - before.x0
-		if open && g.text == before.text && shift < 0.1*g.size && shift < (g.x1-g.x0)/2 {
-			continue
-		}
-		before = g
-		if open && g.x0-words[len(words)-1].x1 > 0.18*g.size {
-			flush()
-		}
-		if !open {
-			words = append(words, g)
-			open = true
-		}
-		last := &words[len(words)-1]
-		last.x1 = max(last.x1, g.x1)
-		text.WriteString(g.text)
-	}
-	flush()
-	return words
 }

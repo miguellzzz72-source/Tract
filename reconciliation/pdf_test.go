@@ -33,7 +33,7 @@ func threeLayouts() map[string][]byte {
 func TestParsePDFThreeLayouts(t *testing.T) {
 	ids := map[string]string{}
 	for name, data := range threeLayouts() {
-		records, errs := ParsePDF(bytes.NewReader(data), pdfOpts)
+		records, errs := ParsePDF(context.Background(), bytes.NewReader(data), pdfOpts)
 		if len(errs) != 0 || len(records) != 3 {
 			t.Fatalf("%s: %d record(s), %v", name, len(records), errs)
 		}
@@ -63,7 +63,7 @@ func TestParsePDFSampleFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, errs := ParsePDF(bytes.NewReader(data), pdfOpts)
+	records, errs := ParsePDF(context.Background(), bytes.NewReader(data), pdfOpts)
 	if len(errs) != 0 || len(records) != 2 || records[0].Amount.String() != "123456" || records[1].Amount.String() != "-450" || records[1].Description != "TARIFA DE MANUTENÇÃO" {
 		t.Errorf("%+v, %v", records, errs)
 	}
@@ -75,7 +75,7 @@ func TestParsePDFIgnoresTheDeclaredFormat(t *testing.T) {
 	for _, format := range []string{"", FormatPlain, FormatBR, FormatUS} {
 		opts := pdfOpts
 		opts.AmountFormat = format
-		if records, errs := ParsePDF(bytes.NewReader(threeLayouts()["one amount"]), opts); len(errs) != 0 || len(records) != 3 || records[0].Amount.String() != "89000" {
+		if records, errs := ParsePDF(context.Background(), bytes.NewReader(threeLayouts()["one amount"]), opts); len(errs) != 0 || len(records) != 3 || records[0].Amount.String() != "89000" {
 			t.Errorf("%q: %v %v", format, records, errs)
 		}
 	}
@@ -83,12 +83,12 @@ func TestParsePDFIgnoresTheDeclaredFormat(t *testing.T) {
 	opts.FieldMap = map[string]string{FieldDescription: "Favorecido", FieldDate: "Dia"}
 	mapped := fixturePDF(sheet([]pdfItem{at(40, 720, "Dia"), at(110, 720, "Favorecido"), endingAt(450, 720, "Valor"), endingAt(550, 720, "Saldo")},
 		row(700, "", "SALDO ANTERIOR", "", "", "1,00"), row(680, "02/11/2026", "LOJA", "", "1,00", "2,00")))
-	if records, errs := ParsePDF(bytes.NewReader(mapped), opts); len(errs) != 0 || len(records) != 1 || records[0].Description != "LOJA" {
+	if records, errs := ParsePDF(context.Background(), bytes.NewReader(mapped), opts); len(errs) != 0 || len(records) != 1 || records[0].Description != "LOJA" {
 		t.Errorf("field map: %v %v", records, errs)
 	}
 	opts = pdfOpts
 	opts.Precision = 1
-	if records, errs := ParsePDF(bytes.NewReader(threeLayouts()["one amount"]), opts); len(errs) != 1 || records != nil {
+	if records, errs := ParsePDF(context.Background(), bytes.NewReader(threeLayouts()["one amount"]), opts); len(errs) != 1 || records != nil {
 		t.Errorf("precision without cents: %v %v", records, errs)
 	}
 }
@@ -154,7 +154,8 @@ func TestReconcileLocalPDF(t *testing.T) {
 		"no table": {fixturePDF([]pdfItem{at(40, 700, "Prezado cliente")}), "tabela de lançamentos do PDF não foi reconhecida"},
 		"page of the table": {fixturePDF(sheet(head(720), row(700, "", "SALDO ANTERIOR", "", "", "1,00"), row(680, "02/11/2026", "PIX", "", "", "2,00"))),
 			"não foi reconhecida na página 1"},
-		"no balance": {fixturePDF(sheet(head(720), row(680, "02/11/2026", "PIX", "", "1,00", "2,00"))), "saldo anterior e um saldo depois do último lançamento"},
+		"hidden amounts": {pdfWithContents("1 g " + contentOf([]pdfItem{at(40, 700, "1,00")}) + "0 g " + contentOf([]pdfItem{at(40, 600, "texto")})), "na página 1 valores ou datas que não aparecem"},
+		"no balance":     {fixturePDF(sheet(head(720), row(680, "02/11/2026", "PIX", "", "1,00", "2,00"))), "saldo anterior e um saldo depois do último lançamento"},
 		"does not add up": {fixturePDF(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "02/11/2026", "PIX", "", "80,00", "1.008,00"))),
 			"não fecha: na página 1, em 02/11/2026, o saldo impresso é 1.008,00, mas os lançamentos lidos dão 1.080,00, uma diferença de -72,00"},
 		"total": {fixturePDF(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "0,00"), row(680, "02/11/2026", "PIX", "", "8,00", "8,00"), printed(650, "Total de créditos", "9,00"))),

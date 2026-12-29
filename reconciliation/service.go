@@ -30,6 +30,9 @@ type Service struct {
 	// HideErrorDetail is set for accounts: what they read about a failure must not
 	// describe the network of the deployment. See ErrorDetail.
 	HideErrorDetail bool
+	// Owner is the account the service works for. It bounds what one account may ask at
+	// the same time.
+	Owner string
 	// Now is injectable so tests are not time-dependent.
 	Now func() time.Time
 }
@@ -43,6 +46,14 @@ func (s *Service) now() time.Time {
 
 // IngestFile parses an uploaded document (CSV, JSON, OFX, PDF, XLSX or XLS).
 func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, format string) (*Ingest, error) {
+	if strings.EqualFold(format, "pdf") {
+		// Before the ingest exists: a file that was not looked at did not fail.
+		done, err := pdfQueue.take(ctx, normalizeOwner(s.Owner))
+		if err != nil {
+			return nil, err
+		}
+		defer done()
+	}
 	ing, err := s.begin(ctx, src, time.Time{}, time.Time{})
 	if err != nil {
 		return nil, err
@@ -62,7 +73,10 @@ func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, form
 	case "ofx":
 		records, rowErrs = ParseOFX(r, opts)
 	case "pdf":
-		records, rowErrs = ParsePDF(r, opts)
+		records, rowErrs = parsePDF(ctx, r, opts)
+		if err := ctx.Err(); err != nil {
+			return s.fail(ctx, ing, err)
+		}
 	case "xlsx":
 		records, rowErrs = ParseXLSX(r, opts)
 	case "xls":

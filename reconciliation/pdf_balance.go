@@ -80,7 +80,13 @@ func proveBalance(entries []pdfEntry) error {
 	}
 
 	proven := true
-	for _, e := range entries {
+	lastMovement := 0
+	for i, e := range entries {
+		if e.kind == pdfMovement {
+			lastMovement = i
+		}
+	}
+	for i, e := range entries {
 		switch e.kind {
 		case pdfMovement:
 			running += e.amount
@@ -102,11 +108,14 @@ func proveBalance(entries []pdfEntry) error {
 			}
 			proven = true
 		case pdfOpening:
-			// A page may open with the balance the last one ended with.
-			if e.amount != running {
-				if err := differs(e, "opening balance", e.amount, start); err != nil {
-					return err
-				}
+			// A page may open with the balance the last one ended with. Above the table, or
+			// after the last movement, it is the first of the statement again.
+			expected := running
+			if e.outside || i > lastMovement {
+				expected = start
+			}
+			if err := differs(e, "opening balance", e.amount, expected); err != nil {
+				return err
 			}
 		}
 	}

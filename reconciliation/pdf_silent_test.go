@@ -1,0 +1,162 @@
+package reconciliation
+
+// Statements where something is lost, hidden or ambiguous and every printed balance
+// still adds up. Each has to be refused; beside them, the ordinary ones that look alike.
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// proven is a page whose movements add up on their own.
+func proven(more ...[]pdfItem) string {
+	return contentOf(sheet(append([][]pdfItem{head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00"),
+		row(680, "02/11/2026", "PIX", "A-1", "100,00", "1.100,00"), row(660, "03/11/2026", "TARIFA", "A-2", "-1,00", "1.099,00")}, more...)...))
+}
+
+func usStatement(second string) []pdfItem {
+	return sheet(head(720), row(700, "11/01/2026", "SALDO ANTERIOR", "", "", "1,000.00"), row(680, "11/02/2026", "PIX", "", "1,200.00", "2,200.00"),
+		row(660, second, "TARIFA", "", "-1.00", "2,199.00"))
+}
+
+const scanImage = "<</Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1>>\nstream\nx\nendstream"
+
+func silentlyWrong() map[string][]byte {
+	one := func(content string) []byte { return buildPDF("", nil, pdfSpec{content: content}) }
+	items := func(pages ...[]pdfItem) []byte { return fixturePDF(pages...) }
+	show := func(y float64, items []pdfItem) string { return contentOf(items) }
+	last := row(640, "04/11/2026", "PIX", "A-3", "50,00", "1.149,00")
+	scan := pdfSpec{content: "q 595 0 0 842 0 0 cm /Im Do Q " + contentOf([]pdfItem{at(250, 20, "Página 2 de 2")}), resources: "/XObject <</Im 6 0 R>>"}
+	plain := proven(last)
+	cut := strings.Index(plain, strings.TrimSpace(contentOf(last[:1])))
+	offPage := []pdfItem{at(40, 640, "04/11/2026"), at(110, 640, "PIX"), endingAt(450, 640, "50,00"), endingAt(550, 640, "1.149,00")}
+	for i := range offPage {
+		offPage[i].y = -40
+	}
+	layer := "/OC /MC0 BDC " + contentOf(last) + " EMC"
+	annotation := "<</Type /Annot /Subtype /Stamp /Rect [40 600 560 650] /AP <</N 7 0 R>>>>"
+	appearance := flateStream("/Subtype /Form /BBox [0 0 520 50] /Resources <</Font <</F1 3 0 R>>>>", contentOf([]pdfItem{at(0, 20, "04/11/2026 PIX 50,00")}))
+	months := func(period string) []pdfItem {
+		return sheet([]pdfItem{at(40, 780, period)}, head(720), row(700, "", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "20/11", "PIX", "", "1,00", "1.001,00"))
+	}
+	centered := func(y float64, date string, balances ...string) (out []pdfItem) {
+		for i, b := range balances {
+			d := ""
+			if i == len(balances)/2 {
+				d = date
+			}
+			out = append(out, row(y-20*float64(i), d, "PIX", "", "1,00", b)...)
+		}
+		return out
+	}
+	page := sheet(head(720), row(700, "", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "02/11/2026", "PIX", "", "5,00", "1.005,00"), row(660, "02/11/2026", "ESTORNO", "", "-5,00", "1.000,00"))
+
+	return map[string][]byte{
+		"I1 last page scanned, with a footer":   buildPDF("", []string{scanImage}, pdfSpec{content: proven()}, scan),
+		"I1 first page scanned, with a footer":  buildPDF("", []string{scanImage}, scan, pdfSpec{content: proven()}),
+		"I1 last page drawn as shapes":          one2(proven(), strings.Repeat("60 700 m 60 712 72 712 72 700 c f ", 200)+contentOf([]pdfItem{at(250, 20, "Ouvidoria 0800")})),
+		"I1 content of a page missing":          buildPDF("", nil, pdfSpec{content: proven()}, pdfSpec{noContent: true}),
+		"I1 length shorter than the content":    buildPDF("", nil, pdfSpec{stream: fmt.Sprintf("<</Length %d>>\nstream\n%s\nendstream", cut, plain)}),
+		"I1 length zero":                        buildPDF("", nil, pdfSpec{content: proven()}, pdfSpec{stream: "<</Length 0>>\nstream\n" + contentOf(last) + "\nendstream"}),
+		"I1 movement in an annotation":          buildPDF("", []string{annotation, appearance}, pdfSpec{content: proven(), dict: "/Annots [6 0 R]"}),
+		"I1 movement in a form field":           buildPDF("", []string{"<</Type /Annot /Subtype /Widget /FT /Tx /V (50,00) /Rect [40 600 560 650]>>"}, pdfSpec{content: proven(), dict: "/Annots [6 0 R]"}),
+		"I1 a page of the numbering missing":    one(proven([]pdfItem{at(250, 20, "Página 1 de 2")})),
+		"I1 a page in the middle missing":       items(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "02/11/2026", "PIX", "", "1,00", "1.001,00"), []pdfItem{at(250, 20, "Pág. 1/3")}), sheet(head(720), row(700, "09/11/2026", "PIX", "", "1,00", "1.002,00"), []pdfItem{at(250, 20, "Pág. 3/3")})),
+		"I2 undated row after the final":        one(proven(printed(630, "Saldo final", "1.099,00"), row(600, "", "PIX", "", "50,00", ""))),
+		"I2 row with a balance after a total":   one(proven(printed(630, "Total de créditos", "100,00"), row(600, "", "PIX", "", "50,00", "1.149,00"))),
+		"I2 later balance that contradicts":     one(proven(printed(630, "Saldo final", "1.099,00"), printed(600, "Saldo em 30/11/2026", "1.149,00"))),
+		"I2 rows above a header further down":   items(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "02/11/2026", "PIX", "", "1,00", "1.001,00")), sheet(row(780, "", "PIX", "", "7,00", ""), head(720), row(700, "03/11/2026", "PIX", "", "1,00", "1.002,00"))),
+		"I3 white text":                         one(proven() + "1 1 1 rg " + contentOf(sheet(row(640, "04/11/2026", "PIX", "", "9.999,00", ""), row(620, "04/11/2026", "TED", "", "-9.999,00", "1.099,00")))),
+		"I3 white text, by another color model": one(proven() + "/DeviceCMYK cs 0 0 0 0 sc " + contentOf(last)),
+		"I3 under a white box":                  one(proven(last) + "1 g 30 630 540 20 re f"),
+		"I3 clipped away":                       one(proven() + "q 0 0 10 10 re W n " + contentOf(last) + " Q"),
+		"I3 transparent":                        buildPDF("", nil, pdfSpec{content: proven() + "/G0 gs " + contentOf(last), resources: "/ExtGState <</G0 <</ca 0>>>>"}),
+		"I3 invisible":                          one(proven() + "3 Tr " + contentOf(last)),
+		"I3 hidden layer":                       buildPDF("/OCProperties <</OCGs [6 0 R] /D <</OFF [6 0 R]>>>>", []string{"<</Type /OCG /Name (x)>>"}, pdfSpec{content: proven() + layer, resources: "/Properties <</MC0 6 0 R>>"}),
+		"I3 outside the page":                   one(proven() + show(0, offPage)),
+		"I3 outside the crop box":               buildPDF("", nil, pdfSpec{content: proven(last), dict: "/MediaBox [0 0 595 842] /CropBox [0 655 595 842]"}),
+		"I4 date in the middle of its day":      items(sheet(head(720), row(700, "", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "01/11/2026", "PIX", "", "1,00", "1.001,00"), centered(660, "02/11/2026", "1.002,00", "1.003,00", "1.004,00"))),
+		"I4 the same, with one balance a day":   items(sheet(head(720), row(700, "", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "01/11/2026", "PIX", "", "1,00", ""), row(660, "", "PIX", "", "1,00", "1.002,00"), centered(640, "02/11/2026", "", "", "1.005,00"))),
+		"I5 second account, both at zero":       items(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "0,00"), row(680, "02/11/2026", "PIX", "", "5,00", "5,00"), row(660, "02/11/2026", "APLICACAO", "", "-5,00", "0,00")), sheet(head(720), row(700, "02/11/2026", "SALDO ANTERIOR", "", "", "0,00"), row(680, "03/11/2026", "PIX", "", "7,00", "7,00"))),
+		"I5 two account numbers":                items(sheet([]pdfItem{at(40, 780, "Agência: 0001  Conta: 11111-1")}, head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "0,00"), row(680, "02/11/2026", "PIX", "", "5,00", "5,00")), sheet([]pdfItem{at(40, 780, "Agência: 0001  Conta: 22222-2")}, head(720), row(700, "03/11/2026", "PIX", "", "7,00", "12,00"))),
+		"I6 day and month in doubt":             items(usStatement("11/03/2026")),
+		"minor blocked balance as a movement":   items(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00"), row(680, "02/11/2026", "SALDO BLOQUEADO", "", "-300,00", ""), row(660, "03/11/2026", "SALDO BLOQUEADO", "", "300,00", ""), row(640, "04/11/2026", "PIX", "", "1,00", "1.001,00"))),
+		"minor page printed twice":              items(page, page[len(head(720))+2:], page[len(head(720))+2:]),
+		"minor text above or below, no telling": items(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00"), row(676, "02/11/2026", "PIX", "", "1,00", "1.001,00"), []pdfItem{at(110, 664, "PAGAMENTO DE")}, row(652, "03/11/2026", "BOLETO", "", "1,00", "1.002,00"))),
+		"minor year of a comparison":            items(months("Comparativo do período: 01/11/2025 a 30/11/2025")),
+	}
+}
+
+func one2(first, second string) []byte {
+	return buildPDF("", nil, pdfSpec{content: first}, pdfSpec{content: second})
+}
+
+func TestPDFSilentlyWrong(t *testing.T) {
+	for name, data := range silentlyWrong() {
+		out := parseWithin(5*time.Second, data)
+		if out.stuck || out.err == nil {
+			var got []string
+			for _, r := range out.records {
+				got = append(got, r.OccurredAt.Format("02/01/2006")+" "+r.Description+" "+r.Amount.String())
+			}
+			t.Errorf("%s: accepted as %q (stuck: %v)", name, got, out.stuck)
+		}
+	}
+}
+
+func TestPDFLooksAlikeAndIsRight(t *testing.T) {
+	logo := pdfSpec{content: "q 100 0 0 40 40 790 cm /Im Do Q " + contentOf([]pdfItem{at(40, 500, "Ouvidoria 0800 000 0000"), at(250, 20, "Página 2 de 2")}), resources: "/XObject <</Im 6 0 R>>"}
+	band := "0 0 0.4 rg 30 715 540 16 re f 1 1 1 rg " + contentOf(head(720)) + " 0 g "
+	body := strings.TrimPrefix(proven(), contentOf(head(720)))
+	statement := func(rows ...[]pdfItem) []byte { return fixturePDF(sheet(append([][]pdfItem{head(720)}, rows...)...)) }
+	opening := row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1.000,00")
+	for name, tc := range map[string]struct {
+		data []byte
+		want string
+	}{
+		"last page with a logo and a footer":   {buildPDF("", []string{scanImage}, pdfSpec{content: proven([]pdfItem{at(250, 20, "Página 1 de 2")})}, logo), "02/11 10000, 03/11 -100"},
+		"white names on a dark band":           {buildPDF("", nil, pdfSpec{content: band + body}), "02/11 10000, 03/11 -100"},
+		"the same, on a band of round corners": {buildPDF("", nil, pdfSpec{content: "0 0 0.4 rg 34 715 m 560 715 l 570 715 570 731 560 731 c 34 731 l 30 731 30 715 34 715 c f 1 1 1 rg " + contentOf(head(720)) + " 0 g " + body}), "02/11 10000, 03/11 -100"},
+		"rows on gray boxes, inside a frame":   {buildPDF("", nil, pdfSpec{content: "0.9 g 30 675 540 18 re f 0 g " + proven() + " 0 g 20 20 555 802 re 22 22 551 798 re f*"}), "02/11 10000, 03/11 -100"},
+		"text that a cell clips":               {buildPDF("", nil, pdfSpec{content: "q 30 30 540 780 re W n " + proven() + " Q"}), "02/11 10000, 03/11 -100"},
+		"a word hidden, with no amount":        {buildPDF("", nil, pdfSpec{content: proven() + " 1 g " + contentOf([]pdfItem{at(40, 600, "rascunho")})}), "02/11 10000, 03/11 -100"},
+		"a link":                               {buildPDF("", []string{"<</Type /Annot /Subtype /Link /Rect [0 0 90 90]>>"}, pdfSpec{content: proven(), dict: "/Annots [6 0 R]"}), "02/11 10000, 03/11 -100"},
+		"a layer that is on":                   {buildPDF("/OCProperties <</OCGs [6 0 R] /D <</ON [6 0 R]>>>>", []string{"<</Type /OCG /Name (x)>>"}, pdfSpec{content: "/OC /MC0 BDC " + proven() + " EMC", resources: "/Properties <</MC0 6 0 R>>"}), "02/11 10000, 03/11 -100"},
+		"one date a day, a balance a day":      {statement(opening, row(680, "02/11/2026", "PIX", "", "1,00", ""), row(660, "", "PIX", "", "1,00", "1.002,00"), row(640, "03/11/2026", "PIX", "", "1,00", ""), row(620, "", "PIX", "", "1,00", "1.004,00")), "02/11 100, 02/11 100, 03/11 100, 03/11 100"},
+		"summary lines worth zero":             {statement(opening, row(680, "02/11/2026", "PIX", "", "1,00", "1.001,00"), row(650, "", "Juros", "", "0,00", ""), row(630, "", "Limite", "", "", "0,00")), "02/11 100"},
+		"dollars, with a date that settles":    {fixturePDF(sheet(head(720), row(700, "01/11/2026", "SALDO ANTERIOR", "", "", "1,000.00"), row(680, "02/11/2026", "PIX", "", "1,200.00", "2,200.00"), row(660, "13/11/2026", "TARIFA", "", "-1.00", "2,199.00"))), "02/11 120000, 13/11 -100"},
+		"description that ends level":          {statement(opening, []pdfItem{at(110, 680, "PAGAMENTO DE")}, row(668, "02/11/2026", "BOLETO", "", "1,00", "1.001,00"), []pdfItem{at(110, 648, "PAGAMENTO DE")}, row(636, "03/11/2026", "LUZ", "", "1,00", "1.002,00")), "02/11 100, 03/11 100"},
+	} {
+		out := parseWithin(5*time.Second, tc.data)
+		var got []string
+		for _, r := range out.records {
+			got = append(got, r.OccurredAt.Format("02/01")+" "+r.Amount.String())
+		}
+		if out.err != nil || strings.Join(got, ", ") != tc.want {
+			t.Errorf("%s: %q, %v", name, got, out.err)
+		}
+	}
+}
+
+// Reading stops before a file over the limit is held whole.
+func TestPDFOverTheSizeLimit(t *testing.T) {
+	read := 0
+	body := bytes.NewReader(append([]byte("%PDF-1.7\n"), make([]byte, 40<<20)...))
+	records, errs := ParsePDF(context.Background(), readerFunc(func(p []byte) (int, error) {
+		n, err := body.Read(p)
+		read += n
+		return n, err
+	}), pdfOpts)
+	if records != nil || len(errs) != 1 || !errors.Is(errs[0], ErrPDFTooLarge) || read > 16<<20 {
+		t.Errorf("%d bytes read, %v", read, errs)
+	}
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
