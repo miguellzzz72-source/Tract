@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -533,6 +534,20 @@ func initializeTelemetryAndObservability(ctx context.Context, cfg *config.Config
 	return phClient, tracingShutdown, nil
 }
 
+// checkSignupIsSecure refuses to serve a public signup without authentication.
+//
+// The API key is what tells accounts apart. With server.secure off every request acts
+// as the operator, so whoever signed up would see the operator's data and everybody
+// else would see theirs.
+func checkSignupIsSecure(cfg *config.Configuration) error {
+	if cfg.Billing.SignupEnabled && !cfg.Server.Secure {
+		return errors.New("billing.signup_enabled requires server.secure: " +
+			"without authentication every account would share the operator's data; " +
+			"set server.secure to true or billing.signup_enabled to false")
+	}
+	return nil
+}
+
 /*
 serverCommands returns the Cobra command responsible for starting the Tract server.
 It sets up the API routes, traces, and TypeSense client before launching the server.
@@ -551,6 +566,9 @@ func serverCommands(b *tractInstance) *cobra.Command {
 			cfg, err := config.Fetch()
 			if err != nil || cfg == nil {
 				logrus.Fatalf("cannot start without configuration: %v", err)
+			}
+			if err := checkSignupIsSecure(cfg); err != nil {
+				logrus.Fatal(err)
 			}
 
 			// The instance holds Redis and Asynq connections. Nothing closed them on

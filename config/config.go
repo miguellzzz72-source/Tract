@@ -210,9 +210,9 @@ type ReconciliationConfig struct {
 	// accepting unauthenticated ones: a payment webhook with no secret is an
 	// endpoint anyone who guesses the URL can post to.
 	//
-	// It lives on the deployment rather than on each source because one
-	// deployment serves one client: the same assumption that made tenant columns
-	// unnecessary.
+	// It lives on the deployment rather than on each source, so only the operator's
+	// sources take deliveries: sharing it with self-serve accounts would let each
+	// one post to the others'.
 	WebhookSecret string `json:"webhook_secret" envconfig:"TRACT_RECONCILIATION_WEBHOOK_SECRET"`
 	// AbacatePayBaseURL points the provider connector at something other than
 	// production: a sandbox, or a stub that replays the documented responses. Empty

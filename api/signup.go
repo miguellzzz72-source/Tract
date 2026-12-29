@@ -66,10 +66,9 @@ func (a Api) SignupPage(c *gin.Context) {
 // returns everything the page needs to open the console. The API key is
 // plaintext in this response only; every later lookup sees the hash.
 //
-// Signup is disabled unless billing.signup_enabled is set. When billing is
-// attached the deployment is single-tenant for reconciliation data, so a
-// hosted deployment enabling this route should serve one customer per
-// database; that boundary is documented in the README.
+// Signup is disabled unless billing.signup_enabled is set. The key it returns is
+// owned by the new account, and that owner is what keeps its reconciliation data
+// apart from everybody else's; see accountOwner.
 func (a Api) Signup(c *gin.Context) {
 	if a.billing == nil || !a.billing.SignupEnabled() {
 		respondCode(c, apierror.ErrBillUnavailable, "signup is not enabled in this deployment", nil)

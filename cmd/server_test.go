@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -190,6 +192,35 @@ func TestListenAddr(t *testing.T) {
 			assert.Equal(t, tt.want, listenAddr(tt.conf))
 		})
 	}
+}
+
+// Accounts are told apart by their API key. With authentication off every request is
+// the operator's, so a public signup page in front of it would hand each visitor the
+// operator's data. The command has to stop before it listens or connects to anything.
+func TestSignupRequiresSecureMode(t *testing.T) {
+	previous, _ := config.Fetch()
+	logger := logrus.StandardLogger()
+	exit, output := logger.ExitFunc, logger.Out
+	var log bytes.Buffer
+	t.Cleanup(func() {
+		logger.ExitFunc = exit
+		logger.SetOutput(output)
+		if previous != nil {
+			config.ConfigStore.Store(previous)
+		}
+	})
+	logger.SetOutput(&log)
+	logger.ExitFunc = func(code int) { panic(code) }
+
+	conf := &config.Configuration{Billing: config.BillingConfig{SignupEnabled: true}}
+	config.ConfigStore.Store(conf)
+	assert.PanicsWithValue(t, 1, func() { serverCommands(&tractInstance{}).Run(nil, nil) })
+	assert.Contains(t, log.String(), "billing.signup_enabled")
+	assert.Contains(t, log.String(), "server.secure")
+
+	conf.Server.Secure = true
+	assert.NoError(t, checkSignupIsSecure(conf))
+	assert.NoError(t, checkSignupIsSecure(&config.Configuration{}), "an insecure deployment without signup still starts")
 }
 
 func TestHTTPServerCarriesConnectionTimeouts(t *testing.T) {

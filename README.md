@@ -683,7 +683,7 @@ The answer arrives **before** the pull runs. The provider allows 30 seconds and 
 
 Old deliveries are pruned daily (`0 4 * * *`, sharing the same scheduler). Thirty days is not for deduplication — the provider retries for eighteen hours — it is for the question that always comes later: "did the payment on the 12th arrive?". Keeping the rows answers it without asking the provider. Without the job the table grows with every payment forever, which is the one part of this module that gets worse on its own with time.
 
-Deduplication is keyed on the envelope's `id`, which is stable across automatic retries — enforced by the primary key of `reconciliation_webhook_events`, so two concurrent deliveries of the same retry cannot both see "new". A **manual resend from the dashboard arrives with a new id**, so that case is covered by the pull's own idempotency instead. Two mechanisms for two problems, and both are needed.
+Deduplication is keyed on the source and the envelope's `id`, which is stable across automatic retries — enforced by the primary key of `reconciliation_webhook_events`, so two concurrent deliveries of the same retry cannot both see "new". A **manual resend from the dashboard arrives with a new id**, so that case is covered by the pull's own idempotency instead. Two mechanisms for two problems, and both are needed.
 
 A rejected delivery is **not** recorded, so an attacker cannot pre-register event ids and make the real deliveries look like duplicates.
 
@@ -995,6 +995,7 @@ usage bar, trial button, checkout buttons and license download.
 Configuration (`tract.json` → `billing` or `TRACT_BILLING_*` env vars):
 
 - `enabled`, `default_owner` (account for master-key traffic, default `default`).
+- `signup_enabled` — public signup; see [Accounts](#accounts).
 - `paddle_api_key`, `paddle_webhook_secret`, `paddle_base_url`.
 - `paddle_price_starter_monthly`, `paddle_price_starter_yearly`,
   `paddle_price_pro_monthly`, `paddle_price_pro_yearly` — Paddle price ids.
@@ -1007,6 +1008,34 @@ pointing at `https://<your-api>/billing/webhooks/paddle` subscribed to
 `subscription.*`, then fill the four `paddle_price_*` ids plus the API key and
 notification secret. `GET /billing/plans` and checkout refuse a plan with no
 configured price rather than guessing.
+
+### Accounts
+
+`signup_enabled` opens `POST /signup`, which creates an account and its API key.
+Each account has its own reconciliation data: sources, statements, imported
+ledger entries, runs, findings, adjustments and closes. An identifier of another
+account answers `404`, exactly like one that does not exist.
+
+The account comes from the API key. Keys whose owner starts with `acct_` belong
+to that account, including the ones it creates for itself. The master key and
+every other key work on the operator's own account, `default`, which is the only
+one a self-hosted deployment has.
+
+An account does not reach:
+
+- **The ledger.** It matches only against the entries it imported
+  (`/reconciliation/ledger/import` and `/entries`), whatever
+  `TRACT_RECONCILIATION_CANDIDATE_SOURCE` says, and `config.ledger_id` is refused.
+- **The ledger reconciler**: `/reconciliation/upload`, `/matching-rules`,
+  `/start`, `/start-instant` and `/reconciliation/:id` answer `403`.
+- **Workflows, identities, hooks and the rest of the API.** Its key has no scope
+  for them.
+- **Provider webhooks.** Their secret is one per deployment, so a delivery for an
+  account's source answers `404`. The scheduled pull covers those sources.
+- **The operator's notifications.** Scheduled runs of an account notify nobody.
+
+The server does not start with `signup_enabled` on and `server.secure` off:
+without authentication every account would share the operator's data.
 
 Offline licenses for self-hosted contracts (no database, no config file):
 
@@ -1022,7 +1051,7 @@ tract license verify --token "$TOKEN" --public-key "$PUB"
 
 Stated plainly, because they matter when evaluating this for production:
 
-- **Single-tenant by design.** There is no `tenant_id` and no row-level isolation. One deployment serves one organization. Isolation is per database.
+- **The ledger is single-tenant.** Ledgers, balances, transactions, identities, workflows and hooks belong to one organization per deployment. Only reconciliation, billing and API keys are split [by account](#accounts), in the application's queries: PostgreSQL row-level security is not used. The plan quota is not applied to an account's scheduled pulls yet.
 - **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
