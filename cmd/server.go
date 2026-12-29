@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -264,27 +265,8 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			// reason: an external record and the journal entry it is matched
 			// against must never drift apart across two stores.
 			//
-			// The sealing key is resolved before the store is used. Without one,
-			// provider tokens are stored in plaintext and the process says so —
-			// refusing to start would break every deployment that upgrades
-			// without reading the changelog.
-			sealingKey := cfg.ReconSecretKey
-			if sealingKey == "" {
-				// Falling back to the tokenization secret keeps existing
-				// deployments working. It is a weaker arrangement (rotating that
-				// key invalidates stored credentials too) and it is logged so
-				// nobody discovers it during an incident.
-				sealingKey = cfg.TokenizationSecret
-				if sealingKey != "" {
-					logrus.Info("reconciliation: sealing provider credentials with TRACT_TOKENIZATION_SECRET; " +
-						"set TRACT_RECON_SECRET_KEY to use a dedicated key")
-				}
-			}
-			if warning, cerr := reconciliation.ConfigureSecrets(sealingKey); cerr != nil {
-				logrus.WithError(cerr).Warn("reconciliation: credential sealing unavailable")
-			} else if warning != "" {
-				logrus.Warn("reconciliation: " + warning)
-			}
+			// The sealing key is installed before the store is used.
+			configureReconSecrets(cfg)
 
 			// The pull triggered by a webhook goes through the queue rather than a
 			// goroutine per event: a burst of payments would otherwise open one
@@ -296,18 +278,20 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 					Warn("reconciliation: pull queue unavailable; webhook pulls will run in-process")
 			}
 
-			// One store, shared. Two were built from the same connection a line apart,
-			// which is harmless only because the store is stateless — and would stop
-			// being harmless the day it grows a cache.
-			reconStore := reconciliation.NewPostgresStore(ds.Conn)
+			// One set of stores, shared. The API picks the caller's account from it on
+			// every request.
+			reconStores := reconciliation.NewPostgresStores(ds.Conn)
 
 			apiInstance = apiInstance.WithReconciliation(
-				reconStore,
+				reconStores,
 			).WithReconciliationLedger(
+				// The operator's side only: the API gives every other account its own
+				// imported entries, whatever this deployment is configured with.
+				//
 				// Explicit: "ledger" reads Tract's own transactions, "erp" reads
 				// entries imported from the client's ERP. A fallback would match
 				// against the wrong side on the day a partial file was imported.
-				reconCandidateSource(cfg, b.tract, reconStore),
+				reconCandidateSource(cfg, b.tract, reconStores.For(reconciliation.DefaultOwner)),
 			)
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)
@@ -531,6 +515,20 @@ func initializeTelemetryAndObservability(ctx context.Context, cfg *config.Config
 	return phClient, tracingShutdown, nil
 }
 
+// checkSignupIsSecure refuses to serve a public signup without authentication.
+//
+// The API key is what tells accounts apart. With server.secure off every request acts
+// as the operator, so whoever signed up would see the operator's data and everybody
+// else would see theirs.
+func checkSignupIsSecure(cfg *config.Configuration) error {
+	if cfg.Billing.SignupEnabled && !cfg.Server.Secure {
+		return errors.New("billing.signup_enabled requires server.secure: " +
+			"without authentication every account would share the operator's data; " +
+			"set server.secure to true or billing.signup_enabled to false")
+	}
+	return nil
+}
+
 /*
 serverCommands returns the Cobra command responsible for starting the Tract server.
 It sets up the API routes, traces, and TypeSense client before launching the server.
@@ -549,6 +547,12 @@ func serverCommands(b *tractInstance) *cobra.Command {
 			cfg, err := config.Fetch()
 			if err != nil || cfg == nil {
 				logrus.Fatalf("cannot start without configuration: %v", err)
+			}
+			if err := checkSignupIsSecure(cfg); err != nil {
+				logrus.Fatal(err)
+			}
+			if err := checkSignupHasSealingKey(cfg); err != nil {
+				logrus.Fatal(err)
 			}
 
 			// The instance holds Redis and Asynq connections. Nothing closed them on

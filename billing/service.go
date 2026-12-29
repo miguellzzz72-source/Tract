@@ -16,13 +16,14 @@ import (
 // key means licenses cannot be issued, no providers means checkout answers
 // "not configured", and empty default owner means "default".
 type Config struct {
-	DefaultOwner string
-	TrialPlanID  string
-	TrialDays    int
-	SigningKey   ed25519.PrivateKey
-	VerifyKey    ed25519.PublicKey
-	Providers    map[string]Provider
-	Now          func() time.Time
+	DefaultOwner  string
+	TrialPlanID   string
+	TrialDays     int
+	SignupEnabled bool
+	SigningKey    ed25519.PrivateKey
+	VerifyKey     ed25519.PublicKey
+	Providers     map[string]Provider
+	Now           func() time.Time
 }
 
 // WebhookResult reports what a provider delivery did.
@@ -69,6 +70,10 @@ func (s *Service) now() time.Time {
 	}
 	return time.Now().UTC()
 }
+
+// Now returns the service clock (UTC). Callers that stamp sibling records, like
+// the API key issued at signup, use it so both share one clock in tests.
+func (s *Service) Now() time.Time { return s.now() }
 
 // DefaultOwner is the account used for master-key traffic.
 func (s *Service) DefaultOwner() string { return s.cfg.DefaultOwner }

@@ -118,6 +118,8 @@ const (
 	ErrReconInvalidDecision          ErrorCode = "RECON_INVALID_DECISION"
 	ErrReconAlreadyReviewed          ErrorCode = "RECON_ALREADY_REVIEWED"
 	ErrReconSelectionTooLarge        ErrorCode = "RECON_SELECTION_TOO_LARGE"
+	// A self-serve account already has all it may keep.
+	ErrReconAccountLimit ErrorCode = "RECON_ACCOUNT_LIMIT"
 	// Adjustment preparation.
 	ErrReconRuleAmbiguous        ErrorCode = "RECON_RULE_AMBIGUOUS"
 	ErrReconAdjustmentNotAllowed ErrorCode = "RECON_ADJUSTMENT_NOT_ALLOWED"
@@ -166,6 +168,7 @@ const (
 	ErrBillInvalidRequest         ErrorCode = "BILL_INVALID_REQUEST"
 	ErrBillPlanUnavailable        ErrorCode = "BILL_PLAN_UNAVAILABLE"
 	ErrBillTrialAlreadyUsed       ErrorCode = "BILL_TRIAL_ALREADY_USED"
+	ErrBillEmailTaken             ErrorCode = "BILL_EMAIL_TAKEN"
 	ErrBillQuotaExceeded          ErrorCode = "BILL_QUOTA_EXCEEDED"
 	ErrBillProviderUnavailable    ErrorCode = "BILL_PROVIDER_UNAVAILABLE"
 	ErrBillProviderRejected       ErrorCode = "BILL_PROVIDER_REJECTED"
@@ -281,6 +284,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconInvalidDecision:          http.StatusBadRequest,
 	ErrReconAlreadyReviewed:          http.StatusConflict,
 	ErrReconSelectionTooLarge:        http.StatusUnprocessableEntity,
+	ErrReconAccountLimit:             http.StatusUnprocessableEntity,
 	ErrReconRuleAmbiguous:            http.StatusConflict,
 	ErrReconAdjustmentNotAllowed:     http.StatusConflict,
 	ErrReconAdjustmentTooLarge:       http.StatusUnprocessableEntity,
@@ -324,6 +328,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrBillInvalidRequest:         http.StatusBadRequest,
 	ErrBillPlanUnavailable:        http.StatusBadRequest,
 	ErrBillTrialAlreadyUsed:       http.StatusConflict,
+	ErrBillEmailTaken:             http.StatusConflict,
 	ErrBillProviderUnavailable:    http.StatusServiceUnavailable,
 	ErrBillProviderRejected:       http.StatusBadGateway,
 	ErrBillWebhookUnauthorized:    http.StatusUnauthorized,

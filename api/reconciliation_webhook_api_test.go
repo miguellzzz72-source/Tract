@@ -29,7 +29,7 @@ func webhookRouter(t *testing.T, store *reconciliation.MemoryStore, sourceID str
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	apiInstance := Api{
-		recon:       store,
+		reconStores: oneAccount(store),
 		reconLedger: stubCandidates{},
 		reconWebhookSecret: func() string {
 			return testWebhookSecret
@@ -167,7 +167,7 @@ func TestWebhookAnswers503WhenNoSecretIsConfigured(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	apiInstance := Api{
-		recon:              store,
+		reconStores:        oneAccount(store),
 		reconLedger:        stubCandidates{},
 		reconWebhookSecret: func() string { return "" },
 		reconWebhookPull:   func(*reconciliation.Source) {},
@@ -240,7 +240,7 @@ func TestWebhookEnqueuesInsteadOfPullingInProcess(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	apiInstance := Api{
-		recon:              store,
+		reconStores:        oneAccount(store),
 		reconLedger:        stubCandidates{},
 		reconWebhookSecret: func() string { return testWebhookSecret },
 		reconPullQueue: func(_ context.Context, sourceID string) error {
@@ -275,7 +275,7 @@ func TestWebhookSurvivesAFailedEnqueue(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	apiInstance := Api{
-		recon:              store,
+		reconStores:        oneAccount(store),
 		reconLedger:        stubCandidates{},
 		reconWebhookSecret: func() string { return testWebhookSecret },
 		reconPullQueue: func(context.Context, string) error {

@@ -45,7 +45,7 @@ func reconMatchRouterWithProvider(store reconciliation.Store, srv *httptest.Serv
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	apiInstance := Api{
-		recon:       store,
+		reconStores: oneAccount(store),
 		reconLedger: stubCandidates{},
 		reconHTTP: &reconciliation.HTTPProvider{
 			Client: &http.Client{

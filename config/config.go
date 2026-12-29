@@ -111,7 +111,13 @@ type ServerConfig struct {
 	// disabled, and every interface when it is enabled. Exposing an
 	// unauthenticated ledger beyond this machine is never a default: it has to
 	// be asked for here.
-	BindAddress          string `json:"bind_address"             envconfig:"TRACT_SERVER_BIND_ADDRESS"`
+	BindAddress string `json:"bind_address"             envconfig:"TRACT_SERVER_BIND_ADDRESS"`
+	// TrustedProxies is a comma-separated list of addresses or CIDR ranges of the
+	// reverse proxies in front of the API (TRACT_SERVER_TRUSTED_PROXIES). Only they may
+	// say who the client is with X-Forwarded-For. Empty means the address of the
+	// connection is the client, so behind a proxy every visitor counts as one for the
+	// signup limit until this is set.
+	TrustedProxies       string `json:"trusted_proxies"          envconfig:"TRACT_SERVER_TRUSTED_PROXIES"`
 	MetricsBearerToken   string `json:"metrics_bearer_token"     envconfig:"TRACT_METRICS_BEARER_TOKEN"`
 	MaxUploadSizeMB      int64  `json:"max_upload_size_mb"       envconfig:"TRACT_SERVER_MAX_UPLOAD_SIZE_MB"`
 	MaxRequestBodySizeMB int64  `json:"max_request_body_size_mb" envconfig:"TRACT_SERVER_MAX_REQUEST_BODY_SIZE_MB"`
@@ -210,9 +216,9 @@ type ReconciliationConfig struct {
 	// accepting unauthenticated ones: a payment webhook with no secret is an
 	// endpoint anyone who guesses the URL can post to.
 	//
-	// It lives on the deployment rather than on each source because one
-	// deployment serves one client: the same assumption that made tenant columns
-	// unnecessary.
+	// It lives on the deployment rather than on each source, so only the operator's
+	// sources take deliveries: sharing it with self-serve accounts would let each
+	// one post to the others'.
 	WebhookSecret string `json:"webhook_secret" envconfig:"TRACT_RECONCILIATION_WEBHOOK_SECRET"`
 	// AbacatePayBaseURL points the provider connector at something other than
 	// production: a sandbox, or a stub that replays the documented responses. Empty
@@ -390,6 +396,12 @@ type BillingConfig struct {
 	// the issuing deployment; self-hosted installs verify with the public key.
 	LicensePrivateKey string `json:"license_private_key" envconfig:"TRACT_BILLING_LICENSE_PRIVATE_KEY"`
 	LicensePublicKey  string `json:"license_public_key"  envconfig:"TRACT_BILLING_LICENSE_PUBLIC_KEY"`
+
+	// SignupEnabled exposes the public GET/POST /signup routes that create an
+	// account, an API key and the one-time Pro trial. Off by default: a
+	// deployment that enables billing only for plans should not also accept
+	// anonymous account creation until the operator opts in.
+	SignupEnabled bool `json:"signup_enabled" envconfig:"TRACT_BILLING_SIGNUP_ENABLED"`
 }
 
 // HashChainConfig controls the background hash-chainer that seals transaction

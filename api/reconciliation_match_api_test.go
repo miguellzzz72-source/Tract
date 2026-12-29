@@ -35,7 +35,7 @@ func (s stubCandidates) Candidates(_ context.Context, _ string, _ int, _, _ time
 func reconMatchRouter(store reconciliation.Store, ledger reconciliation.CandidateSource) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store, reconLedger: ledger}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: ledger}
 	apiInstance.registerReconciliationV2Routes(router)
 	apiInstance.registerReconciliationMatchRoutes(router)
 	apiInstance.registerReconciliationExceptionRoutes(router)
@@ -454,7 +454,7 @@ func pairReviewRouter(t *testing.T, keyName string) (*gin.Engine, *reconciliatio
 		c.Set("apiKey", &model.APIKey{APIKeyID: "key_1", Name: keyName})
 		c.Next()
 	})
-	apiInstance := Api{recon: store, reconLedger: ledger}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: ledger}
 	apiInstance.registerReconciliationV2Routes(router)
 	apiInstance.registerReconciliationMatchRoutes(router)
 

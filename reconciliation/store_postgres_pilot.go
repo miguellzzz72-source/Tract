@@ -32,14 +32,16 @@ func (s *PostgresStore) PilotCloses(ctx context.Context, sourceID string, from, 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+pilotCloseColumns+`
 		FROM tract.reconciliation_closes c
-		LEFT JOIN tract.reconciliation_runs r ON r.id = c.run_id
-		WHERE ($1 = '' OR c.source_id = $1)
+		LEFT JOIN tract.reconciliation_runs r ON r.id = c.run_id AND r.owner_id = c.owner_id
+		WHERE c.owner_id = $4
+		  AND ($1 = '' OR c.source_id = $1)
 		  AND c.period_end >= $2::date
 		  AND c.period_start <= $3::date
 		ORDER BY c.period_start ASC, c.closed_at ASC, c.id ASC`,
 		sourceID,
 		dateOnly(from).Format("2006-01-02"),
-		dateOnly(to).Format("2006-01-02"))
+		dateOnly(to).Format("2006-01-02"),
+		s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list pilot closes: %w", err)
 	}

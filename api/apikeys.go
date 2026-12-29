@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	authz "github.com/miguellzzz72-source/tract/api/middleware"
@@ -16,6 +17,7 @@ var (
 	errAPIKeyOwnerRequired    = errors.New("owner is required")
 	errAPIKeyCrossOwnerAccess = errors.New("cannot manage API keys for another owner")
 	errAPIKeyScopeEscalation  = errors.New("cannot grant scopes broader than caller")
+	errAPIKeyOutlivesCaller   = errors.New("cannot create a key that expires after the caller's own")
 	errMissingAPIKeyPrincipal = errors.New("authenticated API key principal missing")
 )
 
@@ -70,6 +72,21 @@ func validateGrantedScopes(isMaster bool, principal *coremodel.APIKey, requested
 	return nil
 }
 
+// validateGrantedExpiry keeps a key from outliving the one that created it. Otherwise a
+// key about to expire, or a leaked one, could be traded for one that never does.
+func validateGrantedExpiry(isMaster bool, principal *coremodel.APIKey, expiresAt time.Time) error {
+	if isMaster {
+		return nil
+	}
+	if principal == nil {
+		return errMissingAPIKeyPrincipal
+	}
+	if expiresAt.After(principal.ExpiresAt) {
+		return errAPIKeyOutlivesCaller
+	}
+	return nil
+}
+
 func writeAPIKeyAuthorizationError(c *gin.Context, err error) bool {
 	if err == nil {
 		return false
@@ -82,7 +99,7 @@ func writeAPIKeyAuthorizationError(c *gin.Context, err error) bool {
 		respondCode(c, apierror.ErrAuthMissingPrincipal, err.Error(), nil)
 	case errAPIKeyCrossOwnerAccess:
 		respondCode(c, apierror.ErrAuthCrossOwnerAccess, err.Error(), nil)
-	case errAPIKeyScopeEscalation:
+	case errAPIKeyScopeEscalation, errAPIKeyOutlivesCaller:
 		respondCode(c, apierror.ErrAuthScopeEscalation, err.Error(), nil)
 	default:
 		respondError(c, err)
@@ -115,6 +132,10 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 	}
 
 	if err := validateGrantedScopes(isMaster, principal, req.Scopes); writeAPIKeyAuthorizationError(c, err) {
+		return
+	}
+
+	if err := validateGrantedExpiry(isMaster, principal, req.ExpiresAt); writeAPIKeyAuthorizationError(c, err) {
 		return
 	}
 

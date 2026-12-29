@@ -201,17 +201,28 @@ func SecurityHeaders() gin.HandlerFunc {
 	}
 }
 
+// uploadRoutes are the routes that take a file. Their handlers apply their own, larger
+// MaxUploadSizeMB limit before they read the body.
+var uploadRoutes = map[string]bool{
+	"/reconciliation/upload":             true,
+	"/reconciliation/sources/:id/upload": true,
+	"/reconciliation/ledger/import":      true,
+}
+
 // RequestSizeLimit caps the size of non-upload request bodies so a large POST
 // cannot exhaust memory before a handler (or the auth middleware that reads the
-// body to inject the API key) consumes it. Multipart uploads are skipped: the
-// upload handlers apply their own, larger MaxUploadSizeMB limit.
+// body to inject the API key) consumes it.
+//
+// Multipart requests to uploadRoutes are skipped. The content type alone is not
+// enough: the caller chooses it, and a handler that reads JSON reads it whatever the
+// header says. A new upload route has to be listed, or it keeps the smaller limit.
 func RequestSizeLimit(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Body == nil || maxBytes <= 0 {
 			c.Next()
 			return
 		}
-		if strings.HasPrefix(c.GetHeader("Content-Type"), "multipart/form-data") {
+		if uploadRoutes[c.FullPath()] && strings.HasPrefix(c.GetHeader("Content-Type"), "multipart/form-data") {
 			c.Next()
 			return
 		}

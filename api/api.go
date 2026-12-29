@@ -30,11 +30,13 @@ type Api struct {
 	// up; the workflow routes then answer 503 instead of panicking.
 	workflows  workflow.Store
 	activities map[string]workflow.Activity
-	// recon is nil when the process could not reach the database; the
-	// reconciliation module then answers 503 instead of panicking.
-	recon reconciliation.Store
-	// reconLedger supplies the ledger side of the match. It is separate from
-	// recon because ingestion works without a ledger and matching does not.
+	// reconStores is nil when the process could not reach the database; the
+	// reconciliation module then answers 503 instead of panicking. Handlers go
+	// through recon(c), which picks the caller's account.
+	reconStores reconciliation.Stores
+	// reconLedger supplies the ledger side of the operator's matches. It is
+	// separate from the stores because ingestion works without a ledger and
+	// matching does not. Handlers go through reconCandidates(c).
 	reconLedger reconciliation.CandidateSource
 	// reconHTTP is the pull connector. Nil means the default client; it is a
 	// field so a test can point the connector at a stub without touching the
@@ -61,6 +63,12 @@ type Api struct {
 	billing *billing.Service
 	// billingOwner is the account master-key traffic bills to.
 	billingOwner string
+	// trustsProxies is set when server.trusted_proxies names the proxies whose
+	// X-Forwarded-For can be believed; see clientIP.
+	trustsProxies bool
+	// signupKeyCreate overrides API key creation for signup. Nil uses the
+	// tract service; tests inject a recorder so no database is needed.
+	signupKeyCreate signupKeyCreator
 }
 
 // WithBilling attaches the commercial layer (plans, monthly usage quota,
@@ -92,8 +100,8 @@ func (a *Api) WithWorkflow(store workflow.Store, activities map[string]workflow.
 //
 // Same reasoning as WithWorkflow: attaching it is a separate step so an API
 // built without a database keeps serving every other route unchanged.
-func (a *Api) WithReconciliation(store reconciliation.Store) *Api {
-	a.recon = store
+func (a *Api) WithReconciliation(stores reconciliation.Stores) *Api {
+	a.reconStores = stores
 	return a
 }
 
@@ -214,13 +222,7 @@ func (a Api) Router() *gin.Engine {
 	router.GET("/search/reindex", a.GetReindexProgress)
 
 	// Reconciliation routes
-	router.POST("/reconciliation/upload", a.UploadExternalData)
-	router.POST("/reconciliation/matching-rules", a.CreateMatchingRule)
-	router.PUT("/reconciliation/matching-rules/:id", a.UpdateMatchingRule)
-	router.DELETE("/reconciliation/matching-rules/:id", a.DeleteMatchingRule)
-	router.POST("/reconciliation/start", a.StartReconciliation)
-	router.POST("/reconciliation/start-instant", a.InstantReconciliation)
-	router.GET("/reconciliation/:id", a.GetReconciliation)
+	a.registerCoreReconciliationRoutes(router)
 
 	// Workflow routes
 	a.registerWorkflowRoutes(router)
@@ -236,6 +238,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationLedgerRoutes(router)
 	a.registerReconciliationUIRoutes(router)
 	a.registerBillingRoutes(router)
+	a.registerSignupRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 
@@ -252,6 +255,18 @@ func (a Api) Router() *gin.Engine {
 	router.DELETE("/api-keys/:id", a.RevokeAPIKey)
 
 	return a.router
+}
+
+// registerCoreReconciliationRoutes mounts the reconciler that works on the ledger.
+// It reads every transaction in it, so it is the operator's alone.
+func (a Api) registerCoreReconciliationRoutes(router *gin.Engine) {
+	router.POST("/reconciliation/upload", a.operatorOnly, a.UploadExternalData)
+	router.POST("/reconciliation/matching-rules", a.operatorOnly, a.CreateMatchingRule)
+	router.PUT("/reconciliation/matching-rules/:id", a.operatorOnly, a.UpdateMatchingRule)
+	router.DELETE("/reconciliation/matching-rules/:id", a.operatorOnly, a.DeleteMatchingRule)
+	router.POST("/reconciliation/start", a.operatorOnly, a.StartReconciliation)
+	router.POST("/reconciliation/start-instant", a.operatorOnly, a.InstantReconciliation)
+	router.GET("/reconciliation/:id", a.operatorOnly, a.GetReconciliation)
 }
 
 // NewAPI creates a new Api instance with the provided Tract service and sets up the router.
@@ -288,7 +303,7 @@ func NewAPI(b *tract.Tract) *Api {
 		c.JSON(200, "server running...")
 	})
 
-	return &Api{tract: b, router: r, auth: auth}
+	return &Api{tract: b, router: r, auth: auth, trustsProxies: trustProxies(r, conf.Server.TrustedProxies)}
 }
 
 func logrusAccessLogger() gin.HandlerFunc {

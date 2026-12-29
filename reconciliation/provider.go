@@ -28,6 +28,10 @@ import (
 	"time"
 )
 
+// maxProviderBodyBytes bounds one answer of a provider, counted after decompression:
+// a compressed body of a few kilobytes can expand to gigabytes.
+const maxProviderBodyBytes = 16 << 20
+
 // providerBaseURL resolves and validates an operator-owned connector endpoint.
 // HTTPS is required because the request carries a credential; plain HTTP is
 // accepted only for loopback hosts, where the request never leaves the machine
@@ -97,6 +101,19 @@ func checkProviderStatus(resp *http.Response) error {
 func drainProviderBody(resp *http.Response) {
 	_, _ = io.CopyN(io.Discard, resp.Body, 4096)
 	_ = resp.Body.Close()
+}
+
+// readProviderBody reads a whole answer, or refuses one that is too large.
+func readProviderBody(host string, body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxProviderBodyBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("%w: read %s response: %w", ErrProviderUnreachable, host, err)
+	}
+	if len(data) > maxProviderBodyBytes {
+		return nil, fmt.Errorf("%w: the response from %s exceeds %d bytes",
+			ErrTooManyRecords, host, maxProviderBodyBytes)
+	}
+	return data, nil
 }
 
 // providerScalar decodes a JSON field that providers send sometimes as a string

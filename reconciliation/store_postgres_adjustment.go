@@ -57,11 +57,14 @@ func (s *PostgresStore) SaveAdjustmentRule(ctx context.Context, r *AdjustmentRul
 	}
 	r.UpdatedAt = now
 
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO tract.reconciliation_adjustment_rules
+	if err := s.requireOwned(ctx, s.db, ownedSources, ErrNoSource, r.SourceID); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO tract.reconciliation_adjustment_rules AS r
 			(id, name, source_id, kind, ledger_account, offset_account, memo,
-			 max_amount, approvers, active, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10,$11,$12)
+			 max_amount, approvers, active, created_at, updated_at, owner_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10,$11,$12,$13)
 		ON CONFLICT (id) DO UPDATE SET
 			name = EXCLUDED.name,
 			source_id = EXCLUDED.source_id,
@@ -72,20 +75,21 @@ func (s *PostgresStore) SaveAdjustmentRule(ctx context.Context, r *AdjustmentRul
 			max_amount = EXCLUDED.max_amount,
 			approvers = EXCLUDED.approvers,
 			active = EXCLUDED.active,
-			updated_at = EXCLUDED.updated_at`,
+			updated_at = EXCLUDED.updated_at
+		WHERE r.owner_id = EXCLUDED.owner_id`,
 		r.ID, r.Name, nullString(r.SourceID), r.Kind, r.LedgerAccount,
 		r.OffsetAccount, nullString(r.Memo), r.MaxAmount,
-		pqStringArray(r.Approvers), r.Active, r.CreatedAt, r.UpdatedAt)
+		pqStringArray(r.Approvers), r.Active, r.CreatedAt, r.UpdatedAt, s.owner)
 	if err != nil {
 		return fmt.Errorf("save adjustment rule: %w", err)
 	}
-	return nil
+	return affectedOr(res, ErrNoRule, "save adjustment rule")
 }
 
 // AdjustmentRule reads one rule.
 func (s *PostgresStore) AdjustmentRule(ctx context.Context, id string) (*AdjustmentRule, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT `+ruleColumns+` FROM tract.reconciliation_adjustment_rules WHERE id = $1`, id)
+		`SELECT `+ruleColumns+` FROM tract.reconciliation_adjustment_rules WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanRule(row)
 }
 
@@ -94,11 +98,12 @@ func (s *PostgresStore) AdjustmentRules(ctx context.Context, sourceID, kind stri
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+ruleColumns+`
 		FROM tract.reconciliation_adjustment_rules
-		WHERE ($1 = '' OR source_id IS NULL OR source_id = '' OR source_id = $1)
+		WHERE owner_id = $6
+		  AND ($1 = '' OR source_id IS NULL OR source_id = '' OR source_id = $1)
 		  AND ($2 = '' OR kind = $2)
 		  AND (NOT $3 OR active)
 		ORDER BY name, id
-		LIMIT NULLIF($4, 0) OFFSET $5`, sourceID, kind, activeOnly, limit, offset)
+		LIMIT NULLIF($4, 0) OFFSET $5`, sourceID, kind, activeOnly, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list adjustment rules: %w", err)
 	}
@@ -120,7 +125,7 @@ func (s *PostgresStore) DeactivateAdjustmentRule(ctx context.Context, id string,
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_adjustment_rules
 		SET active = false, updated_at = $2
-		WHERE id = $1`, id, at)
+		WHERE id = $1 AND owner_id = $3`, id, at, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("deactivate adjustment rule: %w", err)
 	}
@@ -164,6 +169,20 @@ func (s *PostgresStore) SaveAdjustment(ctx context.Context, a *AdjustmentDraft) 
 		return fmt.Errorf("marshal adjustment lines: %w", err)
 	}
 
+	for _, parent := range []struct {
+		query, id string
+		missing   error
+	}{
+		{ownedExceptions, a.ExceptionID, ErrNoException},
+		{ownedRuns, a.RunID, ErrNoRun},
+		{ownedSources, a.SourceID, ErrNoSource},
+		{ownedRules, a.RuleID, ErrNoRule},
+	} {
+		if err := s.requireOwned(ctx, s.db, parent.query, parent.missing, parent.id); err != nil {
+			return err
+		}
+	}
+
 	// The posting date crosses as a date literal, not as an instant. Sending a
 	// timestamp and letting Postgres cast it to date applies the session's
 	// timezone to a value that has no time in it: 2026-12-07T00:00Z becomes
@@ -172,12 +191,12 @@ func (s *PostgresStore) SaveAdjustment(ctx context.Context, a *AdjustmentDraft) 
 		INSERT INTO tract.reconciliation_adjustment_drafts
 			(id, exception_id, run_id, source_id, rule_id, kind, currency,
 			 precision, amount_minor, lines, memo, posting_date, status, prepared_at,
-			 ledger_account)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::date,$13,$14,$15)`,
+			 ledger_account, owner_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::date,$13,$14,$15,$16)`,
 		a.ID, a.ExceptionID, a.RunID, a.SourceID, a.RuleID, a.Kind, a.Currency,
 		a.Precision, minorToInt64(a.Amount), string(lines), a.Memo,
 		a.PostingDate.UTC().Format("2006-01-02"), a.Status, a.PreparedAt,
-		strings.TrimSpace(a.LedgerAccount))
+		strings.TrimSpace(a.LedgerAccount), s.owner)
 	if err != nil {
 		if isUniqueViolationOn(err, liveDraftIndex) {
 			return fmt.Errorf("%w: finding %s", ErrAdjustmentExists, a.ExceptionID)
@@ -193,7 +212,7 @@ func (s *PostgresStore) SaveAdjustment(ctx context.Context, a *AdjustmentDraft) 
 // Adjustment reads one draft.
 func (s *PostgresStore) Adjustment(ctx context.Context, id string) (*AdjustmentDraft, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT `+draftColumns+` FROM tract.reconciliation_adjustment_drafts WHERE id = $1`, id)
+		`SELECT `+draftColumns+` FROM tract.reconciliation_adjustment_drafts WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanDraft(row)
 }
 
@@ -202,9 +221,9 @@ func (s *PostgresStore) AdjustmentsByRun(ctx context.Context, runID, status stri
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+draftColumns+`
 		FROM tract.reconciliation_adjustment_drafts
-		WHERE run_id = $1 AND ($2 = '' OR status = $2)
+		WHERE run_id = $1 AND owner_id = $5 AND ($2 = '' OR status = $2)
 		ORDER BY prepared_at DESC, id DESC
-		LIMIT NULLIF($3, 0) OFFSET $4`, runID, status, limit, offset)
+		LIMIT NULLIF($3, 0) OFFSET $4`, runID, status, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list adjustments: %w", err)
 	}
@@ -217,8 +236,8 @@ func (s *PostgresStore) AdjustmentsByException(ctx context.Context, exceptionID 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+draftColumns+`
 		FROM tract.reconciliation_adjustment_drafts
-		WHERE exception_id = $1
-		ORDER BY prepared_at DESC, id DESC`, exceptionID)
+		WHERE exception_id = $1 AND owner_id = $2
+		ORDER BY prepared_at DESC, id DESC`, exceptionID, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list adjustments of finding: %w", err)
 	}
@@ -253,7 +272,7 @@ func (s *PostgresStore) ApproveAdjustment(ctx context.Context, id, approver stri
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_adjustment_drafts
 		SET status = 'approved', approved_by = $2, approved_at = $3
-		WHERE id = $1 AND status = 'draft'`, id, strings.TrimSpace(approver), at)
+		WHERE id = $1 AND owner_id = $4 AND status = 'draft'`, id, strings.TrimSpace(approver), at, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("approve adjustment: %w", err)
 	}
@@ -284,8 +303,8 @@ func (s *PostgresStore) RejectAdjustment(ctx context.Context, id, reviewer, reas
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_adjustment_drafts
 		SET status = 'rejected', rejected_by = $2, rejection = $3, rejected_at = $4
-		WHERE id = $1 AND status = 'draft'`,
-		id, strings.TrimSpace(reviewer), strings.TrimSpace(reason), at)
+		WHERE id = $1 AND owner_id = $5 AND status = 'draft'`,
+		id, strings.TrimSpace(reviewer), strings.TrimSpace(reason), at, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("reject adjustment: %w", err)
 	}

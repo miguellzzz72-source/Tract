@@ -214,7 +214,7 @@ func (s *Service) connectProvider(ctx context.Context, src *Source, cands Candid
 		provider = &HTTPProvider{}
 	}
 	if _, _, err := provider.Fetch(ctx, src, from, to); err != nil {
-		return nil, nil, err
+		return nil, nil, s.fetchError(err)
 	}
 
 	if err := s.Store.SaveSource(ctx, src); err != nil {
@@ -238,7 +238,8 @@ func (s *Service) connectProvider(ctx context.Context, src *Source, cands Candid
 	if cands != nil && ing != nil && records > 0 {
 		run, err = s.MatchRun(ctx, src, ing.ID, RunConfig{}, cands)
 		if err != nil && run == nil {
-			return src, nil, err
+			// The records are stored even so, and the caller has to know how many.
+			return src, BuildNotice(src, &Run{SourceID: src.ID}, nil, records, s.now()), err
 		}
 	}
 

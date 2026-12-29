@@ -122,7 +122,7 @@ func (s *Service) PullAll(ctx context.Context, cands CandidateSource) (*PullRepo
 		// One source's failure is merged, never propagated: an expired token on
 		// one connector must not stop the others from being pulled.
 		one, _ := s.PullOne(ctx, src, cands)
-		report.merge(one)
+		report.Merge(one)
 	}
 	return report, nil
 }
@@ -155,9 +155,10 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 		report.Failed = append(report.Failed, PullFailure{
 			SourceID: src.ID,
 			Name:     src.Name,
-			Error:    err.Error(),
+			// The report goes to the operator's log, whoever the source belongs to.
+			Error: ErrorDetail(err),
 		})
-		outcome.Error = err.Error()
+		outcome.Error = ErrorDetail(err)
 		report.Outcomes = append(report.Outcomes, outcome)
 		return report, err
 	}
@@ -241,8 +242,8 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 	return report, nil
 }
 
-// merge folds one source's report into a run's.
-func (r *PullReport) merge(one *PullReport) {
+// Merge folds one source's or one account's report into a run's.
+func (r *PullReport) Merge(one *PullReport) {
 	if one == nil {
 		return
 	}

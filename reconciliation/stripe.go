@@ -18,6 +18,7 @@ package reconciliation
 // GET /v1/balance_transactions.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -317,8 +318,12 @@ func (p *HTTPProvider) fetchStripe(ctx context.Context, src *Source, from, to ti
 			return nil, nil, fmt.Errorf("%w: unexpected status %d", ErrProviderUnreachable, resp.StatusCode)
 		}
 
-		records, errs, next, perr := ParseStripeBalanceTransactions(resp.Body, opts)
+		data, rerr := readProviderBody(stripeHost, resp.Body)
 		_ = resp.Body.Close()
+		if rerr != nil {
+			return nil, nil, rerr
+		}
+		records, errs, next, perr := ParseStripeBalanceTransactions(bytes.NewReader(data), opts)
 		if perr != nil {
 			return nil, nil, perr
 		}

@@ -8,6 +8,7 @@ import "errors"
 var (
 	ErrInvalidRequest       = errors.New("billing: invalid request")
 	ErrOwnerRequired        = errors.New("billing: owner is required")
+	ErrEmailTaken           = errors.New("billing: email already registered")
 	ErrPlanUnavailable      = errors.New("billing: plan is not available for self-serve checkout")
 	ErrTrialAlreadyUsed     = errors.New("billing: trial already used")
 	ErrProviderUnavailable  = errors.New("billing: checkout provider is not configured")

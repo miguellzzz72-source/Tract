@@ -395,6 +395,7 @@ func initializeWebhookQueues() map[string]int {
 	queues := make(map[string]int)
 	queues[cfg.Queue.WebhookQueue] = 3
 	queues[cfg.Queue.IndexQueue] = 1
+	queues[backgroundQueue] = 1
 
 	return queues
 }
@@ -445,7 +446,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		if queue == "" {
 			return nil, fmt.Errorf("reconciliation pull queue is not configured")
 		}
-		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil)); err != nil {
+		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			// A malformed cron is a configuration error and must fail at start-up.
 			// Discovering it at 06:00 tomorrow, as silence, is the alternative.
 			return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
@@ -457,7 +458,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 	// same visibility, and one place to look when a schedule did not fire.
 	if pruneSpec != "" {
 		if _, err := scheduler.Register(pruneSpec,
-			asynq.NewTask(conf.Queue.ReconPruneQueue, nil)); err != nil {
+			asynq.NewTask(conf.Queue.ReconPruneQueue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			return nil, fmt.Errorf("invalid reconciliation prune schedule %q "+
 				"(expected five fields: minute hour day month weekday): %w", pruneSpec, err)
 		}
@@ -467,7 +468,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		if queue == "" {
 			return nil, fmt.Errorf("payment projection queue is not configured")
 		}
-		if _, err := scheduler.Register(projectionSpec, asynq.NewTask(queue, nil)); err != nil {
+		if _, err := scheduler.Register(projectionSpec, asynq.NewTask(queue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			return nil, fmt.Errorf("invalid payment projection schedule %q "+
 				"(expected five fields: minute hour day month weekday): %w", projectionSpec, err)
 		}
@@ -586,6 +587,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
 	mux.HandleFunc("new:index:batch", b.indexBatchData)
 	mux.HandleFunc(cfg.Queue.ReconPullQueue, b.pullReconciliation)
+	mux.HandleFunc(accountPullTask, b.pullReconciliationAccount)
 	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
 	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
 	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
@@ -603,8 +605,7 @@ func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asyn
 		return fmt.Errorf("reconciliation prune: no database: %w", err)
 	}
 
-	svc := &reconciliation.Service{Store: reconciliation.NewPostgresStore(ds.Conn)}
-	deleted, err := svc.PruneWebhookEvents(ctx, reconciliation.DefaultWebhookRetention)
+	deleted, err := pruneAllAccounts(ctx, reconciliation.NewPostgresStores(ds.Conn))
 	if err != nil {
 		return fmt.Errorf("reconciliation prune: %w", err)
 	}
@@ -722,106 +723,33 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 		return fmt.Errorf("reconciliation pull: no database: %w", err)
 	}
 
-	store := reconciliation.NewPostgresStore(ds.Conn)
-	src, err := store.Source(ctx, payload.SourceID)
-	if err != nil {
+	stores := reconciliation.NewPostgresStores(ds.Conn)
+	report, err := pullAccountSource(ctx, stores, payload.SourceID, b.reconPullDeps(stores),
+		billingServiceFromConfig(b.cnf, ds.Conn))
+	if errors.Is(err, reconciliation.ErrNoSource) {
 		// The source was deleted between the event and the task. Nothing to do,
 		// and retrying will not bring it back.
-		if errors.Is(err, reconciliation.ErrNoSource) {
-			logrus.WithField("source_id", payload.SourceID).
-				Info("reconciliation: pull task for a source that no longer exists")
-			return nil
-		}
-		return fmt.Errorf("reconciliation pull: %w", err)
-	}
-
-	svc := &reconciliation.Service{
-		Store: store,
-		HTTP: &reconciliation.HTTPProvider{
-			AbacatePayBaseURL:  b.cnf.Reconciliation.AbacatePayBaseURL,
-			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
-			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
-			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
-			AsaasBaseURL:       b.cnf.Reconciliation.AsaasBaseURL,
-		},
-	}
-	svc.Notifier = reconNotifier(b.cnf)
-	billingSvc := billingServiceFromConfig(b.cnf, ds.Conn)
-	if billingBlocksWorker(ctx, billingSvc) {
+		logrus.WithField("source_id", payload.SourceID).
+			Info("reconciliation: pull task for a source that no longer exists")
 		return nil
 	}
-
-	report, err := svc.PullOne(ctx, src, reconCandidateSource(b.cnf, b.tract, store))
 	if err != nil {
 		// A provider failure is worth retrying: tokens expire, providers have bad
 		// minutes. The ingest row already recorded the reason.
-		return fmt.Errorf("reconciliation pull of %s: %w", payload.SourceID, err)
+		return fmt.Errorf("reconciliation pull: %w", err)
 	}
 
+	if report.Empty() {
+		// Over quota; the skip is already logged.
+		return nil
+	}
 	recordReconciliationMetrics(ctx, report)
-	billingMeterWorker(ctx, billingSvc, report.Records)
 
 	if len(report.Failed) > 0 {
 		logrus.Warn("reconciliation pull: " + report.Summary())
 	} else {
 		logrus.Info("reconciliation pull: " + report.Summary())
 	}
-	return nil
-}
-
-// pullReconciliation pulls every provider connector and matches what arrived.
-//
-// The work itself lives in the reconciliation package, which is where it can be
-// tested without Redis. This handler exists to give it a durable, retryable home:
-// a scheduled pull that only lived in a ticker would be lost on every deploy, and
-// a deploy at 06:00 would mean a day with no reconciliation.
-//
-// It returns nil even when individual sources fail. The report names them, and
-// retrying the whole task because one client's token expired would re-pull the
-// healthy sources over and over — the failure is a fact to surface, not a reason
-// to repeat the work.
-func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) error {
-	ds, err := database.GetDBConnection(b.cnf)
-	if err != nil || ds == nil {
-		// Without a database there is nothing to pull into. Returning the error
-		// lets Asynq retry, which is right: the connection may come back.
-		return fmt.Errorf("reconciliation pull: no database: %w", err)
-	}
-
-	svc := &reconciliation.Service{
-		Store: reconciliation.NewPostgresStore(ds.Conn),
-		HTTP: &reconciliation.HTTPProvider{
-			AbacatePayBaseURL:  b.cnf.Reconciliation.AbacatePayBaseURL,
-			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
-			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
-			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
-			AsaasBaseURL:       b.cnf.Reconciliation.AsaasBaseURL,
-		},
-	}
-	svc.Notifier = reconNotifier(b.cnf)
-	billingSvc := billingServiceFromConfig(b.cnf, ds.Conn)
-	if billingBlocksWorker(ctx, billingSvc) {
-		return nil
-	}
-	report, err := svc.PullAll(ctx, reconCandidateSource(b.cnf, b.tract, reconciliation.NewPostgresStore(ds.Conn)))
-	if err != nil {
-		return fmt.Errorf("reconciliation pull: %w", err)
-	}
-
-	recordReconciliationMetrics(ctx, report)
-	billingMeterWorker(ctx, billingSvc, report.Records)
-
-	if report.Empty() {
-		logrus.Debug("reconciliation pull: " + report.Summary())
-		return nil
-	}
-	if len(report.Failed) > 0 {
-		// A warning, not an error: the sources that worked did work, and the
-		// ones that did not are named.
-		logrus.Warn("reconciliation pull: " + report.Summary())
-		return nil
-	}
-	logrus.Info("reconciliation pull: " + report.Summary())
 	return nil
 }
 
@@ -855,6 +783,11 @@ func workerCommands(b *tractInstance) *cobra.Command {
 // so the full worker lifecycle is testable; startup failures are returned to
 // the caller, which keeps the process-exit decision at the command layer.
 func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuration) error {
+	if err := checkSignupHasSealingKey(conf); err != nil {
+		return err
+	}
+	configureReconSecrets(conf)
+
 	phClient, shutdown, err := initializeTelemetryAndObservability(context.Background(), conf)
 	if err != nil {
 		return err
@@ -877,6 +810,11 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 		return err
 	}
 
+	accountSrv, err := initializeAccountPullServer(conf)
+	if err != nil {
+		return err
+	}
+
 	monitoringSrv := startMonitoringServer(conf)
 
 	if err := srv.Start(mux); err != nil {
@@ -889,6 +827,9 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 	}
 	if err := webhookSrv.Start(webhookMux); err != nil {
 		return fmt.Errorf("could not start webhook worker server: %w", err)
+	}
+	if err := accountSrv.Start(webhookMux); err != nil {
+		return fmt.Errorf("could not start account pull worker server: %w", err)
 	}
 
 	reconScheduler, err := startReconPullScheduler(conf)
@@ -926,6 +867,7 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 		}
 	}
 
+	accountSrv.Shutdown()
 	webhookSrv.Shutdown()
 	if hotSrv != nil {
 		hotSrv.Shutdown()
@@ -1040,6 +982,7 @@ func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context,
 		}
 		bucket := time.Now().Unix() / 60
 		task := asynq.NewTask(reconPullSourceQueue, payload,
+			asynq.Queue(backgroundQueue),
 			asynq.TaskID(fmt.Sprintf("recon-pull:%s:%d", sourceID, bucket)),
 			asynq.MaxRetry(5),
 		)
@@ -1054,7 +997,8 @@ func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context,
 	}, nil
 }
 
-// reconCandidateSource picks the ledger side of the match.
+// reconCandidateSource picks the ledger side of the operator's matches. Accounts are
+// never offered it: they match against the book they imported.
 //
 // Explicit configuration rather than a fallback: a deployment that imported a
 // partial ERP file and silently fell back to the internal ledger would match
