@@ -63,6 +63,9 @@ type Api struct {
 	billing *billing.Service
 	// billingOwner is the account master-key traffic bills to.
 	billingOwner string
+	// trustsProxies is set when server.trusted_proxies names the proxies whose
+	// X-Forwarded-For can be believed; see clientIP.
+	trustsProxies bool
 	// signupKeyCreate overrides API key creation for signup. Nil uses the
 	// tract service; tests inject a recorder so no database is needed.
 	signupKeyCreate signupKeyCreator
@@ -300,7 +303,7 @@ func NewAPI(b *tract.Tract) *Api {
 		c.JSON(200, "server running...")
 	})
 
-	return &Api{tract: b, router: r, auth: auth}
+	return &Api{tract: b, router: r, auth: auth, trustsProxies: trustProxies(r, conf.Server.TrustedProxies)}
 }
 
 func logrusAccessLogger() gin.HandlerFunc {

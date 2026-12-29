@@ -38,7 +38,7 @@ const signupKeyTTL = 365 * 24 * time.Hour
 
 // signupKeyScopes is the least privilege the console needs: reconciliation
 // for the console UI, billing for the plan panel, and api-keys so the account
-// can create narrower keys for its own integrations.
+// can create narrower keys for its own integrations and revoke one that leaked.
 var signupKeyScopes = []string{
 	"reconciliation:read",
 	"reconciliation:write",
@@ -46,12 +46,13 @@ var signupKeyScopes = []string{
 	"billing:write",
 	"api-keys:read",
 	"api-keys:write",
+	"api-keys:delete",
 }
 
 // registerSignupRoutes mounts the public signup page and its endpoint.
 func (a Api) registerSignupRoutes(router *gin.Engine) {
 	router.GET(SignupPagePath, a.SignupPage)
-	router.POST(SignupPagePath, a.Signup)
+	router.POST(SignupPagePath, a.limitSignups(), a.Signup)
 }
 
 // SignupPage serves the self-contained signup screen.

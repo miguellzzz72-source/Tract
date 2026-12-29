@@ -12,7 +12,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -79,8 +78,18 @@ func (d *keyDatasource) ListAPIKeys(_ context.Context, owner string) ([]*coremod
 	return out, nil
 }
 
-func (d *keyDatasource) RevokeAPIKey(context.Context, string, string) error {
-	return errors.New("no signup key may delete API keys")
+func (d *keyDatasource) RevokeAPIKey(_ context.Context, id, owner string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i, k := range d.keys {
+		if k.APIKeyID == id && k.OwnerID == owner {
+			revoked := *k
+			revoked.IsRevoked = true
+			d.keys[i] = &revoked
+			return nil
+		}
+	}
+	return database.ErrAPIKeyNotFound
 }
 func (d *keyDatasource) UpdateLastUsed(context.Context, string) error { return nil }
 

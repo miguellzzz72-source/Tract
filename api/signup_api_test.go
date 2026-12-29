@@ -126,7 +126,7 @@ func TestSignupCreatesAccountKeyAndTrial(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"reconciliation:read", "reconciliation:write",
 		"billing:read", "billing:write",
-		"api-keys:read", "api-keys:write",
+		"api-keys:read", "api-keys:write", "api-keys:delete",
 	}, out.Scopes)
 	assert.True(t, out.ExpiresAt.Equal(now.Add(365*24*time.Hour)))
 	require.NotNil(t, out.Subscription)

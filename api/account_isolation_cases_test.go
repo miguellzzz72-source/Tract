@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/stretchr/testify/require"
@@ -16,6 +17,7 @@ import (
 // tenant is one account with one of everything in it.
 type tenant struct {
 	name, owner, key string
+	keyID            string
 
 	source, ingest, record  string
 	run, pair               string
@@ -67,8 +69,9 @@ func (w *isolationWorld) signUp(t *testing.T, name, amount string) *tenant {
 		name:  "account " + name,
 		owner: stringField(t, rec.Body.Bytes(), "account_id"),
 		key:   stringField(t, rec.Body.Bytes(), "api_key"),
+		keyID: stringField(t, rec.Body.Bytes(), "api_key_id"),
 	}
-	v.markers = []string{v.owner, v.key, stringField(t, rec.Body.Bytes(), "api_key_id")}
+	v.markers = []string{v.owner, v.key, v.keyID}
 	w.fill(t, v, name, amount)
 	return v
 }
@@ -77,6 +80,8 @@ func (w *isolationWorld) signUp(t *testing.T, name, amount string) *tenant {
 func (w *isolationWorld) operator(t *testing.T, amount string) *tenant {
 	t.Helper()
 	v := &tenant{name: "the operator", owner: reconciliation.DefaultOwner, key: isolationMasterKey}
+	w.issueKey(t, "ana@finance")
+	v.keyID = w.keys.keys[len(w.keys.keys)-1].APIKeyID
 	v.markers = []string{isolationMasterKey}
 	w.fill(t, v, "op", amount)
 	return v
@@ -370,9 +375,16 @@ func isolationRouteCases() map[string]routeCase {
 				{path: "/api-keys?owner=" + v.owner, want: http.StatusForbidden},
 			}
 		},
+		"DELETE /api-keys/:id": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			return []attempt{
+				{path: "/api-keys/" + v.keyID, want: http.StatusNotFound, foreign: v.keyID},
+				{path: "/api-keys/" + v.keyID + "?owner=" + v.owner, want: http.StatusForbidden},
+			}
+		},
 		"POST /api-keys": func(w *isolationWorld, v, b *tenant) []attempt {
+			expires := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 			body := func(owner, scope string) string {
-				return `{"name":"k","owner":"` + owner + `","scopes":["` + scope + `"],"expires_at":"2099-01-01T00:00:00Z"}`
+				return `{"name":"k","owner":"` + owner + `","scopes":["` + scope + `"],"expires_at":"` + expires + `"}`
 			}
 			return []attempt{
 				{path: "/api-keys", body: body(v.owner, "reconciliation:read"), want: http.StatusForbidden},
