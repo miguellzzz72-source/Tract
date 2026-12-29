@@ -122,6 +122,8 @@ func reconErrorCode(err error) (apierror.ErrorCode, bool) {
 		return apierror.ErrReconInvalidDecision, true
 	case errors.Is(err, reconciliation.ErrTooManyRecords):
 		return apierror.ErrReconSelectionTooLarge, true
+	case errors.Is(err, reconciliation.ErrPDFBusy):
+		return apierror.ErrReconBusy, true
 	case errors.Is(err, reconciliation.ErrAccountLimit):
 		return apierror.ErrReconAccountLimit, true
 	case errors.Is(err, reconciliation.ErrNoRule):
@@ -392,6 +394,12 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 	if format == "" {
 		respondCode(c, apierror.ErrReconUploadFailed,
 			"file must end in .csv, .json, .ofx, .pdf, .xlsx or .xls", nil)
+		return
+	}
+
+	if format == "pdf" && header.Size > reconciliation.MaxPDFBytes {
+		respondCode(c, apierror.ErrGenPayloadTooLarge,
+			fmt.Sprintf("a PDF may have at most %d MB", reconciliation.MaxPDFBytes>>20), nil)
 		return
 	}
 

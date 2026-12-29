@@ -133,6 +133,8 @@ const (
 	ErrReconSelectionTooLarge        ErrorCode = "RECON_SELECTION_TOO_LARGE"
 	// A self-serve account already has all it may keep.
 	ErrReconAccountLimit ErrorCode = "RECON_ACCOUNT_LIMIT"
+	// Too many files are being read. Nothing is wrong with the one sent.
+	ErrReconBusy ErrorCode = "RECON_BUSY"
 	// Adjustment preparation.
 	ErrReconRuleAmbiguous        ErrorCode = "RECON_RULE_AMBIGUOUS"
 	ErrReconAdjustmentNotAllowed ErrorCode = "RECON_ADJUSTMENT_NOT_ALLOWED"
@@ -310,6 +312,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconAlreadyReviewed:          http.StatusConflict,
 	ErrReconSelectionTooLarge:        http.StatusUnprocessableEntity,
 	ErrReconAccountLimit:             http.StatusUnprocessableEntity,
+	ErrReconBusy:                     http.StatusServiceUnavailable,
 	ErrReconRuleAmbiguous:            http.StatusConflict,
 	ErrReconAdjustmentNotAllowed:     http.StatusConflict,
 	ErrReconAdjustmentTooLarge:       http.StatusUnprocessableEntity,

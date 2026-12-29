@@ -58,6 +58,12 @@ test('a book in PDF is refused with the way out', () => {
   assert.ok(readFileSync(new URL('../../reconciliation/model.go', import.meta.url), 'utf8').includes(said))
 })
 
+test('a PDF over the limit, or that has to wait, says so', () => {
+  assert.match(errorText({ code: 'GEN_PAYLOAD_TOO_LARGE', detail: 'a PDF may have at most 15 MB' }), /no máximo 15 MB/)
+  assert.match(errorText({ code: 'GEN_PAYLOAD_TOO_LARGE', detail: 'upload exceeds the maximum allowed size' }), /maior do que o servidor aceita/)
+  assert.match(errorText({ code: 'RECON_BUSY' }), /envie de novo/)
+})
+
 test('a finding names the entry and never its internal identifier', () => {
   const entry = { internal_id: 'cand_1', reference: '', description: 'Venda loja 3' }
   const orphan = { explanation: 'ledger transaction  of 55.00 on 2026-01-05 has no statement line', internal_ids: ['cand_1'], ledger_entries: [entry] }

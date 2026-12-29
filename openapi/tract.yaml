@@ -2393,9 +2393,10 @@ paths:
       summary: Upload To Reconciliation Source
       description: >-
         Takes a statement file. The extension says the format: .csv, .txt, .tsv, .json, .ofx, .qfx, .pdf, .xlsx or
-        .xls. A PDF needs text, not a scan, no password and at most 200 pages, and is taken whole or refused: its
+        .xls. A PDF needs text, not a scan, no password and at most 200 pages and 15 MB, and is taken whole or refused: its
         movements have to add up to the balances it prints. A refused file answers 422 with the failed ingest, whose
-        rejected list says why.
+        rejected list says why. When too many PDF files are being read, or another of the same account, the answer is
+        503 with RECON_BUSY and nothing is recorded: send it again.
       operationId: uploadToReconciliationSource
       parameters:
         - name: id

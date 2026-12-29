@@ -45,6 +45,7 @@ func (a Api) recon(c *gin.Context) reconciliation.Store {
 func (a Api) accountService(c *gin.Context) *reconciliation.Service {
 	svc := a.reconService(a.recon(c))
 	svc.HideErrorDetail = !a.isOperator(c)
+	svc.Owner = a.accountOwner(c)
 	return svc
 }
 

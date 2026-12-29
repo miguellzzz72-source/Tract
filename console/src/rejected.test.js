@@ -35,6 +35,8 @@ test('a refused PDF says what to do, and where it does not add up', () => {
     ['reconciliation: the PDF has no text to read, as when a page was scanned (page 3: it has only an image)', /na página 3/],
     ['reconciliation: the PDF is too large or takes too long to read', /200 páginas/],
     ['reconciliation: the PDF is damaged or built in a way that cannot be read safely', /danificado/],
+    ['reconciliation: the PDF is damaged or built in a way that cannot be read safely (page 2: it has amounts or dates that do not show)', /página 2 do PDF tem valores ou datas que não aparecem/],
+    ['reconciliation: the PDF is damaged or built in a way that cannot be read safely (page 1: it has a form, a stamp or a note over the text)', /carimbo ou anotação/],
     ['reconciliation: the table of movements in the PDF was not recognised', /não foi reconhecida\./],
     ['reconciliation: the table of movements in the PDF was not recognised (page 2: a row has no date)', /não foi reconhecida na página 2/],
     ['reconciliation: the PDF does not print the opening balance and a balance after the last movement, so what was read cannot be checked', /saldo anterior e um saldo depois do último lançamento/],
@@ -47,9 +49,9 @@ test('a refused PDF says what to do, and where it does not add up', () => {
     assert.equal(where, '')
     assert.match(said, why)
   }
-  const go = ['pdf_text', 'pdf_table', 'pdf_balance', 'pdf'].map((f) => readFileSync(new URL(`../../reconciliation/${f}.go`, import.meta.url), 'utf8')).join('')
+  const go = ['pdf_text', 'pdf_paint', 'pdf_pages', 'pdf_table', 'pdf_balance', 'pdf'].map((f) => readFileSync(new URL(`../../reconciliation/${f}.go`, import.meta.url), 'utf8')).join('')
   for (const said of [
-    'the PDF is protected by a password', 'the PDF has no text to read', 'the PDF is too large or takes too long to read', 'the PDF is damaged or built',
+    'it has amounts or dates that do not show', 'it has a form, a stamp or a note over the text', 'the PDF is protected by a password', 'the PDF has no text to read', 'the PDF is too large or takes too long to read', 'the PDF is damaged or built',
     'the table of movements in the PDF was not recognised', 'the PDF does not print the opening balance', 'a movement of the PDF cannot be stored',
     'the PDF does not add up: on page %d (%s) the %s is %s, but the movements read give %s, a difference of %s',
   ]) assert.ok(go.includes(said), said)

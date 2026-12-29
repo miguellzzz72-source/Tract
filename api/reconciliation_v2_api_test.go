@@ -582,6 +582,24 @@ func TestReconUploadPDF(t *testing.T) {
 	}
 }
 
+// TestReconUploadPDFTooLarge: a PDF has a limit of its own, below that of other files.
+func TestReconUploadPDFTooLarge(t *testing.T) {
+	router := reconTestRouter(reconciliation.NewMemoryStore())
+	id := createReconSource(t, router, fileSourceBody)
+	body, contentType := reconUpload(t, "extrato.pdf", "%PDF-1.7\n"+strings.Repeat("x", reconciliation.MaxPDFBytes))
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "at most 15 MB")
+}
+
+// TestReconBusyIsNotAFailedUpload: a file nobody looked at is to be sent again.
+func TestReconBusyIsNotAFailedUpload(t *testing.T) {
+	code, ok := reconErrorCode(fmt.Errorf("upload: %w", reconciliation.ErrPDFBusy))
+	assert.True(t, ok)
+	assert.Equal(t, apierror.ErrReconBusy, code)
+	assert.Equal(t, http.StatusServiceUnavailable, apierror.StatusForCode(code))
+}
+
 func reconPDFFixture(t *testing.T) string {
 	t.Helper()
 	data, err := os.ReadFile("../reconciliation/testdata/extrato.pdf")

@@ -141,6 +141,7 @@ const errors = {
   RECON_CLOSE_NEEDS_NOTE: 'Ainda sobra diferença entre o extrato e o livro. Escreva uma observação que a explique.',
   RECON_PROVIDER_REJECTED: 'O provedor recusou a credencial. Confira se ela é de produção e tem permissão de leitura.',
   RECON_PROVIDER_UNREACHABLE: 'O provedor não respondeu. Tente de novo em alguns minutos.',
+  RECON_BUSY: 'Há outros PDFs sendo lidos agora. Espere alguns segundos e envie de novo.',
   RECON_ACCOUNT_LIMIT: 'Esta conta chegou ao limite de dados. Fale com quem opera o servidor.',
   RECON_SELECTION_TOO_LARGE: 'São linhas demais para uma conciliação só. Escolha um extrato específico.',
   BILL_QUOTA_EXCEEDED: 'As linhas do plano deste mês acabaram. Mude de plano ou espere o próximo mês.',
@@ -161,6 +162,9 @@ export function errorText(error) {
   }
   if (error?.code === 'RECON_UPLOAD_FAILED' && /a ledger cannot be a PDF/.test(error.detail)) {
     return 'O livro não pode ser um PDF: não há saldo impresso que confira a leitura. Use CSV, OFX, XLSX, XLS ou JSON.'
+  }
+  if (error?.code === 'GEN_PAYLOAD_TOO_LARGE' && /a PDF may have/.test(error.detail)) {
+    return 'Um PDF pode ter no máximo 15 MB. Peça ao banco o extrato em OFX ou CSV, ou divida por mês.'
   }
   return errors[error?.code] || 'O servidor não conseguiu concluir. Tente de novo; se continuar, veja o detalhe técnico abaixo.'
 }
