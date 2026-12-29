@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -288,7 +289,8 @@ func (a Api) recordBillableUsage(c *gin.Context, lines int) {
 	if a.billing == nil || lines <= 0 {
 		return
 	}
-	usage, err := a.billing.RecordUsage(c.Request.Context(), a.billingAccount(c), int64(lines))
+	// The lines are stored, so a caller that hung up meanwhile still used them.
+	usage, err := a.billing.RecordUsage(context.WithoutCancel(c.Request.Context()), a.billingAccount(c), int64(lines))
 	if err != nil {
 		// The ingest already succeeded. Failing the response now would make the
 		// caller retry a file that was accepted; the missed metric is logged.

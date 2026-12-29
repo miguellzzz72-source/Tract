@@ -194,6 +194,76 @@ func TestAccountPullDoesNotNotifyOperator(t *testing.T) {
 	assert.ErrorIs(t, err, reconciliation.ErrNoSource)
 }
 
+func TestScheduledPullsAreBilledToTheirOwnAccount(t *testing.T) {
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	svc := billing.NewService(billing.NewMemoryStore(), billing.Config{DefaultOwner: "empresa", Now: func() time.Time { return now }})
+	stores := reconciliation.NewMemoryStores()
+	deps := reconPullDeps{HTTP: statementProvider(), Ledger: &spyOperatorLedger{}}
+	used := func(owner string) int64 {
+		t.Helper()
+		usage, _, err := svc.Usage(t.Context(), owner, 1)
+		require.NoError(t, err)
+		return usage.Lines
+	}
+	savePullSource(t, stores, "acct_a", "tok_a")
+	savePullSource(t, stores, "acct_b", "tok_b")
+	savePullSource(t, stores, reconciliation.DefaultOwner, "tok_operator")
+
+	pullEveryAccount(t, stores, deps, svc)
+	for _, owner := range []string{"acct_a", "acct_b", "empresa"} {
+		assert.Equal(t, int64(1), used(owner), owner)
+	}
+
+	// An account over its quota skips its own pulls, not everybody's, whichever way the
+	// pull was asked for.
+	_, err := svc.RecordUsage(t.Context(), "acct_a", 1000)
+	require.NoError(t, err)
+	savePullSource(t, stores, "acct_a", "tok_a2")
+	savePullSource(t, stores, "acct_b", "tok_b2")
+	savePullSource(t, stores, reconciliation.DefaultOwner, "tok_operator2")
+	report := pullEveryAccount(t, stores, deps, svc)
+	assert.Equal(t, 2, report.Pulled)
+	one, err := pullAccountSource(t.Context(), stores, "src_acct_a", deps, svc)
+	require.NoError(t, err)
+	assert.True(t, one.Empty())
+	assert.Equal(t, int64(1001), used("acct_a"))
+	assert.Equal(t, int64(2), used("acct_b"))
+
+	// The same for the operator, as before.
+	_, err = svc.RecordUsage(t.Context(), "empresa", 1000)
+	require.NoError(t, err)
+	savePullSource(t, stores, "acct_b", "tok_b3")
+	savePullSource(t, stores, reconciliation.DefaultOwner, "tok_operator3")
+	report = pullEveryAccount(t, stores, deps, svc)
+	require.Len(t, report.Outcomes, 1)
+	assert.Equal(t, "src_acct_b", report.Outcomes[0].SourceID)
+}
+
+// brokenBilling cannot say what anybody has used.
+type brokenBilling struct{ billing.Store }
+
+func (brokenBilling) Usage(context.Context, string, string) (billing.Usage, error) {
+	return billing.Usage{}, errors.New("billing table is locked")
+}
+
+func TestPullWhenTheQuotaIsUnknown(t *testing.T) {
+	svc := billing.NewService(brokenBilling{billing.NewMemoryStore()}, billing.Config{})
+	stores := reconciliation.NewMemoryStores()
+	savePullSource(t, stores, "acct_a", "tok_a")
+	savePullSource(t, stores, reconciliation.DefaultOwner, "tok_operator")
+	deps := reconPullDeps{HTTP: statementProvider(), Ledger: &spyOperatorLedger{}}
+
+	// Missing the operator's pull because of a hiccup is worse than a few free lines.
+	report, err := pullAccount(t.Context(), stores, reconciliation.DefaultOwner, deps, svc)
+	require.NoError(t, err)
+	assert.Equal(t, 1, report.Pulled)
+
+	// Anybody can open an account, so for those it waits for the retry.
+	report, err = pullAccount(t.Context(), stores, "acct_a", deps, svc)
+	require.Error(t, err)
+	assert.Zero(t, report.Attempted)
+}
+
 // pruneSpies records which accounts were asked to prune.
 type pruneSpies struct {
 	owners []string

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -84,14 +85,30 @@ func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time)
 	return billing.NewService(billing.NewPostgresStore(db), svcCfg)
 }
 
+// billedOwner names the billing account of a reconciliation owner. They are the same
+// except for the operator, which billing.default_owner may rename.
+func billedOwner(svc *billing.Service, owner string) string {
+	if owner == reconciliation.DefaultOwner {
+		return svc.DefaultOwner()
+	}
+	return owner
+}
+
 // billingBlocksWorker reports whether an account has exhausted its quota, so a
 // scheduled pull does not keep ingesting into a blocked account.
+//
+// When the quota cannot be read the operator's pull continues: missing it because the
+// billing table hiccuped is worse than carrying a few lines. Anybody can open an
+// account, so for the others the error is returned and the queue tries again.
 func billingBlocksWorker(ctx context.Context, svc *billing.Service, owner string) (bool, error) {
-	if svc == nil || owner != reconciliation.DefaultOwner {
+	if svc == nil {
 		return false, nil
 	}
-	ent, err := svc.Entitlement(ctx, svc.DefaultOwner())
+	ent, err := svc.Entitlement(ctx, billedOwner(svc, owner))
 	if err != nil {
+		if owner != reconciliation.DefaultOwner {
+			return false, fmt.Errorf("resolve entitlement: %w", err)
+		}
 		logrus.WithError(err).Warn("billing: worker could not resolve entitlement; continuing")
 		return false, nil
 	}
@@ -104,12 +121,15 @@ func billingBlocksWorker(ctx context.Context, svc *billing.Service, owner string
 	return false, nil
 }
 
-// billingMeterWorker records statement lines stored by a scheduled pull.
+// billingMeterWorker records statement lines stored by a scheduled pull. They are
+// stored, so they are charged even if the time of the task ran out meanwhile.
 func billingMeterWorker(ctx context.Context, svc *billing.Service, owner string, lines int) {
-	if svc == nil || lines <= 0 || owner != reconciliation.DefaultOwner {
+	if svc == nil || lines <= 0 {
 		return
 	}
-	if _, err := svc.RecordUsage(ctx, svc.DefaultOwner(), int64(lines)); err != nil {
-		logrus.WithError(err).Warn("billing: worker could not record usage")
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := svc.RecordUsage(ctx, billedOwner(svc, owner), int64(lines)); err != nil {
+		logrus.WithError(err).WithField("owner", owner).Warn("billing: worker could not record usage")
 	}
 }
