@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -436,6 +437,14 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 		return nil, fmt.Errorf("%w: %s is required", ErrEmptyValue, FieldAmount)
 	}
 
+	amount, amountErr := ParseAmount(rawAmount, opts.Precision, opts.AmountFormat)
+	var mismatch *AmountFormatError
+	if errors.As(amountErr, &mismatch) {
+		// Reported ahead of a bad date: this one condemns the file, and a row
+		// error about the date would hide it.
+		return nil, amountErr
+	}
+
 	rawDate, ok := get(FieldDate)
 	if !ok || strings.TrimSpace(rawDate) == "" {
 		return nil, fmt.Errorf("%w: %s is required", ErrEmptyValue, FieldDate)
@@ -445,9 +454,8 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 		return nil, err
 	}
 
-	amount, err := ParseAmount(rawAmount, opts.Precision, opts.AmountFormat)
-	if err != nil {
-		return nil, err
+	if amountErr != nil {
+		return nil, amountErr
 	}
 
 	// A declared direction overrides the sign the provider happened to send.

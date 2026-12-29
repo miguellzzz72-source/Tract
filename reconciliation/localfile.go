@@ -56,6 +56,7 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 
 func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string) ([]*Record, []error, error) {
 	format := detectLocalFormat(file.Name, file.Data)
+	declared := amountFormat != "" && amountFormat != "auto"
 	parseOpts := ParseOptions{
 		SourceID:    sourceID,
 		IngestID:    "local",
@@ -112,6 +113,18 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		}
 	}
 
+	for _, rowErr := range errs {
+		var mismatch *AmountFormatError
+		if !errors.As(rowErr, &mismatch) {
+			continue
+		}
+		origin := "detectado no arquivo; informe --amount-format se ele estiver errado"
+		if declared {
+			origin = "declarado"
+		}
+		return nil, nil, fmt.Errorf("%s %s (%s): arquivo recusado por inteiro, porque o valor %q contradiz o formato %s (%s): %w",
+			label, file.Name, format, mismatch.Value, mismatch.Format, origin, rowErr)
+	}
 	if len(errs) > 0 && len(records) == 0 {
 		return nil, nil, fmt.Errorf("%s %s (%s): nenhum registro utilizável (%d erro(s) de leitura): %s",
 			label, file.Name, format, len(errs), summarizeLocalErrors(errs))

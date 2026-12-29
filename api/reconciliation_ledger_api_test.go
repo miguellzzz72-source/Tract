@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/model"
@@ -455,4 +456,65 @@ func TestResolveStillNeedsANameWithoutANamedKey(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+// TestContradictingAmountRejectsTheWholeRequest: an amount written in another
+// convention used to be stored a hundred times too large. Every route refuses the
+// request, names the value and the format, and stores none of its good rows.
+func TestContradictingAmountRejectsTheWholeRequest(t *testing.T) {
+	const csv = "external_id,amount,date\nx1,\"1.500,00\",2026-01-05\nx2,150.00,2026-01-05\n"
+
+	upload := func(t *testing.T, router *gin.Engine) *httptest.ResponseRecorder {
+		id := createReconSource(t, router, fileSourceBody)
+		body, contentType := reconUpload(t, "extrato.csv", csv)
+		return reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
+	}
+	push := func(t *testing.T, router *gin.Engine) *httptest.ResponseRecorder {
+		id := createReconSource(t, router,
+			`{"name":"push","kind":"push","currency":"BRL","precision":100,"config":{"amount_format":"br"}}`)
+		return reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/records",
+			[]byte(`[{"external_id":"x1","amount":"1.500,00","date":"2026-01-05"},{"external_id":"x2","amount":"150.00","date":"2026-01-05"}]`),
+			"application/json")
+	}
+	ledgerFile := func(t *testing.T, router *gin.Engine) *httptest.ResponseRecorder {
+		return importLedger(t, router, "livro.csv", csv, map[string]string{
+			"currency": "BRL", "precision": "100", "amount_format": "br"})
+	}
+	ledgerPush := func(t *testing.T, router *gin.Engine) *httptest.ResponseRecorder {
+		return pushEntries(t, router, `{"currency":"BRL","precision":100,"entries":[
+			{"external_id":"x1","amount":"1500.00","occurred_at":"2026-01-05T12:00:00Z"},
+			{"external_id":"x2","amount":"150,00","occurred_at":"2026-01-05T12:00:00Z"}]}`)
+	}
+
+	for _, tc := range []struct {
+		name, value, format string
+		status              int
+		call                func(*testing.T, *gin.Engine) *httptest.ResponseRecorder
+	}{
+		{"statement upload", "150.00", "br", http.StatusUnprocessableEntity, upload},
+		{"record push", "150.00", "br", http.StatusUnprocessableEntity, push},
+		{"ledger import", "150.00", "br", http.StatusBadRequest, ledgerFile},
+		{"ledger push", "150,00", "plain", http.StatusBadRequest, ledgerPush},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := reconciliation.NewMemoryStore()
+			rec := tc.call(t, ledgerRouter(store))
+			assert.Equal(t, tc.status, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), tc.value)
+			assert.Contains(t, rec.Body.String(), "amount_format "+tc.format)
+
+			ctx := context.Background()
+			ingests, err := store.Ingests(ctx, "", "", 0, 0)
+			require.NoError(t, err)
+			for _, ing := range ingests {
+				records, err := store.Records(ctx, ing.ID, 0, 0)
+				require.NoError(t, err)
+				assert.Empty(t, records)
+			}
+			day := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+			candidates, err := store.CandidatesInWindow(ctx, "BRL", 100, day.AddDate(0, 0, -2), day.AddDate(0, 0, 2))
+			require.NoError(t, err)
+			assert.Empty(t, candidates)
+		})
+	}
 }

@@ -97,6 +97,10 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		return nil, fmt.Errorf("%w: format must be csv, json, ofx, xlsx or xls", ErrInvalidSource)
 	}
 
+	if err := amountFormatConflict(rowErrs); err != nil {
+		return nil, err
+	}
+
 	result := &ImportResult{
 		Currency:  opts.Currency,
 		Precision: opts.Precision,
@@ -211,6 +215,19 @@ func (s *Service) PushLedgerEntries(ctx context.Context, entries []LedgerEntryIn
 
 	result := &ImportResult{Currency: opts.Currency, Precision: opts.Precision}
 	candidates := make([]*StoredCandidate, 0, len(entries))
+
+	// Checked before anything else about the entries, so that a batch written in
+	// another convention is refused even when the offending entry has a second
+	// problem that would only have dropped its own row.
+	var amountErrs []error
+	for i, e := range entries {
+		if _, err := ParseAmount(e.Amount, opts.Precision, opts.AmountFormat); err != nil {
+			amountErrs = append(amountErrs, fmt.Errorf("entry %d: %w", i, err))
+		}
+	}
+	if err := amountFormatConflict(amountErrs); err != nil {
+		return nil, err
+	}
 
 	for i, e := range entries {
 		externalID := strings.TrimSpace(e.ExternalID)

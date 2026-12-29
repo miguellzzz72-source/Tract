@@ -17,6 +17,7 @@ package reconciliation
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -125,6 +126,13 @@ func buildOFXRecord(fields map[string]string, opts ParseOptions, currency string
 		return nil, fmt.Errorf("transaction %s: %w: TRNAMT is required", ofxIdentity(fields), ErrEmptyValue)
 	}
 
+	amount, amountErr := parseOFXAmount(rawAmount, precision, opts.AmountFormat)
+	var mismatch *AmountFormatError
+	if errors.As(amountErr, &mismatch) {
+		// Ahead of a bad date, for the reason buildRecord gives.
+		return nil, fmt.Errorf("transaction %s: %w", ofxIdentity(fields), amountErr)
+	}
+
 	rawDate := strings.TrimSpace(fields["DTPOSTED"])
 	if rawDate == "" {
 		rawDate = strings.TrimSpace(fields["DTUSER"])
@@ -140,9 +148,8 @@ func buildOFXRecord(fields map[string]string, opts ParseOptions, currency string
 		return nil, fmt.Errorf("transaction %s: %w", ofxIdentity(fields), err)
 	}
 
-	amount, err := parseOFXAmount(rawAmount, precision, opts.AmountFormat)
-	if err != nil {
-		return nil, fmt.Errorf("transaction %s: %w", ofxIdentity(fields), err)
+	if amountErr != nil {
+		return nil, fmt.Errorf("transaction %s: %w", ofxIdentity(fields), amountErr)
 	}
 
 	// OFX requires a signed TRNAMT, but real bank exports often send a positive
@@ -197,16 +204,23 @@ func ofxIdentity(fields map[string]string) string {
 // br CSV exports must not turn an OFX value of 10.00 into ten thousand. A
 // declared format and the comma fallback only run when the plain reading is not
 // representable at the requested precision, so they cannot override an
-// unambiguous OFX value.
+// unambiguous OFX value. A value that fits neither the specification nor a
+// declared br or us is refused under the declared name.
 func parseOFXAmount(raw string, precision int, format string) (*big.Int, error) {
 	amount, err := ParseAmount(raw, precision, FormatPlain)
 	if err == nil {
 		return amount, nil
 	}
 	if declared := strings.ToLower(strings.TrimSpace(format)); declared == FormatBR || declared == FormatUS {
-		if declaredAmount, derr := ParseAmount(raw, precision, declared); derr == nil {
+		declaredAmount, derr := ParseAmount(raw, precision, declared)
+		if derr == nil {
 			return declaredAmount, nil
 		}
+		var mismatch *AmountFormatError
+		if errors.As(err, &mismatch) {
+			return nil, derr
+		}
+		return nil, err
 	}
 	if strings.Contains(raw, ",") {
 		if fallback, berr := ParseAmount(raw, precision, FormatBR); berr == nil {

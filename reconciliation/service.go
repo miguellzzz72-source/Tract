@@ -156,7 +156,14 @@ func (s *Service) begin(ctx context.Context, src *Source, from, to time.Time) (*
 }
 
 // finish stores what parsed, records what did not, and closes the ingest.
+//
+// One amount that contradicts the declared format fails the whole ingest: it says
+// the format is wrong, which puts every other row in doubt too.
 func (s *Service) finish(ctx context.Context, ing *Ingest, records []*Record, rowErrs []error) (*Ingest, error) {
+	if err := amountFormatConflict(rowErrs); err != nil {
+		return s.fail(ctx, ing, err)
+	}
+
 	stored, skipped, err := s.Store.AppendRecords(ctx, records)
 	if err != nil {
 		return s.fail(ctx, ing, err)
