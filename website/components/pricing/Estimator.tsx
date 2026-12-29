@@ -21,7 +21,7 @@ const toStep = (volume: number) =>
 const reason = (e: Estimate) =>
   e.extraLines > 0
     ? `${money(e.base)} and ${lines(e.extraLines)} extra lines at ${money(e.plan.extra ?? 0)}`
-    : `${lines(e.plan.lines ?? 0)} lines included${e.plan.id === "free" ? ". Free in production if ledger transactions also stay within 300" : ""}`;
+    : `${lines(e.plan.lines ?? 0)} lines included${e.plan.id === "free" ? ". Ask first if it is for production" : ""}`;
 
 export function Estimator({ billing }: { billing: Billing }) {
   const [text, setText] = useQuery("lines", "12000");

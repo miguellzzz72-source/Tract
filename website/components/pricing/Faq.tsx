@@ -11,9 +11,7 @@ const questions: { q: string; a: ReactNode }[] = [
     a: (
       <>
         You can read, copy, change and redistribute the code, and use it for development, testing and evaluation. The{" "}
-        <TextLink href={repoFile("LICENSE.md")}>Business Source License 1.1</TextLink> allows production use without a
-        commercial licence only up to 300 statement lines and 300 ledger transactions a month, and never to offer Tract to
-        others as a service. On 7 December 2030 this version converts to Apache 2.0.
+        <TextLink href={repoFile("LICENSE.md")}>Business Source License 1.1</TextLink> does not allow production use without a commercial licence. On 7 December 2030 this version converts to Apache 2.0.
       </>
     ),
   },
@@ -32,11 +30,11 @@ const questions: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Does the Free plan cover production?",
-    a: "Yes, up to 300 unique statement lines and 300 ledger transactions a calendar month, counting your affiliates and every deployment, as long as you do not offer Tract to others as a service.",
+    a: "Production use needs a commercial licence from the licensor. If your volume fits in 300 lines a month, write first and get the terms in writing.",
   },
   {
     q: "What counts as a line?",
-    a: "One unique statement line that Tract accepts through an upload, a pull or a push. Sending the same line again does not count twice. Plans do not meter ledger entries; only the free production limit counts them.",
+    a: "One unique statement line that Tract accepts through an upload, a pull or a push. Sending the same line again does not count twice. Ledger entries are not metered.",
   },
   {
     q: "What happens above the included lines?",

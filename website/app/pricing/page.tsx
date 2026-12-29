@@ -9,7 +9,7 @@ import styles from "./page.module.css";
 export const metadata = pageMeta({
   title: "Pricing",
   description:
-    "Run Tract yourself for free, including in production up to 300 statement lines a month. Commercial plans are metered by statement line and start at R$497 a month.",
+    "Run Tract yourself for free to develop, test and evaluate. Commercial plans for production are metered by statement line and start at R$497 a month.",
   path: "/pricing/",
 });
 
@@ -19,7 +19,7 @@ export default function Pricing() {
       <section className={styles.top} data-ground="black" aria-labelledby="pricing-title">
         <Container>
           <div className={`${shared.head} ${styles.head}`}>
-            <h1 id="pricing-title">Free to start.<br /> Priced by the line as you grow.</h1>
+            <h1 id="pricing-title">Free to run and test.<br /> Priced by the line in production.</h1>
             <p>Start with the code. When a real close depends on it, pick a plan by how many statement lines you read.</p>
           </div>
           <TwoPaths heading="h2" />

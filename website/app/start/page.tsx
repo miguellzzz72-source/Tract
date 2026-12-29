@@ -139,8 +139,7 @@ export default function Start() {
         <Container>
           <h2 id="next-title">Going to production?</h2>
           <p>
-            Everything here is free for development, testing and evaluation. Production use is free up to 300 statement lines and 300
-            ledger transactions a month; beyond that it needs a commercial licence.{" "}
+            Everything here is free for development, testing and evaluation. Production use needs a commercial licence.{" "}
             <TextLink href={pricingHref}>Compare the plans</TextLink> or{" "}
             <TextLink href={mailto("Commercial licence for Tract")}>write to us</TextLink>.
           </p>

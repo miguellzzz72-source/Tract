@@ -5,7 +5,7 @@ export const site = {
    * PLACEHOLDER. Replace with the final domain before publishing: canonical links, the
    * Open Graph image, robots.txt and sitemap.xml are all built from it. No trailing slash.
    */
-  url: "https://tract.example",
+  url: "https://tractledger.pages.dev",
   title: "Tract: reconciliation on a double-entry ledger",
   description:
     "Tract matches provider statements against a double-entry ledger, shows the evidence behind each pair, isolates what does not reconcile, and closes the day with an immutable record.",

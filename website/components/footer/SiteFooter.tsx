@@ -5,7 +5,7 @@ import { mailto, navLinks, repoFile, site, startHref } from "@/site.config";
 import styles from "./SiteFooter.module.css";
 
 const groups = [
-  { title: "Site", links: [...navLinks, { label: "Get started", href: startHref }] },
+  { title: "Site", links: [...navLinks, { label: "Get started", href: startHref }, { label: "Try in the browser", href: "/try/" }] },
   {
     title: "Source",
     links: [
@@ -32,7 +32,7 @@ export function SiteFooter() {
               <ul>
                 {g.links.map((l) => (
                   <li key={l.href}>
-                    {l.href.startsWith("/") ? <Link href={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
+                    {l.href.startsWith("/") && l.href !== "/try/" ? <Link href={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
                   </li>
                 ))}
               </ul>
@@ -41,8 +41,8 @@ export function SiteFooter() {
         </nav>
         <div className={styles.legal}>
           <p>
-            Source-available under the Business Source License 1.1. Free for development, testing, evaluation and small production use.
-            Above 300 lines a month needs a commercial licence. Converts to Apache 2.0 on 7 December 2030.
+            Source-available under the Business Source License 1.1. Free for development, testing and evaluation.
+            Production use needs a commercial licence. Converts to Apache 2.0 on 7 December 2030.
           </p>
           <MotionSwitch />
         </div>

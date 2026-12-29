@@ -81,7 +81,7 @@ export function MobileMenu() {
         </nav>
         <div className={styles.foot}>
           <MotionSwitch />
-          <p>Free to evaluate and for small production use. Above 300 lines a month needs a commercial licence.</p>
+          <p>Free for development, testing and evaluation. Production use needs a commercial licence.</p>
           <Button href={startHref}>Get started</Button>
         </div>
       </dialog>

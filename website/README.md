@@ -57,3 +57,11 @@ Upload the contents of `out/` to any static host (Cloudflare Pages, Netlify, S3 
 | `public/og.png` | the share image, a 1200 by 630 capture of the closed hero |
 
 When a price, a route, a CLI flag or a connector changes in the product, update `lib/plans.ts`, the two example files and the two diagram files by hand. Nothing checks them automatically.
+
+## The /try/ page
+
+Its engine is not committed. Build it before `npm run build`, with Go installed:
+
+```sh
+sh scripts/build-wasm.sh
+```

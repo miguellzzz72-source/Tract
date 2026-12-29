@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try it in your browser | Tract</title>
+<meta name="description" content="Reconcile a statement against a ledger in your browser. Nothing is uploaded.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root { --black:#000; --carbon:#131415; --iron:#2a2c2f; --steel:#94979c; --paper:#f5f4f1; --flag:#f5c342; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--black); color:var(--paper); font:1.0625rem/1.5 "Helvetica Neue", Arial, sans-serif; }
+  main { max-width:60rem; margin:0 auto; padding:2rem 1.25rem 4rem; }
+  a { color:var(--paper); }
+  h1 { font-size:clamp(2.25rem, 1.4rem + 3.4vw, 4rem); line-height:1.05; letter-spacing:-0.02em; margin:3rem 0 1rem; }
+  p { color:var(--steel); max-width:38rem; }
+  .files { display:grid; grid-template-columns:repeat(auto-fit, minmax(16rem, 1fr)); gap:1rem; margin:2rem 0 1.5rem; }
+  label { display:block; border:1px solid var(--iron); background:var(--carbon); padding:1rem; }
+  label span { display:block; margin-bottom:.5rem; }
+  input { width:100%; min-height:44px; color:var(--steel); }
+  button { min-height:44px; padding:.75rem 1.25rem; border:1px solid var(--paper); background:var(--paper); color:var(--black); font:inherit; cursor:pointer; margin:0 .5rem .5rem 0; }
+  button.quiet { background:transparent; color:var(--paper); }
+  button:disabled { opacity:.45; cursor:default; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline:2px solid var(--flag); outline-offset:2px; }
+  #status { min-height:1.5rem; color:var(--paper); }
+  iframe { width:100%; height:80vh; border:0; background:var(--paper); margin-top:1rem; }
+</style>
+</head>
+<body>
+<main>
+  <a href="/">&larr; tract</a>
+  <h1>Reconcile two files here.</h1>
+  <p>Pick a provider or bank statement and your ledger export. The same matching engine as the command line runs in this tab. Nothing is uploaded.</p>
+  <p>CSV, TSV, JSON, OFX, XLSX or XLS. The report is in Portuguese.</p>
+  <div class="files">
+    <label><span>Statement</span><input type="file" id="statement" accept=".csv,.tsv,.json,.ofx,.qfx,.xlsx,.xls"></label>
+    <label><span>Ledger</span><input type="file" id="ledger" accept=".csv,.tsv,.json,.ofx,.qfx,.xlsx,.xls"></label>
+  </div>
+  <button id="run" disabled>Reconcile</button>
+  <button id="sample" class="quiet" disabled>Use sample files</button>
+  <button id="save" class="quiet" hidden>Download report</button>
+  <p id="status" role="status">Loading the engine&hellip;</p>
+  <iframe id="report" title="Reconciliation report" sandbox hidden></iframe>
+  <noscript><p>This page needs JavaScript. You can run the same check with <a href="/start/">the command line</a>.</p></noscript>
+</main>
+<script src="/try/wasm_exec.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const say = (text) => { $("status").textContent = text; };
+  let html = "";
+
+  async function load() {
+    const go = new Go();
+    const bytes = await (await fetch("/try/tract-reconcile.wasm")).arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+    go.run(instance);
+    $("run").disabled = $("sample").disabled = false;
+    say("Ready.");
+  }
+
+  function reconcile(statementName, statement, ledgerName, ledger) {
+    const out = JSON.parse(window.tractReconcile(statementName, statement, ledgerName, ledger));
+    if (!out.ok) { $("report").hidden = $("save").hidden = true; say(out.error); return; }
+    html = out.html;
+    $("report").srcdoc = html;
+    $("report").hidden = $("save").hidden = false;
+    const s = out.summary;
+    say(`${s.statementLines} statement lines, ${s.matched} matched, ${s.review + s.ambiguous} to review, ${s.findings} findings.`);
+  }
+
+  const read = async (file) => new Uint8Array(await file.arrayBuffer());
+  const sample = async (name) => new Uint8Array(await (await fetch("/try/" + name)).arrayBuffer());
+
+  $("run").onclick = async () => {
+    const a = $("statement").files[0], b = $("ledger").files[0];
+    if (!a || !b) { say("Pick both files first."); return; }
+    say("Reconciling…");
+    reconcile(a.name, await read(a), b.name, await read(b));
+  };
+  $("sample").onclick = async () => {
+    say("Reconciling the sample files…");
+    reconcile("exemplo-extrato.csv", await sample("exemplo-extrato.csv"), "exemplo-livro.csv", await sample("exemplo-livro.csv"));
+  };
+  $("save").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    a.download = "reconciliation-report.html";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  load().catch(() => say("The engine could not be loaded. Reload the page, or use the command line."));
+</script>
+</body>
+</html>

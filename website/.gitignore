@@ -3,3 +3,7 @@ node_modules
 out
 next-env.d.ts
 *.tsbuildinfo
+
+# Built by scripts/build-wasm.sh
+public/try/tract-reconcile.wasm
+public/try/wasm_exec.js

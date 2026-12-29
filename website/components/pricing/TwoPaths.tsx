@@ -7,12 +7,11 @@ import styles from "./TwoPaths.module.css";
 const selfHosted = [
   "Read, change and redistribute the code",
   "Run it for development, testing and evaluation",
-  "Use it in production up to 300 statement lines and 300 ledger transactions a month",
   "Becomes Apache 2.0 on 7 December 2030",
 ];
 
 const commercial = [
-  "The right to run Tract in production above the free limit",
+  "The right to run Tract in production",
   "Plans by monthly statement lines, or a custom volume",
   "Arranged by email today. There is no online signup",
 ];
@@ -29,7 +28,7 @@ export function TwoPaths({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
             <li key={t}>{t}</li>
           ))}
         </ul>
-        <p className={styles.limit}>Above the free limit, or offered as a service, it needs a commercial licence.</p>
+        <p className={styles.limit}>Production use needs a commercial licence.</p>
         <Button href={startHref}>Run it locally</Button>
       </div>
       <div className={styles.path} data-ground="carbon" data-move="right" style={order(0, 90)}>
