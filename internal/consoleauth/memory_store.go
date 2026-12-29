@@ -1,0 +1,165 @@
+package consoleauth
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"time"
+)
+
+// MemoryStore keeps everything in the process. It is for tests.
+type MemoryStore struct {
+	mu       sync.Mutex
+	users    map[string]User
+	sessions map[string]Session
+}
+
+// NewMemoryStore returns an empty store.
+func NewMemoryStore() *MemoryStore {
+	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}}
+}
+
+func (m *MemoryStore) HasUsers(context.Context) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.users) > 0, nil
+}
+
+func (m *MemoryStore) CreateFirstUser(_ context.Context, user *User) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.users) > 0 {
+		return ErrAlreadySetUp
+	}
+	m.users[user.ID] = *user
+	return nil
+}
+
+func (m *MemoryStore) CreateUser(_ context.Context, user *User) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range m.users {
+		if u.Email == user.Email {
+			return ErrEmailTaken
+		}
+	}
+	m.users[user.ID] = *user
+	return nil
+}
+
+func (m *MemoryStore) UserByEmail(_ context.Context, email string) (*User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range m.users {
+		if u.Email == email {
+			return &u, nil
+		}
+	}
+	return nil, ErrNoUser
+}
+
+func (m *MemoryStore) Users(_ context.Context, ownerID string) ([]*User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []*User{}
+	for _, u := range m.users {
+		if u.OwnerID == ownerID {
+			out = append(out, &u)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, change Update) (*User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	user, ok := m.users[userID]
+	if !ok || user.OwnerID != ownerID {
+		return nil, ErrNoUser
+	}
+	if change.ExpectHash != "" && change.ExpectHash != user.PasswordHash {
+		return nil, ErrWrongPassword
+	}
+	if change.removesOwner(&user) {
+		owners := 0
+		for _, u := range m.users {
+			if u.OwnerID == ownerID && u.Role == RoleOwner && u.DisabledAt == nil {
+				owners++
+			}
+		}
+		if owners < 2 {
+			return nil, ErrLastOwner
+		}
+	}
+	change.apply(&user)
+	m.users[userID] = user
+	if change.endsSessions() {
+		for hash, s := range m.sessions {
+			if s.UserID == userID {
+				delete(m.sessions, hash)
+			}
+		}
+	}
+	return &user, nil
+}
+
+func (m *MemoryStore) CreateSession(_ context.Context, session *Session, passwordHash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	user, ok := m.users[session.UserID]
+	if !ok || user.DisabledAt != nil || user.PasswordHash != passwordHash {
+		return ErrInvalidCredentials
+	}
+	m.sessions[session.TokenHash] = *session
+	return nil
+}
+
+func (m *MemoryStore) Session(_ context.Context, tokenHash string, now time.Time) (*Session, *User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	session, ok := m.sessions[tokenHash]
+	if !ok || !session.ExpiresAt.After(now) {
+		return nil, nil, ErrNoSession
+	}
+	user, ok := m.users[session.UserID]
+	if !ok || user.DisabledAt != nil {
+		return nil, nil, ErrNoSession
+	}
+	return &session, &user, nil
+}
+
+func (m *MemoryStore) RenewSession(_ context.Context, tokenHash string, expiresAt time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	session, ok := m.sessions[tokenHash]
+	if !ok {
+		return ErrNoSession
+	}
+	session.ExpiresAt = expiresAt
+	m.sessions[tokenHash] = session
+	return nil
+}
+
+func (m *MemoryStore) DeleteSession(_ context.Context, tokenHash string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, tokenHash)
+	return nil
+}
+
+func (m *MemoryStore) DeleteExpiredSessions(_ context.Context, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for hash, s := range m.sessions {
+		if !s.ExpiresAt.After(now) {
+			delete(m.sessions, hash)
+		}
+	}
+	return nil
+}

@@ -244,7 +244,7 @@ Notes that cost time to discover:
 - Typesense is optional. Leave `typesense.dns` empty and search features are skipped.
 - Redis must run with `maxmemory-policy noeviction`; Asynq depends on it.
 
-Authentication uses the `X-Tract-Key` header. The master key is `server.secret_key`; per-key access is issued through `/api-keys` with `resource:action` scopes.
+Authentication uses the `X-Tract-Key` header. The master key is `server.secret_key`; per-key access is issued through `/api-keys` with `resource:action` scopes. People sign in to [the console](#the-console) instead.
 
 ---
 
@@ -719,6 +719,33 @@ When the key is named and the caller declares nothing, the key's name is used: a
 
 It is a single embedded HTML file with no build step and no framework, because the point is that a finance person can use this without a terminal — and because a page that has to be built is a page that can be missing from a release. It is served without a key (a browser cannot set a header) and carries no data: every number on it comes from the authenticated endpoints.
 
+### The console
+
+Whoever installs Tract signs in with an email and a password. The first user needs the master key, and can only be created while there is no user:
+
+```bash
+curl -X POST http://127.0.0.1:5004/console/auth/bootstrap \
+  -H "X-Tract-Key: $TRACT_SERVER_SECRET_KEY" -H "Content-Type: application/json" \
+  -d '{"email":"ana@empresa.com","name":"Ana","password":"at least 12 characters"}'
+```
+
+An owner then adds the others at `/console/users`. There is no public sign-up for the console.
+
+| Role | Reaches |
+|---|---|
+| `owner` | reconciliation, billing, API keys and users |
+| `finance` | reconciliation; reads billing |
+| `viewer` | reads reconciliation |
+
+- A session is a principal with the same `resource:action` scopes an API key has, so permission and account isolation are decided in one place. It never reaches the ledger, workflows, identities, hooks or backups.
+- The cookie counts only on requests without `X-Tract-Key`. A request with a key behaves as if the cookie were not there.
+- The cookie is `HttpOnly`, `SameSite=Strict` and `Secure` over HTTPS (directly or with `X-Forwarded-Proto: https`). Every write with it needs the `X-Tract-CSRF` token that sign-in returns. The database holds only the SHA-256 of the cookie.
+- A session lasts 12 hours without use and 7 days at most. Signing out ends it; changing the password or deactivating the user ends all of that user's.
+- Decisions made in the console are signed with the user's name, and `*_key` reads `console:<email>`. A name sent in the request is ignored: the session already proves who it is.
+- Sign-in attempts are limited per address and per email. Behind a proxy, set `server.trusted_proxies`, or every visitor shares one address.
+- An owner may create API keys that last up to one year. Keys belong to the account, so deactivating their creator does not revoke them.
+- Lost the only owner's password? The master key can set a new one: `PUT /console/users/:id` with `{"password":"..."}`.
+
 ### The module is observable
 
 A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5001/metrics`:
@@ -1052,10 +1079,10 @@ tract license verify --token "$TOKEN" --public-key "$PUB"
 Stated plainly, because they matter when evaluating this for production:
 
 - **The ledger is single-tenant.** Ledgers, balances, transactions, identities, workflows and hooks belong to one organization per deployment. Only reconciliation, billing and API keys are split [by account](#accounts), in the application's queries: PostgreSQL row-level security is not used. The plan quota is not applied to an account's scheduled pulls yet.
-- **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The console has no password recovery by email, no SSO and no second factor. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is still no customer console beyond `/reconciliation/ui`, no login/teams and no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.
+- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
 

@@ -14,6 +14,7 @@ import (
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/sirupsen/logrus"
 )
 
@@ -95,6 +96,8 @@ func Permits(scopes []string, method, path string) (Resource, Action, bool) {
 // It supports both master key and API key authentication using the X-Tract-Key header.
 type AuthMiddleware struct {
 	service *tract.Tract
+	// sessions is nil when the deployment has no console; its cookie then means nothing.
+	sessions *consoleauth.Service
 }
 
 // NewAuthMiddleware creates a new instance of AuthMiddleware.
@@ -225,6 +228,7 @@ func injectAPIKeyToMetadata(c *gin.Context, apiKeyID string) error {
 // It checks for the X-Tract-Key header and validates it against either the master key or API keys.
 // For API keys, it verifies the key's validity and checks permissions based on the resource and HTTP method.
 // For POST requests with API keys, it injects the API key ID into the metadata of the request body.
+// A request without the header may be authenticated by the console's session cookie instead.
 //
 // Returns:
 // - gin.HandlerFunc: A middleware function that performs the authentication.
@@ -261,6 +265,14 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 		// API still goes through this middleware with X-Tract-Key.
 		if c.Request != nil && c.Request.URL != nil &&
 			(c.Request.URL.Path == "/studio" || strings.HasPrefix(c.Request.URL.Path, "/studio/")) {
+			c.Next()
+			return
+		}
+
+		// Skip auth for the console's static assets, for the same reason, and for the two
+		// routes somebody needs before being signed in.
+		if c.Request != nil && c.Request.URL != nil &&
+			(isConsoleAsset(c.Request.URL.Path) || publicConsolePaths[c.Request.URL.Path]) {
 			c.Next()
 			return
 		}
@@ -304,7 +316,11 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 
 		// Check if secure mode is enabled
 		conf, err := config.Fetch()
-		if err == nil && conf != nil && !conf.Server.Secure {
+		insecure := err == nil && conf != nil && !conf.Server.Secure
+		if m.authenticateSession(c, !insecure) {
+			return
+		}
+		if insecure {
 			// Skip authentication when secure mode is disabled
 			c.Next()
 			return

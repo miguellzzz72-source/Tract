@@ -343,7 +343,7 @@ func (a Api) ApproveReconciliationAdjustment(c *gin.Context) {
 			withLegacyKey("errors"))
 		return
 	}
-	approver := strings.TrimSpace(req.Approver)
+	approver := declaredName(c, req.Approver)
 	if approver == "" {
 		respondCode(c, apierror.ErrGenValidation,
 			"approver is required: an approval that does not say who gave it is not one", nil)
@@ -375,7 +375,7 @@ func (a Api) RejectReconciliationAdjustment(c *gin.Context) {
 			withLegacyKey("errors"))
 		return
 	}
-	reviewer := strings.TrimSpace(req.Reviewer)
+	reviewer := declaredName(c, req.Reviewer)
 	if reviewer == "" {
 		respondCode(c, apierror.ErrGenValidation, "reviewer is required", nil)
 		return

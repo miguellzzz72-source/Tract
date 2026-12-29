@@ -116,7 +116,7 @@ type ServerConfig struct {
 	// reverse proxies in front of the API (TRACT_SERVER_TRUSTED_PROXIES). Only they may
 	// say who the client is with X-Forwarded-For. Empty means the address of the
 	// connection is the client, so behind a proxy every visitor counts as one for the
-	// signup limit until this is set.
+	// signup and sign-in limits until this is set.
 	TrustedProxies       string `json:"trusted_proxies"          envconfig:"TRACT_SERVER_TRUSTED_PROXIES"`
 	MetricsBearerToken   string `json:"metrics_bearer_token"     envconfig:"TRACT_METRICS_BEARER_TOKEN"`
 	MaxUploadSizeMB      int64  `json:"max_upload_size_mb"       envconfig:"TRACT_SERVER_MAX_UPLOAD_SIZE_MB"`

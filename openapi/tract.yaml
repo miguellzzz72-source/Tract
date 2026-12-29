@@ -10,6 +10,13 @@ info:
     requires the `X-Tract-Key` header. The master key has all permissions;
     named API keys carry `resource:action` scopes.
 
+    A person signed in to the console is authenticated by the `tract_session`
+    cookie instead, on requests without `X-Tract-Key`. Their role grants the same
+    scopes a key would have: `owner` has reconciliation, billing and API keys,
+    `finance` has reconciliation and reads billing, `viewer` reads
+    reconciliation. Every write with the cookie needs the session's token in
+    `X-Tract-CSRF`; `/console/auth/login` and `/console/auth/me` return it.
+
     Error responses carry the legacy flat `error` string and the structured
     `error_detail` object. `error_detail.code` is the stable field clients should
     branch on; messages may change between releases.
@@ -43,6 +50,11 @@ tags:
     description: Outbound webhooks fired on transaction events.
   - name: API keys
     description: Credentials scoped to a resource and an action.
+  - name: Console
+    description: |
+      Signing in with an email and a password, and who may. API keys are refused
+      on these routes, whatever their scopes. Sessions last 12 hours without use
+      and 7 days at most.
   - name: Search
     description: Full-text search when Typesense is configured.
   - name: Backup
@@ -670,6 +682,214 @@ paths:
         default:
           $ref: '#/components/responses/Error'
       security: []
+  /console/auth/bootstrap:
+    post:
+      tags: [Console]
+      summary: Create the first user
+      description: |
+        Needs the master key and works only while no user exists. The user is an
+        `owner` and is signed in by the response.
+      operationId: bootstrapConsole
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string, maxLength: 120 }
+                password: { $ref: '#/components/schemas/ConsolePassword' }
+      responses:
+        '201': { $ref: '#/components/responses/ConsoleSignedIn' }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/login:
+    post:
+      tags: [Console]
+      summary: Sign in
+      description: |
+        Sets the `tract_session` cookie (`HttpOnly`, `SameSite=Strict`, `Secure`
+        over HTTPS). An unknown email, a wrong password and a deactivated user get
+        the same `AUTH_INVALID_CREDENTIALS`. Attempts are limited per address and
+        per email.
+      operationId: loginConsole
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/ConsoleSignedIn' }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/logout:
+    post:
+      tags: [Console]
+      summary: Sign out of this browser
+      operationId: logoutConsole
+      security:
+        - ConsoleSession: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '204': { description: Signed out. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/me:
+    get:
+      tags: [Console]
+      summary: Who is signed in and how the deployment is set up
+      operationId: getConsoleMe
+      security:
+        - ConsoleSession: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleSession'
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/password:
+    post:
+      tags: [Console]
+      summary: Change your own password
+      description: Ends every session of the user, including this one.
+      operationId: changeConsolePassword
+      security:
+        - ConsoleSession: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { $ref: '#/components/schemas/ConsolePassword' }
+      responses:
+        '204': { description: Changed. Sign in again. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/status:
+    get:
+      tags: [Console]
+      summary: Whether the first user is still to be created
+      operationId: getConsoleStatus
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  setup_required: { type: boolean }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/users:
+    get:
+      tags: [Console]
+      summary: List users
+      description: For a signed-in `owner`, or the master key.
+      operationId: listConsoleUsers
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConsoleUser'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Console]
+      summary: Create a user
+      description: For a signed-in `owner`, or the master key. The user joins the caller's account.
+      operationId: createConsoleUser
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role, password]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string, maxLength: 120 }
+                role: { $ref: '#/components/schemas/ConsoleRole' }
+                password: { $ref: '#/components/schemas/ConsolePassword' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleUser'
+        default:
+          $ref: '#/components/responses/Error'
+  /console/users/{id}:
+    put:
+      tags: [Console]
+      summary: Change or deactivate a user
+      description: |
+        For a signed-in `owner`, or the master key. Fields left out stay as they
+        are. Deactivating and setting a password end the user's sessions. The last
+        active owner cannot be deactivated or change role. An owner changes their
+        own password at `/console/auth/password`.
+      operationId: updateConsoleUser
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 120 }
+                role: { $ref: '#/components/schemas/ConsoleRole' }
+                disabled: { type: boolean }
+                password: { $ref: '#/components/schemas/ConsolePassword' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleUser'
+        default:
+          $ref: '#/components/responses/Error'
   /hooks:
     get:
       tags: [Hooks]
@@ -2970,7 +3190,24 @@ components:
       in: header
       name: X-Tract-Key
       description: Master key or a scoped named API key.
+    ConsoleSession:
+      type: apiKey
+      in: cookie
+      name: tract_session
+      description: |
+        A person signed in to the console. Ignored when `X-Tract-Key` is present.
+        Writes also need `X-Tract-CSRF`.
   responses:
+    ConsoleSignedIn:
+      description: Signed in
+      headers:
+        Set-Cookie:
+          schema: { type: string }
+          description: The `tract_session` cookie.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ConsoleSession'
     Error:
       description: Error response
       content:
@@ -2978,6 +3215,12 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   parameters:
+    ConsoleCSRF:
+      name: X-Tract-CSRF
+      in: header
+      required: false
+      schema: { type: string }
+      description: The session's `csrf_token`. Required on writes made with the cookie.
     Limit:
       name: limit
       in: query
@@ -3063,6 +3306,42 @@ components:
       in: query
       schema: { type: string }
   schemas:
+    ConsoleRole:
+      type: string
+      enum: [owner, finance, viewer]
+    ConsolePassword:
+      type: string
+      format: password
+      minLength: 12
+      maxLength: 72
+      description: At least 12 characters and at most 72 bytes in UTF-8.
+    ConsoleUser:
+      type: object
+      properties:
+        user_id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/ConsoleRole' }
+        owner_id: { type: string, description: The account the user belongs to; `default` is the operator's. }
+        disabled_at: { type: string, format: date-time, description: Set when the user was deactivated. }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ConsoleSession:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/ConsoleUser' }
+        scopes: { type: array, items: { type: string } }
+        csrf_token: { type: string, description: Send it back in `X-Tract-CSRF` on every write. }
+        expires_at: { type: string, format: date-time }
+        deployment:
+          type: object
+          properties:
+            candidate_source:
+              type: string
+              enum: [ledger, erp]
+              description: What matching compares statements with; `erp` is the imported book.
+            billing_enabled: { type: boolean }
+            auth_disabled: { type: boolean, description: True when `server.secure` is off. }
 
     GenericObject:
       type: object

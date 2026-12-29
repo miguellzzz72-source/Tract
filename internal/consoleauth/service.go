@@ -1,0 +1,264 @@
+package consoleauth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/miguellzzz72-source/tract/billing"
+	"golang.org/x/crypto/bcrypt"
+)
+
+// defaultHashCost takes about a quarter of a second, which a person does not notice
+// and a list of guesses does.
+const defaultHashCost = 12
+
+// Config adjusts the service. The zero value is what production uses.
+type Config struct {
+	Now      func() time.Time
+	HashCost int
+}
+
+// Service signs people in and manages who they are.
+type Service struct {
+	store Store
+	now   func() time.Time
+	cost  int
+	// decoy is the hash an unknown email is checked against, so that the answer takes
+	// as long as it does for a known one.
+	decoy   []byte
+	compare func(hash, password []byte) error
+}
+
+// NewService builds the service on a store.
+func NewService(store Store, cfg Config) (*Service, error) {
+	s := &Service{store: store, now: cfg.Now, cost: cfg.HashCost, compare: bcrypt.CompareHashAndPassword}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.cost == 0 {
+		s.cost = defaultHashCost
+	}
+	decoy, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), s.cost)
+	if err != nil {
+		return nil, fmt.Errorf("console: %w", err)
+	}
+	s.decoy = decoy
+	return s, nil
+}
+
+// Active is a session in use, with who it belongs to.
+type Active struct {
+	// Token is the cookie's value. It is set by a login only.
+	Token     string
+	CSRFToken string
+	ExpiresAt time.Time
+	// Renewed says that ExpiresAt moved, so the cookie has to follow it.
+	Renewed bool
+	User    *User
+}
+
+// SetupRequired reports whether the first user is still to be created.
+func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
+	exists, err := s.store.HasUsers(ctx)
+	return !exists && err == nil, err
+}
+
+// Bootstrap creates the first user, who is an owner of the operator's account. Whoever
+// calls it must have checked the master key.
+func (s *Service) Bootstrap(ctx context.Context, req NewUser) (*User, error) {
+	// Checked before the password is hashed: this refusal must stay cheap.
+	if pending, err := s.SetupRequired(ctx); err != nil {
+		return nil, err
+	} else if !pending {
+		return nil, ErrAlreadySetUp
+	}
+	req.Role = RoleOwner
+	user, err := s.newUser(DefaultOwner, req)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.CreateFirstUser(ctx, user); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// Login opens a session. Every failure is ErrInvalidCredentials.
+func (s *Service) Login(ctx context.Context, email, password string) (*Active, error) {
+	hash := s.decoy
+	var user *User
+	if email = billing.NormalizeEmail(email); billing.ValidEmail(email) {
+		found, err := s.store.UserByEmail(ctx, email)
+		if err != nil && !errors.Is(err, ErrNoUser) {
+			return nil, err
+		}
+		if found != nil {
+			user, hash = found, []byte(found.PasswordHash)
+		}
+	}
+	matches := s.matches(hash, password)
+	if user == nil || user.DisabledAt != nil || !matches {
+		return nil, ErrInvalidCredentials
+	}
+
+	now := s.now().UTC()
+	if err := s.store.DeleteExpiredSessions(ctx, now); err != nil {
+		return nil, err
+	}
+	token := newToken()
+	session := &Session{
+		TokenHash: hashToken(token), UserID: user.ID, CSRFToken: newToken(),
+		CreatedAt: now, ExpiresAt: now.Add(SessionIdle),
+	}
+	if err := s.store.CreateSession(ctx, session, user.PasswordHash); err != nil {
+		return nil, err
+	}
+	return &Active{Token: token, CSRFToken: session.CSRFToken, ExpiresAt: session.ExpiresAt, User: user}, nil
+}
+
+// Resolve finds the session a cookie stands for and keeps it alive.
+func (s *Service) Resolve(ctx context.Context, token string) (*Active, error) {
+	now := s.now().UTC()
+	hash := hashToken(token)
+	session, user, err := s.store.Session(ctx, hash, now)
+	if err != nil {
+		return nil, err
+	}
+	active := &Active{CSRFToken: session.CSRFToken, ExpiresAt: session.ExpiresAt, User: user}
+	expires := now.Add(SessionIdle)
+	if limit := session.CreatedAt.Add(SessionMax); expires.After(limit) {
+		expires = limit
+	}
+	if expires.Sub(session.ExpiresAt) >= renewAfter {
+		if err := s.store.RenewSession(ctx, hash, expires); err != nil {
+			return nil, err
+		}
+		active.ExpiresAt, active.Renewed = expires, true
+	}
+	return active, nil
+}
+
+// Logout ends one session. A session that is already gone is not an error.
+func (s *Service) Logout(ctx context.Context, token string) error {
+	return s.store.DeleteSession(ctx, hashToken(token))
+}
+
+// ChangePassword replaces a person's own password and ends all their sessions.
+func (s *Service) ChangePassword(ctx context.Context, user *User, current, next string) error {
+	stored, err := s.store.UserByEmail(ctx, user.Email)
+	if err != nil {
+		return err
+	}
+	if !s.matches([]byte(stored.PasswordHash), current) {
+		return ErrWrongPassword
+	}
+	hash, err := s.hash(next)
+	if err != nil {
+		return err
+	}
+	_, err = s.store.UpdateUser(ctx, stored.OwnerID, stored.ID,
+		Update{PasswordHash: &hash, ExpectHash: stored.PasswordHash, At: s.now().UTC()})
+	return err
+}
+
+// Users lists the people of one account.
+func (s *Service) Users(ctx context.Context, ownerID string) ([]*User, error) {
+	return s.store.Users(ctx, ownerID)
+}
+
+// CreateUser adds a person to an account.
+func (s *Service) CreateUser(ctx context.Context, ownerID string, req NewUser) (*User, error) {
+	user, err := s.newUser(ownerID, req)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.CreateUser(ctx, user); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// UpdateUser changes a person of an account.
+func (s *Service) UpdateUser(ctx context.Context, ownerID, userID string, change UserChange) (*User, error) {
+	update := Update{Role: change.Role, Disabled: change.Disabled, At: s.now().UTC()}
+	if change.Role != nil && !change.Role.valid() {
+		return nil, errUnknownRole
+	}
+	if change.Name != nil {
+		name, err := validateName(*change.Name)
+		if err != nil {
+			return nil, err
+		}
+		update.Name = &name
+	}
+	if change.Password != nil {
+		hash, err := s.hash(*change.Password)
+		if err != nil {
+			return nil, err
+		}
+		update.PasswordHash = &hash
+	}
+	return s.store.UpdateUser(ctx, ownerID, userID, update)
+}
+
+var errUnknownRole = fmt.Errorf("%w: role must be owner, finance or viewer", ErrInvalidUser)
+
+func (s *Service) newUser(ownerID string, req NewUser) (*User, error) {
+	email, err := validateEmail(req.Email)
+	if err != nil {
+		return nil, err
+	}
+	name, err := validateName(req.Name)
+	if err != nil {
+		return nil, err
+	}
+	if !req.Role.valid() {
+		return nil, errUnknownRole
+	}
+	hash, err := s.hash(req.Password)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	return &User{
+		ID: "usr_" + rand.Text(), Email: email, Name: name, Role: req.Role, OwnerID: ownerID,
+		PasswordHash: hash, CreatedAt: now, UpdatedAt: now,
+	}, nil
+}
+
+func (s *Service) hash(password string) (string, error) {
+	if err := validatePassword(password); err != nil {
+		return "", err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.cost)
+	if err != nil {
+		return "", fmt.Errorf("console: hash password: %w", err)
+	}
+	return string(hash), nil
+}
+
+// matches always pays for the comparison. bcrypt ignores what comes after its limit, so
+// a longer password is refused afterwards.
+func (s *Service) matches(hash []byte, password string) bool {
+	err := s.compare(hash, []byte(password))
+	return err == nil && len(password) <= MaxPasswordBytes
+}
+
+// newToken returns 256 random bits. crypto/rand does not fail: it stops the process.
+func newToken() string {
+	var b [32]byte
+	_, _ = rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+// hashToken is a plain SHA-256: the token is random, so there is nothing to guess.
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}

@@ -184,16 +184,15 @@ func SecurityHeaders() gin.HandlerFunc {
 				"img-src 'self' data:; connect-src 'self'; font-src 'self'; " +
 				"base-uri 'none'; frame-ancestors 'none'"
 		}
+		if isConsoleAsset(c.Request.URL.Path) {
+			// The console holds a session, so it gets the narrower version: nothing
+			// inline, and no form may be submitted anywhere.
+			policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+				"connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		}
 		c.Header("Content-Security-Policy", policy)
 		c.Header("Cache-Control", "no-store")
-		isTLS := c.Request.TLS != nil
-		if !isTLS {
-			xfp := strings.ToLower(c.GetHeader("X-Forwarded-Proto"))
-			if xfp == "https" {
-				isTLS = true
-			}
-		}
-		if isTLS {
+		if isHTTPS(c) {
 			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 

@@ -22,6 +22,7 @@ import (
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
@@ -295,6 +296,15 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			)
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)
+			}
+			// Whoever installs Tract signs in to the console with an email and a
+			// password. Until the first user exists nothing changes: the master key and
+			// the API keys work as they always did.
+			consoleSvc, cerr := consoleauth.NewService(consoleauth.NewPostgresStore(ds.Conn), consoleauth.Config{})
+			if cerr != nil {
+				logrus.WithError(cerr).Error("console: sign-in is unavailable")
+			} else {
+				apiInstance = apiInstance.WithConsole(consoleSvc)
 			}
 			// Billing is opt-in: disabled deployments behave exactly as before,
 			// while an enabled one enforces the plan quota on ingest and match.

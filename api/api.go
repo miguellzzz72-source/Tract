@@ -14,6 +14,7 @@ import (
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -69,6 +70,17 @@ type Api struct {
 	// signupKeyCreate overrides API key creation for signup. Nil uses the
 	// tract service; tests inject a recorder so no database is needed.
 	signupKeyCreate signupKeyCreator
+	// console signs people in with an email and a password. Nil means the process has
+	// no database for them: its routes answer 503 and its cookie means nothing.
+	console *consoleauth.Service
+}
+
+// WithConsole attaches the console's users and sessions, and lets a session
+// authenticate the requests that carry no API key.
+func (a *Api) WithConsole(service *consoleauth.Service) *Api {
+	a.console = service
+	a.auth.UseSessions(service)
+	return a
 }
 
 // WithBilling attaches the commercial layer (plans, monthly usage quota,
@@ -239,6 +251,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationUIRoutes(router)
 	a.registerBillingRoutes(router)
 	a.registerSignupRoutes(router)
+	a.registerConsoleRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

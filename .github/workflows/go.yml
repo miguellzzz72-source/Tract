@@ -116,6 +116,19 @@ jobs:
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
+      # Same reason: these prove that two people cannot both become the first user, that
+      # the last owner stays and that a password change ends every session.
+      - name: Console sign-in against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -v ./internal/consoleauth/ | tee "$RUNNER_TEMP/console.log"
+          for name in TestBootstrap TestLastOwnerStays TestWhatEndsSessions TestPasswordChangeBeatsALoginInFlight; do
+            grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/console.log"
+          done
+          grep -q -- "--- PASS: TestPostgresFirstUserWaitsForAnother " "$RUNNER_TEMP/console.log"
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
+
       - name: Test
         run: go test -v -p 1 ./...
         env:
