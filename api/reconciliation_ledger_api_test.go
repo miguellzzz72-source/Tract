@@ -93,6 +93,17 @@ func TestLedgerImportRefusesDebitAndCreditColumns(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "the ledger file has debit and credit columns")
 }
 
+// The same words in the cells of a direction column are refused too.
+func TestLedgerImportRefusesADebitCreditIndicator(t *testing.T) {
+	router := ledgerRouter(reconciliation.NewMemoryStore())
+	rec := importLedger(t, router, "razao.csv", "Data;Valor;D/C\n02/01/2026;10,00;D\n", map[string]string{
+		"currency": "BRL", "precision": "100", "amount_format": "br",
+	})
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "RECON_UPLOAD_FAILED")
+	assert.Contains(t, rec.Body.String(), "the ledger file marks its amounts as debit or credit")
+}
+
 // TestLedgerImportIsIdempotentOverHttp is what makes a monthly import safe: the
 // file usually covers the month and a bit of the one before.
 func TestLedgerImportIsIdempotentOverHttp(t *testing.T) {

@@ -121,6 +121,13 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 			"ou, no comando, indique a coluna de valor com --ledger-map amount=NOME_DA_COLUNA",
 			label, file.Name, format)
 	}
+	if len(errs) == 1 && errors.Is(errs[0], ErrLedgerIndicator) {
+		return nil, nil, fmt.Errorf("%s %s (%s): a indicação D/C (débito ou crédito) não diz se o dinheiro entrou ou saiu, "+
+			"porque na contabilidade um débito na conta do banco é entrada e no extrato é saída; "+
+			"use uma coluna de valor com sinal (negativo para saída) e retire a indicação, ou troque D e C por Entrada ou Saída, "+
+			"ou, no comando, se no seu arquivo débito for saída, confirme com --ledger-map direction=NOME_DA_COLUNA",
+			label, file.Name, format)
+	}
 	for _, rowErr := range errs {
 		var mismatch *AmountFormatError
 		if !errors.As(rowErr, &mismatch) {

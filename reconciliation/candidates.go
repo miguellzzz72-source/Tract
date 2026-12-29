@@ -104,6 +104,9 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 	if len(rowErrs) == 1 && errors.Is(rowErrs[0], ErrLedgerDebitCredit) {
 		return nil, ErrLedgerDebitCredit
 	}
+	if len(rowErrs) == 1 && errors.Is(rowErrs[0], ErrLedgerIndicator) {
+		return nil, ErrLedgerIndicator
+	}
 	if err := amountFormatConflict(rowErrs); err != nil {
 		return nil, err
 	}

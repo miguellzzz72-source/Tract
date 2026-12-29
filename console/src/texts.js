@@ -156,6 +156,9 @@ export function errorText(error) {
   if (error?.code === 'RECON_UPLOAD_FAILED' && /the ledger file has debit and credit columns/.test(error.detail)) {
     return 'As colunas Débito e Crédito não dizem se o dinheiro entrou ou saiu: na contabilidade, débito na conta do banco é entrada; no extrato, é saída. Envie o livro com uma coluna de valor com sinal, negativo para saída, ou com as colunas Entrada e Saída.'
   }
+  if (error?.code === 'RECON_UPLOAD_FAILED' && /the ledger file marks its amounts as debit or credit/.test(error.detail)) {
+    return 'A indicação D/C (débito ou crédito) não diz se o dinheiro entrou ou saiu: na contabilidade, débito na conta do banco é entrada; no extrato, é saída. Envie o livro com uma coluna de valor com sinal, negativo para saída, e sem a indicação, ou troque D e C por Entrada ou Saída.'
+  }
   return errors[error?.code] || 'O servidor não conseguiu concluir. Tente de novo; se continuar, veja o detalhe técnico abaixo.'
 }
 
