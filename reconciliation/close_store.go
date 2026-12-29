@@ -54,6 +54,12 @@ func (m *MemoryStore) CreateClose(_ context.Context, c *Close) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := requireParent(m, m.runs, c.RunID, ErrNoRun); err != nil {
+		return err
+	}
+	if err := requireParent(m, m.sources, c.SourceID, ErrNoSource); err != nil {
+		return err
+	}
 	if existing, ok := m.closeByRun[c.RunID]; ok {
 		return fmt.Errorf("%w: run %s was closed by %s as %s",
 			ErrAlreadyClosed, c.RunID, m.closes[existing].ClosedBy, existing)

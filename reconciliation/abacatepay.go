@@ -30,6 +30,7 @@ package reconciliation
 // transaction that happened between 21:00 and 00:00 local time.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -357,8 +358,12 @@ func (p *HTTPProvider) fetchAbacatePay(ctx context.Context, src *Source, from, t
 			return nil, nil, fmt.Errorf("%w: unexpected status %d", ErrProviderUnreachable, resp.StatusCode)
 		}
 
-		records, errs, next, perr := ParseAbacatePayStatement(resp.Body, opts)
+		data, rerr := readProviderBody(abacatePayHost, resp.Body)
 		_ = resp.Body.Close()
+		if rerr != nil {
+			return nil, nil, rerr
+		}
+		records, errs, next, perr := ParseAbacatePayStatement(bytes.NewReader(data), opts)
 		if perr != nil {
 			return nil, nil, perr
 		}

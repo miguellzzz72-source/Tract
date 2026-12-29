@@ -55,6 +55,12 @@ func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
 	}
 	c.Status = CloseClosed
 
+	if err := s.requireOwned(ctx, s.db, ownedRuns, ErrNoRun, c.RunID); err != nil {
+		return err
+	}
+	if err := s.requireOwned(ctx, s.db, ownedSources, ErrNoSource, c.SourceID); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO tract.reconciliation_closes
 			(id, run_id, source_id, currency, precision,
@@ -64,14 +70,14 @@ func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
 			 exceptions_total, exceptions_open, exceptions_high, exceptions_medium,
 			 exceptions_low, adjustments_draft, adjustments_approved, adjustments_rejected,
 			 open_exception_ids, approved_adjustment_ids,
-			 note, closed_by, closed_by_key, closed_at, status, auto_matched)
+			 note, closed_by, closed_by_key, closed_at, status, auto_matched, owner_id)
 		VALUES ($1,$2,$3,$4,$5,
 			$6::date,$7::date,
 			$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12::numeric,
 			$13,$14,$15,$16,
 			$17,$18,$19,$20,$21,$22,$23,$24,
 			$25::text[],$26::text[],
-			$27,$28,$29,$30,$31,$32)`,
+			$27,$28,$29,$30,$31,$32,$33)`,
 		c.ID, c.RunID, c.SourceID, c.Currency, c.Precision,
 		c.PeriodStart.UTC().Format("2006-01-02"), c.PeriodEnd.UTC().Format("2006-01-02"),
 		amountString(c.StatementTotal), amountString(c.LedgerTotal),
@@ -82,7 +88,7 @@ func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
 		c.ExceptionsLow, c.AdjustmentsDraft, c.AdjustmentsApproved,
 		c.AdjustmentsRejected,
 		pqStringArray(c.OpenExceptionIDs), pqStringArray(c.ApprovedAdjustmentIDs),
-		c.Note, c.ClosedBy, c.ClosedByKey, c.ClosedAt, c.Status, c.AutoMatched)
+		c.Note, c.ClosedBy, c.ClosedByKey, c.ClosedAt, c.Status, c.AutoMatched, s.owner)
 	if err != nil {
 		if isUniqueViolationOn(err, closeRunIndex) {
 			return fmt.Errorf("%w: %s", ErrAlreadyClosed, c.RunID)
@@ -98,14 +104,14 @@ func (s *PostgresStore) CreateClose(ctx context.Context, c *Close) error {
 // Close returns one close by identifier.
 func (s *PostgresStore) Close(ctx context.Context, id string) (*Close, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT `+closeColumns+` FROM tract.reconciliation_closes WHERE id = $1`, id)
+		`SELECT `+closeColumns+` FROM tract.reconciliation_closes WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanClose(row)
 }
 
 // CloseForRun returns the close of one run.
 func (s *PostgresStore) CloseForRun(ctx context.Context, runID string) (*Close, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT `+closeColumns+` FROM tract.reconciliation_closes WHERE run_id = $1`, runID)
+		`SELECT `+closeColumns+` FROM tract.reconciliation_closes WHERE run_id = $1 AND owner_id = $2`, runID, s.owner)
 	return scanClose(row)
 }
 
@@ -114,9 +120,9 @@ func (s *PostgresStore) Closes(ctx context.Context, sourceID string, limit, offs
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+closeColumns+`
 		FROM tract.reconciliation_closes
-		WHERE ($1 = '' OR source_id = $1)
+		WHERE owner_id = $4 AND ($1 = '' OR source_id = $1)
 		ORDER BY closed_at DESC, id DESC
-		LIMIT NULLIF($2, 0) OFFSET $3`, sourceID, limit, offset)
+		LIMIT NULLIF($2, 0) OFFSET $3`, sourceID, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list closes: %w", err)
 	}

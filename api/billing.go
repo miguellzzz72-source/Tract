@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -8,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	authz "github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/sirupsen/logrus"
 )
 
@@ -44,7 +47,11 @@ func (a Api) requireBilling(c *gin.Context) bool {
 // owner bill the deployment's default owner.
 func (a Api) billingAccount(c *gin.Context) string {
 	if principal, ok := currentAPIKeyPrincipal(c); ok && principal != nil {
-		if owner := strings.TrimSpace(principal.OwnerID); owner != "" {
+		owner := strings.TrimSpace(principal.OwnerID)
+		// Somebody signed in to the operator's account is the operator, who bills to
+		// whatever account the deployment named for it.
+		_, signedIn := authz.ConsoleSession(c)
+		if owner != "" && (!signedIn || owner != reconciliation.DefaultOwner) {
 			return owner
 		}
 	}
@@ -67,6 +74,8 @@ func (a Api) respondBillingError(c *gin.Context, err error) {
 		respondCode(c, apierror.ErrBillPlanUnavailable, err.Error(), nil)
 	case errors.Is(err, billing.ErrTrialAlreadyUsed):
 		respondCode(c, apierror.ErrBillTrialAlreadyUsed, err.Error(), nil)
+	case errors.Is(err, billing.ErrEmailTaken):
+		respondCode(c, apierror.ErrBillEmailTaken, "an account with this email already exists; sign in with your API key or use another email", nil)
 	case errors.Is(err, billing.ErrProviderUnavailable):
 		respondCode(c, apierror.ErrBillProviderUnavailable, err.Error(), nil)
 	case errors.Is(err, billing.ErrProviderRejected):
@@ -286,7 +295,8 @@ func (a Api) recordBillableUsage(c *gin.Context, lines int) {
 	if a.billing == nil || lines <= 0 {
 		return
 	}
-	usage, err := a.billing.RecordUsage(c.Request.Context(), a.billingAccount(c), int64(lines))
+	// The lines are stored, so a caller that hung up meanwhile still used them.
+	usage, err := a.billing.RecordUsage(context.WithoutCancel(c.Request.Context()), a.billingAccount(c), int64(lines))
 	if err != nil {
 		// The ingest already succeeded. Failing the response now would make the
 		// caller retry a file that was accepted; the missed metric is logged.

@@ -1,0 +1,59 @@
+import { SessionProvider, useSession } from './session.jsx'
+import { useRoute } from './router.js'
+import { Shell } from './ui/Shell.jsx'
+import { Failure, LinkButton, Loading, Page } from './ui/parts.jsx'
+import { FirstAccess, Gate, SignIn } from './screens/SignIn.jsx'
+import { Home } from './screens/Home.jsx'
+import { Sources } from './screens/Sources.jsx'
+import { SourceDetail } from './screens/SourceDetail.jsx'
+import { Runs } from './screens/Runs.jsx'
+import { RunDetail } from './screens/RunDetail.jsx'
+import { Findings } from './screens/Findings.jsx'
+import { Closes } from './screens/Closes.jsx'
+import { Keys } from './screens/Keys.jsx'
+import { Users } from './screens/Users.jsx'
+import { Plan } from './screens/Plan.jsx'
+import { Account } from './screens/Account.jsx'
+
+const screens = {
+  inicio: Home,
+  fontes: ({ id, params }) => (id ? <SourceDetail key={id} id={id} /> : <Sources adding={params.has('nova')} />),
+  conciliacoes: ({ id }) => (id ? <RunDetail key={id} id={id} /> : <Runs />),
+  achados: ({ id }) => <Findings runId={id} />,
+  fechamentos: Closes,
+  chaves: Keys,
+  usuarios: Users,
+  plano: Plan,
+  conta: Account,
+}
+
+function NotFound() {
+  return (
+    <Page title="Esta tela não existe" lead="O endereço pode ter mudado.">
+      <div><LinkButton href="#/">Voltar ao início</LinkButton></div>
+    </Page>
+  )
+}
+
+function Router() {
+  const session = useSession()
+  const route = useRoute()
+  if (session.status === 'loading') return <div className="gate"><main><Loading label="Abrindo o console" rows={2} /></main></div>
+  if (session.status === 'error') return <Gate title="O console não abriu"><Failure error={session.error} onRetry={session.load} /></Gate>
+  if (session.status === 'setup') return <FirstAccess />
+  if (session.status === 'out') return <SignIn />
+  const Screen = Object.hasOwn(screens, route.screen) ? screens[route.screen] : NotFound
+  return (
+    <Shell screen={route.screen}>
+      <Screen {...route} />
+    </Shell>
+  )
+}
+
+export default function App() {
+  return (
+    <SessionProvider>
+      <Router />
+    </SessionProvider>
+  )
+}

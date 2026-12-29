@@ -60,13 +60,13 @@ func (a Api) CreateReconciliationAdjustmentRule(c *gin.Context) {
 	// A rule pointing at a source that does not exist never applies, and the
 	// silence would be blamed on the matcher.
 	if rule.SourceID != "" {
-		if _, err := a.recon.Source(ctx, rule.SourceID); err != nil {
+		if _, err := a.recon(c).Source(ctx, rule.SourceID); err != nil {
 			a.respondReconError(c, err)
 			return
 		}
 	}
 
-	if err := a.recon.SaveAdjustmentRule(ctx, rule); err != nil {
+	if err := a.recon(c).SaveAdjustmentRule(ctx, rule); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
@@ -95,7 +95,7 @@ func (a Api) GetReconciliationAdjustmentRules(c *gin.Context) {
 
 	activeOnly := strings.EqualFold(c.Query("active"), "true")
 
-	rules, err := a.recon.AdjustmentRules(c.Request.Context(), c.Query("source_id"), kind, activeOnly, limit, offset)
+	rules, err := a.recon(c).AdjustmentRules(c.Request.Context(), c.Query("source_id"), kind, activeOnly, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -113,7 +113,7 @@ func (a Api) GetReconciliationAdjustmentRule(c *gin.Context) {
 		respondCode(c, apierror.ErrGenMissingParameter, "id is required", nil)
 		return
 	}
-	rule, err := a.recon.AdjustmentRule(c.Request.Context(), id)
+	rule, err := a.recon(c).AdjustmentRule(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -134,7 +134,7 @@ func (a Api) DeactivateReconciliationAdjustmentRule(c *gin.Context) {
 		respondCode(c, apierror.ErrGenMissingParameter, "id is required", nil)
 		return
 	}
-	rule, err := a.recon.DeactivateAdjustmentRule(c.Request.Context(), id, time.Now())
+	rule, err := a.recon(c).DeactivateAdjustmentRule(c.Request.Context(), id, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -161,7 +161,7 @@ func (a Api) PrepareReconciliationAdjustment(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	exc, err := a.recon.Exception(ctx, id)
+	exc, err := a.recon(c).Exception(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -174,7 +174,7 @@ func (a Api) PrepareReconciliationAdjustment(c *gin.Context) {
 		return
 	}
 
-	rule, err := a.resolveAdjustmentRule(ctx, exc, strings.TrimSpace(req.RuleID))
+	rule, err := resolveAdjustmentRule(ctx, a.recon(c), exc, strings.TrimSpace(req.RuleID))
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -185,7 +185,7 @@ func (a Api) PrepareReconciliationAdjustment(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	if err := a.recon.SaveAdjustment(ctx, draft); err != nil {
+	if err := a.recon(c).SaveAdjustment(ctx, draft); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
@@ -202,18 +202,18 @@ func (a Api) PrepareReconciliationAdjustment(c *gin.Context) {
 // None is reported precisely. "No rule books this kind" and "the rule that
 // books it is switched off" send an operator to two different places, and the
 // second one must not be answered by creating a duplicate rule.
-func (a Api) resolveAdjustmentRule(ctx context.Context, exc *reconciliation.Exception, ruleID string) (*reconciliation.AdjustmentRule, error) {
+func resolveAdjustmentRule(ctx context.Context, store reconciliation.Store, exc *reconciliation.Exception, ruleID string) (*reconciliation.AdjustmentRule, error) {
 	if ruleID != "" {
-		return a.recon.AdjustmentRule(ctx, ruleID)
+		return store.AdjustmentRule(ctx, ruleID)
 	}
 
-	rules, err := a.recon.AdjustmentRules(ctx, exc.SourceID, exc.Kind, true, 0, 0)
+	rules, err := store.AdjustmentRules(ctx, exc.SourceID, exc.Kind, true, 0, 0)
 	if err != nil {
 		return nil, err
 	}
 	switch len(rules) {
 	case 0:
-		return nil, a.noActiveRuleError(ctx, exc)
+		return nil, noActiveRuleError(ctx, store, exc)
 	case 1:
 		return rules[0], nil
 	default:
@@ -227,8 +227,8 @@ func (a Api) resolveAdjustmentRule(ctx context.Context, exc *reconciliation.Exce
 }
 
 // noActiveRuleError distinguishes a missing rule from a disabled one.
-func (a Api) noActiveRuleError(ctx context.Context, exc *reconciliation.Exception) error {
-	all, err := a.recon.AdjustmentRules(ctx, exc.SourceID, exc.Kind, false, 0, 0)
+func noActiveRuleError(ctx context.Context, store reconciliation.Store, exc *reconciliation.Exception) error {
+	all, err := store.AdjustmentRules(ctx, exc.SourceID, exc.Kind, false, 0, 0)
 	if err != nil {
 		return err
 	}
@@ -256,12 +256,12 @@ func (a Api) GetReconciliationExceptionAdjustments(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := a.recon.Exception(ctx, id); err != nil {
+	if _, err := a.recon(c).Exception(ctx, id); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	drafts, err := a.recon.AdjustmentsByException(ctx, id)
+	drafts, err := a.recon(c).AdjustmentsByException(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -295,12 +295,12 @@ func (a Api) GetReconciliationAdjustments(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := a.recon.Run(ctx, runID); err != nil {
+	if _, err := a.recon(c).Run(ctx, runID); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	drafts, err := a.recon.AdjustmentsByRun(ctx, runID, status, limit, offset)
+	drafts, err := a.recon(c).AdjustmentsByRun(ctx, runID, status, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -318,7 +318,7 @@ func (a Api) GetReconciliationAdjustment(c *gin.Context) {
 		respondCode(c, apierror.ErrGenMissingParameter, "id is required", nil)
 		return
 	}
-	draft, err := a.recon.Adjustment(c.Request.Context(), id)
+	draft, err := a.recon(c).Adjustment(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -343,14 +343,14 @@ func (a Api) ApproveReconciliationAdjustment(c *gin.Context) {
 			withLegacyKey("errors"))
 		return
 	}
-	approver := strings.TrimSpace(req.Approver)
+	approver := approverName(c, req.Approver)
 	if approver == "" {
 		respondCode(c, apierror.ErrGenValidation,
 			"approver is required: an approval that does not say who gave it is not one", nil)
 		return
 	}
 
-	draft, err := a.recon.ApproveAdjustment(c.Request.Context(), id, approver, time.Now())
+	draft, err := a.recon(c).ApproveAdjustment(c.Request.Context(), id, approver, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -375,7 +375,7 @@ func (a Api) RejectReconciliationAdjustment(c *gin.Context) {
 			withLegacyKey("errors"))
 		return
 	}
-	reviewer := strings.TrimSpace(req.Reviewer)
+	reviewer := declaredName(c, req.Reviewer)
 	if reviewer == "" {
 		respondCode(c, apierror.ErrGenValidation, "reviewer is required", nil)
 		return
@@ -387,7 +387,7 @@ func (a Api) RejectReconciliationAdjustment(c *gin.Context) {
 		return
 	}
 
-	draft, err := a.recon.RejectAdjustment(c.Request.Context(), id, reviewer, reason, time.Now())
+	draft, err := a.recon(c).RejectAdjustment(c.Request.Context(), id, reviewer, reason, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)
 		return

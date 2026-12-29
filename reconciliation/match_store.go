@@ -128,6 +128,12 @@ func Tally(pairs []*Pair) Counts {
 func (m *MemoryStore) CreateRun(_ context.Context, r *Run) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := requireParent(m, m.sources, r.SourceID, ErrNoSource); err != nil {
+		return err
+	}
+	if err := requireParent(m, m.ingests, r.IngestID, ErrNoIngest); err != nil {
+		return err
+	}
 	if _, ok := m.runs[r.ID]; ok {
 		return fmt.Errorf("%w: run %s", ErrAlreadyExists, r.ID)
 	}
@@ -188,6 +194,11 @@ func (m *MemoryStore) SavePairs(_ context.Context, runID string, pairs []*Stored
 		return ErrNoRun
 	}
 	for _, p := range pairs {
+		if err := m.requireRunChild(p.SourceID, p.RecordID); err != nil {
+			return err
+		}
+	}
+	for _, p := range pairs {
 		if p.ID == "" {
 			p.ID = newID("pair_")
 		}
@@ -201,6 +212,25 @@ func (m *MemoryStore) SavePairs(_ context.Context, runID string, pairs []*Stored
 		m.pairsByRun[runID] = append(m.pairsByRun[runID], p.ID)
 	}
 	return nil
+}
+
+// requireRunChild checks the source and record a pair or a finding names. The
+// caller holds m.mu.
+func (m *MemoryStore) requireRunChild(sourceID, recordID string) error {
+	if err := requireParent(m, m.sources, sourceID, ErrNoSource); err != nil {
+		return err
+	}
+	if !m.strict() || recordID == "" {
+		return nil
+	}
+	for _, batch := range m.records {
+		for _, r := range batch {
+			if r.ID == recordID {
+				return nil
+			}
+		}
+	}
+	return ErrNoRecord
 }
 
 // Pairs lists the pairs of a run, best score first.
@@ -335,6 +365,11 @@ func (m *MemoryStore) SaveExceptions(_ context.Context, runID string, list []*Ex
 	defer m.mu.Unlock()
 	if _, ok := m.runs[runID]; !ok {
 		return ErrNoRun
+	}
+	for _, e := range list {
+		if err := m.requireRunChild(e.SourceID, e.RecordID); err != nil {
+			return err
+		}
 	}
 	for _, e := range list {
 		if e.ID == "" {

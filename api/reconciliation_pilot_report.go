@@ -64,13 +64,13 @@ func (a Api) GetReconciliationPilotReport(c *gin.Context) {
 		// A typo in source_id must not produce a clean "insufficient data"
 		// report: that would read as "the pilot has no closes" instead of
 		// "this source does not exist".
-		if _, err := a.recon.Source(ctx, sourceID); err != nil {
+		if _, err := a.recon(c).Source(ctx, sourceID); err != nil {
 			a.respondReconError(c, err)
 			return
 		}
 	}
 
-	closes, err := a.recon.PilotCloses(ctx, sourceID, from, to)
+	closes, err := a.recon(c).PilotCloses(ctx, sourceID, from, to)
 	if err != nil {
 		a.respondReconError(c, err)
 		return

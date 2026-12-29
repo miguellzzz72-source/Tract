@@ -1,0 +1,143 @@
+// Client for the Tract API.
+//
+// The session is an HttpOnly cookie this code never sees. What it holds is the CSRF
+// token, in memory only: a reload asks /console/auth/me for it again.
+
+let csrfToken = ''
+let onSessionEnd = () => {}
+
+export function setCsrfToken(token) {
+  csrfToken = token || ''
+}
+
+export function whenSessionEnds(callback) {
+  onSessionEnd = callback
+}
+
+export class ApiError extends Error {
+  constructor(status, code, detail, body) {
+    super(detail || code)
+    this.status = status
+    this.code = code
+    this.detail = detail
+    this.body = body
+  }
+}
+
+async function request(method, path, { json, form, headers = {}, signedIn = true } = {}) {
+  const init = { method, headers: { ...headers }, credentials: 'same-origin' }
+  if (json !== undefined) {
+    init.headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(json)
+  } else if (form) {
+    init.body = form
+  }
+  if (method !== 'GET' && csrfToken) init.headers['X-Tract-CSRF'] = csrfToken
+
+  let response
+  try {
+    response = await fetch(path, init)
+  } catch {
+    throw new ApiError(0, 'NETWORK', '')
+  }
+  const text = await response.text()
+  let body = null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    // A proxy in the middle can answer HTML. The status still says what happened.
+  }
+  if (response.ok) return body
+
+  // A file or a provider that failed answers with the failed ingest and no code.
+  const code = body?.error_detail?.code || (body?.ingest ? 'INGEST_FAILED' : `HTTP_${response.status}`)
+  const detail = [body?.error_detail?.message, body?.error, body?.errors].find((v) => typeof v === 'string' && v) || ''
+  if (response.status === 401 && signedIn) onSessionEnd()
+  throw new ApiError(response.status, code, detail, body)
+}
+
+const get = (path) => request('GET', path)
+const post = (path, json) => request('POST', path, { json: json ?? {} })
+const put = (path, json) => request('PUT', path, { json })
+const id = encodeURIComponent
+
+function query(params) {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '' && value !== null) search.set(key, value)
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+export const auth = {
+  status: () => request('GET', '/console/auth/status', { signedIn: false }),
+  me: () => request('GET', '/console/auth/me', { signedIn: false }),
+  login: (email, password) => request('POST', '/console/auth/login', { json: { email, password }, signedIn: false }),
+  // The master key goes in this one request and is kept nowhere.
+  bootstrap: (masterKey, user) =>
+    request('POST', '/console/auth/bootstrap', { json: user, headers: { 'X-Tract-Key': masterKey }, signedIn: false }),
+  logout: () => post('/console/auth/logout'),
+  changePassword: (current, next) => post('/console/auth/password', { current_password: current, new_password: next }),
+}
+
+export const users = {
+  list: () => get('/console/users'),
+  create: (user) => post('/console/users', user),
+  update: (userId, change) => put(`/console/users/${id(userId)}`, change),
+}
+
+export const recon = {
+  sources: () => get('/reconciliation/sources?limit=200'),
+  source: (sourceId) => get(`/reconciliation/sources/${id(sourceId)}`),
+  createSource: (source) => post('/reconciliation/sources', source),
+  updateSource: (sourceId, source) => put(`/reconciliation/sources/${id(sourceId)}`, source),
+  connect: (provider, body) => post(`/reconciliation/connect/${id(provider)}`, body),
+  pull: (sourceId) => post(`/reconciliation/sources/${id(sourceId)}/pull`),
+  upload(sourceId, file) {
+    const form = new FormData()
+    form.append('file', file)
+    return request('POST', `/reconciliation/sources/${id(sourceId)}/upload`, { form })
+  },
+  pushRecords: (sourceId, records) => post(`/reconciliation/sources/${id(sourceId)}/records`, records),
+  ingests: (params = {}) => get(`/reconciliation/ingests${query({ limit: 100, ...params })}`),
+  records: (ingestId, offset = 0) => get(`/reconciliation/ingests/${id(ingestId)}/records${query({ limit: 500, offset })}`),
+
+  importBook(file, { currency, precision, label, amountFormat }) {
+    const form = new FormData()
+    form.append('currency', currency)
+    form.append('precision', String(precision))
+    if (label) form.append('label', label)
+    if (amountFormat) form.append('amount_format', amountFormat)
+    form.append('file', file)
+    return request('POST', '/reconciliation/ledger/import', { form })
+  },
+  pushEntries: (body) => post('/reconciliation/ledger/entries', body),
+
+  match: (sourceId, body) => post(`/reconciliation/sources/${id(sourceId)}/match`, body),
+  runs: (params = {}) => get(`/reconciliation/runs${query({ limit: 50, ...params })}`),
+  run: (runId) => get(`/reconciliation/runs/${id(runId)}`),
+  pairs: (runId, params = {}) => get(`/reconciliation/runs/${id(runId)}/pairs${query({ limit: 100, ...params })}`),
+  reviewPair: (pairId, decision) => post(`/reconciliation/pairs/${id(pairId)}/review`, { decision }),
+
+  findings: (runId, params = {}) => get(`/reconciliation/runs/${id(runId)}/exceptions${query({ limit: 100, ...params })}`),
+  findingSummary: (runId) => get(`/reconciliation/runs/${id(runId)}/exceptions/summary`),
+  resolve: (findingId, status, resolution) =>
+    post(`/reconciliation/exceptions/${id(findingId)}/resolve`, { status, resolution }),
+
+  close: (runId, note) => post(`/reconciliation/runs/${id(runId)}/close`, { note }),
+  closes: (params = {}) => get(`/reconciliation/closes${query({ limit: 50, ...params })}`),
+}
+
+export const keys = {
+  list: () => get('/api-keys'),
+  create: (key) => post('/api-keys', key),
+  revoke: (keyId) => request('DELETE', `/api-keys/${id(keyId)}`),
+}
+
+export const billing = {
+  subscription: () => get('/billing/subscription'),
+  trial: () => post('/billing/trial'),
+  checkout: (planId, interval) => post('/billing/checkout', { plan_id: planId, interval }),
+  license: () => post('/billing/license'),
+}

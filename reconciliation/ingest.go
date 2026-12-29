@@ -878,7 +878,11 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 		return nil, nil, fmt.Errorf("fetch %s: unexpected status %d", target.Host, resp.StatusCode)
 	}
 
-	records, rowErrs := ParseJSON(resp.Body, ParseOptions{
+	data, err := readProviderBody(target.Host, resp.Body)
+	if err != nil {
+		return nil, nil, err
+	}
+	records, rowErrs := ParseJSON(bytes.NewReader(data), ParseOptions{
 		SourceID:     src.ID,
 		Currency:     src.Currency,
 		Precision:    src.Precision,

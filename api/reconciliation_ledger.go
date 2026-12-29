@@ -2,12 +2,14 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	authz "github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
@@ -42,6 +44,10 @@ func (a Api) registerReconciliationLedgerRoutes(router *gin.Engine) {
 	router.POST("/reconciliation/ledger/entries", a.PushReconciliationLedgerEntries)
 }
 
+// ledgerFormMemory is how much of an uploaded file stays in memory; the rest goes to a
+// temporary file. The router uses the same value.
+const ledgerFormMemory = 8 << 20
+
 // ImportReconciliationLedger loads the client's ledger entries from a file.
 //
 // This is the other half of a reconciliation that most providers cannot offer: a
@@ -54,6 +60,18 @@ func (a Api) registerReconciliationLedgerRoutes(router *gin.Engine) {
 // and no deployment.
 func (a Api) ImportReconciliationLedger(c *gin.Context) {
 	if !a.requireReconStore(c) {
+		return
+	}
+
+	// Bound the body before anything reads it: asking for the first form field parses
+	// the whole upload.
+	if cfg, cfgErr := config.Fetch(); cfgErr == nil && cfg.Server.MaxUploadSizeMB > 0 {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body,
+			int64(cfg.Server.MaxUploadSizeMB)*1024*1024)
+	}
+	var tooLarge *http.MaxBytesError
+	if err := c.Request.ParseMultipartForm(ledgerFormMemory); errors.As(err, &tooLarge) {
+		respondCode(c, apierror.ErrGenPayloadTooLarge, "upload exceeds the maximum allowed size", nil)
 		return
 	}
 
@@ -72,11 +90,6 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		respondCode(c, apierror.ErrGenValidation,
 			"precision is required and must be positive, e.g. 100 for cents", nil)
 		return
-	}
-
-	if cfg, cfgErr := config.Fetch(); cfgErr == nil && cfg.Server.MaxUploadSizeMB > 0 {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body,
-			int64(cfg.Server.MaxUploadSizeMB)*1024*1024)
 	}
 
 	file, header, err := c.Request.FormFile("file")
@@ -106,7 +119,7 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		}
 	}
 
-	result, err := a.reconService().ImportLedgerEntries(c.Request.Context(), file, format, opts)
+	result, err := a.accountService(c).ImportLedgerEntries(c.Request.Context(), file, format, opts)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -168,7 +181,7 @@ func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
 		})
 	}
 
-	result, err := a.reconService().PushLedgerEntries(c.Request.Context(), entries,
+	result, err := a.accountService(c).PushLedgerEntries(c.Request.Context(), entries,
 		reconciliation.ImportOptions{
 			Currency:  currency,
 			Precision: req.Precision,
@@ -205,8 +218,10 @@ func (a Api) warnUnusedLedger(result *reconciliation.ImportResult) {
 // friction that buys nothing. With the master key there is no name to fall back on,
 // so the declaration stays required — which is the honest outcome, because that key
 // belongs to the operator and names nobody.
+//
+// Somebody signed in to the console is that person: see declaredName.
 func actorFromContext(c *gin.Context, declared string) reconciliation.Actor {
-	actor := reconciliation.Actor{Name: strings.TrimSpace(declared)}
+	actor := reconciliation.Actor{Name: declaredName(c, declared)}
 	if v, ok := c.Get("apiKey"); ok {
 		if k, ok := v.(*model.APIKey); ok && k != nil {
 			actor.Key = strings.TrimSpace(k.Name)
@@ -216,4 +231,28 @@ func actorFromContext(c *gin.Context, declared string) reconciliation.Actor {
 		actor.Name = actor.Key
 	}
 	return actor
+}
+
+// declaredName is the name a decision is signed with. A caller with a key declares it.
+// A session already proves who is there, so it signs with that person's name and
+// whatever the request says is ignored: anybody could type a colleague's.
+func declaredName(c *gin.Context, declared string) string {
+	session, ok := authz.ConsoleSession(c)
+	if !ok {
+		return strings.TrimSpace(declared)
+	}
+	if session.User.Name != "" {
+		return session.User.Name
+	}
+	return session.User.Email
+}
+
+// approverName is the name looked up in a rule's list of approvers. Somebody signed in to
+// the console is there by email: names are not unique, and an owner can give anybody the
+// name of an approver.
+func approverName(c *gin.Context, declared string) string {
+	if session, ok := authz.ConsoleSession(c); ok {
+		return session.User.Email
+	}
+	return strings.TrimSpace(declared)
 }

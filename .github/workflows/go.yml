@@ -35,6 +35,32 @@ jobs:
         # nor go test ./... compiles it; without this step it can rot unnoticed.
         run: GOOS=js GOARCH=wasm go build -o "$RUNNER_TEMP/tract-reconcile.wasm" ./cmd/reconcile-wasm
 
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: console
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      # Among other things, that the translations still match what the server says.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   test:
     runs-on: ubuntu-latest
 
@@ -100,6 +126,35 @@ jobs:
         run: |
           go test -count=1 -run '^TestDSLCLILedgerChecksFundsAndPrecision$' ./cmd/
           go test -count=1 -run '^TestPostgresLedgerStartsReadOnlyRepeatableRead$' ./dsl/
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
+
+      # The tests that prove one account cannot reach another. Without a DSN they
+      # skip, and a skipped proof is not one: fail unless all of them passed.
+      - name: Account isolation against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresAccountLimits|TestPostgresEveryRouteIsolatesAccounts)$' \
+            ./reconciliation/ ./api/ | tee "$RUNNER_TEMP/isolation.log"
+          for name in TestPostgresStoresIsolation TestPostgresAccountLimits TestPostgresEveryRouteIsolatesAccounts; do
+            grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/isolation.log"
+          done
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
+
+      # Same reason: these prove that two people cannot both become the first user, that
+      # the last owner stays and that a password change ends every session.
+      - name: Console sign-in against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -v ./internal/consoleauth/ | tee "$RUNNER_TEMP/console.log"
+          for name in TestBootstrap TestLastOwnerStays TestWhatEndsSessions TestPasswordChangeBeatsALoginInFlight \
+            TestKeysGoWithTheirCreator/deactivated; do
+            grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/console.log"
+          done
+          for name in TestPostgresFirstUserWaitsForAnother TestPostgresKeyWaitsForADeactivation; do
+            grep -q -- "--- PASS: $name " "$RUNNER_TEMP/console.log"
+          done
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 

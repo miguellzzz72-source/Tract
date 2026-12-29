@@ -1,3 +1,13 @@
+# The console is a static build, the same for every platform.
+FROM --platform=$BUILDPLATFORM node:22-alpine as console-env
+WORKDIR /console
+
+COPY console/package.json console/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY console ./
+RUN npm run build
+
 FROM golang:1.25-alpine as build-env
 WORKDIR /go/src/tract
 
@@ -18,6 +28,10 @@ RUN apt-get update && apt-get install -y wget gnupg2 lsb-release && \
 COPY --from=build-env /tract /usr/local/bin/tract
 
 RUN chmod +x /usr/local/bin/tract
+
+# Served at /app.
+COPY --from=console-env /console/dist /usr/local/share/tract/console
+ENV TRACT_CONSOLE_DIR=/usr/local/share/tract/console
 
 CMD ["tract", "start"]
 

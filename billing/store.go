@@ -50,4 +50,11 @@ type Store interface {
 	// RecordWebhookEvent remembers a delivery and reports whether it is new.
 	// False means it was already handled and the receiver must not act again.
 	RecordWebhookEvent(ctx context.Context, ev WebhookEvent) (bool, error)
+
+	// CreateAccount stores a self-serve account, refusing a duplicate email
+	// with ErrEmailTaken. Account returns ErrStoreNotFound when the id is
+	// unknown; AccountByEmail matches case-insensitively.
+	CreateAccount(ctx context.Context, account *Account) error
+	Account(ctx context.Context, accountID string) (*Account, error)
+	AccountByEmail(ctx context.Context, email string) (*Account, error)
 }

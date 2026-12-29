@@ -96,6 +96,10 @@ func TestValidateURL(t *testing.T) {
 		{name: "private literal", raw: "http://10.0.0.5/x", wantErr: "not a public address"},
 		{name: "cloud metadata literal", raw: "http://169.254.169.254/latest/meta-data", wantErr: "not a public address"},
 		{name: "ipv6 loopback literal", raw: "http://[::1]:8080/x", wantErr: "not a public address"},
+		{name: "azure platform literal", raw: "http://168.63.129.16/x", wantErr: "not a public address"},
+		{name: "azure platform stays blocked with private opt-in", raw: "http://168.63.129.16/x", allowPrivate: true, wantErr: "not a public address"},
+		{name: "nat64 of the metadata address", raw: "http://[64:ff9b::a9fe:a9fe]/x", wantErr: "not a public address"},
+		{name: "public ipv6 literal", raw: "http://[2606:2800:220:1::1]/x"},
 		{name: "host outside the allowlist", raw: "https://evil.example/x", allowed: []string{"api.provedor.com"}, wantErr: "not in allowed_hosts"},
 		{name: "local receiver with the explicit opt-in", raw: "http://127.0.0.1:8080/x", allowPrivate: true},
 	}
@@ -132,6 +136,10 @@ func TestDialControlRefusesNonPublicAddresses(t *testing.T) {
 		"0.0.0.0:80",
 		"[::1]:80",
 		"[fe80::1]:80",
+		"168.63.129.16:80",
+		"[::ffff:168.63.129.16]:80",
+		"[64:ff9b::a00:1]:80",
+		"[64:ff9b::ffff:ffff]:80",
 	} {
 		err := control("tcp", address, nil)
 		require.Error(t, err, address)
@@ -144,6 +152,9 @@ func TestDialControlRefusesNonPublicAddresses(t *testing.T) {
 	require.NoError(t, permissive("tcp", "127.0.0.1:8080", nil))
 	require.NoError(t, permissive("tcp", "10.0.0.5:8080", nil))
 	require.ErrorIs(t, permissive("tcp", "100.100.100.200:80", nil), ErrBlockedAddress)
+	require.ErrorIs(t, permissive("tcp", "168.63.129.16:80", nil), ErrBlockedAddress)
+	require.ErrorIs(t, permissive("tcp", "[64:ff9b::a9fe:a9fe]:80", nil), ErrBlockedAddress)
+	require.NoError(t, control("tcp", "168.63.129.17:80", nil), "a neighbour is an ordinary public address")
 }
 
 func TestClientRevalidatesEveryRedirect(t *testing.T) {
