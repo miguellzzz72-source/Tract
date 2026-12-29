@@ -198,8 +198,15 @@ func (s *Service) CreateUser(ctx context.Context, ownerID string, req NewUser) (
 	return user, nil
 }
 
+// OwnKey records that a signed-in person created an API key, so that the key is revoked
+// when they lose their access. On any error the key must not be handed out: ErrNoSession
+// means the access was lost while the key was being created.
+func (s *Service) OwnKey(ctx context.Context, user *User, keyID string) error {
+	return s.store.OwnKey(ctx, user, keyID)
+}
+
 // UpdateUser changes a person of an account.
-func (s *Service) UpdateUser(ctx context.Context, ownerID, userID string, change UserChange) (*User, error) {
+func (s *Service) UpdateUser(ctx context.Context, ownerID, userID string, change UserChange) (*Updated, error) {
 	update := Update{Role: change.Role, Disabled: change.Disabled, At: s.now().UTC()}
 	if change.Role != nil && !change.Role.valid() {
 		return nil, errUnknownRole

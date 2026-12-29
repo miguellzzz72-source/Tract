@@ -92,6 +92,12 @@ type User struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
+// Updated is a user after a change, with the API keys the change revoked.
+type Updated struct {
+	*User
+	RevokedKeys []string `json:"revoked_keys,omitempty"`
+}
+
 // Session is one signed-in browser, as it is stored.
 type Session struct {
 	TokenHash string
@@ -130,6 +136,15 @@ type Update struct {
 
 func (u Update) endsSessions() bool {
 	return u.PasswordHash != nil || (u.Disabled != nil && *u.Disabled)
+}
+
+// revokesKeys reports whether the API keys the person created go too. A key outlives the
+// session that created it, so whoever loses the access that let them create keys must not
+// keep it through one. A person changing their own password proves who they are with the
+// current one, and their keys stay.
+func (u Update) revokesKeys() bool {
+	reset := u.PasswordHash != nil && u.ExpectHash == ""
+	return reset || (u.Disabled != nil && *u.Disabled) || (u.Role != nil && *u.Role != RoleOwner)
 }
 
 // removesOwner reports whether the update takes an active owner away.
@@ -173,9 +188,13 @@ type Store interface {
 	UserByEmail(ctx context.Context, email string) (*User, error)
 	Users(ctx context.Context, ownerID string) ([]*User, error)
 	// UpdateUser changes a user of one account and, with the same transaction, ends
-	// their sessions when the change calls for it. It answers ErrNoUser, ErrLastOwner,
-	// or ErrWrongPassword when ExpectHash is no longer the password.
-	UpdateUser(ctx context.Context, ownerID, userID string, change Update) (*User, error)
+	// their sessions and revokes the API keys they created when the change calls for it.
+	// It answers ErrNoUser, ErrLastOwner, or ErrWrongPassword when ExpectHash is no longer
+	// the password.
+	UpdateUser(ctx context.Context, ownerID, userID string, change Update) (*Updated, error)
+	// OwnKey records who created an API key, or answers ErrNoSession if the person is no
+	// longer active with this role and this password.
+	OwnKey(ctx context.Context, user *User, keyID string) error
 
 	// CreateSession stores a session if the user is still active and passwordHash is
 	// still their password, or ErrInvalidCredentials.

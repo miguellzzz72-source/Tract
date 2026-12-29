@@ -24,6 +24,10 @@ const (
 	// key never reaches them; their handlers ask who is signed in.
 	ConsolePrefix = "/console/"
 
+	// ConsoleKeyName starts the name a signed-in person goes by where an API key's name
+	// would be. No key may have it.
+	ConsoleKeyName = "console:"
+
 	sessionContextKey = "consoleSession"
 
 	// sessionKeyTTL is the furthest expiry a signed-in person may give an API key. The
@@ -102,7 +106,7 @@ func (m *AuthMiddleware) authenticateSession(c *gin.Context, secure bool) bool {
 	c.Set(sessionContextKey, active)
 	c.Set("apiKey", &model.APIKey{
 		APIKeyID:  active.User.ID,
-		Name:      "console:" + active.User.Email,
+		Name:      ConsoleKeyName + active.User.Email,
 		OwnerID:   active.User.OwnerID,
 		Scopes:    scopes,
 		ExpiresAt: time.Now().Add(sessionKeyTTL),

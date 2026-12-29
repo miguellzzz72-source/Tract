@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -67,7 +68,8 @@ func (r consoleRoutes) CreateConsoleUser(c *gin.Context) {
 	c.JSON(http.StatusCreated, user)
 }
 
-// UpdateConsoleUser changes a person's name, role or password, or deactivates them.
+// UpdateConsoleUser changes a person's name, role or password, or deactivates them. Taking
+// their access away revokes the API keys they created; the answer lists them.
 func (r consoleRoutes) UpdateConsoleUser(c *gin.Context) {
 	owner, actor, ok := requireUserAdmin(c)
 	if !ok {
@@ -98,7 +100,13 @@ func (r consoleRoutes) UpdateConsoleUser(c *gin.Context) {
 		respondConsoleError(c, err)
 		return
 	}
-	logUserChange(actor, user, "console: user changed")
+	logUserChange(actor, user.User, "console: user changed")
+	// They are revoked already. This makes the API forget the ones it has in its cache.
+	for _, key := range user.RevokedKeys {
+		if err := r.tract.RevokeAPIKey(context.WithoutCancel(c.Request.Context()), key, owner); err != nil {
+			logrus.WithError(err).WithField("api_key_id", key).Error("console: a revoked key may work for a few more minutes")
+		}
+	}
 	c.JSON(http.StatusOK, user)
 }
 

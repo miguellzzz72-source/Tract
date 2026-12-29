@@ -53,6 +53,7 @@
 }
 
 .person > .form,
+.person > .confirm,
 .person > div:not([class]):nth-child(n + 3) {
   grid-column: 1 / -1;
 }

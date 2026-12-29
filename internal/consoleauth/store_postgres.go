@@ -132,8 +132,9 @@ func (s *PostgresStore) Users(ctx context.Context, ownerID string) ([]*User, err
 	return out, nil
 }
 
-func (s *PostgresStore) UpdateUser(ctx context.Context, ownerID, userID string, change Update) (*User, error) {
+func (s *PostgresStore) UpdateUser(ctx context.Context, ownerID, userID string, change Update) (*Updated, error) {
 	var user User
+	updated := &Updated{User: &user}
 	err := s.serialized(ctx, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `
 			SELECT `+userColumns+`
@@ -173,12 +174,60 @@ func (s *PostgresStore) UpdateUser(ctx context.Context, ownerID, userID string, 
 				return fmt.Errorf("console: end sessions: %w", err)
 			}
 		}
+		if change.revokesKeys() {
+			if updated.RevokedKeys, err = revokeKeys(ctx, tx, userID, change.At); err != nil {
+				return fmt.Errorf("console: revoke keys: %w", err)
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &user, nil
+	return updated, nil
+}
+
+func revokeKeys(ctx context.Context, tx *sql.Tx, userID string, at time.Time) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `
+		UPDATE tract.api_keys SET is_revoked = TRUE, revoked_at = $2
+		WHERE created_by = $1 AND NOT is_revoked
+		RETURNING api_key_id`, userID, at)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// OwnKey holds the user's row like CreateSession does. A change to the user waits for it
+// and then finds the key; one that came first leaves nobody to own it.
+func (s *PostgresStore) OwnKey(ctx context.Context, user *User, keyID string) error {
+	res, err := s.db.ExecContext(ctx, `
+		WITH creator AS (
+			SELECT user_id FROM tract.console_users
+			WHERE user_id = $1 AND role = $2 AND password_hash = $3 AND disabled_at IS NULL
+			FOR SHARE
+		)
+		UPDATE tract.api_keys SET created_by = creator.user_id
+		FROM creator
+		WHERE api_key_id = $4`, user.ID, string(user.Role), user.PasswordHash, keyID)
+	if err != nil {
+		return fmt.Errorf("console: record who created a key: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("console: record who created a key: %w", err)
+	} else if n == 0 {
+		return ErrNoSession
+	}
+	return nil
 }
 
 // CreateSession holds the user's row while it inserts. A password change waits for it

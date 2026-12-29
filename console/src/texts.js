@@ -112,7 +112,7 @@ const errors = {
   AUTH_MASTER_KEY_REQUIRED: 'Chave mestra incorreta ou não configurada. Ela é o valor de server.secret_key no tract.json do servidor.',
   AUTH_UNKNOWN_RESOURCE: 'Esta é uma chave de API. O primeiro acesso pede a chave mestra, server.secret_key.',
   AUTH_INSUFFICIENT_PERMISSIONS: 'Seu papel não permite isso. Peça a um dono da conta.',
-  AUTH_SCOPE_ESCALATION: 'A chave não pode ter mais permissão que você nem durar mais de um ano.',
+  AUTH_SCOPE_ESCALATION: 'A chave não pode ter mais permissão que você, gerenciar outras chaves nem durar mais de um ano.',
   GEN_RATE_LIMITED: 'Muitas tentativas. Espere alguns minutos e tente de novo.',
   GEN_PAYLOAD_TOO_LARGE: 'O arquivo é maior do que o servidor aceita. Divida em partes menores.',
   GEN_VALIDATION_ERROR: 'O servidor recusou os dados. Confira os campos e tente de novo.',

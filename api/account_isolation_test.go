@@ -44,6 +44,8 @@ type keyDatasource struct {
 	database.IDataSource
 	mu   sync.Mutex
 	keys []*coremodel.APIKey
+	// created runs after a key is stored, for what may happen in between.
+	created func()
 }
 
 func (d *keyDatasource) CreateAPIKey(_ context.Context, name, owner string, scopes []string, expiresAt time.Time) (*coremodel.APIKey, error) {
@@ -52,8 +54,11 @@ func (d *keyDatasource) CreateAPIKey(_ context.Context, name, owner string, scop
 		return nil, err
 	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	d.keys = append(d.keys, key)
+	d.mu.Unlock()
+	if d.created != nil {
+		d.created()
+	}
 	return key, nil
 }
 

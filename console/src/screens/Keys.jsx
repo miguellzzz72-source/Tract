@@ -52,7 +52,7 @@ function Create({ onCreate }) {
     }))
   })
   return (
-    <Section title="Nova chave">
+    <Section title="Nova chave" note="Ela será revogada se você for desativado, deixar de ser dono ou se outra pessoa trocar a sua senha.">
       <form className="form" onSubmit={(e) => { e.preventDefault(); create.run() }}>
         <Field label="Nome" hint="O sistema que vai usar. Aparece ao lado das decisões que ele tomar.">
           <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />

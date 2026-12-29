@@ -188,6 +188,10 @@ paths:
     post:
       tags: [API keys]
       summary: Create API Key
+      description: |
+        A caller other than the master key grants at most its own scopes, until its own
+        expiry. A person signed in to the console grants no `api-keys` scope, for up to
+        one year, and the key is revoked when they lose their access.
       operationId: createAPIKey
       requestBody:
         required: true
@@ -857,9 +861,10 @@ paths:
       summary: Change or deactivate a user
       description: |
         For a signed-in `owner`, or the master key. Fields left out stay as they
-        are. Deactivating and setting a password end the user's sessions. The last
-        active owner cannot be deactivated or change role. An owner changes their
-        own password at `/console/auth/password`.
+        are. Deactivating and setting a password end the user's sessions. Those two,
+        and a role other than `owner`, also revoke the API keys the user created in
+        the console. The last active owner cannot be deactivated or change role. An
+        owner changes their own password at `/console/auth/password`.
       operationId: updateConsoleUser
       security:
         - ConsoleSession: []
@@ -887,7 +892,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ConsoleUser'
+                allOf:
+                  - $ref: '#/components/schemas/ConsoleUser'
+                  - type: object
+                    properties:
+                      revoked_keys:
+                        type: array
+                        items: { type: string }
+                        description: Identifiers of the API keys this change revoked. Absent when there are none.
         default:
           $ref: '#/components/responses/Error'
   /hooks:
@@ -3720,7 +3732,7 @@ components:
       type: object
       required: [name, scopes, owner, expires_at]
       properties:
-        name: { type: string }
+        name: { type: string, description: "Cannot start with `console:`, which marks people signed in to the console." }
         scopes: { type: array, items: { type: string } }
         owner: { type: string }
         expires_at: { type: string, format: date-time }

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { users } from '../api.js'
-import { localDate } from '../format.js'
+import { localDate, plural } from '../format.js'
 import { useSession } from '../session.jsx'
 import { roles } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { Button, Confirm, Denied, Failure, Field, Loaded, Notice, Page, PasswordInput, Section } from '../ui/parts.jsx'
+import { Ask, Button, Confirm, Denied, Failure, Field, Loaded, Notice, Page, PasswordInput, Section } from '../ui/parts.jsx'
 import { passwordProblem } from './password.js'
 
 export function Users() {
@@ -77,17 +77,31 @@ function Person({ person, onChange }) {
   const { user, load } = useSession()
   const self = person.user_id === user.user_id
   const [resetting, setResetting] = useState(false)
-  const [reset, setReset] = useState(false)
+  const [demoting, setDemoting] = useState('')
+  const [outcome, setOutcome] = useState('')
   const change = useAction(async (update) => {
-    await users.update(person.user_id, update)
+    const { revoked_keys: revoked = [] } = await users.update(person.user_id, update)
     setResetting(false)
-    setReset(Boolean(update.password))
+    setDemoting('')
+    setOutcome([
+      update.password && 'Senha trocada. As sessões abertas dessa pessoa foram encerradas.',
+      revoked.length > 0 && `${plural(revoked.length, 'chave de API revogada', 'chaves de API revogadas')}.`,
+    ].filter(Boolean).join(' '))
     // Changing yourself changes what this very page may show.
     if (self) load()
     else onChange()
   })
   const disabled = Boolean(person.disabled_at)
   const name = person.name || person.email
+  // Only owners create keys, and they lose them with the role.
+  const owner = person.role === 'owner'
+  const keysStop = owner ? ` As chaves de API que ${self ? 'você' : 'essa pessoa'} criou serão revogadas, e os sistemas que as usam param.` : ''
+
+  function pickRole(role) {
+    if (owner && role !== 'owner') setDemoting(role)
+    else if (demoting) setDemoting('')
+    else change.run({ role })
+  }
 
   return (
     <li className="row person">
@@ -100,28 +114,34 @@ function Person({ person, onChange }) {
         {disabled ? <Button busy={change.busy} onClick={() => change.run({ disabled: false })}>Reativar</Button> : (
           <>
             <label className="visually-hidden" htmlFor={`role-${person.user_id}`}>Papel de {name}</label>
-            <select id={`role-${person.user_id}`} value={person.role} disabled={change.busy} onChange={(e) => change.run({ role: e.target.value })}>
+            <select id={`role-${person.user_id}`} value={demoting || person.role} disabled={change.busy} onChange={(e) => pickRole(e.target.value)}>
               {Object.entries(roles).map(([key, r]) => <option key={key} value={key}>{r.name}</option>)}
             </select>
             {!self && <Button kind="quiet" onClick={() => setResetting(!resetting)}>Nova senha</Button>}
-            <Confirm label="Desativar" question={`${self ? 'Você sai' : `${name} sai`} na hora.`} confirmLabel="Desativar" busy={change.busy} onConfirm={() => change.run({ disabled: true })} />
+            <Confirm label="Desativar" question={`${self ? 'Você sai' : `${name} sai`} na hora.${keysStop}`} confirmLabel="Desativar" busy={change.busy} onConfirm={() => change.run({ disabled: true })} />
           </>
         )}
       </div>
-      {resetting && <NewPassword busy={change.busy} onSave={(password) => change.run({ password })} />}
-      {reset && <p className="note" role="status">Senha trocada. As sessões abertas dessa pessoa foram encerradas.</p>}
+      {demoting && (
+        <Ask
+          question={`${self ? 'Você deixa' : `${name} deixa`} de ser dono.${keysStop}`} confirmLabel="Mudar papel" busy={change.busy}
+          onConfirm={() => change.run({ role: demoting })} onCancel={() => setDemoting('')}
+        />
+      )}
+      {resetting && <NewPassword busy={change.busy} keysStop={keysStop} onSave={(password) => change.run({ password })} />}
+      {outcome && <p className="note" role="status">{outcome}</p>}
       <Failure error={change.error} />
     </li>
   )
 }
 
-function NewPassword({ onSave, busy }) {
+function NewPassword({ onSave, busy, keysStop }) {
   const [password, setPassword] = useState('')
   const [checked, setChecked] = useState(false)
   const problem = passwordProblem(password)
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (!problem) onSave(password) }}>
-      <Field label="Nova senha" hint="Encerra as sessões abertas dessa pessoa." error={checked && problem}>
+      <Field label="Nova senha" hint={`Encerra as sessões abertas dessa pessoa.${keysStop}`} error={checked && problem}>
         <PasswordInput autoFocus required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Button type="submit" busy={busy}>Salvar senha</Button>

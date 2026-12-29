@@ -12,11 +12,12 @@ type MemoryStore struct {
 	mu       sync.Mutex
 	users    map[string]User
 	sessions map[string]Session
+	keys     map[string]string // API key to the user who created it
 }
 
 // NewMemoryStore returns an empty store.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}}
+	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}}
 }
 
 func (m *MemoryStore) HasUsers(context.Context) (bool, error) {
@@ -76,7 +77,7 @@ func (m *MemoryStore) Users(_ context.Context, ownerID string) ([]*User, error) 
 	return out, nil
 }
 
-func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, change Update) (*User, error) {
+func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, change Update) (*Updated, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	user, ok := m.users[userID]
@@ -106,7 +107,27 @@ func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, chan
 			}
 		}
 	}
-	return &user, nil
+	updated := &Updated{User: &user}
+	if change.revokesKeys() {
+		for key, creator := range m.keys {
+			if creator == userID {
+				updated.RevokedKeys = append(updated.RevokedKeys, key)
+				delete(m.keys, key)
+			}
+		}
+	}
+	return updated, nil
+}
+
+func (m *MemoryStore) OwnKey(_ context.Context, user *User, keyID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now, ok := m.users[user.ID]
+	if !ok || now.DisabledAt != nil || now.Role != user.Role || now.PasswordHash != user.PasswordHash {
+		return ErrNoSession
+	}
+	m.keys[keyID] = user.ID
+	return nil
 }
 
 func (m *MemoryStore) CreateSession(_ context.Context, session *Session, passwordHash string) error {

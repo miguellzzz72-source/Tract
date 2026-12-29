@@ -24,7 +24,7 @@ export function Account() {
           <div><dt>Papel</dt><dd>{roles[user.role]?.name}. {roles[user.role]?.can}.</dd></div>
         </dl>
       </Section>
-      <Section title="Trocar senha" note="Encerra todas as suas sessões, inclusive esta.">
+      <Section title="Trocar senha" note="Encerra todas as suas sessões, inclusive esta. As chaves de API que você criou continuam valendo.">
         <form className="form" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (!problem) change.run() }}>
           <input type="hidden" name="username" autoComplete="username" value={user.email} readOnly />
           <Field label="Senha atual">

@@ -757,7 +757,8 @@ An owner then adds the others, in the console or at `/console/users`. There is n
 - Decisions made in the console are signed with the user's name, and `*_key` reads `console:<email>`. A name sent in the request is ignored: the session already proves who it is.
 - Wrong passwords are limited per email and address together, so failing on purpose with somebody's email does not lock them out. Much higher limits per address and per email slow down guesses that are spread out. A sign-in that works is never counted, and at most half the processors check passwords at the same time (`503 CONSOLE_BUSY` after five seconds in the queue).
 - Behind a proxy, set `server.trusted_proxies`. Without it every visitor shares one address, and one of them can use up the attempts of all. The server logs a warning when `X-Forwarded-For` arrives and the setting is empty.
-- An owner may create API keys that last up to one year. Keys belong to the account, so deactivating their creator does not revoke them.
+- An owner may create API keys that last up to one year. Such a key cannot manage other keys. It is revoked when its creator is deactivated, stops being an owner or has the password set by somebody else; the answer lists the revoked keys in `revoked_keys`. Changing one's own password keeps them. For an integration that must not depend on a person, create the key with the master key.
+- No API key may have a name that starts with `console:`, which marks a signed-in person in the records.
 - Lost the only owner's password? The master key can set a new one: `PUT /console/users/:id` with `{"password":"..."}`.
 
 ### The module is observable

@@ -144,11 +144,16 @@ export function Loaded({ state, rows, children, denied }) {
 export function Confirm({ label, question, confirmLabel, onConfirm, busy, kind = 'quiet' }) {
   const [asking, setAsking] = useState(false)
   if (!asking) return <Button kind={kind} onClick={() => setAsking(true)}>{label}</Button>
+  return <Ask question={question} confirmLabel={confirmLabel} busy={busy} onCancel={() => setAsking(false)} onConfirm={async () => { await onConfirm(); setAsking(false) }} />
+}
+
+// Ask is the question alone, for when something other than a button leads to it.
+export function Ask({ question, confirmLabel, onConfirm, onCancel, busy }) {
   return (
     <span className="confirm" role="group" aria-label={question}>
       <span>{question}</span>
-      <Button autoFocus kind="solid" busy={busy} onClick={async () => { await onConfirm(); setAsking(false) }}>{confirmLabel}</Button>
-      <Button kind="quiet" onClick={() => setAsking(false)}>Cancelar</Button>
+      <Button autoFocus kind="solid" busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
+      <Button kind="quiet" onClick={onCancel}>Cancelar</Button>
     </span>
   )
 }

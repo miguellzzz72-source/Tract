@@ -148,10 +148,13 @@ jobs:
         run: |
           set -o pipefail
           go test -count=1 -v ./internal/consoleauth/ | tee "$RUNNER_TEMP/console.log"
-          for name in TestBootstrap TestLastOwnerStays TestWhatEndsSessions TestPasswordChangeBeatsALoginInFlight; do
+          for name in TestBootstrap TestLastOwnerStays TestWhatEndsSessions TestPasswordChangeBeatsALoginInFlight \
+            TestKeysGoWithTheirCreator/deactivated; do
             grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/console.log"
           done
-          grep -q -- "--- PASS: TestPostgresFirstUserWaitsForAnother " "$RUNNER_TEMP/console.log"
+          for name in TestPostgresFirstUserWaitsForAnother TestPostgresKeyWaitsForADeactivation; do
+            grep -q -- "--- PASS: $name " "$RUNNER_TEMP/console.log"
+          done
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
