@@ -1,0 +1,7 @@
+.top {
+  padding-block: clamp(3rem, 8svh, 6rem) var(--s-section);
+}
+
+.head h1 {
+  max-width: none;
+}

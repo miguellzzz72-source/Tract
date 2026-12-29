@@ -1,0 +1,55 @@
+.wire {
+  --t: 1px;
+  --tone: color-mix(in srgb, var(--ink) 48%, var(--ground));
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wire[data-strong] {
+  --t: 2px;
+  --tone: var(--ink);
+}
+
+.wire[data-current] {
+  --t: 4px;
+}
+
+/* Half a line of overlap at both ends closes the corners. */
+.wire i {
+  --draw: 1;
+  position: absolute;
+  top: calc(var(--y) * 1% - var(--t) / 2);
+  left: calc(var(--x) * 1% - var(--t) / 2);
+  width: var(--t);
+  height: calc(var(--size) * 1% + var(--t));
+  background: var(--tone);
+  transform: scaleY(var(--draw));
+  transform-origin: 0 0;
+}
+
+.wire i[data-across] {
+  width: calc(var(--size) * 1% + var(--t));
+  height: var(--t);
+  transform: scaleX(var(--draw));
+}
+
+.wire i[data-back] {
+  transform-origin: 100% 100%;
+}
+
+.wire b {
+  --draw: 1;
+  position: absolute;
+  top: calc(var(--y) * 1%);
+  left: calc(var(--x) * 1%);
+  width: 9px;
+  height: 11px;
+  margin: -5.5px 0 0 -9px;
+  background: var(--tone);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  opacity: var(--draw);
+  /* Turns around its tip, which is the point where the wire ends. */
+  transform: rotate(var(--turn));
+  transform-origin: 100% 50%;
+}

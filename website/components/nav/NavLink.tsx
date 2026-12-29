@@ -1,0 +1,18 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+
+type Props = { href: string; onClick?: () => void; children: ReactNode };
+
+/** A link that knows when it points at the open page. Links to a section of the home page never do. */
+export function NavLink({ href, onClick, children }: Props) {
+  const path = usePathname().replace(/\/?$/, "/");
+  const current = path === href;
+  return (
+    <Link href={href} onClick={onClick} aria-current={current ? "page" : undefined}>
+      {children}
+    </Link>
+  );
+}

@@ -1,0 +1,72 @@
+.top {
+  padding-block: clamp(3rem, 8svh, 6rem) var(--s-8);
+}
+
+.top h1 {
+  max-width: 9em;
+  font-size: var(--t-hero);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.ways {
+  display: grid;
+  margin-top: var(--s-8);
+}
+
+.ways a {
+  position: relative;
+  display: grid;
+  gap: var(--s-1);
+  padding-block: var(--s-5);
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.ways a::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--d-4) var(--e-land);
+}
+
+.ways a:is(:hover, :focus-visible)::before {
+  transform: none;
+}
+
+.ways b {
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+.ways span {
+  max-width: 22rem;
+  color: var(--ink-2);
+}
+
+@media (min-width: 60rem) {
+  .ways {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--s-6);
+  }
+}
+
+.next {
+  padding-block: var(--s-8);
+}
+
+.next h2 {
+  font-size: var(--t-2);
+}
+
+.next p {
+  max-width: 40rem;
+  margin-top: var(--s-4);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+}

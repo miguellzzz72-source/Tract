@@ -1,0 +1,196 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--s-6);
+  margin-bottom: var(--s-7);
+}
+
+.head h2 {
+  font-size: var(--t-1);
+}
+
+.toggle {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px var(--ink-2);
+  overflow: hidden;
+}
+
+/* One filled half that travels between the two periods. */
+.toggle::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: var(--action);
+  transition: transform var(--d-3) var(--e-travel);
+}
+
+.toggle:has(label:last-of-type :checked)::before {
+  transform: translateX(100%);
+}
+
+.toggle label {
+  position: relative;
+  cursor: pointer;
+}
+
+.toggle input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.toggle span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 7rem;
+  min-height: 2.875rem;
+  padding-inline: var(--s-4);
+  font-size: var(--t-small);
+  font-weight: 560;
+  transition: color var(--d-3) var(--e-land);
+}
+
+.toggle input:checked + span {
+  color: var(--on-action);
+}
+
+.toggle input:not(:checked):hover + span {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.toggle input:focus-visible + span {
+  outline: 2px solid var(--steel);
+  outline-offset: -5px;
+}
+
+.saving {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+/* Four lines of a statement. */
+.plans li {
+  position: relative;
+  display: grid;
+  gap: var(--s-4) var(--s-5);
+  padding-block: var(--s-6);
+  border-top: 1px solid var(--line);
+}
+
+/* The line of the plan under the pointer is inked from its left end. */
+.plans li::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--d-4) var(--e-land);
+}
+
+.plans li:is(:hover, :focus-within)::before {
+  transform: none;
+}
+
+.plans li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.plans h3 {
+  font-size: clamp(1.75rem, 1.05rem + 1.9vw, 2.75rem);
+}
+
+.price {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.price b {
+  font-size: var(--t-2);
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  font-variant-numeric: proportional-nums;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+
+/* A new period brings a new price in along its row. */
+:global(html[data-motion="full"]) .price b {
+  animation: reprice var(--d-4) var(--e-land);
+}
+
+@keyframes reprice {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-1rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.price span {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.plans dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+}
+
+.plans dt {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.plans dd {
+  margin: 0;
+  font-weight: 560;
+}
+
+.ask a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+/* These links are padded to a full touch target, so the underline is placed from the middle. */
+.ask a,
+.ask a:hover {
+  background-position-y: calc(50% + 0.8em);
+}
+
+.terms {
+  max-width: 44rem;
+  margin-top: var(--s-4);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+@media (min-width: 60rem) {
+  .plans li {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 5fr) 11rem;
+    align-items: start;
+  }
+
+  .ask a {
+    min-height: 2rem;
+  }
+}

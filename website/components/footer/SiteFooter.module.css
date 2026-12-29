@@ -1,0 +1,86 @@
+.inner {
+  display: grid;
+  gap: var(--s-8) var(--s-7);
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: var(--s-8) var(--gutter) max(var(--s-7), env(safe-area-inset-bottom));
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2vw, 1.75rem);
+  justify-self: start;
+}
+
+.mark {
+  width: clamp(4rem, 9vw, 7.5rem);
+}
+
+.word {
+  width: clamp(8.25rem, 18.5vw, 15.5rem);
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-6) var(--s-5);
+}
+
+.groups h2 {
+  margin-bottom: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-weight: 400;
+  font-stretch: var(--w-text);
+  letter-spacing: 0;
+  line-height: 1.55;
+}
+
+.groups a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: var(--t-small);
+  font-weight: 500;
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) 100% calc(50% + 0.75em) / 0 1px no-repeat;
+  transition: background-size var(--d-3) var(--e-land);
+}
+
+/* In from the left, out to the right, like the links in the bar. */
+.groups a:hover {
+  background-position-x: 0;
+  background-size: 100% 1px;
+}
+
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-7);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.legal p {
+  max-width: 44rem;
+}
+
+@media (min-width: 60rem) {
+  .inner {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+  }
+
+  .groups {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+  }
+
+  .legal {
+    grid-column: 1 / -1;
+  }
+}

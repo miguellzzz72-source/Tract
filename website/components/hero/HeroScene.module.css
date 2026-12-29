@@ -1,0 +1,286 @@
+/*
+ * The projection is the mark's: two axes at 2:1, height straight up. Because it is
+ * orthographic, every face is a fixed 2D matrix and moving a strip is one translate.
+ * World units are written as numbers and scaled by --u, so the font size of .world
+ * is the zoom level.
+ */
+.world {
+  --u: 0.1em;
+  --len: 640;
+  --tail: 64;
+  --depth: 54;
+  --thick: 12;
+  --hover: 262;
+  --lift: 0;
+  --pan: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(
+    calc(var(--pan) * var(--u)),
+    calc((var(--len) * 0.3536 + (var(--hover) + var(--thick)) * 0.866 - var(--lift) * 96) * var(--u))
+  );
+  font-size: min(0.83vw, 1.32svh, 13px);
+  font-stretch: var(--w-entry);
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+}
+
+.strip {
+  --x: var(--sx);
+  --y: var(--sy);
+  --z: var(--sz);
+  --f: var(--sf, 0);
+  --solid: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(
+    calc((var(--x) + var(--peek) + var(--y)) * 0.7071 * var(--u)),
+    calc(((var(--y) - var(--x) - var(--peek)) * 0.3536 - var(--z) * 0.866) * var(--u))
+  );
+}
+
+.top,
+.front,
+.cap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  width: calc(var(--len) * var(--u));
+  height: calc(var(--depth) * var(--u));
+  transform: matrix(0.7071, -0.3536, 0.7071, 0.3536, 0, 0);
+  white-space: nowrap;
+}
+
+.front {
+  width: calc(var(--len) * var(--u));
+  height: calc(var(--thick) * var(--u));
+  transform: translate(calc(var(--depth) * 0.7071 * var(--u)), calc(var(--depth) * 0.3536 * var(--u)))
+    matrix(0.7071, -0.3536, 0, 0.866, 0, 0);
+}
+
+.cap {
+  width: calc(var(--depth) * var(--u));
+  height: calc(var(--thick) * var(--u));
+  transform: matrix(0.7071, 0.3536, 0, 0.866, 0, 0);
+}
+
+/* Statement: paper. The highlighter wipes along the line. */
+.statement {
+  --mark: calc(var(--f) * 100%);
+}
+
+.statement .top {
+  background:
+    linear-gradient(90deg, var(--flag) var(--mark), transparent 0),
+    linear-gradient(100deg, #fbfaf8, #e3e4e6);
+  color: var(--black);
+}
+
+.statement .front {
+  background: linear-gradient(90deg, #c4952a var(--mark), transparent 0), #9ea1a7;
+}
+
+.statement .cap {
+  background: color-mix(in srgb, #a87d1e var(--mark), #7c7f86);
+}
+
+/* Ledger: graphite, a little longer, so the tick stays visible under a landed line. */
+.ledger .top {
+  width: calc((var(--len) + var(--tail)) * var(--u));
+  background: linear-gradient(100deg, #2c2e32, #212327);
+  color: #d5d6d8;
+}
+
+.ledger .front {
+  width: calc((var(--len) + var(--tail)) * var(--u));
+  background: #141517;
+}
+
+.ledger .cap {
+  background: #0d0e0f;
+}
+
+.ref,
+.text,
+.amount,
+.strapTop span {
+  font-size: 2em;
+  line-height: 1;
+  letter-spacing: 0;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Child font sizes are 2em, so offsets inside them are halved. */
+.ref {
+  width: 5.7em;
+  padding-left: 0.95em;
+}
+
+.text {
+  opacity: 0.72;
+}
+
+.amount {
+  position: absolute;
+  right: 1em;
+  font-weight: 600;
+}
+
+.ledger .amount {
+  right: 4.2em;
+}
+
+.tick {
+  --draw: 1;
+  position: absolute;
+  right: 1.3em;
+  top: 0.7em;
+  width: 2.8em;
+  height: 2.8em;
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2.6;
+}
+
+.tick path {
+  stroke-dasharray: 32;
+  stroke-dashoffset: calc((1 - var(--draw)) * 32);
+}
+
+.slot .top {
+  background: none;
+  border: 0.15em dashed var(--steel);
+}
+
+/* The draft exists only in the animated telling. */
+.draft {
+  visibility: hidden;
+}
+
+.draft .top {
+  background: color-mix(in srgb, #26282c calc(var(--solid) * 100%), #000);
+  outline: 0.15em dashed color-mix(in srgb, transparent calc(var(--solid) * 100%), var(--paper));
+  outline-offset: -0.15em;
+}
+
+.draft .front,
+.draft .cap {
+  opacity: var(--solid);
+}
+
+/* Strap: the silver of the mark, wrapped over the closed bundle. */
+.strap {
+  --sx: 372;
+  --sy: 30;
+  --sz: 25;
+  --band: 104;
+  --rows: 378;
+  z-index: 60;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.strapTop,
+.strapFront {
+  --wrap: 0;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--band) * var(--u));
+  transform-origin: 0 0;
+}
+
+.strapTop {
+  height: calc(var(--rows) * var(--u));
+  background: linear-gradient(180deg, #f3f3f4, #c3c6cc 55%, #dcdee1);
+  color: var(--black);
+  transform: matrix(0.7071, -0.3536, 0.7071, 0.3536, 0, 0);
+  clip-path: inset(0 0 calc((1 - var(--wrap)) * 100%) 0);
+}
+
+.strapTop span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.strapFront {
+  height: calc(25 * var(--u));
+  background: linear-gradient(180deg, #a9adb4, #8b8f97);
+  transform: translate(calc(var(--rows) * 0.7071 * var(--u)), calc(var(--rows) * 0.3536 * var(--u)))
+    matrix(0.7071, -0.3536, 0, 0.866, 0, 0);
+  clip-path: inset(0 0 calc((1 - var(--wrap)) * 100%) 0);
+}
+
+/* Opening state for the animation, set before first paint by the head script. */
+:global(html[data-motion="full"]) .strip {
+  --x: var(--ix);
+  --y: var(--iy);
+}
+
+:global(html[data-motion="full"]) .statement {
+  --z: var(--hover);
+  --f: 0;
+}
+
+:global(html[data-motion="full"]) .slot {
+  opacity: 0;
+}
+
+:global(html[data-motion="full"]) .tick {
+  --draw: 0;
+}
+
+:global(html[data-motion="full"]) .draft {
+  --x: 1600;
+  --solid: 0;
+  visibility: visible;
+}
+
+:global(html[data-motion="full"]) .strap {
+  --x: var(--sx);
+  --y: var(--sy);
+  visibility: visible;
+}
+
+:global(html:not([data-motion="full"])) .world {
+  --lift: 1;
+}
+
+@media (max-height: 48rem) {
+  .world {
+    --hover: 215;
+  }
+}
+
+@media (max-width: 55.99rem) {
+  .world {
+    --len: 400;
+    --hover: 190;
+    font-size: min(1.78vw, 11px);
+  }
+
+  .text {
+    display: none;
+  }
+
+  .strap {
+    --sx: 168;
+    --band: 84;
+  }
+}

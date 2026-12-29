@@ -1,0 +1,36 @@
+.grid {
+  display: grid;
+  gap: var(--s-7);
+}
+
+.grid h2 {
+  max-width: 7em;
+  font-size: var(--t-hero);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.action {
+  display: grid;
+  gap: var(--s-5);
+  justify-items: start;
+  min-width: 0;
+}
+
+.action > figure {
+  width: 100%;
+}
+
+.action p {
+  max-width: 30rem;
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: end;
+  }
+}

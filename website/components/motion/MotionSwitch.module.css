@@ -1,0 +1,57 @@
+.switch {
+  display: none;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 2.75rem;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--d-2) var(--e-land);
+}
+
+:global(html[data-js]) .switch {
+  display: inline-flex;
+}
+
+.switch:hover {
+  color: var(--ink);
+}
+
+.track {
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 3px;
+  border-radius: 0.5rem 0.125rem;
+  box-shadow: inset 0 0 0 1px var(--ink-2);
+}
+
+/* A strip that travels along its row, like every line on the page. */
+.thumb {
+  display: block;
+  width: 50%;
+  height: 100%;
+  border-radius: 0.3125rem 0.0625rem;
+  background: var(--ink-2);
+  transition:
+    transform var(--d-3) var(--e-land),
+    background-color var(--d-2) var(--e-land);
+}
+
+:global(html[data-motion="full"]) .thumb {
+  background: var(--ink);
+  transform: translateX(100%);
+}
+
+.state {
+  min-width: 1.6em;
+  text-align: left;
+}
+
+.state::before {
+  content: "Off";
+}
+
+:global(html[data-motion="full"]) .state::before {
+  content: "On";
+}

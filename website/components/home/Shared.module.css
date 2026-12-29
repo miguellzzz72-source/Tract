@@ -1,0 +1,24 @@
+/* The opening of a section: one heading, one lead, same measure as the story. */
+.head {
+  display: grid;
+  gap: var(--s-5);
+  margin-bottom: var(--s-8);
+}
+
+.head :is(h1, h2) {
+  max-width: 13em;
+  font-size: var(--t-1);
+}
+
+.head p {
+  max-width: 38rem;
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+.note {
+  margin-top: var(--s-4);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}

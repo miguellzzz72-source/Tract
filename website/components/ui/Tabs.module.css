@@ -1,0 +1,178 @@
+.tabs {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.tabs > * {
+  min-width: 0;
+}
+
+.list {
+  display: none;
+}
+
+.panels {
+  display: grid;
+  align-content: start;
+  gap: var(--s-6);
+}
+
+.panel {
+  min-width: 0;
+}
+
+:global(html[data-js]) .list {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+
+:global(html[data-js]) .panel:not([data-active]) {
+  display: none;
+}
+
+.list button {
+  position: relative;
+  min-height: 3rem;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-weight: 560;
+  transition: color var(--d-2) var(--e-land);
+}
+
+.list button:hover,
+.list [aria-selected="true"] {
+  color: var(--ink);
+}
+
+/* The chosen tab. Its width is a scale, so the move between tabs stays on the compositor. */
+.ink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--ink);
+  transform: translate(var(--ink-x, 0), calc(var(--ink-y, 0px) - 1px)) scaleX(var(--ink-w, 0));
+  transform-origin: 0 0;
+  transition: transform var(--d-3) var(--e-travel);
+}
+
+/* A thinner line answers the pointer first. */
+.list button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--d-3) var(--e-land);
+}
+
+@media (hover: hover) {
+  .list button:not([aria-selected="true"]):hover::after {
+    transform: none;
+  }
+}
+
+.list button:focus-visible {
+  outline-offset: 0;
+}
+
+/* The new panel is uncovered from the side the ink line moved to. */
+.panel[data-from="end"] {
+  animation: from-end var(--d-4) var(--e-land);
+}
+
+.panel[data-from="start"] {
+  animation: from-start var(--d-4) var(--e-land);
+}
+
+@keyframes from-end {
+  from {
+    clip-path: inset(0 0 0 100%);
+    transform: translateX(2rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes from-start {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-2rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.beside {
+  gap: var(--s-6);
+}
+
+.names .list {
+  gap: 0 var(--s-5);
+}
+
+.names .list button {
+  font-size: var(--t-3);
+  letter-spacing: -0.02em;
+}
+
+/* The figure inside a name's panel plays its own sequence. */
+.names .panel {
+  animation: none;
+}
+
+@media (min-width: 60rem) {
+  .beside {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: clamp(2rem, 5vw, 5rem);
+  }
+
+  .beside .list {
+    grid-column: 1 / -1;
+  }
+
+  .names {
+    grid-template-columns: auto clamp(3rem, 7vw, 7rem) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .names .list.list {
+    display: grid;
+    grid-auto-rows: 1fr;
+    gap: 0;
+    border: 0;
+  }
+
+  .names .list button {
+    font-size: clamp(2rem, 1rem + 2.3vw, 3.25rem);
+    font-stretch: var(--w-display);
+    letter-spacing: -0.045em;
+    line-height: 1;
+    text-align: left;
+  }
+
+  :global(html:not([data-js])) .names .list.list {
+    display: none;
+  }
+
+  :global(html:not([data-js])) .names .panels {
+    grid-column: 1 / -1;
+  }
+
+  /* The wires already join a name to its panel. */
+  .names .ink,
+  .names .list button::after {
+    display: none;
+  }
+}

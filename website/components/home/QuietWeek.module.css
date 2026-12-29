@@ -1,0 +1,73 @@
+.week li {
+  display: grid;
+  grid-template-columns: 4rem 3.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s-4);
+  padding-block: var(--s-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-stretch: var(--w-entry);
+}
+
+.day {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.week [data-loud] {
+  margin-block: var(--s-3);
+  padding: var(--s-5);
+  border: 0;
+  border-radius: var(--r-l);
+  background: var(--paper);
+  color: var(--slate);
+}
+
+.week [data-loud] .day {
+  color: var(--black);
+}
+
+.message {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.message p {
+  max-width: 11em;
+  text-wrap: balance;
+  color: var(--black);
+  font-size: var(--t-2);
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+}
+
+.message dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-6);
+}
+
+.message dt {
+  font-size: var(--t-fine);
+}
+
+.message dd {
+  margin: 0;
+  color: var(--black);
+  font-size: var(--t-3);
+  font-weight: 560;
+}
+
+@media (max-width: 39.99rem) {
+  .week [data-loud] {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    margin-inline: calc(var(--s-4) * -1);
+    padding: var(--s-4);
+  }
+
+  .message {
+    grid-column: 1 / -1;
+  }
+}

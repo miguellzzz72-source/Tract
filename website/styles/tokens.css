@@ -1,0 +1,103 @@
+:root {
+  /* Colour: black, warm paper, metal greys, and one highlighter with one job. */
+  --black: #000;
+  --carbon: #131415;
+  --iron: #2a2c2f;
+  --steel: #94979c;
+  --silver: #c5c7ca;
+  --mist: #dcdddd;
+  --paper: #f5f4f1;
+  --slate: #4c4f54;
+  --flag: #f5c342; /* only ever marks a line that does not reconcile */
+
+  /* Type: one family, and its width axis sets the role. */
+  --font-sans: var(--font-mona), "Helvetica Neue", Arial, sans-serif;
+  --font-code: var(--font-martian), ui-monospace, Menlo, Consolas, monospace;
+  --w-display: 110%;
+  --w-text: 100%;
+  --w-entry: 84%;
+
+  --t-hero: clamp(2.75rem, 1.35rem + 5vw, 6rem);
+  --t-1: clamp(2.25rem, 1.4rem + 3.4vw, 4.5rem);
+  --t-2: clamp(1.75rem, 1.35rem + 1.6vw, 2.75rem);
+  --t-3: clamp(1.25rem, 1.15rem + 0.45vw, 1.5rem);
+  --t-lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem);
+  --t-body: 1.0625rem;
+  --t-small: 0.9375rem;
+  --t-fine: 0.8125rem;
+
+  /* Space: 4px base, with large section steps. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4.5rem;
+  --s-section: clamp(6rem, 3.5rem + 9vw, 12rem);
+  --gutter: clamp(1.25rem, 0.5rem + 3.2vw, 4rem);
+  --page: 90rem;
+  --nav-h: 4rem;
+
+  /* Shape: the mark rounds two opposite corners and leaves two sharp. */
+  --r-s: 0.625rem 0.125rem;
+  --r-m: 1.125rem 0.1875rem;
+  --r-l: 2rem 0.25rem;
+
+  /* Motion: travel, land, hold. No bounce. */
+  --d-1: 120ms;
+  --d-2: 220ms;
+  --d-3: 420ms;
+  --d-4: 720ms;
+  --e-land: cubic-bezier(0.16, 1, 0.3, 1);
+  --e-travel: cubic-bezier(0.65, 0, 0.2, 1);
+}
+
+/* Grounds. Put data-ground on a section; everything inside reads the roles. */
+:root,
+[data-ground="black"] {
+  --ground: var(--black);
+  --ink: var(--paper);
+  --ink-2: #a5a8ac;
+  --line: var(--iron);
+  --action: var(--paper);
+  --on-action: var(--black);
+  --action-hover: var(--silver);
+}
+
+[data-ground="mist"] {
+  --ground: var(--mist);
+  --ink: var(--black);
+  --ink-2: var(--slate);
+  --line: #b7b9bb;
+  --action: var(--black);
+  --on-action: var(--paper);
+  --action-hover: var(--slate);
+}
+
+[data-ground="paper"] {
+  --ground: var(--paper);
+  --ink: var(--black);
+  --ink-2: #54575b;
+  --line: #d4d3cf;
+  --action: var(--black);
+  --on-action: var(--paper);
+  --action-hover: var(--slate);
+}
+
+/* Not a section ground: the ledger's graphite, for code and figures. */
+[data-ground="carbon"] {
+  --ground: var(--carbon);
+  --ink: var(--paper);
+  --ink-2: #a5a8ac;
+  --line: #303236;
+  --action: var(--paper);
+  --on-action: var(--black);
+  --action-hover: var(--silver);
+}
+
+[data-ground] {
+  background: var(--ground);
+  color: var(--ink);
+}

@@ -1,0 +1,38 @@
+.names dl {
+  margin-top: var(--s-7);
+}
+
+.names dl > div {
+  display: grid;
+  gap: var(--s-2) var(--s-7);
+  padding-block: var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
+.names dt {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.names dd {
+  max-width: 28rem;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.names .value {
+  max-width: none;
+  color: var(--ink);
+  font-size: var(--t-1);
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+@media (min-width: 60rem) {
+  .names dl > div {
+    grid-template-columns: 11rem minmax(0, 7fr) minmax(16rem, 4fr);
+    align-items: baseline;
+  }
+}
