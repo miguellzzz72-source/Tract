@@ -12,6 +12,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/reconciliation"
+	"github.com/sirupsen/logrus"
 )
 
 // ledgerPushRequest is the body of a real-time push.
@@ -110,6 +111,7 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	a.warnUnusedLedger(result)
 	c.JSON(http.StatusCreated, result)
 }
 
@@ -176,7 +178,19 @@ func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	a.warnUnusedLedger(result)
 	c.JSON(http.StatusCreated, result)
+}
+
+// warnUnusedLedger flags entries stored on a server that matches against its
+// internal ledger: the import succeeds and no run ever reads them.
+func (a Api) warnUnusedLedger(result *reconciliation.ImportResult) {
+	if _, internal := a.reconLedger.(LedgerCandidates); !internal || result.Imported+result.Skipped == 0 {
+		return
+	}
+	result.Warning = "these entries were stored but will not be used: matching reads the internal ledger. " +
+		"Set TRACT_RECONCILIATION_CANDIDATE_SOURCE=erp and restart the server and workers to match against them"
+	logrus.Warn("reconciliation ledger import: " + result.Warning)
 }
 
 // actorFromContext names who is behind a decision.
