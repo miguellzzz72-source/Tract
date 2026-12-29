@@ -10,6 +10,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,7 +40,7 @@ func xlsLocalCSV(data []byte, opts ParseOptions, amountFormat string) ([]byte, s
 	if err != nil {
 		return nil, "", err
 	}
-	initial, err := xlsGridCSV(grid, -1, "")
+	initial, err := xlsGridCSV(grid, nil, "")
 	if err != nil {
 		return nil, "", err
 	}
@@ -51,29 +52,27 @@ func xlsLocalCSV(data []byte, opts ParseOptions, amountFormat string) ([]byte, s
 		}
 		format = detected
 	}
-	amountCol := -1
+	var amountCols []int
 	if format == FormatBR {
 		if choice, herr := findCSVHeader(initial, opts.FieldMap); herr == nil {
-			if idx, ok := mapCSVHeader(choice.header, opts.FieldMap)[FieldAmount]; ok {
-				amountCol = idx
-			}
+			amountCols = amountColumns(choice.header, opts.FieldMap)
 		}
 	}
-	final, err := xlsGridCSV(grid, amountCol, format)
+	final, err := xlsGridCSV(grid, amountCols, format)
 	if err != nil {
 		return nil, "", err
 	}
 	return final, format, nil
 }
 
-func xlsGridCSV(grid [][]string, amountCol int, format string) ([]byte, error) {
+func xlsGridCSV(grid [][]string, amountCols []int, format string) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	w.Comma = ';'
 	for _, cells := range grid {
 		row := make([]string, len(cells))
 		for i, text := range cells {
-			if i == amountCol && format == FormatBR {
+			if slices.Contains(amountCols, i) && format == FormatBR {
 				if adapted, ok := brRenderedNumber(text); ok {
 					text = adapted
 				}

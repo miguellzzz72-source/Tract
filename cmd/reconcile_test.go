@@ -52,6 +52,29 @@ func reconcileFindingKinds(report reconciliation.LocalReport) map[string]int {
 	return out
 }
 
+func TestReconcileReadsCreditAndDebitColumns(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv",
+		"Extrato de Conta Corrente\n"+
+			"Data;Histórico;Documento;Crédito (R$);Débito (R$);Saldo (R$)\n"+
+			"04/01/2026;SALDO ANTERIOR;;;;1.000,00\n"+
+			"05/01/2026;Recebimento;DOC-1;1.234,56;;2.234,56\n"+
+			"06/01/2026;Tarifa;DOC-2;;1,99;2.232,57\n")
+	ledger := writeReconcileTestFile(t, dir, "livro.csv",
+		"Data;Valor;Descrição;Documento\n"+
+			"05/01/2026;1.234,56;Recebimento;DOC-1\n"+
+			"06/01/2026;-R$ 1,99;Tarifa;DOC-2\n")
+	jsonPath := filepath.Join(dir, "report.json")
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", filepath.Join(dir, "report.html"), "--json", jsonPath); err != nil {
+		t.Fatalf("reconcile failed: %v", err)
+	}
+	report := readReconcileJSONReport(t, jsonPath)
+	if report.Stats.StatementLines != 2 || report.Stats.Matched != 2 ||
+		report.Stats.RejectedStatement+report.Stats.RejectedLedger != 0 {
+		t.Fatalf("stats = %+v, want both lines paired", report.Stats)
+	}
+}
+
 func TestReconcileCSVEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	statement := writeReconcileTestFile(t, dir, "extrato.csv",

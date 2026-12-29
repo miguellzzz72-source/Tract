@@ -112,6 +112,10 @@ type ParseOptions struct {
 	FieldMap map[string]string
 	// RecordsPath locates the array inside a JSON body, e.g. "data.items".
 	RecordsPath string
+
+	// creditDebit is set by ParseCSV for a file whose amount is split in a credit
+	// and a debit column.
+	creditDebit bool
 }
 
 // csvDelimiters are the separators tried while looking for the header row.
@@ -159,7 +163,12 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 
 	index := mapCSVHeader(choice.header, opts.FieldMap)
 	if _, ok := index[FieldAmount]; !ok {
-		return nil, []error{fmt.Errorf("required column %q not found", FieldAmount)}
+		credit, debit, ok := creditDebitColumns(choice.header, opts.FieldMap)
+		if !ok {
+			return nil, []error{fmt.Errorf("required column %q not found", FieldAmount)}
+		}
+		index[columnCredit], index[columnDebit] = credit, debit
+		opts.creditDebit = true
 	}
 	if _, ok := index[FieldDate]; !ok {
 		return nil, []error{fmt.Errorf("required column %q not found", FieldDate)}
@@ -288,14 +297,16 @@ func isBalanceSummary(description string) bool {
 }
 
 // findCSVHeader scans the leading lines for the first one that carries both the
-// amount and date columns under any known alias or explicit field map.
+// amount and date columns under any known alias or explicit field map. A line
+// with the date and a credit and debit pair is the answer only when no line has a
+// single amount: a statement may open with a summary of its credits and debits.
 //
 // Every candidate delimiter is tried for every candidate line: a preamble line
 // can contain a comma while the table is semicolon-separated, so detecting the
 // separator from the raw first line is not enough.
 func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, error) {
-	var best csvHeaderChoice
-	found := false
+	var best, split csvHeaderChoice
+	found, foundSplit := false, false
 
 	lineNo := 0
 	scanned := 0
@@ -342,6 +353,11 @@ func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, err
 					(choice.score == best.score && choice.fields > best.fields) {
 					best, found = choice, true
 				}
+				if _, hasDate := index[FieldDate]; hasDate && !foundSplit {
+					if _, _, ok := creditDebitColumns(fields, fieldMap); ok {
+						split, foundSplit = choice, true
+					}
+				}
 			}
 			if found {
 				index := mapCSVHeader(best.header, fieldMap)
@@ -359,6 +375,9 @@ func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, err
 	}
 	if !found {
 		return csvHeaderChoice{}, io.EOF
+	}
+	if foundSplit {
+		return split, nil
 	}
 	return best, nil
 }
@@ -453,12 +472,19 @@ func ParseJSON(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 // the sign convention, the amount format, the date layouts and the identity
 // fallback must not diverge between two formats that describe the same money.
 func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Record, error) {
-	rawAmount, ok := get(FieldAmount)
-	if !ok || strings.TrimSpace(rawAmount) == "" {
-		return nil, fmt.Errorf("%w: %s is required", ErrEmptyValue, FieldAmount)
+	var (
+		amount    *big.Int
+		amountErr error
+	)
+	if opts.creditDebit {
+		amount, amountErr = parseCreditDebit(get, opts)
+	} else {
+		rawAmount, ok := get(FieldAmount)
+		if !ok || strings.TrimSpace(rawAmount) == "" {
+			return nil, fmt.Errorf("%w: %s is required", ErrEmptyValue, FieldAmount)
+		}
+		amount, amountErr = ParseAmount(rawAmount, opts.Precision, opts.AmountFormat)
 	}
-
-	amount, amountErr := ParseAmount(rawAmount, opts.Precision, opts.AmountFormat)
 	var mismatch *AmountFormatError
 	if errors.As(amountErr, &mismatch) {
 		// Reported ahead of a bad date: this one condemns the file, and a row
@@ -479,10 +505,13 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 		return nil, amountErr
 	}
 
-	// A declared direction overrides the sign the provider happened to send.
+	// A declared direction overrides the sign the provider happened to send, but not
+	// the column the money was written in: when those two disagree, neither is safe.
 	if rawDir, ok := get(FieldDirection); ok {
 		if applied, err := applyDirection(amount, rawDir); err != nil {
 			return nil, err
+		} else if applied != nil && opts.creditDebit && applied.Cmp(amount) != 0 {
+			return nil, fmt.Errorf("%w: direction %q contradicts the credit or debit column", ErrAmountSign, strings.TrimSpace(rawDir))
 		} else if applied != nil {
 			amount = applied
 		}

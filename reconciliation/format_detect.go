@@ -34,7 +34,7 @@ var (
 const maxFormatSamples = 500
 
 // DetectAmountFormat inspects a statement payload and returns the best separator
-// convention for its amount column: plain, br or us.
+// convention for its amount column, or its credit and debit pair: plain, br or us.
 //
 // It returns ErrAmountFormatAmbiguous when the samples admit two opposite
 // readings (see ErrAmountFormatAmbiguous). OFX is exempt from that error: the
@@ -69,9 +69,8 @@ func csvAmountSamples(data []byte, fieldMap map[string]string) []string {
 	if err != nil {
 		return nil
 	}
-	index := mapCSVHeader(choice.header, fieldMap)
-	amountIdx, ok := index[FieldAmount]
-	if !ok {
+	columns := amountColumns(choice.header, fieldMap)
+	if len(columns) == 0 {
 		return nil
 	}
 
@@ -93,11 +92,13 @@ func csvAmountSamples(data []byte, fieldMap map[string]string) []string {
 		if err != nil {
 			continue
 		}
-		if allCellsEmpty(line) || amountIdx >= len(line) {
-			continue
-		}
-		if value := strings.TrimSpace(line[amountIdx]); value != "" {
-			samples = append(samples, value)
+		for _, i := range columns {
+			if i >= len(line) {
+				continue
+			}
+			if value := strings.TrimSpace(line[i]); value != "" {
+				samples = append(samples, value)
+			}
 		}
 	}
 	return samples

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -41,7 +42,7 @@ func xlsxLocalCSV(data []byte, opts ParseOptions, amountFormat string) ([]byte, 
 	if err != nil {
 		return nil, "", err
 	}
-	initial, err := xlsxGridCSV(grid, -1, "")
+	initial, err := xlsxGridCSV(grid, nil, "")
 	if err != nil {
 		return nil, "", err
 	}
@@ -53,15 +54,13 @@ func xlsxLocalCSV(data []byte, opts ParseOptions, amountFormat string) ([]byte, 
 		}
 		format = detected
 	}
-	amountCol := -1
+	var amountCols []int
 	if format == FormatBR {
 		if choice, herr := findCSVHeader(initial, opts.FieldMap); herr == nil {
-			if idx, ok := mapCSVHeader(choice.header, opts.FieldMap)[FieldAmount]; ok {
-				amountCol = idx
-			}
+			amountCols = amountColumns(choice.header, opts.FieldMap)
 		}
 	}
-	final, err := xlsxGridCSV(grid, amountCol, format)
+	final, err := xlsxGridCSV(grid, amountCols, format)
 	if err != nil {
 		return nil, "", err
 	}
@@ -88,7 +87,7 @@ func ParseXLSX(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 	return ParseCSV(bytes.NewReader(csvData), opts)
 }
 
-func xlsxGridCSV(grid [][]xlsxCell, amountCol int, format string) ([]byte, error) {
+func xlsxGridCSV(grid [][]xlsxCell, amountCols []int, format string) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	w.Comma = ';'
@@ -97,7 +96,7 @@ func xlsxGridCSV(grid [][]xlsxCell, amountCol int, format string) ([]byte, error
 		row = row[:0]
 		for i, cell := range cells {
 			text := cell.text
-			if cell.numeric && i == amountCol && format == FormatBR && plainDecimalText(text) {
+			if cell.numeric && slices.Contains(amountCols, i) && format == FormatBR && plainDecimalText(text) {
 				text = strings.Replace(text, ".", ",", 1)
 			}
 			row = append(row, text)
