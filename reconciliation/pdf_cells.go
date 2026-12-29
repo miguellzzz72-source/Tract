@@ -50,7 +50,7 @@ func parsePDFAmount(text string) (pdfAmount, bool) {
 	}
 	digits := strings.NewReplacer(".", "", ",", "").Replace(number[1]) + number[2]
 	cents, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil || len(digits) > 15 {
+	if err != nil || len(digits) > 13 {
 		return pdfAmount{}, false
 	}
 	signs := strings.NewReplacer("(", "", ")", "").Replace(m[1] + m[2] + m[6])
