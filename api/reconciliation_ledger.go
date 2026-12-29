@@ -124,7 +124,7 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	a.warnUnusedLedger(result)
+	a.warnUnusedLedger(c, result)
 	c.JSON(http.StatusCreated, result)
 }
 
@@ -191,14 +191,15 @@ func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	a.warnUnusedLedger(result)
+	a.warnUnusedLedger(c, result)
 	c.JSON(http.StatusCreated, result)
 }
 
 // warnUnusedLedger flags entries stored on a server that matches against its
-// internal ledger: the import succeeds and no run ever reads them.
-func (a Api) warnUnusedLedger(result *reconciliation.ImportResult) {
-	if _, internal := a.reconLedger.(LedgerCandidates); !internal || result.Imported+result.Skipped == 0 {
+// internal ledger: the import succeeds and no run ever reads them. Accounts
+// always match their imports, so only the operator is told.
+func (a Api) warnUnusedLedger(c *gin.Context, result *reconciliation.ImportResult) {
+	if _, internal := a.reconLedger.(LedgerCandidates); !internal || !a.isOperator(c) || result.Imported+result.Skipped == 0 {
 		return
 	}
 	result.Warning = "these entries were stored but will not be used: matching reads the internal ledger. " +

@@ -477,7 +477,7 @@ func TestLedgerImportWarnsWhenEntriesWillNotBeUsed(t *testing.T) {
 			t.Cleanup(hook.Reset)
 			gin.SetMode(gin.TestMode)
 			router := gin.New()
-			Api{recon: reconciliation.NewMemoryStore(), reconLedger: tc.ledger}.registerReconciliationLedgerRoutes(router)
+			Api{reconStores: reconciliation.NewMemoryStores(), reconLedger: tc.ledger}.registerReconciliationLedgerRoutes(router)
 
 			req := httptest.NewRequest(http.MethodPost, "/reconciliation/ledger/entries", strings.NewReader(push))
 			req.Header.Set("Content-Type", "application/json")
@@ -512,4 +512,17 @@ func TestLedgerImportWarnsWhenEntriesWillNotBeUsed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An account reconciles only against what it imports, whatever the deployment
+// reads, so telling it the entries will not be used would be false.
+func TestLedgerImportDoesNotWarnAccounts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("apiKey", &model.APIKey{OwnerID: "acct_abc"}) })
+	Api{reconStores: reconciliation.NewMemoryStores(), reconLedger: LedgerCandidates{}}.registerReconciliationLedgerRoutes(router)
+
+	rec := pushEntries(t, router, `{"currency":"BRL","precision":100,"entries":[{"external_id":"p-1","amount":"1.00","occurred_at":"2026-01-05T12:00:00Z"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "warning")
 }
