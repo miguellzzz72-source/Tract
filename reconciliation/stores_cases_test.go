@@ -265,7 +265,7 @@ func isolationCases() map[string]isolationCase {
 			list, err := s.PilotCloses(ctx, a.source, from, to)
 			wantNone(t, "by source", list, err)
 			list, err = s.PilotCloses(ctx, "", from, to)
-			wantWithout(t, "all", list, err, func(x *PilotClose) string { return x.Close.ID }, a.close)
+			wantWithout(t, "all", list, err, func(x *PilotClose) string { return x.ID }, a.close)
 		},
 	}
 }
