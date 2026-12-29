@@ -118,6 +118,8 @@ const (
 	ErrReconInvalidDecision          ErrorCode = "RECON_INVALID_DECISION"
 	ErrReconAlreadyReviewed          ErrorCode = "RECON_ALREADY_REVIEWED"
 	ErrReconSelectionTooLarge        ErrorCode = "RECON_SELECTION_TOO_LARGE"
+	// A self-serve account already has all it may keep.
+	ErrReconAccountLimit ErrorCode = "RECON_ACCOUNT_LIMIT"
 	// Adjustment preparation.
 	ErrReconRuleAmbiguous        ErrorCode = "RECON_RULE_AMBIGUOUS"
 	ErrReconAdjustmentNotAllowed ErrorCode = "RECON_ADJUSTMENT_NOT_ALLOWED"
@@ -282,6 +284,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrReconInvalidDecision:          http.StatusBadRequest,
 	ErrReconAlreadyReviewed:          http.StatusConflict,
 	ErrReconSelectionTooLarge:        http.StatusUnprocessableEntity,
+	ErrReconAccountLimit:             http.StatusUnprocessableEntity,
 	ErrReconRuleAmbiguous:            http.StatusConflict,
 	ErrReconAdjustmentNotAllowed:     http.StatusConflict,
 	ErrReconAdjustmentTooLarge:       http.StatusUnprocessableEntity,

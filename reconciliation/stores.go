@@ -45,16 +45,23 @@ func normalizeOwner(owner string) string {
 // --- PostgreSQL --------------------------------------------------------------
 
 type postgresStores struct {
-	db *sql.DB
+	db     *sql.DB
+	limits accountLimits
+	turns  accountTurns
 }
 
 // NewPostgresStores wraps an existing pool.
 func NewPostgresStores(db *sql.DB) Stores {
-	return &postgresStores{db: db}
+	return &postgresStores{db: db, limits: defaultAccountLimits}
 }
 
 func (p *postgresStores) For(owner string) Store {
-	return &PostgresStore{db: p.db, owner: normalizeOwner(owner)}
+	owner = normalizeOwner(owner)
+	s := &PostgresStore{db: p.db, owner: owner, limits: p.limits.limitsFor(owner)}
+	if owner != DefaultOwner {
+		s.turn = p.turns.of(owner)
+	}
+	return s
 }
 
 func (p *postgresStores) Owners(ctx context.Context) ([]string, error) {
@@ -146,6 +153,7 @@ func distinct(ids []string) []string {
 // filter: there is no shared collection to forget to filter.
 type memoryStores struct {
 	mu      sync.Mutex
+	limits  accountLimits
 	stores  map[string]*MemoryStore
 	sources *idOwners
 	rules   *idOwners
@@ -158,6 +166,7 @@ type memoryStores struct {
 // that production has to refuse.
 func NewMemoryStores() Stores {
 	return &memoryStores{
+		limits:  defaultAccountLimits,
 		stores:  make(map[string]*MemoryStore),
 		sources: &idOwners{byID: make(map[string]string)},
 		rules:   &idOwners{byID: make(map[string]string)},
@@ -172,6 +181,7 @@ func (m *memoryStores) For(owner string) Store {
 	if !ok {
 		s = NewMemoryStore()
 		s.owner, s.sourceOwners, s.ruleOwners = owner, m.sources, m.rules
+		s.limits = m.limits.limitsFor(owner)
 		m.stores[owner] = s
 	}
 	return s

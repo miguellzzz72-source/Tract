@@ -122,6 +122,8 @@ func reconErrorCode(err error) (apierror.ErrorCode, bool) {
 		return apierror.ErrReconInvalidDecision, true
 	case errors.Is(err, reconciliation.ErrTooManyRecords):
 		return apierror.ErrReconSelectionTooLarge, true
+	case errors.Is(err, reconciliation.ErrAccountLimit):
+		return apierror.ErrReconAccountLimit, true
 	case errors.Is(err, reconciliation.ErrNoRule):
 		return apierror.ErrReconRuleNotFound, true
 	case errors.Is(err, reconciliation.ErrInvalidRule):

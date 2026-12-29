@@ -130,9 +130,12 @@ func (c listeningConn) ExecContext(_ context.Context, query string, args []drive
 }
 func (c listeningConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	values := c.d.hear(query, args)
-	if strings.HasPrefix(query, "SELECT COUNT(*)") && strings.Contains(query, "ANY(") {
-		// An array of n ids has n-1 commas.
-		return &listeningRows{count: int64(strings.Count(values[1].(string), ",") + 1), left: 1}, nil
+	if strings.HasPrefix(query, "SELECT COUNT(*)") {
+		if strings.Contains(query, "ANY(") {
+			// An array of n ids has n-1 commas.
+			return &listeningRows{count: int64(strings.Count(values[1].(string), ",") + 1), left: 1}, nil
+		}
+		return &listeningRows{left: 1}, nil
 	}
 	return &listeningRows{}, nil
 }

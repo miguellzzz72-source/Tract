@@ -155,6 +155,7 @@ type MemoryStore struct {
 
 	// Set when the store belongs to a Stores; see strict.
 	owner        string
+	limits       accountLimits
 	sourceOwners *idOwners
 	ruleOwners   *idOwners
 }
@@ -194,6 +195,14 @@ func (m *MemoryStore) SaveSource(_ context.Context, s *Source) error {
 
 	if s.ID == "" {
 		s.ID = newID("src_")
+	}
+	if err := m.limits.checkSource(s); err != nil {
+		return err
+	}
+	if _, exists := m.sources[s.ID]; !exists {
+		if err := m.limits.checkSourceCount(len(m.sources)); err != nil {
+			return err
+		}
 	}
 	if !m.sourceOwners.claim(s.ID, m.owner) {
 		return ErrNoSource
@@ -266,6 +275,9 @@ func (m *MemoryStore) UpdateSource(_ context.Context, s *Source) error {
 	existing, ok := m.sources[s.ID]
 	if !ok {
 		return ErrNoSource
+	}
+	if err := m.limits.checkSource(s); err != nil {
+		return err
 	}
 	s.CreatedAt = existing.CreatedAt
 	s.UpdatedAt = time.Now()
@@ -413,6 +425,17 @@ func (m *MemoryStore) AppendCandidates(_ context.Context, candidates []*StoredCa
 
 	if m.candidateSeen == nil {
 		m.candidateSeen = map[string]bool{}
+	}
+	fresh := make(map[string]bool, len(candidates))
+	for _, c := range candidates {
+		if c != nil && !m.candidateSeen[c.ExternalID] {
+			fresh[c.ExternalID] = true
+		}
+	}
+	if len(fresh) > 0 {
+		if err := m.limits.checkEntryCount(len(m.candidates) + len(fresh)); err != nil {
+			return 0, 0, err
+		}
 	}
 	stored, skipped := 0, 0
 	for _, c := range candidates {

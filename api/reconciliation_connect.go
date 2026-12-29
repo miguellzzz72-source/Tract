@@ -164,6 +164,8 @@ func (a Api) respondConnectError(c *gin.Context, err error) {
 		respondCode(c, apierror.ErrReconProviderRejected, err.Error(), nil)
 	case errors.Is(err, reconciliation.ErrTooManyRecords):
 		respondCode(c, apierror.ErrReconSelectionTooLarge, err.Error(), nil)
+	case errors.Is(err, reconciliation.ErrAccountLimit):
+		respondCode(c, apierror.ErrReconAccountLimit, err.Error(), nil)
 	case errors.Is(err, reconciliation.ErrProviderUnreachable):
 		// A bad host, a 5xx, a timeout: not the client's key, so not a 4xx that
 		// blames them.

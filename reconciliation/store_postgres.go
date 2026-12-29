@@ -23,11 +23,17 @@ const recordsPerInsert = 500
 // Every statement below filters by owner_id or stamps it, and a write that points
 // at a parent checks the parent has the same owner. Get one from Stores.For.
 type PostgresStore struct {
-	db    *sql.DB
-	owner string
+	db     *sql.DB
+	owner  string
+	limits accountLimits
+	// turn is nil for the operator; see beginCounted.
+	turn chan struct{}
 }
 
 func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
+	if err := s.limits.checkSource(src); err != nil {
+		return err
+	}
 	if src.ID == "" {
 		src.ID = newID("src_")
 	}
@@ -52,7 +58,24 @@ func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
 		return fmt.Errorf("marshal source config: %w", err)
 	}
 
-	res, err := s.db.ExecContext(ctx, `
+	tx, done, err := s.beginCounted(ctx)
+	if err != nil {
+		return fmt.Errorf("save source: %w", err)
+	}
+	defer done()
+	if s.limits.sources > 0 {
+		var others int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM tract.reconciliation_sources WHERE owner_id = $1 AND id <> $2`,
+			s.owner, src.ID).Scan(&others); err != nil {
+			return fmt.Errorf("count sources: %w", err)
+		}
+		if err := s.limits.checkSourceCount(others); err != nil {
+			return err
+		}
+	}
+
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO tract.reconciliation_sources AS s
 			(id, name, kind, config, currency, precision, active, created_at, updated_at, owner_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -70,7 +93,13 @@ func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
 	if err != nil {
 		return fmt.Errorf("save source: %w", err)
 	}
-	return affectedOr(res, ErrNoSource, "save source")
+	if err := affectedOr(res, ErrNoSource, "save source"); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("save source: %w", err)
+	}
+	return nil
 }
 
 // affectedOr returns missing when a write touched no row. On an upsert that means
@@ -1114,11 +1143,19 @@ func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*Stor
 		return 0, 0, nil
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, done, err := s.beginCounted(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("append candidates: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer done()
+
+	known := 0
+	if s.limits.ledgerEntries > 0 {
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM tract.reconciliation_candidates WHERE owner_id = $1`, s.owner).Scan(&known); err != nil {
+			return 0, 0, fmt.Errorf("count candidates: %w", err)
+		}
+	}
 
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO tract.reconciliation_candidates
@@ -1151,6 +1188,9 @@ func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*Stor
 		}
 		if affected > 0 {
 			stored++
+			if err := s.limits.checkEntryCount(known + stored); err != nil {
+				return 0, 0, err
+			}
 		} else {
 			skipped++
 		}
