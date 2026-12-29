@@ -104,6 +104,7 @@ curl http://127.0.0.1:5004/health
 # {"status":"UP"}
 ```
 
+Console: http://127.0.0.1:5004/app/ (the first visit asks for the master key, `server.secret_key` in `tract.json`)
 Queue dashboard: http://127.0.0.1:5001/monitoring
 Traces (Jaeger): http://127.0.0.1:16686
 
@@ -135,6 +136,7 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 | `internal/` | provider adapters, `netguard`, cache, metrics, tracing, workflow activities |
 | `sql/` | migrations, in order |
 | `web/` | the workflow studio served at `/studio` |
+| `console/` | the web console served at `/app` |
 | `openapi/` | the HTTP contract |
 
 ## Community & support
@@ -721,7 +723,18 @@ It is a single embedded HTML file with no build step and no framework, because t
 
 ### The console
 
-Whoever installs Tract signs in with an email and a password. The first user needs the master key, and can only be created while there is no user:
+`console/` is a React app served at `/app`, in Portuguese. It takes a finance person from a statement to a signed close without a terminal: sources and uploads, the imported book, runs with the evidence behind each pair, findings, closes, API keys, users and, with billing on, the plan.
+
+```bash
+cd console && npm install && npm run build
+cd .. && tract start                       # -> http://127.0.0.1:5004/app/
+```
+
+The Docker image already has it. If the build is somewhere else, point `TRACT_CONSOLE_DIR` at it. Without a build, `/app` is simply not served.
+
+"Usar dados de exemplo" creates a source with seven invented lines and runs it. They are dated January 2020 so that they never meet real entries. The example and the imported book need `TRACT_RECONCILIATION_CANDIDATE_SOURCE=erp`; with the default, `ledger`, statements are compared with Tract's own transactions and the console says so.
+
+Whoever installs Tract signs in with an email and a password. The first user needs the master key, and can only be created while there is no user. The console asks for both on the first visit; over HTTP it is:
 
 ```bash
 curl -X POST http://127.0.0.1:5004/console/auth/bootstrap \
@@ -729,7 +742,7 @@ curl -X POST http://127.0.0.1:5004/console/auth/bootstrap \
   -d '{"email":"ana@empresa.com","name":"Ana","password":"at least 12 characters"}'
 ```
 
-An owner then adds the others at `/console/users`. There is no public sign-up for the console.
+An owner then adds the others, in the console or at `/console/users`. There is no public sign-up for the console.
 
 | Role | Reaches |
 |---|---|

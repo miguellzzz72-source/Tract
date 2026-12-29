@@ -35,6 +35,32 @@ jobs:
         # nor go test ./... compiles it; without this step it can rot unnoticed.
         run: GOOS=js GOARCH=wasm go build -o "$RUNNER_TEMP/tract-reconcile.wasm" ./cmd/reconcile-wasm
 
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: console
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      # Among other things, that the translations still match what the server says.
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   test:
     runs-on: ubuntu-latest
 

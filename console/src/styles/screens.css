@@ -1,0 +1,349 @@
+/* Rows: every list in the console is lines, like the statements it talks about. */
+
+.rows > li {
+  display: grid;
+  gap: var(--s-2) var(--s-5);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+
+.rows > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.row-title {
+  display: block;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.row-sub {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.row-link > a:first-child {
+  text-decoration: none;
+}
+
+.row-link > a:first-child:hover .row-title {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.row-end {
+  font-size: var(--t-small);
+}
+
+.row div.row-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.row .button.quiet {
+  padding-inline: 0;
+}
+
+.row select {
+  width: auto;
+}
+
+.person > .form,
+.person > div:not([class]):nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 48rem) {
+  .row-link,
+  .row {
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .row-link:has(.balance, > span:empty) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 10.5rem;
+  }
+
+  .row-end {
+    text-align: right;
+    justify-content: flex-end;
+  }
+}
+
+/* Balance: the two bands of the mark, as wide as the lines they stand for. */
+
+.balance {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.balance-bands {
+  display: grid;
+  gap: 2px;
+}
+
+.balance-band {
+  display: flex;
+  gap: 2px;
+}
+
+.balance-band i {
+  flex-basis: 0;
+  min-width: 0.5rem;
+  height: 0.5rem;
+  background: var(--paper);
+  transform-origin: left;
+  animation: draw var(--d-3) var(--e-land);
+}
+
+.balance-band.statement i {
+  border-radius: 0.5rem 0 0;
+}
+
+.balance-band.book i:last-child {
+  border-radius: 0 0 0.5rem;
+}
+
+.balance-band.book .matched {
+  background: var(--steel);
+}
+
+.balance-band.book .review {
+  background: repeating-linear-gradient(135deg, var(--steel) 0 2px, var(--iron) 2px 5px);
+}
+
+.balance-band.book .unmatched {
+  background: var(--flag);
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.balance-note {
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.page > .balance .balance-band i {
+  height: 1.5rem;
+}
+
+.page > .balance .statement i {
+  border-top-left-radius: 1.5rem;
+}
+
+.page > .balance .book i:last-child {
+  border-bottom-right-radius: 1.5rem;
+}
+
+.balance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  font-size: var(--t-small);
+}
+
+.balance-legend li::before {
+  content: '';
+  display: inline-block;
+  width: 1rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  background: var(--paper);
+}
+
+.balance-legend .matched::before {
+  background: var(--steel);
+}
+
+.balance-legend .review::before {
+  background: repeating-linear-gradient(135deg, var(--steel) 0 2px, var(--iron) 2px 5px);
+}
+
+.balance-legend .unmatched::before {
+  background: var(--flag);
+}
+
+/* First steps */
+
+.steps {
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+  align-items: baseline;
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+
+.steps p {
+  color: var(--ink-2);
+}
+
+.steps .button {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: var(--s-2);
+}
+
+.step-state {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.steps .next .step-state {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.steps .done h3 {
+  color: var(--ink-2);
+  font-weight: 450;
+}
+
+.steps .done p {
+  display: none;
+}
+
+.sample {
+  display: grid;
+  gap: var(--s-4);
+  justify-items: start;
+  padding: var(--s-5);
+  background: var(--carbon);
+  border-radius: var(--r-m);
+}
+
+.sample p {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  max-width: 40rem;
+}
+
+@media (min-width: 48rem) {
+  .steps li {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .steps .button {
+    grid-column: 3;
+    margin: 0;
+  }
+
+  .sample {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .sample > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+.options {
+  border-block: 1px solid var(--line);
+}
+
+.options[open] {
+  display: grid;
+  gap: var(--s-4);
+  padding-bottom: var(--s-4);
+}
+
+/* Keys, account, plan */
+
+.secret {
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  background: var(--paper);
+  color: var(--black);
+  user-select: all;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.usage {
+  display: grid;
+  gap: var(--s-3);
+  max-width: 36rem;
+}
+
+.usage-figure {
+  font-size: var(--t-1);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  line-height: 1.1;
+}
+
+.usage-figure span {
+  font-size: var(--t-body);
+  font-stretch: var(--w-text);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.meter {
+  height: 0.5rem;
+  background: var(--iron);
+  border-radius: 0.5rem 0.125rem;
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+}
+
+.preview {
+  width: 100%;
+  font-stretch: var(--w-entry);
+  font-weight: 520;
+}
+
+.preview li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--s-4);
+  padding: 0.5rem 1rem;
+  background: var(--paper);
+  color: var(--black);
+  border-top: 1px solid var(--silver);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+.preview li:first-child {
+  border-top: 0;
+  border-top-left-radius: 1.125rem;
+}
+
+.preview li:last-child {
+  border-bottom-right-radius: 1.125rem;
+}
+
+.preview span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

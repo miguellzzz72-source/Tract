@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -50,30 +49,6 @@ func resolveTLSDomains(conf config.ServerConfig) []string {
 		return []string{"localhost"}
 	}
 	return []string{conf.Domain}
-}
-
-// resolveStudioDir locates the built visual editor.
-//
-// The order is deliberate: an explicit environment variable wins, then the
-// repository layout used in development, then a directory next to the binary
-// (where a deployment would copy the build output).
-func resolveStudioDir() (string, bool) {
-	candidates := []string{os.Getenv("TRACT_STUDIO_DIR")}
-	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, "web", "dist"))
-	}
-	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "studio"))
-	}
-	for _, dir := range candidates {
-		if dir == "" {
-			continue
-		}
-		if info, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !info.IsDir() {
-			return dir, true
-		}
-	}
-	return "", false
 }
 
 // newTLSServer builds the HTTPS server with CertMagic-managed certificates.
@@ -323,18 +298,8 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 	router := apiInstance.Router()
 	router.GET("/health", healthCheckHandler)
 
-	// The visual editor is a static build, served from disk rather than embedded
-	// so `go build` keeps working on a machine without Node. When the directory
-	// is absent the API simply does not expose it.
-	if dir, ok := resolveStudioDir(); ok {
-		router.Static("/studio", dir)
-		router.GET("/studio", func(c *gin.Context) {
-			c.Redirect(http.StatusMovedPermanently, "/studio/")
-		})
-	} else {
-		logrus.Info("workflow studio not found; build it with `cd web && npm install && npm run build` " +
-			"or point TRACT_STUDIO_DIR at the build output")
-	}
+	mountStaticApp(router, studioApp)
+	mountStaticApp(router, consoleApp)
 	if h := trace.MetricsHandler(); h != nil {
 		cfg, _ := config.Fetch()
 		var secure bool

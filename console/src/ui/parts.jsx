@@ -1,0 +1,180 @@
+import { cloneElement, useEffect, useId, useRef, useState } from 'react'
+import { errorDetail, errorText } from '../texts.js'
+
+export function Page({ title, lead, action, children }) {
+  useEffect(() => {
+    document.title = `${title} · Tract`
+  }, [title])
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>{title}</h1>
+          {lead && <p className="lead">{lead}</p>}
+        </div>
+        {action}
+      </header>
+      {children}
+    </div>
+  )
+}
+
+export function Section({ title, note, action, children }) {
+  return (
+    <section className="section">
+      {title && (
+        <div className="section-head">
+          <h2>{title}</h2>
+          {action}
+        </div>
+      )}
+      {note && <p className="note">{note}</p>}
+      {children}
+    </section>
+  )
+}
+
+export function Button({ kind = 'outline', busy, busyLabel = 'Aguarde…', children, className = '', disabled, ...rest }) {
+  return (
+    <button type="button" className={`button ${kind} ${className}`} disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
+      {busy ? busyLabel : children}
+    </button>
+  )
+}
+
+export const LinkButton = ({ kind = 'outline', className = '', ...rest }) => (
+  <a className={`button ${kind} ${className}`} {...rest} />
+)
+
+// Field ties a label, a hint and an error to one control.
+export function Field({ label, hint, error, children }) {
+  const id = useId()
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {cloneElement(children, { id, 'aria-describedby': described || undefined, 'aria-invalid': error ? true : undefined })}
+      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
+      {error && <p id={`${id}-error`} className="field-error">{error}</p>}
+    </div>
+  )
+}
+
+export function PasswordInput({ value, onChange, ...rest }) {
+  const [shown, setShown] = useState(false)
+  return (
+    <span className="password">
+      <input {...rest} type={shown ? 'text' : 'password'} value={value} onChange={onChange} spellCheck="false" autoCapitalize="off" />
+      <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown}>
+        {shown ? 'Ocultar' : 'Mostrar'}
+      </button>
+    </span>
+  )
+}
+
+// Notice says something that needs reading. Only a divergence uses the accent colour.
+export function Notice({ tone = 'plain', title, children }) {
+  return (
+    <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+      {title && <p className="notice-title">{title}</p>}
+      {children}
+    </div>
+  )
+}
+
+export function Failure({ error, onRetry }) {
+  const box = useRef(null)
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
+  if (!error) return null
+  const detail = errorDetail(error)
+  return (
+    <div ref={box}>
+      <Notice tone="error">
+        <p>{errorText(error)}</p>
+        {detail && (
+          <details>
+            <summary>Detalhe técnico</summary>
+            <p className="code" lang="en">{detail}</p>
+          </details>
+        )}
+        {onRetry && <Button onClick={onRetry}>Tentar de novo</Button>}
+      </Notice>
+    </div>
+  )
+}
+
+export function Loading({ label = 'Carregando', rows = 4 }) {
+  return (
+    <div className="loading" role="status">
+      <span className="visually-hidden">{label}…</span>
+      {Array.from({ length: rows }, (_, i) => <span key={i} className="loading-row" aria-hidden="true" />)}
+    </div>
+  )
+}
+
+export function Empty({ title, children, action }) {
+  return (
+    <div className="empty">
+      <h2>{title}</h2>
+      <p>{children}</p>
+      {action && <div className="actions">{action}</div>}
+    </div>
+  )
+}
+
+export function Denied({ what }) {
+  return (
+    <Empty title="Seu papel não abre esta tela" action={<LinkButton href="#/">Voltar ao início</LinkButton>}>
+      {what} Peça a um dono da conta para mudar o seu papel, se precisar.
+    </Empty>
+  )
+}
+
+// Loaded shows the state of a useLoad, and its data once there is some.
+export function Loaded({ state, rows, children, denied }) {
+  if (state.loading) return <Loading rows={rows} />
+  if (state.error?.status === 403) return <Denied what={denied || 'Ela pede mais permissão do que você tem.'} />
+  if (state.error) return <Failure error={state.error} onRetry={state.retry} />
+  return children(state.data)
+}
+
+// Confirm asks before something hard to undo, in the place where it was asked for.
+export function Confirm({ label, question, confirmLabel, onConfirm, busy, kind = 'quiet' }) {
+  const [asking, setAsking] = useState(false)
+  if (!asking) return <Button kind={kind} onClick={() => setAsking(true)}>{label}</Button>
+  return (
+    <span className="confirm" role="group" aria-label={question}>
+      <span>{question}</span>
+      <Button autoFocus kind="solid" busy={busy} onClick={async () => { await onConfirm(); setAsking(false) }}>{confirmLabel}</Button>
+      <Button kind="quiet" onClick={() => setAsking(false)}>Cancelar</Button>
+    </span>
+  )
+}
+
+export function Choice({ label, options, value, onChange }) {
+  return (
+    <div className="choice" role="group" aria-label={label}>
+      {options.map(([key, text]) => (
+        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>{text}</button>
+      ))}
+    </div>
+  )
+}
+
+// FilePick is a real file input: it opens with the keyboard and takes a drop.
+export function FilePick({ file, onPick, accept, ...rest }) {
+  const [over, setOver] = useState(false)
+  return (
+    <span
+      className={`file${over ? ' over' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files[0]) onPick(e.dataTransfer.files[0]) }}
+    >
+      <input {...rest} type="file" accept={accept} onChange={(e) => onPick(e.target.files[0] || null)} />
+      <span aria-hidden="true">{file ? file.name : 'Escolha um arquivo ou solte aqui'}</span>
+    </span>
+  )
+}

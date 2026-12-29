@@ -1,0 +1,156 @@
+// The API explains itself in English: that is its contract. This is where the console
+// says the same thing in Portuguese. A sentence it does not know is shown as it came,
+// so a change of wording on the server never hides the evidence.
+
+import { day, decimal } from './format.js'
+
+const span = (text) =>
+  text.replace(/^(\d+)([smhd])$/, (_, n, unit) => {
+    const [one, many] = { s: ['segundo', 'segundos'], m: ['minuto', 'minutos'], h: ['hora', 'horas'], d: ['dia', 'dias'] }[unit]
+    return `${n} ${n === '1' ? one : many}`
+  })
+
+const signalSentences = [
+  [/^amount (.+) matches exactly$/, (m) => `Valor ${decimal(m[1])} confere exatamente`],
+  [/^amount differs by (.+), within the (.+) tolerance$/, (m) => `Valor difere em ${decimal(m[1])}, dentro da tolerância de ${decimal(m[2])}`],
+  [/^reference "(.+)" matches$/, (m) => `Referência ${m[1]} confere`],
+  [/^reference "(.+)" is contained in "(.+)"$/, (m) => `Referência ${m[1]} está contida em ${m[2]}`],
+  [/^reference "(.+)" matches all (\d+) transactions$/, (m) => `Referência ${m[1]} confere nos ${m[2]} lançamentos`],
+  [/^reference "(.+)" is contained in all (\d+) transactions$/, (m) => `Referência ${m[1]} está contida nos ${m[2]} lançamentos`],
+  [/^0s apart$/, () => 'Mesma data'],
+  [/^(.+) apart$/, (m) => `${span(m[1])} de diferença`],
+  [/^shares (.+)$/, (m) => `Termos em comum: ${m[1]}`],
+  [/^another free candidate scored (\d+), within (\d+) point\(s\)$/, (m) => `Outro lançamento livre fez ${m[1]} pontos, a no máximo ${m[2]} deste`],
+  [/^(\d+) transactions sum to (.+), matching (.+) within (.+)$/, (m) => `${m[1]} lançamentos somam ${decimal(m[2])}, contra ${decimal(m[3])}, com tolerância de ${decimal(m[4])}`],
+  [/^(\d+) transactions grouped; (\d+) point\(s\) deducted.*$/, (m) => `${m[1]} lançamentos agrupados; ${m[2]} pontos a menos, porque uma soma é mais fácil de acertar por acaso`],
+  [/^(\d+) transactions grouped; no penalty.*$/, (m) => `${m[1]} lançamentos agrupados, todos com a referência`],
+]
+
+const findingSentences = [
+  [/^statement line (.+) of (\S+) on (\S+) has no ledger transaction inside the matching window$/,
+    (m) => `A linha ${unquote(m[1])}, de ${decimal(m[2])} em ${day(m[3])}, não tem lançamento no livro.`],
+  [/^ledger transaction (.+) of (\S+) on (\S+) has no statement line$/,
+    (m) => `O lançamento ${unquote(m[1])}, de ${decimal(m[2])} em ${day(m[3])}, não aparece no extrato.`],
+  [/^statement line (.+) of (\S+) matches more than one ledger transaction equally well; the matcher chose (\S+) .*$/,
+    (m) => `A linha ${unquote(m[1])}, de ${decimal(m[2])}, combina igualmente bem com mais de um lançamento.`],
+  [/^statement line (.+) differs from ledger (\S+) by (\S+) \(statement (\S+), ledger (\S+)\)$/,
+    (m) => `A linha ${unquote(m[1])} está com ${decimal(m[4])} no extrato e ${decimal(m[5])} no livro: diferença de ${decimal(m[3])}.`],
+  [/^statement line (.+) is (\S+) away from ledger (\S+)$/,
+    (m) => `A linha ${unquote(m[1])} está a ${span(m[2])} do lançamento no livro.`],
+]
+
+function unquote(text) {
+  return text.replace(/^"(.*)"$/, '$1')
+}
+
+function translate(sentences, text) {
+  for (const [pattern, render] of sentences) {
+    const match = pattern.exec(text || '')
+    if (match) return render(match)
+  }
+  return text || ''
+}
+
+export const signalDetail = (detail) => translate(signalSentences, detail)
+
+// A line without an identifier of its own is called by its description.
+export const findingExplanation = (finding, record) => translate(findingSentences,
+  (finding.explanation || '').replace(/^(statement line )[0-9a-f]{32}\b/, `$1${(record?.description || 'sem identificador').replaceAll('$', '$$$$')}`))
+
+export const signalNames = {
+  amount: 'Valor', reference: 'Referência', date: 'Data', description: 'Descrição', group: 'Agrupamento', ambiguity: 'Ambiguidade',
+}
+
+export const findingKinds = {
+  missing_in_ledger: {
+    name: 'Sem lançamento no livro',
+    next: 'Lance o que falta no livro, ou confirme que a data do lançamento está fora do período comparado.',
+  },
+  orphan_in_ledger: {
+    name: 'Lançamento sem extrato',
+    next: 'Confirme se o lançamento é desta conta e deste período. Se for, o extrato está incompleto.',
+  },
+  ambiguous_match: {
+    name: 'Mais de um lançamento possível',
+    next: 'Confira o par na conciliação e confirme o lançamento certo, ou rejeite o par.',
+  },
+  amount_mismatch: {
+    name: 'Diferença de valor',
+    next: 'Se a diferença for tarifa, lance a tarifa. Se for pagamento parcial, procure o restante.',
+  },
+  date_mismatch: {
+    name: 'Diferença de data',
+    next: 'Confirme que é a mesma transação, e não duas com o mesmo valor.',
+  },
+}
+
+export const severities = { high: 'Grave', medium: 'Média', low: 'Leve' }
+
+export const pairStatuses = {
+  matched: 'Conciliado', review: 'A revisar', ambiguous: 'Ambíguo', confirmed: 'Confirmado', rejected: 'Rejeitado', unmatched: 'Sem par',
+}
+
+export const roles = {
+  owner: { name: 'Dono', can: 'Faz tudo, inclusive usuários e chaves de API' },
+  finance: { name: 'Financeiro', can: 'Concilia, resolve achados e assina fechamentos' },
+  viewer: { name: 'Leitura', can: 'Só consulta' },
+}
+
+export const kinds = {
+  file: 'Extrato em arquivo', http: 'Endereço HTTP', push: 'Envio por API',
+  abacatepay: 'AbacatePay', stripe: 'Stripe', mercadopago: 'Mercado Pago', pagarme: 'Pagar.me', asaas: 'Asaas',
+}
+
+// What went wrong and what to do about it, by the API's stable code.
+const errors = {
+  NETWORK: 'Não foi possível falar com o servidor. Verifique se ele está no ar e tente de novo.',
+  AUTH_INVALID_CREDENTIALS: 'E-mail ou senha incorretos.',
+  AUTH_SESSION_EXPIRED: 'Sua sessão terminou. Entre de novo.',
+  AUTH_MISSING_API_KEY: 'Entre para continuar.',
+  AUTH_CSRF_INVALID: 'Esta página ficou desatualizada. Recarregue e tente de novo.',
+  AUTH_INVALID_API_KEY: 'Chave mestra incorreta. Ela é o valor de server.secret_key no tract.json do servidor.',
+  AUTH_MASTER_KEY_REQUIRED: 'Chave mestra incorreta ou não configurada. Ela é o valor de server.secret_key no tract.json do servidor.',
+  AUTH_UNKNOWN_RESOURCE: 'Esta é uma chave de API. O primeiro acesso pede a chave mestra, server.secret_key.',
+  AUTH_INSUFFICIENT_PERMISSIONS: 'Seu papel não permite isso. Peça a um dono da conta.',
+  AUTH_SCOPE_ESCALATION: 'A chave não pode ter mais permissão que você nem durar mais de um ano.',
+  GEN_RATE_LIMITED: 'Muitas tentativas. Espere alguns minutos e tente de novo.',
+  GEN_PAYLOAD_TOO_LARGE: 'O arquivo é maior do que o servidor aceita. Divida em partes menores.',
+  GEN_VALIDATION_ERROR: 'O servidor recusou os dados. Confira os campos e tente de novo.',
+  CONSOLE_UNAVAILABLE: 'O servidor está sem banco de dados para o login. Verifique a conexão com o PostgreSQL.',
+  CONSOLE_ALREADY_SET_UP: 'O primeiro usuário já foi criado. Entre com e-mail e senha.',
+  CONSOLE_EMAIL_TAKEN: 'Já existe um usuário com este e-mail.',
+  CONSOLE_USER_NOT_FOUND: 'Este usuário não existe mais. Recarregue a lista.',
+  CONSOLE_LAST_OWNER: 'Este é o único dono ativo. Torne outra pessoa dona antes de mudar.',
+  CONSOLE_PASSWORD_INVALID: 'A senha precisa ter de 12 a 72 caracteres. Letras com acento contam em dobro no limite de 72.',
+  CONSOLE_WRONG_PASSWORD: 'A senha atual está incorreta.',
+  RECON_NOT_FOUND: 'Este item não existe mais, ou não é desta conta.',
+  RECON_UNAVAILABLE: 'A conciliação está indisponível neste servidor. Verifique a conexão com o banco de dados.',
+  RECON_UPLOAD_FAILED: 'O arquivo não pôde ser lido. Use CSV, OFX, XLSX, XLS ou JSON, com colunas de data e valor.',
+  INGEST_FAILED: 'Nada foi aproveitado deste extrato. Veja o motivo no detalhe técnico, corrija e envie de novo.',
+  RECON_SOURCE_INACTIVE: 'Esta fonte está desativada. Reative-a para receber extratos.',
+  RECON_ALREADY_REVIEWED: 'Outra pessoa já decidiu isto. Recarregue para ver a decisão.',
+  RECON_ALREADY_CLOSED: 'Esta conciliação já foi assinada.',
+  RECON_CLOSE_BLOCKED: 'Ainda há achados graves abertos. Resolva-os antes de assinar.',
+  RECON_CLOSE_NEEDS_NOTE: 'Ainda sobra diferença entre o extrato e o livro. Escreva uma observação que a explique.',
+  RECON_PROVIDER_REJECTED: 'O provedor recusou a credencial. Confira se ela é de produção e tem permissão de leitura.',
+  RECON_PROVIDER_UNREACHABLE: 'O provedor não respondeu. Tente de novo em alguns minutos.',
+  RECON_ACCOUNT_LIMIT: 'Esta conta chegou ao limite de dados. Fale com quem opera o servidor.',
+  RECON_SELECTION_TOO_LARGE: 'São linhas demais para uma conciliação só. Escolha um extrato específico.',
+  BILL_QUOTA_EXCEEDED: 'As linhas do plano deste mês acabaram. Mude de plano ou espere o próximo mês.',
+  BILL_TRIAL_ALREADY_USED: 'O teste grátis desta conta já foi usado.',
+  BILL_PLAN_UNAVAILABLE: 'Este plano não está à venda neste servidor.',
+  BILL_PROVIDER_UNAVAILABLE: 'O pagamento on-line não está configurado neste servidor.',
+  BILL_LICENSE_UNAVAILABLE: 'Este servidor não emite licenças.',
+}
+
+export function errorText(error) {
+  const residual = error?.code === 'RECON_CLOSE_NEEDS_NOTE' && /: (-?[\d.]+) is still unexplained/.exec(error.detail)
+  if (residual) return `Sobram ${decimal(residual[1])} entre o extrato e o livro. Escreva uma observação que explique a diferença.`
+  return errors[error?.code] || 'O servidor não conseguiu concluir. Tente de novo; se continuar, veja o detalhe técnico abaixo.'
+}
+
+// The server's own words, for whoever runs it. Left out when they add nothing.
+export function errorDetail(error) {
+  if (!error?.code || error.code === 'NETWORK' || error.code.startsWith('AUTH_') || error.code.startsWith('CONSOLE_')) return ''
+  return error.detail ? `${error.code}: ${error.detail}` : error.code
+}
