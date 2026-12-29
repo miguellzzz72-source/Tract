@@ -14,6 +14,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/reconciliation"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -455,4 +457,72 @@ func TestResolveStillNeedsANameWithoutANamedKey(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+// Entries imported while matching reads the internal ledger are stored and never
+// used, and nothing else would tell the caller.
+func TestLedgerImportWarnsWhenEntriesWillNotBeUsed(t *testing.T) {
+	const csv = "external_id,amount,date,reference,description\nled-1,100.00,2026-01-05,DOC-1,Venda PIX\n"
+	const push = `{"currency":"BRL","precision":100,"entries":[{"external_id":"p-1","amount":"1.00","occurred_at":"2026-01-05T12:00:00Z"}]}`
+
+	for name, tc := range map[string]struct {
+		ledger reconciliation.CandidateSource
+		warns  bool
+	}{
+		"ledger source": {LedgerCandidates{}, true},
+		"erp source":    {reconciliation.ERPCandidates{}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hook := logtest.NewGlobal()
+			t.Cleanup(hook.Reset)
+			gin.SetMode(gin.TestMode)
+			router := gin.New()
+			Api{reconStores: reconciliation.NewMemoryStores(), reconLedger: tc.ledger}.registerReconciliationLedgerRoutes(router)
+
+			req := httptest.NewRequest(http.MethodPost, "/reconciliation/ledger/entries", strings.NewReader(push))
+			req.Header.Set("Content-Type", "application/json")
+			pushed := httptest.NewRecorder()
+			router.ServeHTTP(pushed, req)
+
+			for _, rec := range []*httptest.ResponseRecorder{
+				importLedger(t, router, "livro.csv", csv, map[string]string{"currency": "BRL", "precision": "100"}),
+				pushed,
+			} {
+				require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+				var out map[string]any
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+				warning, _ := out["warning"].(string)
+				if tc.warns {
+					assert.Contains(t, warning, "TRACT_RECONCILIATION_CANDIDATE_SOURCE=erp")
+				} else {
+					assert.NotContains(t, out, "warning")
+				}
+			}
+
+			logged := 0
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.WarnLevel && strings.Contains(entry.Message, "TRACT_RECONCILIATION_CANDIDATE_SOURCE=erp") {
+					logged++
+				}
+			}
+			if tc.warns {
+				assert.Equal(t, 2, logged)
+			} else {
+				assert.Zero(t, logged)
+			}
+		})
+	}
+}
+
+// An account reconciles only against what it imports, whatever the deployment
+// reads, so telling it the entries will not be used would be false.
+func TestLedgerImportDoesNotWarnAccounts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("apiKey", &model.APIKey{OwnerID: "acct_abc"}) })
+	Api{reconStores: reconciliation.NewMemoryStores(), reconLedger: LedgerCandidates{}}.registerReconciliationLedgerRoutes(router)
+
+	rec := pushEntries(t, router, `{"currency":"BRL","precision":100,"entries":[{"external_id":"p-1","amount":"1.00","occurred_at":"2026-01-05T12:00:00Z"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "warning")
 }

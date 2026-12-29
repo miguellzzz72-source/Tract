@@ -43,8 +43,12 @@ var otherEventTerms = []string{
 // date plus the term: parc, parc., parcela, parcelado. It reads folded text.
 var installment = regexp.MustCompile(`\bparc(el\w*)?\b`)
 
-// feeToleranceMinor absorbs the PSP rounding differently from us.
-const feeToleranceMinor = 1
+// feeTolerance absorbs the PSP rounding differently from us: one centavo, in
+// minor units of the run's precision. Below precision 100 a centavo does not
+// exist, and it is one minor unit, so rounding alone never accuses the PSP.
+func feeTolerance(precision int) *big.Int {
+	return big.NewInt(int64(max(precision/100, 1)))
+}
 
 // ContractReport is what the PSP charged and when it paid, against the
 // contract. A line that cannot be checked with certainty is in Unchecked and
@@ -160,6 +164,7 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 	}
 	groups := groupByReference(c, statement, currency)
 	overcharged, late := new(big.Int), new(big.Int)
+	tolerance := feeTolerance(precision)
 
 	for _, rec := range statement {
 		if rec.Amount.Sign() == 0 {
@@ -196,9 +201,9 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 		}
 		gross := FormatAmount(rec.Amount, precision)
 
-		if charged, expected, reason := saleFee(rec, group, method, known, currency); reason != "" {
+		if charged, expected, reason := saleFee(rec, group, method, known, currency, tolerance); reason != "" {
 			unchecked(checkFee, reason)
-		} else if diff := new(big.Int).Sub(charged, expected); quality.statementRejected && diff.Cmp(big.NewInt(feeToleranceMinor)) > 0 {
+		} else if diff := new(big.Int).Sub(charged, expected); quality.statementRejected && diff.Cmp(tolerance) > 0 {
 			// The unread row may be the fee's reversal or a second sale.
 			unchecked(checkFee, reasonStatementRejected)
 		} else {
@@ -214,7 +219,7 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 					Description: line.Description, Amount: FormatAmount(line.Amount, precision),
 				})
 			}
-			if diff.CmpAbs(big.NewInt(feeToleranceMinor)) > 0 {
+			if diff.CmpAbs(tolerance) > 0 {
 				if diff.Sign() > 0 {
 					report.Over = append(report.Over, finding)
 					overcharged.Add(overcharged, diff)
@@ -345,7 +350,7 @@ func groupByReference(c *Contract, statement []*Record, currency string) map[str
 
 // saleFee returns the fee charged and the fee agreed, or the reason they cannot
 // be compared.
-func saleFee(rec *Record, group *referenceGroup, method ContractMethod, known bool, currency string) (charged, expected *big.Int, reason string) {
+func saleFee(rec *Record, group *referenceGroup, method ContractMethod, known bool, currency string, tolerance *big.Int) (charged, expected *big.Int, reason string) {
 	switch {
 	case rec.Currency != currency:
 		return nil, nil, reasonOtherCurrency
@@ -369,7 +374,7 @@ func saleFee(rec *Record, group *referenceGroup, method ContractMethod, known bo
 		return group.fee, expected, ""
 	}
 	// Netted or batched payouts carry no fee line, which is not a free sale.
-	if expected.Cmp(big.NewInt(feeToleranceMinor)) > 0 {
+	if expected.Cmp(tolerance) > 0 {
 		return nil, nil, reasonNoFeeLine
 	}
 	return new(big.Int), expected, ""
