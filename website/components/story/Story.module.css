@@ -1,0 +1,236 @@
+.story {
+  overflow: clip;
+}
+
+.intro {
+  display: grid;
+  gap: var(--s-5);
+  padding-top: var(--s-section);
+  padding-bottom: var(--s-8);
+}
+
+.intro h2 {
+  max-width: 13em;
+  font-size: var(--t-1);
+}
+
+.intro p {
+  max-width: 38rem;
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+/* Stacked: the default, and the complete version of the story. */
+.frame {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: 0 var(--gutter) var(--s-section);
+}
+
+.stageWrap,
+.rail {
+  display: none;
+}
+
+.step {
+  display: grid;
+  gap: var(--s-6);
+  padding-block: var(--s-7) var(--s-8);
+  border-top: 1px solid var(--line);
+}
+
+.words {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  max-width: 36rem;
+}
+
+.words h3 {
+  font-size: var(--t-2);
+  line-height: 1.06;
+}
+
+.words > p:last-child {
+  color: var(--ink-2);
+}
+
+.stepName {
+  display: flex;
+  gap: 0.6em;
+  font-weight: 560;
+}
+
+.stepName span {
+  color: var(--ink-2);
+}
+
+@media (min-width: 60rem) {
+  .step {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+    gap: var(--s-7);
+  }
+}
+
+/* On phones the step name holds under the nav while its figure passes. */
+@media (max-width: 59.99rem) {
+  .step {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .words {
+    display: contents;
+  }
+
+  .stepName {
+    position: sticky;
+    top: var(--nav-h);
+    z-index: 4;
+    align-items: center;
+    height: 3rem;
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    border-block: 1px solid var(--line);
+    background: var(--mist);
+  }
+
+  .step h3 {
+    max-width: 15em;
+  }
+
+  .words > p:last-child {
+    margin-top: calc(var(--s-4) * -1);
+  }
+}
+
+/* Pinned: one sticky frame, one stage, and the words change in place. */
+@media (min-width: 75rem) and (min-height: 40rem) {
+  :global(html[data-motion="full"]) {
+    & .intro {
+      padding-bottom: 0;
+    }
+
+    & .track {
+      height: 760vh;
+    }
+
+    & .frame {
+      --edge: calc(max(0px, (100vw - var(--page)) / 2) + var(--gutter));
+      position: sticky;
+      top: var(--nav-h);
+      display: grid;
+      grid-template-columns: 22rem auto;
+      justify-content: space-between;
+      align-items: center;
+      gap: 3rem;
+      max-width: none;
+      height: calc(100svh - var(--nav-h));
+      /* Text keeps the page margin; the stage may use the space beyond it. */
+      padding: 0 var(--gutter) 0 var(--edge);
+      overflow: clip;
+    }
+
+    & .stageWrap {
+      display: block;
+      font-size: min((100vw - var(--edge) - var(--gutter) - 26.5rem) / 96, (100svh - 9rem) / 62, 1rem);
+    }
+
+    & .inline,
+    & .stepName {
+      display: none;
+    }
+
+    & .text {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: min(100% - 3rem, 40rem);
+    }
+
+    & .steps {
+      display: grid;
+    }
+
+    & .step {
+      grid-area: 1 / 1;
+      display: block;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      clip-path: inset(0 0 100%);
+      transition:
+        clip-path var(--d-4) var(--e-land),
+        opacity 0s var(--d-2);
+    }
+
+    & .step[data-state="on"] {
+      opacity: 1;
+      clip-path: inset(0 0 -0.2em);
+      transition-delay: 0.12s, 0s;
+    }
+
+    & .step[data-state="past"] {
+      clip-path: inset(100% 0 0);
+      transition-duration: var(--d-2), 0s;
+    }
+
+    & .step h3 {
+      font-size: 2.5rem;
+    }
+
+    & .rail {
+      display: grid;
+    }
+  }
+}
+
+@media (max-height: 48rem) {
+  .rail {
+    grid-template: repeat(3, auto) / 1fr 1fr;
+    grid-auto-flow: column;
+  }
+}
+
+.rail button {
+  position: relative;
+  min-height: 2.75rem;
+  padding-left: 2.5rem;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-weight: 500;
+  text-align: left;
+  transition: color var(--d-2) var(--e-land);
+}
+
+/* A line that lengthens for the current step, like a row pulled from the sheet. */
+.rail button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1.75rem;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0.3);
+  transform-origin: left;
+  transition: transform var(--d-3) var(--e-land);
+}
+
+.rail button:hover {
+  color: var(--ink);
+}
+
+.rail button:hover::before {
+  transform: scaleX(0.6);
+}
+
+.rail button[data-state="on"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rail button[data-state="on"]::before {
+  transform: none;
+}

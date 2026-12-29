@@ -1,0 +1,85 @@
+.grid {
+  display: grid;
+  gap: var(--s-7);
+}
+
+.grid h2 {
+  font-size: var(--t-1);
+}
+
+.item {
+  border-top: 1px solid var(--line);
+}
+
+.item:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.item summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.25rem;
+  align-items: center;
+  gap: var(--s-5);
+  min-height: 4.5rem;
+  padding-block: var(--s-4);
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  list-style: none;
+  cursor: pointer;
+}
+
+.item summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Two bands that close into one line when the answer is open. */
+.item summary::after {
+  content: "";
+  height: 2px;
+  background: currentColor;
+  box-shadow: 0 0 0 currentColor;
+  transition: box-shadow var(--d-2) var(--e-land);
+}
+
+.item:not([open]) summary::after {
+  box-shadow: 0 7px 0 currentColor;
+}
+
+.item summary:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+/* The answer unfolds where the browser can animate to its height, and simply appears elsewhere. */
+@supports (interpolate-size: allow-keywords) {
+  .item {
+    interpolate-size: allow-keywords;
+  }
+
+  .item::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size var(--d-3) var(--e-land),
+      content-visibility var(--d-3) allow-discrete;
+  }
+
+  .item[open]::details-content {
+    block-size: auto;
+  }
+}
+
+.item p {
+  max-width: 40rem;
+  padding: 0 2.75rem var(--s-6) 0;
+  color: var(--ink-2);
+}
+
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+  }
+}

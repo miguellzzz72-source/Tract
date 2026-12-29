@@ -1,0 +1,172 @@
+.toggle {
+  display: none;
+}
+
+@media (max-width: 55.99rem) {
+  :global(html[data-js]) .toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-right: -0.625rem;
+  }
+}
+
+/* Two bands, like the mark. Open, they cross. */
+.icon,
+.icon::after {
+  display: block;
+  width: 1.5rem;
+  height: 2px;
+  background: currentColor;
+}
+
+.icon {
+  transform: translateY(-4px);
+}
+
+.icon::after {
+  content: "";
+  transform: translateY(8px);
+}
+
+.menu {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 var(--gutter) max(var(--gutter), env(safe-area-inset-bottom));
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex-direction: column;
+  clip-path: inset(0 0 100%);
+  transition:
+    clip-path var(--d-2) var(--e-travel),
+    display var(--d-2) allow-discrete,
+    overlay var(--d-2) allow-discrete;
+}
+
+.menu::backdrop {
+  background: none;
+}
+
+.menu[open] {
+  display: flex;
+  clip-path: inset(0);
+  transition-duration: var(--d-3);
+  transition-timing-function: var(--e-land);
+}
+
+@starting-style {
+  .menu[open] {
+    clip-path: inset(0 0 100%);
+  }
+}
+
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--nav-h);
+}
+
+.mark {
+  width: 1.9375rem;
+}
+
+.menu[open] .icon {
+  transform: rotate(45deg);
+  animation: cross-a var(--d-3) var(--e-land);
+}
+
+.menu[open] .icon::after {
+  transform: rotate(-90deg);
+  animation: cross-b var(--d-3) var(--e-land);
+}
+
+@keyframes cross-a {
+  from {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes cross-b {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+.menu nav {
+  margin-block: var(--s-6) var(--s-7);
+}
+
+.menu li a {
+  display: flex;
+  align-items: center;
+  min-height: 3.75rem;
+  font-size: 2.25rem;
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  text-decoration: none;
+}
+
+.menu li [aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.menu li a:active {
+  color: var(--ink-2);
+}
+
+/* Items travel in along the row, like statement lines do. */
+.menu[open] li {
+  animation: arrive var(--d-4) var(--e-land) backwards;
+}
+
+.menu[open] li:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.menu[open] li:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.menu[open] li:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+.menu[open] li:nth-child(5) {
+  animation-delay: 140ms;
+}
+
+@keyframes arrive {
+  from {
+    transform: translateX(4rem);
+    opacity: 0;
+  }
+}
+
+.foot {
+  display: grid;
+  gap: var(--s-5);
+  margin-top: auto;
+}
+
+.foot > button {
+  justify-self: start;
+}
+
+.foot p {
+  max-width: 34ch;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}

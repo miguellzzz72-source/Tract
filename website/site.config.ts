@@ -1,0 +1,30 @@
+/** Every external link and shared route lives here. Do not hardcode them elsewhere. */
+export const site = {
+  name: "Tract",
+  /**
+   * PLACEHOLDER. Replace with the final domain before publishing: canonical links, the
+   * Open Graph image, robots.txt and sitemap.xml are all built from it. No trailing slash.
+   */
+  url: "https://tract.example",
+  title: "Tract: reconciliation on a double-entry ledger",
+  description:
+    "Tract matches provider statements against a double-entry ledger, shows the evidence behind each pair, isolates what does not reconcile, and closes the day with an immutable record.",
+  repo: "https://github.com/miguellzzz72-source/Tract",
+  email: "j4633705@gmail.com",
+} as const;
+
+export const navLinks = [
+  { label: "Product", href: "/#product" },
+  { label: "How it works", href: "/#how-it-works" },
+  { label: "Developers", href: "/#developers" },
+  { label: "Pricing", href: "/pricing/" },
+] as const;
+
+export const startHref = "/start/";
+export const pricingHref = "/pricing/";
+
+/** A file in the repository, on the main branch. */
+export const repoFile = (path: string) => `${site.repo}/blob/main/${path}`;
+
+/** A mail link with the subject already filled in. */
+export const mailto = (subject: string) => `mailto:${site.email}?subject=${encodeURIComponent(subject)}`;

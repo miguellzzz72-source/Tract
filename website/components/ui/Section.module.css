@@ -1,0 +1,12 @@
+/* Lines travel in from the side; the clip keeps them from widening the page. */
+.section {
+  overflow-x: clip;
+  padding-block: var(--s-section);
+}
+
+.container {
+  width: 100%;
+  max-width: var(--page);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}

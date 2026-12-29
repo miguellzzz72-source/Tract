@@ -1,0 +1,56 @@
+# Tract website — build brief
+
+A brand-new marketing website for Tract, in `website/`. Ignore any previous website.
+Quality bar: Stripe, Linear, Ramp, Apple product pages, AbacatePay, Cluely (principles only, never their layouts or assets).
+
+## Stack
+Next.js (App Router) + TypeScript, **static export** (`output: "export"`), plain CSS with design tokens (CSS Modules), GSAP + ScrollTrigger (`@gsap/react`) for complex motion, CSS for simple transitions. No other animation library, no UI kit, no Tailwind, no backend, no analytics. Self-hosted fonts via `next/font`. Components under 300 lines.
+
+## Brand
+From `../assets/banner.png` (look at it): pure/near black, warm off-white, silver-grey; a white folded-ribbon mark (two stacked rhombic bands) next to the lowercase wordmark "tract". Tagline: "Financial infrastructure. Built for scale." Recreate the mark as inline SVG.
+At most one restrained accent, with a job (e.g. flagging a divergence). No purple-blue gradients, no neon, no green-fintech look, no glassmorphism, no identical card grids. Typography is art-directed and carries the page.
+
+## Language and copy
+Professional English. Concise, concrete, technically credible. Banned: "revolutionize", "next-generation", "seamless", "unlock", "ultimate". Sample data is BRL and must be visibly labelled "Illustrative data".
+
+## Product truth (source of truth: `../README.md`, `../openapi/tract.yaml`, the Go code)
+Positioning: reconciliation for marketplaces and payment service providers, on a double-entry ledger.
+
+Available (on `main`):
+- Ingest: CSV, TSV, JSON, OFX, XLSX, XLS upload; pull connectors AbacatePay, Stripe, Mercado Pago, Pagar.me, Asaas; push; webhooks that trigger a pull.
+- Matching with an explanation per pair (signals: amount, reference, date, description, group); states matched / review / ambiguous; typed findings (missing_in_ledger, orphan_in_ledger, ambiguous_match, amount_mismatch, date_mismatch).
+- Resolution prepares a balanced adjustment draft and never posts it. Daily close is an immutable signed snapshot with who declared and which API key authenticated.
+- Scheduled daily pull and match; notification by webhook/Slack when something needs attention.
+- Ledger: big-integer money, immutable history, optional SHA-256 hash chain verifiable with `tract verify-chain`, unique reference (no double posting), inflight (authorize/capture), scheduled transactions.
+- Durable workflow engine with journal, retry, compensation; YAML financial DSL; visual studio at `/studio`.
+- `tract reconcile statement ledger`: offline CLI, no database; same engine compiles to WebAssembly.
+- HTTP API, API keys with `resource:action` scopes, Prometheus, OpenTelemetry, read-only MCP server.
+- Billing code: plans, usage metering, Paddle checkout, offline Ed25519 licences.
+
+In review, NOT released (label "In review" if mentioned at all): fee and payout check against the PSP contract (`--contract`), self-serve signup.
+
+NOT available, never imply it: a hosted cloud service, public signup, login/teams, SSO, multi-tenancy, Pix/boleto checkout, certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
+
+Verify every API example against the OpenAPI file or README before using it.
+
+## Licence (important)
+Business Source License 1.1. It is **not open source**: never write "open source". Say "source-available". Free for development, testing and evaluation, and for production up to 300 statement lines and 300 ledger transactions a month if not offered as a service; **beyond that, production requires a commercial licence**; converts to Apache 2.0 on 2030-12-07.
+
+## Pricing (from `../billing/plans.go`, BRL)
+Free R$0, 300 statement lines/month · Starter R$497/month or R$4,970/year, 5,000 lines, R$0.05 per extra line · Pro R$1,497/month or R$14,970/year, 50,000 lines, R$0.03 per extra line · Enterprise on request, unlimited.
+Present two paths side by side: **Self-hosted (source-available)** — read, run and evaluate the code; free in production within the limit above. **Commercial** — the plans above, arranged by contact today (there is no online signup). Do not offer a trial button.
+
+## Links (only these external ones)
+Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j4633705@gmail.com. Keep both in one `site.config.ts`. Install path: `git clone` + `go build -buildvcs=false -o tract ./cmd` (do not point to Releases).
+
+## Pages
+- `/` — nav, hero, problem/product explanation, how it works (scroll story), capabilities (each with its own visual treatment), architecture and developers, integrations, self-hosted vs commercial teaser, final CTA, footer.
+- `/pricing` — the two paths, plan table, monthly/yearly toggle, usage estimator (lines per month → plan and monthly price, computed from the values above), honest FAQ.
+- `/start` — how to start using it today: offline CLI reconcile, Docker quick start, first reconciliation via API, with copy buttons.
+- `404`.
+
+## Quality floor
+Works at 360, 390, 430, 768, 1024, 1440, 1920 px with no horizontal overflow; mobile designed, not shrunk. Semantic HTML, keyboard accessible, visible focus, AA contrast, touch targets >= 44px. `prefers-reduced-motion` gives a complete static version. Content readable without JavaScript. No scroll hijacking; pin only where it tells the story. Metadata, Open Graph, favicon. `npm run build` and `npm run lint` and `tsc --noEmit` clean, no console errors.
+
+## Repository rules
+Only create or change files inside `website/`. The working tree has unrelated files: do not touch them. No git commands that change state: no commit, branch, push.

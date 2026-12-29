@@ -1,0 +1,78 @@
+.item {
+  padding-block: var(--s-8);
+  border-top: 1px solid var(--line);
+}
+
+.item + .item {
+  margin-top: var(--s-7);
+}
+
+.item:last-child {
+  padding-bottom: 0;
+}
+
+.item h3 {
+  max-width: 13em;
+  font-size: var(--t-2);
+  line-height: 1.06;
+}
+
+/* Heading and text side by side, above a figure that takes the full page. */
+.wide {
+  display: grid;
+  gap: var(--s-4);
+  margin-bottom: var(--s-7);
+}
+
+.wide p,
+.words > p {
+  color: var(--ink-2);
+  max-width: 34rem;
+}
+
+.words {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+}
+
+.split {
+  display: grid;
+  gap: var(--s-7);
+}
+
+.facts {
+  display: grid;
+  gap: var(--s-4);
+  margin-top: var(--s-5);
+}
+
+.facts dt {
+  font-weight: 560;
+}
+
+.facts dd {
+  max-width: 30rem;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+@media (min-width: 60rem) {
+  .wide {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+    gap: var(--s-7);
+  }
+
+  .split {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+    align-items: start;
+  }
+
+  .flip {
+    grid-template-columns: minmax(0, 7fr) minmax(18rem, 5fr);
+  }
+
+  .flip > :first-child {
+    order: 1;
+  }
+}

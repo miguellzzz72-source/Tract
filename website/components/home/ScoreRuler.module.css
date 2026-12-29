@@ -1,0 +1,110 @@
+.ruler {
+  border-radius: var(--r-l);
+  overflow: hidden;
+}
+
+/* Each pair is one strip standing on the scale. */
+.pairs {
+  display: none;
+}
+
+.zones {
+  display: grid;
+  gap: 2px;
+}
+
+.zones li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-5);
+}
+
+.zones b {
+  font-size: 3.25rem;
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+}
+
+.zones li p {
+  max-width: 17rem;
+  color: inherit;
+  font-size: var(--t-small);
+  line-height: 1.4;
+}
+
+.zones strong {
+  display: block;
+  font-size: var(--t-body);
+  font-weight: 560;
+}
+
+.none {
+  background: var(--carbon);
+  color: var(--ink-2);
+}
+
+.review {
+  background: #3a3d42;
+  color: var(--paper);
+}
+
+.matched {
+  background: var(--paper);
+  color: var(--black);
+}
+
+@media (min-width: 60rem) {
+  .ruler {
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .pairs {
+    position: relative;
+    display: block;
+    height: 6rem;
+  }
+
+  .pair {
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--score) - 6px);
+    width: 6px;
+    height: 4rem;
+    background: var(--paper);
+  }
+
+  .pair[data-zone="review"] {
+    background: var(--steel);
+  }
+
+  /* Two rivals within a point: a double strip. */
+  .pair[data-zone="ambiguous"] {
+    background: linear-gradient(90deg, var(--steel) 40%, transparent 0 60%, var(--steel) 0);
+    width: 15px;
+    left: calc(var(--score) - 10px);
+  }
+
+  /* Widths are the scale: 10, 25 and 15 points of 50. */
+  .zones {
+    grid-template-columns: 20fr 50fr 30fr;
+    gap: 0;
+    border-radius: var(--r-l);
+    overflow: hidden;
+  }
+
+  .zones li {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    gap: var(--s-8);
+    padding: var(--s-5);
+  }
+
+  .zones b {
+    font-size: clamp(4rem, 6.4vw, 6.5rem);
+  }
+}

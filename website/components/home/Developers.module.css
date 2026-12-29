@@ -1,0 +1,42 @@
+.grid {
+  display: grid;
+  gap: var(--s-7);
+  margin-top: var(--s-section);
+}
+
+.grid > * {
+  min-width: 0;
+}
+
+.surface > div {
+  display: grid;
+  gap: var(--s-1);
+  padding-block: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.surface > div:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.surface dt {
+  font-weight: 560;
+}
+
+.surface dd {
+  max-width: 34rem;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.surface code {
+  font-size: 0.8125em;
+}
+
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+    column-gap: clamp(2rem, 5vw, 5rem);
+  }
+}

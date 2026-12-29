@@ -1,0 +1,259 @@
+.panel {
+  font-size: var(--panel, 1rem);
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.score,
+.kind,
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--ink-2);
+}
+
+.score b {
+  color: var(--ink);
+  font-size: 6em;
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  letter-spacing: -0.05em;
+  line-height: 0.86;
+}
+
+.score span {
+  margin-top: 0.75em;
+}
+
+.signals {
+  display: grid;
+  gap: 1.05em;
+}
+
+.signals li {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) 2em 11.5em;
+  align-items: center;
+  gap: 0.9em;
+}
+
+.name {
+  font-weight: 560;
+}
+
+.track {
+  display: block;
+  height: 0.875em;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+}
+
+.points {
+  font-weight: 560;
+  text-align: right;
+}
+
+.detail {
+  color: var(--ink-2);
+}
+
+.kind code {
+  padding: 0.45em 0.6em;
+  border-radius: 0.5em 0.125em;
+  background: var(--flag);
+  color: var(--black);
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
+.kind span {
+  margin-top: 0.75em;
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.explain {
+  display: grid;
+  gap: 0.75em;
+  max-width: 34em;
+}
+
+.explain p:first-child {
+  font-size: 1.375em;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.32;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.explain p:last-child {
+  color: var(--ink-2);
+}
+
+.status b {
+  color: var(--ink);
+  font-size: 1.25em;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+.status span {
+  margin-top: 0.7em;
+}
+
+.entry {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.entry :is(th, td) {
+  padding: 0.6em 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+  text-align: left;
+}
+
+.entry thead th {
+  padding-top: 0;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.entry :is(th, td):last-child {
+  text-align: right;
+}
+
+.entry tbody td:last-child {
+  font-size: 1.25em;
+}
+
+.entry code {
+  font-size: 0.875em;
+}
+
+.entry tfoot td {
+  border-bottom: 0;
+  color: var(--ink-2);
+}
+
+.totals {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1em;
+}
+
+.totals dt {
+  color: var(--ink-2);
+}
+
+.totals dd {
+  margin: 0.25em 0 0;
+  font-size: 1.5em;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+.totals .residual dd {
+  font-variant-numeric: proportional-nums;
+  font-size: 5em;
+  font-weight: 560;
+  font-stretch: var(--w-display);
+  letter-spacing: -0.045em;
+  line-height: 0.86;
+}
+
+.signed {
+  margin-top: 1.5em;
+  padding-top: 1em;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.signed code {
+  color: var(--ink);
+  font-size: 0.875em;
+}
+
+/* Wide is the default (the stage). Figures are containers and get the stacked layout. */
+.split {
+  display: grid;
+  grid-template-columns: 13.5em minmax(0, 1fr);
+  gap: 2em;
+  align-items: start;
+}
+
+@container (max-width: 52rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75em;
+  }
+
+  .score {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 0.75em;
+  }
+
+  .score b {
+    font-size: 4.5em;
+  }
+
+  .signals li {
+    grid-template-columns: 1fr auto;
+    gap: 0.4em 0.75em;
+  }
+
+  .track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .detail {
+    grid-column: 1 / -1;
+    font-size: 0.875em;
+  }
+
+  .totals {
+    display: grid;
+    justify-content: stretch;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .totals > div:not(.residual) {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-block: 0.6em;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .totals dd {
+    margin: 0;
+    font-size: 1.125em;
+  }
+
+  .totals .residual {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-top: 1.25em;
+  }
+
+  .totals .residual dd {
+    font-size: 3.75em;
+  }
+}

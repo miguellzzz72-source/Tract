@@ -1,0 +1,38 @@
+.prompt {
+  display: none;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+  margin-top: var(--s-5);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+:global(html[data-motion-ask]) .prompt {
+  display: flex;
+}
+
+/* Doubled to outrank the lead style of the column it sits in. */
+.prompt.prompt p {
+  flex: 1 0 100%;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.prompt button {
+  min-height: 2.75rem;
+  font-size: var(--t-small);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.prompt .quiet {
+  color: var(--ink-2);
+  text-decoration-color: transparent;
+}
+
+.prompt .quiet:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}

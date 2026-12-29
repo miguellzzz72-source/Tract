@@ -1,0 +1,155 @@
+@import "../styles/tokens.css";
+@import "../styles/enter.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  background: var(--black);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: var(--nav-h);
+  scrollbar-color: var(--steel) var(--black);
+}
+
+body {
+  font: 400 var(--t-body) / 1.55 var(--font-sans);
+  font-stretch: var(--w-text);
+  background: var(--ground);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+a,
+button,
+input,
+summary,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+code,
+pre {
+  font-family: var(--font-code);
+  font-stretch: 75%;
+  font-feature-settings: "liga" 0;
+}
+
+svg {
+  display: block;
+}
+
+::selection {
+  background: var(--silver);
+  color: var(--black);
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.skip {
+  position: fixed;
+  top: var(--s-2);
+  left: var(--s-2);
+  z-index: 100;
+  padding: var(--s-3) var(--s-4);
+  background: var(--paper);
+  color: var(--black);
+  border-radius: var(--r-s);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Money and dates always line up. */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/*
+ * Whether the page moves is decided once, by lib/motion-script.ts, and written on <html>.
+ * Every rule about motion reads that flag, never the media query. Only without JavaScript,
+ * when there is no flag, does the system setting speak for itself.
+ */
+html[data-motion="full"] {
+  scroll-behavior: smooth;
+}
+
+/* `none`, not a very short duration: that would make every property of every element transition. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after,
+html[data-motion="reduced"] *::backdrop,
+html[data-motion="reduced"] *::details-content {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-js]) *,
+  html:not([data-js]) *::before,
+  html:not([data-js]) *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

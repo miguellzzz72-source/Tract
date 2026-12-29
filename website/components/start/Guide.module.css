@@ -1,0 +1,83 @@
+.grid {
+  display: grid;
+  gap: var(--s-7);
+}
+
+.intro {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+}
+
+.intro h2 {
+  max-width: 9em;
+  font-size: var(--t-2);
+}
+
+.intro p {
+  max-width: 30rem;
+  color: var(--ink-2);
+}
+
+.needs b {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.steps {
+  display: grid;
+  gap: var(--s-7);
+  min-width: 0;
+  counter-reset: step;
+}
+
+.step {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+  counter-increment: step;
+}
+
+.body {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.step h3 {
+  font-size: var(--t-3);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* The order matters here, so the steps carry numbers. */
+.step h3::before {
+  content: counter(step);
+  margin-right: 0.6em;
+  color: var(--ink-2);
+}
+
+.step p {
+  max-width: 40rem;
+  color: var(--ink-2);
+}
+
+.step code {
+  font-size: 0.8125em;
+}
+
+.step pre code {
+  font-size: inherit;
+}
+
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+  }
+
+  .intro {
+    position: sticky;
+    top: calc(var(--nav-h) + var(--s-7));
+    align-self: start;
+  }
+}

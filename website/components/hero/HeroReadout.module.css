@@ -1,0 +1,98 @@
+.readout {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto 2.75rem;
+  align-items: center;
+  column-gap: var(--s-4);
+  text-align: right;
+}
+
+.readout ol {
+  display: grid;
+}
+
+.readout li {
+  grid-area: 1 / 1;
+  display: grid;
+  opacity: 0;
+  clip-path: inset(0 0 0 100%);
+  transition:
+    clip-path var(--d-4) var(--e-land),
+    opacity 0s var(--d-2);
+}
+
+.readout li[data-state="on"] {
+  opacity: 1;
+  clip-path: inset(0);
+  transition-delay: 0s;
+}
+
+.readout li[data-state="past"] {
+  clip-path: inset(0 100% 0 0);
+  transition-duration: var(--d-2), 0s;
+}
+
+/* Hold the caption until the animation has set its first beat. */
+:global(html[data-motion="full"]) .readout:not([data-live]) li {
+  opacity: 0;
+  transition: none;
+}
+
+.readout b {
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.readout li span {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.readout[data-phase="2"] b {
+  color: var(--flag);
+}
+
+.control {
+  display: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px var(--iron);
+  transition: box-shadow var(--d-2) var(--e-land);
+}
+
+.control:hover {
+  box-shadow: inset 0 0 0 1px var(--steel);
+}
+
+:global(html[data-motion="full"]) .control {
+  display: grid;
+}
+
+.control svg {
+  width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: square;
+}
+
+.note {
+  grid-column: 1 / -1;
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+@media (max-width: 55.99rem) {
+  .readout {
+    position: static;
+    grid-template-columns: 1fr 2.75rem;
+    text-align: left;
+  }
+}

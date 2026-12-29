@@ -1,0 +1,28 @@
+/* What the closed day does after the first sequence: the timeline moves the lines, this file the rest. */
+
+/* Once the day is closed, a line slides out along its row to meet the pointer. */
+@property --peek {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@media (hover: hover) {
+  :global(html[data-motion="full"]) .line {
+    transition: --peek var(--d-3) var(--e-land);
+  }
+
+  :global(html[data-motion="full"] [data-closed]) .line:hover {
+    --peek: -44;
+  }
+}
+
+/* One pass of light over the metal. It waits above the strap, where the clip hides it. */
+.metal::after {
+  --light: calc(var(--shine, 0) * 200% - 100%);
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 20%, rgb(255 255 255 / 0.85) 50%, transparent 80%);
+  transform: translateY(var(--light));
+}

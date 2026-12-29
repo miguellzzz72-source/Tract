@@ -1,0 +1,31 @@
+.others {
+  display: grid;
+  gap: var(--s-6) var(--s-7);
+  margin-top: var(--s-8);
+  padding-top: var(--s-7);
+  border-top: 1px solid var(--ink);
+}
+
+.others dt {
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+.others dd {
+  max-width: 28rem;
+  margin: var(--s-2) 0 var(--s-2);
+  color: var(--ink-2);
+}
+
+@media (min-width: 40rem) {
+  .others {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 75rem) {
+  .others {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

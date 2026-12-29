@@ -1,0 +1,130 @@
+/*
+ * How a block arrives. <Enter> sets data-entered once; every element inside with data-move
+ * plays the move it names. All of it depends on data-motion="full", and every move ends on the
+ * element's own resting style, so without motion or JavaScript the page is simply complete.
+ *
+ *   write   a heading or a line of text, uncovered along its row
+ *   row     a line that travels in from the right, like a statement line
+ *   left    a strip from the statement side        right   a strip from the ledger side
+ *   open    a panel or strap that unfolds downward
+ *   rule    a bar or rule that is drawn from its left end
+ *   post    a mark that stands up from its base
+ *
+ * --i is the place in the sequence, --step the gap between places, --at the wait before them.
+ */
+html[data-motion="full"] {
+  & [data-enter]:not([data-entered]) [data-move],
+  & [data-enter][data-move]:not([data-entered]) {
+    opacity: 0;
+  }
+
+  & [data-entered] [data-move],
+  & [data-entered][data-move] {
+    animation-duration: var(--d-4);
+    animation-timing-function: var(--e-land);
+    animation-delay: calc(var(--at, 0ms) + var(--i, 0) * var(--step, 60ms));
+    animation-fill-mode: backwards;
+  }
+
+  & [data-entered] [data-move="write"],
+  & [data-entered][data-move="write"] {
+    animation-name: move-write;
+    animation-duration: 1000ms;
+    animation-timing-function: var(--e-travel);
+  }
+
+  & [data-entered] [data-move="row"],
+  & [data-entered][data-move="row"] {
+    animation-name: move-row;
+  }
+
+  & [data-entered] [data-move="left"],
+  & [data-entered][data-move="left"] {
+    animation-name: move-left;
+  }
+
+  & [data-entered] [data-move="right"],
+  & [data-entered][data-move="right"] {
+    animation-name: move-right;
+  }
+
+  & [data-entered] [data-move="open"],
+  & [data-entered][data-move="open"] {
+    animation-name: move-open;
+    animation-timing-function: var(--e-travel);
+  }
+
+  & [data-entered] [data-move="rule"],
+  & [data-entered][data-move="rule"] {
+    animation-name: move-rule;
+    animation-timing-function: var(--e-travel);
+    transform-origin: 0 50%;
+  }
+
+  & [data-entered] [data-move="post"],
+  & [data-entered][data-move="post"] {
+    animation-name: move-post;
+    transform-origin: 50% 100%;
+  }
+}
+
+/* The negative insets leave room for descenders, accents and focus rings. */
+@keyframes move-write {
+  from {
+    clip-path: inset(-0.2em 100% -0.2em -0.2em);
+  }
+  to {
+    clip-path: inset(-0.2em -0.2em -0.2em -0.2em);
+  }
+}
+
+@keyframes move-row {
+  from {
+    clip-path: inset(0 0 0 100%);
+    transform: translateX(min(6rem, 16vw));
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes move-left {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-2.5rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes move-right {
+  from {
+    clip-path: inset(0 0 0 100%);
+    transform: translateX(2.5rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes move-open {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes move-rule {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes move-post {
+  from {
+    transform: scaleY(0);
+  }
+}

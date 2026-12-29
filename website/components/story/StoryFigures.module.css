@@ -1,0 +1,243 @@
+.figure {
+  display: grid;
+  gap: var(--s-6);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* Source: the file as it arrives. The type scales so the longest line fits a phone. */
+.file {
+  overflow: hidden;
+  border-radius: var(--r-m);
+  background: var(--paper);
+}
+
+.file p {
+  padding: var(--s-4);
+  border-bottom: 1px solid #d9d8d4;
+  font-size: var(--t-small);
+  font-weight: 560;
+}
+
+.file pre {
+  padding: var(--s-4) var(--s-4) var(--s-5);
+  font-size: min(2.85vw, 0.9375rem);
+  letter-spacing: -0.04em;
+  line-height: 2.1;
+}
+
+.file span {
+  display: block;
+}
+
+/* Ingest: before and after, field by field. */
+.record {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(0.8125rem, 0.7rem + 0.4vw, 1rem);
+}
+
+.record :is(th, td) {
+  padding: var(--s-4) var(--s-3) var(--s-4) 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+
+.record thead th {
+  padding-top: 0;
+  color: var(--ink-2);
+}
+
+.record tbody th,
+.record td:nth-child(2) {
+  color: var(--ink-2);
+}
+
+.record code {
+  font-size: 0.875em;
+}
+
+.record td:last-child code {
+  display: inline-block;
+  font-weight: 600;
+}
+
+/* Strips, face on. */
+.strip {
+  display: grid;
+  grid-template-columns: 5.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 3.25rem;
+  padding-inline: var(--s-4);
+  font-size: var(--t-small);
+  font-stretch: var(--w-entry);
+}
+
+.strip b {
+  font-weight: 600;
+}
+
+.strip span {
+  overflow: hidden;
+  opacity: 0.75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paper {
+  --wipe: 0%;
+  background: linear-gradient(90deg, var(--flag) var(--wipe), transparent 0), var(--paper);
+  color: var(--black);
+}
+
+.ledger {
+  background: var(--carbon);
+  color: var(--paper);
+}
+
+.slot {
+  display: grid;
+  place-content: center;
+  border: 1.5px dashed var(--slate);
+  color: var(--ink-2);
+}
+
+.pair {
+  overflow: hidden;
+  border-radius: var(--r-m);
+}
+
+.pair .slot {
+  border-radius: 0 0 1.125rem 0.1875rem;
+}
+
+.odd .paper {
+  --wipe: 100%;
+}
+
+.bundle {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-m);
+}
+
+.bundle .strip {
+  min-height: 2.25rem;
+  border-bottom: 1px solid #dad9d6;
+}
+
+.strap {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  margin-left: -2.25rem;
+  background: linear-gradient(180deg, #eeeef0, #b4b8bf 55%, #d3d5d9);
+  color: var(--black);
+}
+
+.strap svg {
+  width: 2.25rem;
+}
+
+/*
+ * Phones and tablets: each figure plays its own single action when it comes into view.
+ * The resting state above is the finished one, so nothing depends on this running.
+ */
+:global(html[data-motion="full"]) {
+  & .figure[data-seen] .file span {
+    animation: feed var(--d-4) var(--e-land) backwards;
+  }
+
+  & .figure[data-seen] .file span:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  & .figure[data-seen] .file span:nth-child(3) {
+    animation-delay: 120ms;
+  }
+  & .figure[data-seen] .file span:nth-child(4) {
+    animation-delay: 180ms;
+  }
+  & .figure[data-seen] .file span:nth-child(5) {
+    animation-delay: 240ms;
+  }
+  & .figure[data-seen] .file span:nth-child(6) {
+    animation-delay: 300ms;
+  }
+  & .figure[data-seen] .file span:nth-child(7) {
+    animation-delay: 360ms;
+  }
+
+  & .figure[data-seen] .record td:last-child code {
+    animation: wipe var(--d-4) var(--e-travel) 200ms backwards;
+  }
+
+  & .figure[data-seen] .pair .paper {
+    animation: land 640ms var(--e-travel) backwards;
+  }
+
+  & .figure[data-seen] .odd .paper {
+    animation: flag var(--d-4) var(--e-travel) 200ms backwards;
+  }
+
+  & .figure[data-seen] .drafted .paper {
+    animation: none;
+  }
+
+  & .figure[data-seen] .drafted .ledger {
+    animation: feed 900ms var(--e-land) backwards;
+  }
+
+  & .figure[data-seen] [data-fill] {
+    animation: fill 900ms var(--e-land) 480ms backwards;
+  }
+
+  & .figure[data-seen] .strap {
+    animation: strap 640ms var(--e-travel) 160ms backwards;
+  }
+}
+
+@property --wipe {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+
+@keyframes feed {
+  from {
+    transform: translateX(110%);
+  }
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes land {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes flag {
+  from {
+    --wipe: 0%;
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes strap {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+}

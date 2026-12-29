@@ -1,0 +1,207 @@
+/* Parts and wires are both placed in percent of the board, so they meet at every width. */
+.board {
+  position: relative;
+  height: 34rem;
+}
+
+.part {
+  position: absolute;
+  display: grid;
+  height: 14%;
+}
+
+.slab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  background: var(--fill);
+  color: var(--text);
+  font-stretch: var(--w-entry);
+  line-height: 1.25;
+  transition:
+    background-color var(--d-3) var(--e-land),
+    box-shadow var(--d-3) var(--e-land),
+    color var(--d-3) var(--e-land);
+}
+
+.slab b {
+  font-size: var(--t-body);
+  font-weight: 600;
+}
+
+.slab span {
+  font-size: var(--t-fine);
+}
+
+/* At rest a part is an outline. It takes its material when the journey passes through it. */
+.part {
+  --fill: var(--mist);
+  --edge: #8b8e93;
+  --text: var(--slate);
+}
+
+.part[data-used] {
+  --text: var(--black);
+}
+
+.part[data-used][data-tone="caller"] {
+  --edge: var(--black);
+}
+
+.part[data-used][data-tone="entry"] {
+  --fill: var(--paper);
+  --edge: var(--black);
+}
+
+.part[data-used][data-tone="store"] {
+  --fill: #bfc1c3;
+  --edge: #bfc1c3;
+}
+
+.part[data-used][data-tone="engine"] {
+  --fill: var(--iron);
+  --edge: var(--iron);
+  --text: var(--paper);
+}
+
+.part[data-used][data-tone="core"] {
+  --fill: var(--black);
+  --edge: var(--black);
+  --text: var(--paper);
+}
+
+/* As large as the board, so moving it by a percentage moves its corner across the board. */
+.packet {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.packet[data-on] {
+  visibility: visible;
+}
+
+.packet span {
+  position: absolute;
+  width: 1.375rem;
+  height: 0.8125rem;
+  margin: -0.40625rem 0 0 -0.6875rem;
+  border-radius: 0.3125rem 0.0625rem;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--black);
+}
+
+/* The tab already says it, so the name only shows when there are no tabs. */
+.name {
+  margin-bottom: var(--s-2);
+  font-size: var(--t-3);
+}
+
+:global(html[data-js]) .name {
+  display: none;
+}
+
+.steps li {
+  border-top: 1px solid var(--line);
+}
+
+.steps li:first-child {
+  border-top: 0;
+}
+
+.steps button {
+  position: relative;
+  display: grid;
+  width: 100%;
+  padding: var(--s-3) 0 var(--s-3) var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 1.4;
+  text-align: left;
+  transition: color var(--d-2) var(--e-land);
+}
+
+.steps b {
+  color: var(--ink);
+  font-size: var(--t-body);
+  font-weight: 560;
+}
+
+/* The same mark as the packet: a band at the edge of the step it is on. */
+.steps button::before {
+  content: "";
+  position: absolute;
+  inset: var(--s-3) auto var(--s-3) 0;
+  width: 4px;
+  background: var(--ink);
+  transform: scaleY(0);
+  transform-origin: 50% 0;
+  transition: transform var(--d-3) var(--e-land);
+}
+
+.steps [aria-current] {
+  color: var(--ink);
+}
+
+.steps [aria-current]::before {
+  transform: none;
+}
+
+@media (hover: hover) {
+  .steps button:not([aria-current]):hover::before {
+    transform: scaleY(0.35);
+  }
+}
+
+.steps button:focus-visible {
+  outline-offset: -2px;
+}
+
+.replay {
+  display: none;
+  min-height: 2.75rem;
+  margin: var(--s-2) 0 0 var(--s-5);
+  font-size: var(--t-small);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+:global(html[data-motion="full"]) .replay {
+  display: block;
+}
+
+.caption {
+  max-width: 44rem;
+  margin-top: var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+@media (max-width: 47.99rem) {
+  .board {
+    height: 27rem;
+  }
+
+  .slab {
+    padding: var(--s-1) var(--s-2);
+    font-stretch: 78%;
+    line-height: 1.15;
+  }
+
+  .slab b {
+    font-size: 0.875rem;
+  }
+
+  /* The steps below say what each part does. */
+  .slab span {
+    display: none;
+  }
+}

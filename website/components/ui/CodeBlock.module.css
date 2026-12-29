@@ -1,0 +1,83 @@
+.block {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-m);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 3.25rem;
+  padding-left: var(--s-5);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.code {
+  overflow-x: auto;
+  padding: var(--s-5);
+  font-size: var(--t-fine);
+  line-height: 1.75;
+  letter-spacing: -0.01em;
+  tab-size: 2;
+}
+
+.code:focus-visible {
+  outline-offset: -4px;
+}
+
+.comment {
+  color: var(--ink-2);
+}
+
+.copy {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 5.5rem;
+  min-height: 3.25rem;
+  padding-inline: var(--s-4);
+  font-size: var(--t-small);
+  font-weight: 560;
+  transition: background-color var(--d-2) var(--e-land);
+}
+
+:global(html[data-js]) .copy {
+  display: inline-flex;
+}
+
+/* The answer replaces the label along the row. */
+:global(html[data-motion="full"]) .copy:focus .said {
+  animation: said var(--d-3) var(--e-land);
+}
+
+@keyframes said {
+  from {
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-0.5rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.copy:hover {
+  background: var(--line);
+}
+
+.copy:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (max-width: 39.99rem) {
+  .head {
+    padding-left: var(--s-4);
+  }
+
+  .code {
+    padding: var(--s-4);
+  }
+}
