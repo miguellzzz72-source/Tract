@@ -120,7 +120,7 @@ type isolationWorld struct {
 
 // newIsolationWorld builds the deployment. A nil db keeps everything in memory; API
 // keys always are, their SQL has its own tests.
-func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool) *isolationWorld {
+func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool, adjust ...func(*config.Configuration)) *isolationWorld {
 	t.Helper()
 	previous, _ := config.Fetch()
 	t.Cleanup(func() {
@@ -128,11 +128,15 @@ func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool) *isolationWor
 			config.ConfigStore.Store(previous)
 		}
 	})
-	config.MockConfig(&config.Configuration{
+	conf := &config.Configuration{
 		Server:     config.ServerConfig{Secure: true, SecretKey: isolationMasterKey},
 		Redis:      config.RedisConfig{Dns: miniredis.RunT(t).Addr()},
 		DataSource: config.DataSourceConfig{Dns: "postgres://unused"},
-	})
+	}
+	for _, f := range adjust {
+		f(conf)
+	}
+	config.MockConfig(conf)
 
 	w := &isolationWorld{keys: &keyDatasource{}, checkout: &isolationCheckout{}}
 	w.tag = strings.ToLower(strings.TrimPrefix(coremodel.GenerateUUIDWithSuffix("t"), "t_"))

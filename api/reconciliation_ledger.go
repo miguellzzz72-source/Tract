@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -41,6 +42,10 @@ func (a Api) registerReconciliationLedgerRoutes(router *gin.Engine) {
 	router.POST("/reconciliation/ledger/entries", a.PushReconciliationLedgerEntries)
 }
 
+// ledgerFormMemory is how much of an uploaded file stays in memory; the rest goes to a
+// temporary file. The router uses the same value.
+const ledgerFormMemory = 8 << 20
+
 // ImportReconciliationLedger loads the client's ledger entries from a file.
 //
 // This is the other half of a reconciliation that most providers cannot offer: a
@@ -53,6 +58,18 @@ func (a Api) registerReconciliationLedgerRoutes(router *gin.Engine) {
 // and no deployment.
 func (a Api) ImportReconciliationLedger(c *gin.Context) {
 	if !a.requireReconStore(c) {
+		return
+	}
+
+	// Bound the body before anything reads it: asking for the first form field parses
+	// the whole upload.
+	if cfg, cfgErr := config.Fetch(); cfgErr == nil && cfg.Server.MaxUploadSizeMB > 0 {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body,
+			int64(cfg.Server.MaxUploadSizeMB)*1024*1024)
+	}
+	var tooLarge *http.MaxBytesError
+	if err := c.Request.ParseMultipartForm(ledgerFormMemory); errors.As(err, &tooLarge) {
+		respondCode(c, apierror.ErrGenPayloadTooLarge, "upload exceeds the maximum allowed size", nil)
 		return
 	}
 
@@ -71,11 +88,6 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		respondCode(c, apierror.ErrGenValidation,
 			"precision is required and must be positive, e.g. 100 for cents", nil)
 		return
-	}
-
-	if cfg, cfgErr := config.Fetch(); cfgErr == nil && cfg.Server.MaxUploadSizeMB > 0 {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body,
-			int64(cfg.Server.MaxUploadSizeMB)*1024*1024)
 	}
 
 	file, header, err := c.Request.FormFile("file")
