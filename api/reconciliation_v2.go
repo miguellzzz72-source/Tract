@@ -49,7 +49,7 @@ func (a Api) registerReconciliationV2Routes(router *gin.Engine) {
 
 // requireReconStore answers 503 when the API was built without a store.
 func (a Api) requireReconStore(c *gin.Context) bool {
-	if a.recon == nil {
+	if a.reconStores == nil {
 		respondCode(c, apierror.ErrReconUnavailable,
 			"reconciliation module is not available in this deployment", nil)
 		return false
@@ -57,8 +57,8 @@ func (a Api) requireReconStore(c *gin.Context) bool {
 	return true
 }
 
-// reconService builds the ingestion service on top of the store.
-func (a Api) reconService() *reconciliation.Service {
+// reconService builds the ingestion service on top of one account's store.
+func (a Api) reconService(store reconciliation.Store) *reconciliation.Service {
 	// The connector is injectable, and its endpoint is configurable, so a test or a
 	// sandbox can stand in for production without changing what the code asks for.
 	// Dropping this back to a bare provider silently sends every call to the real
@@ -85,7 +85,7 @@ func (a Api) reconService() *reconciliation.Service {
 			provider.AsaasBaseURL = conf.Reconciliation.AsaasBaseURL
 		}
 	}
-	return &reconciliation.Service{Store: a.recon, HTTP: provider}
+	return &reconciliation.Service{Store: store, HTTP: provider}
 }
 
 // respondReconError maps domain errors to catalog codes.
@@ -197,6 +197,10 @@ func (a Api) CreateReconciliationSource(c *gin.Context) {
 		return
 	}
 
+	if !a.requireOwnLedger(c, req.Config) {
+		return
+	}
+
 	src := req.ToSource()
 	if err := src.Validate(); err != nil {
 		a.respondReconError(c, err)
@@ -204,7 +208,7 @@ func (a Api) CreateReconciliationSource(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if err := a.recon.SaveSource(ctx, src); err != nil {
+	if err := a.recon(c).SaveSource(ctx, src); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
@@ -231,7 +235,7 @@ func (a Api) GetReconciliationSources(c *gin.Context) {
 		return
 	}
 
-	sources, err := a.recon.Sources(c.Request.Context(), activeOnly, limit, offset)
+	sources, err := a.recon(c).Sources(c.Request.Context(), activeOnly, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -255,7 +259,7 @@ func (a Api) GetReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	src, err := a.recon.Source(c.Request.Context(), id)
+	src, err := a.recon(c).Source(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -281,8 +285,12 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 		return
 	}
 
+	if !a.requireOwnLedger(c, req.Config) {
+		return
+	}
+
 	ctx := c.Request.Context()
-	existing, err := a.recon.Source(ctx, id)
+	existing, err := a.recon(c).Source(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -306,7 +314,7 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 	// hold rows in two units and every later sum would add cents to thousandths.
 	// Refusing is cheaper than discovering it in a close.
 	if updated.Precision != existing.Precision {
-		recs, err := a.recon.RecordsBySource(ctx, id, 1, 0)
+		recs, err := a.recon(c).RecordsBySource(ctx, id, 1, 0)
 		if err != nil {
 			a.respondReconError(c, err)
 			return
@@ -320,7 +328,7 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 		}
 	}
 
-	if err := a.recon.UpdateSource(ctx, updated); err != nil {
+	if err := a.recon(c).UpdateSource(ctx, updated); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
@@ -341,7 +349,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, err := a.recon.Source(ctx, id)
+	src, err := a.recon(c).Source(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -379,7 +387,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.reconService().IngestFile(ctx, src, file, format)
+	ing, err := a.reconService(a.recon(c)).IngestFile(ctx, src, file, format)
 	if err != nil {
 		if ing != nil {
 			// The ingest row exists and carries the reason; return it so the
@@ -410,7 +418,7 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, err := a.recon.Source(ctx, id)
+	src, err := a.recon(c).Source(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -431,7 +439,7 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.reconService().IngestHTTP(ctx, src)
+	ing, err := a.reconService(a.recon(c)).IngestHTTP(ctx, src)
 	if err != nil {
 		if ing != nil {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
@@ -459,7 +467,7 @@ func (a Api) PushToReconciliationSource(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, err := a.recon.Source(ctx, id)
+	src, err := a.recon(c).Source(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -489,7 +497,7 @@ func (a Api) PushToReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.reconService().IngestPush(ctx, src, payload)
+	ing, err := a.reconService(a.recon(c)).IngestPush(ctx, src, payload)
 	if err != nil {
 		if ing != nil {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
@@ -528,7 +536,7 @@ func (a Api) GetReconciliationIngests(c *gin.Context) {
 		return
 	}
 
-	ingests, err := a.recon.Ingests(c.Request.Context(), c.Query("source_id"), status, limit, offset)
+	ingests, err := a.recon(c).Ingests(c.Request.Context(), c.Query("source_id"), status, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -552,7 +560,7 @@ func (a Api) GetReconciliationIngest(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.recon.Ingest(c.Request.Context(), id)
+	ing, err := a.recon(c).Ingest(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -578,12 +586,12 @@ func (a Api) GetReconciliationIngestRecords(c *gin.Context) {
 	ctx := c.Request.Context()
 	// Check the ingest exists first: an empty list and a missing ingest must
 	// not look the same to someone debugging a silent upload.
-	if _, err := a.recon.Ingest(ctx, id); err != nil {
+	if _, err := a.recon(c).Ingest(ctx, id); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	records, err := a.recon.Records(ctx, id, limit, offset)
+	records, err := a.recon(c).Records(ctx, id, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return

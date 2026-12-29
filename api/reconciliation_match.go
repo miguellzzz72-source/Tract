@@ -58,12 +58,10 @@ func (a Api) registerReconciliationMatchRoutes(router *gin.Engine) {
 
 // requireMatcher answers 503 when the module or its ledger view is missing.
 func (a Api) requireMatcher(c *gin.Context) bool {
-	if a.recon == nil {
-		respondCode(c, apierror.ErrReconUnavailable,
-			"reconciliation module is not available in this deployment", nil)
+	if !a.requireReconStore(c) {
 		return false
 	}
-	if a.reconLedger == nil {
+	if a.reconCandidates(c) == nil {
 		respondCode(c, apierror.ErrReconUnavailable,
 			"reconciliation matching needs a ledger connection", nil)
 		return false
@@ -98,7 +96,7 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, err := a.recon.Source(ctx, id)
+	src, err := a.recon(c).Source(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -108,7 +106,7 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 		return
 	}
 
-	run, err := a.reconService().MatchRun(ctx, src, req.IngestID, req.ToRunConfig(), a.reconLedger)
+	run, err := a.reconService(a.recon(c)).MatchRun(ctx, src, req.IngestID, req.ToRunConfig(), a.reconCandidates(c))
 	if err != nil {
 		if run != nil {
 			// The run exists and carries the reason; return it so the caller
@@ -150,7 +148,7 @@ func (a Api) GetReconciliationRuns(c *gin.Context) {
 		return
 	}
 
-	runs, err := a.recon.Runs(c.Request.Context(), c.Query("source_id"), status, limit, offset)
+	runs, err := a.recon(c).Runs(c.Request.Context(), c.Query("source_id"), status, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -169,7 +167,7 @@ func (a Api) GetReconciliationRun(c *gin.Context) {
 		return
 	}
 
-	run, err := a.recon.Run(c.Request.Context(), id)
+	run, err := a.recon(c).Run(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -204,13 +202,13 @@ func (a Api) GetReconciliationRunPairs(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	run, err := a.recon.Run(ctx, id)
+	run, err := a.recon(c).Run(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	pairs, err := a.recon.Pairs(ctx, id, status, limit, offset)
+	pairs, err := a.recon(c).Pairs(ctx, id, status, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -230,7 +228,7 @@ func (a Api) GetReconciliationPair(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	pair, err := a.recon.Pair(ctx, id)
+	pair, err := a.recon(c).Pair(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -276,7 +274,7 @@ func (a Api) ReviewReconciliationPair(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	pair, err := a.recon.ReviewPair(ctx, id, decision, actor, time.Now())
+	pair, err := a.recon(c).ReviewPair(ctx, id, decision, actor, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -290,7 +288,7 @@ func (a Api) ReviewReconciliationPair(c *gin.Context) {
 // amount is rendered, and refusing to show a pair because a source row is gone
 // would hide the reconciliation history.
 func (a Api) sourcePrecision(c *gin.Context, sourceID string) int {
-	src, err := a.recon.Source(c.Request.Context(), sourceID)
+	src, err := a.recon(c).Source(c.Request.Context(), sourceID)
 	if err != nil || src == nil || src.Precision <= 0 {
 		return 100
 	}
@@ -381,12 +379,12 @@ func (a Api) GetReconciliationRunExceptions(c *gin.Context) {
 	ctx := c.Request.Context()
 	// Check the run exists first: an empty list and a missing run must not look
 	// the same to someone debugging a silent match.
-	if _, err := a.recon.Run(ctx, id); err != nil {
+	if _, err := a.recon(c).Run(ctx, id); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	list, err := a.recon.Exceptions(ctx, id, status, kind, limit, offset)
+	list, err := a.recon(c).Exceptions(ctx, id, status, kind, limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -406,12 +404,12 @@ func (a Api) GetReconciliationExceptionSummary(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := a.recon.Run(ctx, id); err != nil {
+	if _, err := a.recon(c).Run(ctx, id); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	counts, err := a.recon.CountExceptions(ctx, id)
+	counts, err := a.recon(c).CountExceptions(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -442,7 +440,7 @@ func (a Api) GetReconciliationException(c *gin.Context) {
 		return
 	}
 
-	e, err := a.recon.Exception(c.Request.Context(), id)
+	e, err := a.recon(c).Exception(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -493,7 +491,7 @@ func (a Api) ResolveReconciliationException(c *gin.Context) {
 		return
 	}
 
-	e, err := a.recon.ResolveException(c.Request.Context(), id, status,
+	e, err := a.recon(c).ResolveException(c.Request.Context(), id, status,
 		strings.TrimSpace(req.Resolution), actor, time.Now())
 	if err != nil {
 		a.respondReconError(c, err)

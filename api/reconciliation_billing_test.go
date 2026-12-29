@@ -28,7 +28,7 @@ func (emptyCandidateSource) Candidates(context.Context, string, int, time.Time, 
 func billingReconTestRouter(store reconciliation.Store, svc *billing.Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store, reconLedger: emptyCandidateSource{}, billing: svc, billingOwner: svc.DefaultOwner()}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: emptyCandidateSource{}, billing: svc, billingOwner: svc.DefaultOwner()}
 	apiInstance.registerReconciliationV2Routes(router)
 	apiInstance.registerReconciliationMatchRoutes(router)
 	apiInstance.registerBillingRoutes(router)

@@ -63,7 +63,7 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, err := a.recon.Source(ctx, sourceID)
+	src, store, err := a.webhookSource(ctx, sourceID)
 	if err != nil {
 		// A webhook pointing at a source that no longer exists must answer 4xx:
 		// a 5xx would have the provider retry for eighteen hours against a URL
@@ -72,7 +72,8 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 		return
 	}
 
-	outcome, err := a.reconService().HandleWebhook(ctx, src, reconciliation.WebhookRequest{
+	svc := a.reconService(store)
+	outcome, err := svc.HandleWebhook(ctx, src, reconciliation.WebhookRequest{
 		Body:         body,
 		SecretHeader: c.GetHeader("X-Webhook-Secret"),
 		SecretQuery:  c.Query("webhookSecret"),
@@ -97,10 +98,29 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 		// The request context is still alive here; the enqueue is a single Redis
 		// write, so doing it before answering costs milliseconds and keeps the
 		// trigger ordered with the response.
-		a.triggerReconciliationPull(ctx, src)
+		a.triggerReconciliationPull(ctx, svc, src)
 	}
 
 	c.JSON(http.StatusAccepted, model2.NewWebhookOutcomeResponse(outcome))
+}
+
+// webhookSource finds the source a delivery is for.
+//
+// Only the operator's sources take deliveries. The secret is one per deployment, so
+// honouring it for an account would mean giving every account a secret that opens
+// the others'; accounts rely on the scheduled pull. Their sources answer like one
+// that does not exist.
+func (a Api) webhookSource(ctx context.Context, sourceID string) (*reconciliation.Source, reconciliation.Store, error) {
+	owner, err := a.reconStores.SourceOwner(ctx, sourceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if owner != reconciliation.DefaultOwner {
+		return nil, nil, reconciliation.ErrNoSource
+	}
+	store := a.reconStores.For(owner)
+	src, err := store.Source(ctx, sourceID)
+	return src, store, err
 }
 
 // webhookSecret resolves the shared secret from the deployment configuration.
@@ -168,7 +188,7 @@ func (a Api) respondWebhookError(c *gin.Context, err error) {
 // Without a queue it falls back to pulling here, detached from the request. That is
 // correct for one event and wrong for a burst, which is why the fallback says so in
 // the log rather than passing silently.
-func (a Api) triggerReconciliationPull(ctx context.Context, src *reconciliation.Source) {
+func (a Api) triggerReconciliationPull(ctx context.Context, svc *reconciliation.Service, src *reconciliation.Source) {
 	if src == nil {
 		return
 	}
@@ -191,7 +211,7 @@ func (a Api) triggerReconciliationPull(ctx context.Context, src *reconciliation.
 	logrus.WithField("source_id", src.ID).
 		Warn("reconciliation: no pull queue configured; pulling in-process for this event")
 
-	svc := a.reconService()
+	// Always the operator's ledger: webhookSource let nothing else through.
 	cands := a.reconLedger
 	go func() {
 		// WithoutCancel: the handler's context is cancelled the moment the

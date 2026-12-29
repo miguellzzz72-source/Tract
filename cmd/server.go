@@ -296,18 +296,20 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 					Warn("reconciliation: pull queue unavailable; webhook pulls will run in-process")
 			}
 
-			// One store, shared. Two were built from the same connection a line apart,
-			// which is harmless only because the store is stateless — and would stop
-			// being harmless the day it grows a cache.
-			reconStore := reconciliation.NewPostgresStore(ds.Conn)
+			// One set of stores, shared. The API picks the caller's account from it on
+			// every request.
+			reconStores := reconciliation.NewPostgresStores(ds.Conn)
 
 			apiInstance = apiInstance.WithReconciliation(
-				reconStore,
+				reconStores,
 			).WithReconciliationLedger(
+				// The operator's side only: the API gives every other account its own
+				// imported entries, whatever this deployment is configured with.
+				//
 				// Explicit: "ledger" reads Tract's own transactions, "erp" reads
 				// entries imported from the client's ERP. A fallback would match
 				// against the wrong side on the day a partial file was imported.
-				reconCandidateSource(cfg, b.tract, reconStore),
+				reconCandidateSource(cfg, b.tract, reconStores.For(reconciliation.DefaultOwner)),
 			)
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)

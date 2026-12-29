@@ -34,7 +34,7 @@ func (a Api) ConnectAsaas(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, notice, err := a.reconService().ConnectAsaas(ctx, req.Token, req.Name, a.reconLedger)
+	src, notice, err := a.reconService(a.recon(c)).ConnectAsaas(ctx, req.Token, req.Name, a.reconCandidates(c))
 	if err != nil {
 		a.respondConnectError(c, err)
 		return
@@ -58,7 +58,7 @@ func (a Api) ConnectMercadoPago(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, notice, err := a.reconService().ConnectMercadoPago(ctx, req.Token, req.Name, req.Currency, a.reconLedger)
+	src, notice, err := a.reconService(a.recon(c)).ConnectMercadoPago(ctx, req.Token, req.Name, req.Currency, a.reconCandidates(c))
 	if err != nil {
 		a.respondConnectError(c, err)
 		return
@@ -82,7 +82,7 @@ func (a Api) ConnectPagarMe(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, notice, err := a.reconService().ConnectPagarMe(ctx, req.Token, req.Name, a.reconLedger)
+	src, notice, err := a.reconService(a.recon(c)).ConnectPagarMe(ctx, req.Token, req.Name, a.reconCandidates(c))
 	if err != nil {
 		a.respondConnectError(c, err)
 		return
@@ -108,7 +108,7 @@ func (a Api) ConnectStripe(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, notice, err := a.reconService().ConnectStripe(ctx, req.Token, req.Name, req.Currency, a.reconLedger)
+	src, notice, err := a.reconService(a.recon(c)).ConnectStripe(ctx, req.Token, req.Name, req.Currency, a.reconCandidates(c))
 	if err != nil {
 		a.respondConnectError(c, err)
 		return
@@ -139,7 +139,7 @@ func (a Api) ConnectAbacatePay(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	src, notice, err := a.reconService().ConnectAbacatePay(ctx, req.Token, req.Name, a.reconLedger)
+	src, notice, err := a.reconService(a.recon(c)).ConnectAbacatePay(ctx, req.Token, req.Name, a.reconCandidates(c))
 	if err != nil {
 		a.respondConnectError(c, err)
 		return

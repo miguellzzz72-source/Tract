@@ -59,18 +59,18 @@ func (a Api) CloseReconciliationRun(c *gin.Context) {
 	ctx := c.Request.Context()
 	// The run is read first so a wrong identifier answers 404 rather than
 	// failing later inside the close computation with something less precise.
-	run, err := a.recon.Run(ctx, id)
+	run, err := a.recon(c).Run(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
 	}
-	src, err := a.recon.Source(ctx, run.SourceID)
+	src, err := a.recon(c).Source(ctx, run.SourceID)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	close, err := a.reconService().CloseRun(ctx, src, id, actor, req.Note)
+	close, err := a.reconService(a.recon(c)).CloseRun(ctx, src, id, actor, req.Note)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -92,12 +92,12 @@ func (a Api) GetReconciliationRunClose(c *gin.Context) {
 	ctx := c.Request.Context()
 	// Distinguishing "no such run" from "that run is not closed" matters: the
 	// first is a bad identifier, the second is a normal state of a good one.
-	if _, err := a.recon.Run(ctx, id); err != nil {
+	if _, err := a.recon(c).Run(ctx, id); err != nil {
 		a.respondReconError(c, err)
 		return
 	}
 
-	close, err := a.recon.CloseForRun(ctx, id)
+	close, err := a.recon(c).CloseForRun(ctx, id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -115,7 +115,7 @@ func (a Api) GetReconciliationCloses(c *gin.Context) {
 		return
 	}
 
-	closes, err := a.recon.Closes(c.Request.Context(), strings.TrimSpace(c.Query("source_id")), limit, offset)
+	closes, err := a.recon(c).Closes(c.Request.Context(), strings.TrimSpace(c.Query("source_id")), limit, offset)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -133,7 +133,7 @@ func (a Api) GetReconciliationClose(c *gin.Context) {
 		respondCode(c, apierror.ErrGenMissingParameter, "id is required", nil)
 		return
 	}
-	close, err := a.recon.Close(c.Request.Context(), id)
+	close, err := a.recon(c).Close(c.Request.Context(), id)
 	if err != nil {
 		a.respondReconError(c, err)
 		return

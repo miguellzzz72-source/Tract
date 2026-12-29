@@ -28,7 +28,7 @@ import (
 func reconTestRouter(store reconciliation.Store) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store}
+	apiInstance := Api{reconStores: oneAccount(store)}
 	apiInstance.registerReconciliationV2Routes(router)
 	return router
 }

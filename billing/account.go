@@ -86,10 +86,14 @@ func (s *Service) RegisterAccount(ctx context.Context, req SignupRequest) (*Acco
 // SignupEnabled reports whether this deployment accepts public signups.
 func (s *Service) SignupEnabled() bool { return s.cfg.SignupEnabled }
 
+// AccountPrefix starts every self-serve account id. The API tells an account's key
+// from the operator's by it, so it must not change while accounts exist.
+const AccountPrefix = "acct_"
+
 func newAccountID() string {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return fmt.Sprintf("acct_%d", time.Now().UnixNano())
+		return fmt.Sprintf(AccountPrefix+"%d", time.Now().UnixNano())
 	}
-	return "acct_" + hex.EncodeToString(b[:])
+	return AccountPrefix + hex.EncodeToString(b[:])
 }
