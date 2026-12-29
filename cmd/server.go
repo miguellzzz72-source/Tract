@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
@@ -49,30 +49,6 @@ func resolveTLSDomains(conf config.ServerConfig) []string {
 		return []string{"localhost"}
 	}
 	return []string{conf.Domain}
-}
-
-// resolveStudioDir locates the built visual editor.
-//
-// The order is deliberate: an explicit environment variable wins, then the
-// repository layout used in development, then a directory next to the binary
-// (where a deployment would copy the build output).
-func resolveStudioDir() (string, bool) {
-	candidates := []string{os.Getenv("TRACT_STUDIO_DIR")}
-	if cwd, err := os.Getwd(); err == nil {
-		candidates = append(candidates, filepath.Join(cwd, "web", "dist"))
-	}
-	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "studio"))
-	}
-	for _, dir := range candidates {
-		if dir == "" {
-			continue
-		}
-		if info, err := os.Stat(filepath.Join(dir, "index.html")); err == nil && !info.IsDir() {
-			return dir, true
-		}
-	}
-	return "", false
 }
 
 // newTLSServer builds the HTTPS server with CertMagic-managed certificates.
@@ -296,6 +272,15 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			if pullQueue != nil {
 				apiInstance = apiInstance.WithReconciliationPullQueue(pullQueue)
 			}
+			// Whoever installs Tract signs in to the console with an email and a
+			// password. Until the first user exists nothing changes: the master key and
+			// the API keys work as they always did.
+			consoleSvc, cerr := consoleauth.NewService(consoleauth.NewPostgresStore(ds.Conn), consoleauth.Config{})
+			if cerr != nil {
+				logrus.WithError(cerr).Error("console: sign-in is unavailable")
+			} else {
+				apiInstance = apiInstance.WithConsole(consoleSvc)
+			}
 			// Billing is opt-in: disabled deployments behave exactly as before,
 			// while an enabled one enforces the plan quota on ingest and match.
 			if billingSvc := billingServiceFromConfig(cfg, ds.Conn); billingSvc != nil {
@@ -313,18 +298,8 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 	router := apiInstance.Router()
 	router.GET("/health", healthCheckHandler)
 
-	// The visual editor is a static build, served from disk rather than embedded
-	// so `go build` keeps working on a machine without Node. When the directory
-	// is absent the API simply does not expose it.
-	if dir, ok := resolveStudioDir(); ok {
-		router.Static("/studio", dir)
-		router.GET("/studio", func(c *gin.Context) {
-			c.Redirect(http.StatusMovedPermanently, "/studio/")
-		})
-	} else {
-		logrus.Info("workflow studio not found; build it with `cd web && npm install && npm run build` " +
-			"or point TRACT_STUDIO_DIR at the build output")
-	}
+	mountStaticApp(router, studioApp)
+	mountStaticApp(router, consoleApp)
 	if h := trace.MetricsHandler(); h != nil {
 		cfg, _ := config.Fetch()
 		var secure bool

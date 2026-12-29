@@ -290,14 +290,15 @@ func IsMasked(value string) bool {
 	return strings.TrimSpace(value) == SecretMask
 }
 
-// MergeSecrets fills in the header values a caller left masked, from the source
+// mergeSecrets fills in the header values a caller left masked, from the source
 // that is already stored.
 //
 // This is the other half of redaction, and skipping it is how redaction turns
 // into data loss: a client reads a source, changes its name, sends the whole
 // object back, and the credential becomes the literal string "********". A
-// masked value means "unchanged", never "set it to this".
-func (c SourceConfig) MergeSecrets(stored SourceConfig) SourceConfig {
+// masked value means "unchanged", never "set it to this". It does not look at where the
+// secret goes: KeepSecrets does, and is the one to call.
+func (c SourceConfig) mergeSecrets(stored SourceConfig) SourceConfig {
 	out := c
 	if len(c.Headers) == 0 {
 		return out

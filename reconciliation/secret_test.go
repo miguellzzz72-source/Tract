@@ -63,7 +63,7 @@ func TestSourceConfigMergeSecretsKeepsStoredValue(t *testing.T) {
 		Headers: map[string]string{"Authorization": SecretMask},
 	}
 
-	got := submitted.MergeSecrets(stored)
+	got := submitted.mergeSecrets(stored)
 
 	if got.Headers["Authorization"] != "Bearer tok_live_9f2a" {
 		t.Fatalf("header = %q, want the stored credential kept", got.Headers["Authorization"])
@@ -80,7 +80,7 @@ func TestSourceConfigMergeSecretsAcceptsNewValue(t *testing.T) {
 	stored := SourceConfig{Headers: map[string]string{"Authorization": "Bearer old"}}
 	submitted := SourceConfig{Headers: map[string]string{"Authorization": "Bearer new"}}
 
-	got := submitted.MergeSecrets(stored)
+	got := submitted.mergeSecrets(stored)
 
 	if got.Headers["Authorization"] != "Bearer new" {
 		t.Fatalf("header = %q, want the new credential", got.Headers["Authorization"])
@@ -94,7 +94,7 @@ func TestSourceConfigMergeSecretsDropsUnknownMask(t *testing.T) {
 	stored := SourceConfig{Headers: map[string]string{"Authorization": "Bearer tok"}}
 	submitted := SourceConfig{Headers: map[string]string{"X-Novo": SecretMask}}
 
-	got := submitted.MergeSecrets(stored)
+	got := submitted.mergeSecrets(stored)
 
 	if _, ok := got.Headers["X-Novo"]; ok {
 		t.Fatalf("headers = %v, a masked unknown name must not be stored", got.Headers)

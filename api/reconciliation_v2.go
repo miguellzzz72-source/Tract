@@ -305,7 +305,10 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 	// sending the mask where the credential was. A masked value means "unchanged";
 	// without this the stored credential becomes the literal "********" and the
 	// next pull fails with a 401 that reads like a revoked key.
-	updated.Config = updated.Config.MergeSecrets(existing.Config)
+	if err := updated.KeepSecrets(existing); err != nil {
+		a.respondReconError(c, err)
+		return
+	}
 	if err := updated.Validate(); err != nil {
 		a.respondReconError(c, err)
 		return

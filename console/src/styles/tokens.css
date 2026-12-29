@@ -1,0 +1,68 @@
+/* The same tokens as the website: black, warm paper, metal greys, and one highlighter
+   with one job. Mona Sans is under the SIL Open Font License; see public/mona-sans-OFL.txt. */
+
+@font-face {
+  font-family: 'Mona Sans';
+  src: url('../assets/mona-sans-latin.woff2') format('woff2');
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+:root {
+  --black: #000;
+  --carbon: #131415;
+  --iron: #2a2c2f;
+  --edge: #6b6e73; /* control borders, 3:1 on black */
+  --steel: #94979c;
+  --silver: #c5c7ca;
+  --paper: #f5f4f1;
+  --slate: #4c4f54;
+  --flag: #f5c342; /* marks what does not reconcile, and nothing else */
+
+  --ink: var(--paper);
+  --ink-2: #a5a8ac;
+  --line: var(--iron);
+
+  --font: 'Mona Sans', 'Helvetica Neue', Arial, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  --w-display: 110%;
+  --w-text: 100%;
+  --w-entry: 84%; /* statement and book rows only */
+
+  --t-1: clamp(1.75rem, 1.5rem + 1.2vw, 2.5rem);
+  --t-2: 1.375rem;
+  --t-3: 1.0625rem;
+  --t-body: 1rem;
+  --t-small: 0.9375rem;
+  --t-fine: 0.8125rem;
+
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4.5rem;
+
+  /* The mark rounds two opposite corners and leaves two sharp. */
+  --r-s: 0.625rem 0.125rem;
+  --r-m: 1.125rem 0.1875rem;
+
+  /* Travel, land, hold. No bounce. */
+  --d-1: 120ms;
+  --d-2: 220ms;
+  --d-3: 480ms;
+  --e-land: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

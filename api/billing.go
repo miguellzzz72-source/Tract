@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	authz "github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/sirupsen/logrus"
 )
 
@@ -45,7 +47,11 @@ func (a Api) requireBilling(c *gin.Context) bool {
 // owner bill the deployment's default owner.
 func (a Api) billingAccount(c *gin.Context) string {
 	if principal, ok := currentAPIKeyPrincipal(c); ok && principal != nil {
-		if owner := strings.TrimSpace(principal.OwnerID); owner != "" {
+		owner := strings.TrimSpace(principal.OwnerID)
+		// Somebody signed in to the operator's account is the operator, who bills to
+		// whatever account the deployment named for it.
+		_, signedIn := authz.ConsoleSession(c)
+		if owner != "" && (!signedIn || owner != reconciliation.DefaultOwner) {
 			return owner
 		}
 	}

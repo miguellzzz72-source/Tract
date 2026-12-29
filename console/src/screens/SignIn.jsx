@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react'
+import { auth } from '../api.js'
+import { useSession } from '../session.jsx'
+import { Brand } from '../ui/Mark.jsx'
+import { Button, Failure, Field, Notice, PasswordInput } from '../ui/parts.jsx'
+import { useAction } from '../ui/hooks.js'
+import { passwordProblem } from './password.js'
+
+// Gate is everything before somebody is signed in.
+export function Gate({ title, children }) {
+  useEffect(() => {
+    document.title = `${title} · Tract`
+  }, [title])
+  return (
+    <div className="gate">
+      <header><Brand /></header>
+      <main>
+        <h1>{title}</h1>
+        {children}
+      </main>
+      <Bands />
+    </div>
+  )
+}
+
+// Two sides of the same days facing each other, and the one line that has no pair. It
+// is the product in one drawing, so it says nothing the page does not.
+function Bands() {
+  const widths = [82, 58, 71, 40, 64, 90, 52]
+  return (
+    <div className="bands" aria-hidden="true">
+      <div className="band paper">{widths.map((w, i) => <i key={i} className={i === 3 ? 'odd' : ''} style={{ width: `${w}%` }} />)}</div>
+      <div className="band carbon">{widths.map((w, i) => <i key={i} className={i === 3 ? 'gap' : ''} style={{ width: `${w}%` }} />)}</div>
+    </div>
+  )
+}
+
+export function SignIn() {
+  const { enter, message, canSetUp, setStatus } = useSession()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const login = useAction(async () => enter(await auth.login(email, password)))
+  return (
+    <Gate title="Entrar">
+      {message && !login.error && <Notice><p>{message}</p></Notice>}
+      <form className="form" onSubmit={(e) => { e.preventDefault(); login.run() }}>
+        <Field label="E-mail">
+          <input type="email" name="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Senha">
+          <PasswordInput name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Failure error={login.error} />
+        <Button type="submit" kind="solid" busy={login.busy} busyLabel="Entrando…">Entrar</Button>
+      </form>
+      <p className="note">
+        Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, quem opera o servidor redefine com a chave mestra.
+      </p>
+      {canSetUp && <p className="note"><button type="button" className="text" onClick={() => setStatus('setup')}>Primeiro acesso ao servidor</button></p>}
+    </Gate>
+  )
+}
+
+export function FirstAccess() {
+  const { enter, setStatus } = useSession()
+  const [form, setForm] = useState({ masterKey: '', name: '', email: '', password: '' })
+  const [checked, setChecked] = useState(false)
+  const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
+  const problem = passwordProblem(form.password)
+  const create = useAction(async () => {
+    const { masterKey, ...user } = form
+    enter(await auth.bootstrap(masterKey.trim(), user))
+  })
+
+  function submit(e) {
+    e.preventDefault()
+    setChecked(true)
+    if (!problem) create.run()
+  }
+
+  return (
+    <Gate title="Primeiro acesso">
+      <p className="lead">Crie o primeiro usuário. Ele será dono da conta e poderá criar os demais.</p>
+      <form className="form" onSubmit={submit}>
+        <Field label="Chave mestra do servidor" hint={<>É o valor de <code>server.secret_key</code> no <code>tract.json</code>. Usada só agora, não fica guardada.</>}>
+          <PasswordInput autoComplete="off" required autoFocus value={form.masterKey} onChange={set('masterKey')} />
+        </Field>
+        <Field label="Seu nome" hint="Assina os achados resolvidos e os fechamentos.">
+          <input autoComplete="name" required maxLength={120} value={form.name} onChange={set('name')} />
+        </Field>
+        <Field label="E-mail">
+          <input type="email" autoComplete="username" required value={form.email} onChange={set('email')} />
+        </Field>
+        <Field label="Senha" hint="De 12 a 72 caracteres. Uma frase funciona bem." error={checked && problem}>
+          <PasswordInput autoComplete="new-password" required value={form.password} onChange={set('password')} />
+        </Field>
+        <Failure error={create.error} />
+        <Button type="submit" kind="solid" busy={create.busy} busyLabel="Criando…">Criar usuário e entrar</Button>
+      </form>
+      <p className="note"><button type="button" className="text" onClick={() => setStatus('out')}>Já tenho usuário</button></p>
+    </Gate>
+  )
+}

@@ -1,4 +1,6 @@
 tract
 .env
 .idea
+**/node_modules
+console/dist
 

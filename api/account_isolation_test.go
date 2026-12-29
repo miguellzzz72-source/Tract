@@ -28,10 +28,12 @@ import (
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	coremodel "github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const isolationMasterKey = "isolation-master-key"
@@ -42,6 +44,8 @@ type keyDatasource struct {
 	database.IDataSource
 	mu   sync.Mutex
 	keys []*coremodel.APIKey
+	// created runs after a key is stored, for what may happen in between.
+	created func()
 }
 
 func (d *keyDatasource) CreateAPIKey(_ context.Context, name, owner string, scopes []string, expiresAt time.Time) (*coremodel.APIKey, error) {
@@ -50,8 +54,11 @@ func (d *keyDatasource) CreateAPIKey(_ context.Context, name, owner string, scop
 		return nil, err
 	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	d.keys = append(d.keys, key)
+	d.mu.Unlock()
+	if d.created != nil {
+		d.created()
+	}
 	return key, nil
 }
 
@@ -123,6 +130,12 @@ type isolationWorld struct {
 	ledger   *countedLedger
 	checkout *isolationCheckout
 	keys     *keyDatasource
+	core     *tract.Tract
+	console  *consoleauth.Service
+	// sessions lets a test act as somebody signed in to the console: do sends the
+	// cookie of the browser registered under the key it was given.
+	sessions map[string]*browser
+	browsers int
 	tag      string
 	tenants  []*tenant
 }
@@ -152,6 +165,9 @@ func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool, adjust ...fun
 	core, err := tract.NewTract(w.keys)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = core.Close() })
+	w.core = core
+	w.console, err = consoleauth.NewService(consoleauth.NewMemoryStore(), consoleauth.Config{HashCost: bcrypt.MinCost})
+	require.NoError(t, err)
 
 	w.stores = reconciliation.NewMemoryStores()
 	var accounts billing.Store = billing.NewMemoryStore()
@@ -160,7 +176,7 @@ func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool, adjust ...fun
 	}
 	w.ledger = &countedLedger{CandidateSource: reconciliation.ERPCandidates{Store: w.stores.For(reconciliation.DefaultOwner)}}
 
-	a := NewAPI(core).WithReconciliation(w.stores).WithReconciliationLedger(w.ledger)
+	a := NewAPI(core).WithReconciliation(w.stores).WithReconciliationLedger(w.ledger).WithConsole(w.console)
 	a.reconWebhookSecret = func() string { return testWebhookSecret }
 	a.reconHTTP = &reconciliation.HTTPProvider{Client: &http.Client{Transport: refuseAll{}}}
 	if withBilling {
@@ -191,7 +207,10 @@ func (w *isolationWorld) do(method, path, key, body, contentType string, header 
 		contentType = "application/json"
 	}
 	req.Header.Set("Content-Type", contentType)
-	if key != "" {
+	if session := w.sessions[key]; session != nil {
+		req.AddCookie(&http.Cookie{Name: middleware.SessionCookie, Value: session.cookie})
+		req.Header.Set(middleware.CSRFHeader, session.csrf)
+	} else if key != "" {
 		req.Header.Set(middleware.KeyHeader, key)
 	}
 	for k, v := range header {
@@ -235,9 +254,12 @@ func (w *isolationWorld) snapshot(t *testing.T, v *tenant) string {
 	return out.String()
 }
 
-func testEveryRouteIsolatesAccounts(t *testing.T, w *isolationWorld) {
+func testEveryRouteIsolatesAccounts(t *testing.T, w *isolationWorld, prepare ...func(b *tenant)) {
 	a := w.signUp(t, "a", "7331")
 	b := w.signUp(t, "b", "2112")
+	for _, f := range prepare {
+		f(b)
+	}
 	operator := w.operator(t, "9449")
 	victims := []*tenant{a, operator}
 	cases := isolationRouteCases()
@@ -294,12 +316,16 @@ func testEveryRouteIsolatesAccounts(t *testing.T, w *isolationWorld) {
 // publicRoutes need no key and carry no account data.
 var publicRoutes = map[string]bool{
 	"GET /": true, "GET /signup": true, "POST /signup": true, "POST /payments/webhooks/:provider": true,
+	"GET /console/auth/status": true, "POST /console/auth/login": true,
 }
 
 func assertOutOfReach(t *testing.T, w *isolationWorld, b *tenant, method, path string) {
 	t.Helper()
 	if publicRoutes[method+" "+path] {
 		return
+	}
+	if w.sessions[b.key] != nil && strings.HasPrefix(path, "/console/") {
+		return // The console's own routes are a session's to call.
 	}
 	concrete := strings.NewReplacer(":", "x").Replace(path)
 	rec := w.do(method, concrete, b.key, `{}`, "", nil)

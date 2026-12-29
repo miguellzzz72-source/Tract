@@ -104,6 +104,7 @@ curl http://127.0.0.1:5004/health
 # {"status":"UP"}
 ```
 
+Console: http://127.0.0.1:5004/app/ (the first visit asks for the master key, `server.secret_key` in `tract.json`)
 Queue dashboard: http://127.0.0.1:5001/monitoring
 Traces (Jaeger): http://127.0.0.1:16686
 
@@ -135,6 +136,7 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 | `internal/` | provider adapters, `netguard`, cache, metrics, tracing, workflow activities |
 | `sql/` | migrations, in order |
 | `web/` | the workflow studio served at `/studio` |
+| `console/` | the web console served at `/app` |
 | `openapi/` | the HTTP contract |
 
 ## Community & support
@@ -244,7 +246,7 @@ Notes that cost time to discover:
 - Typesense is optional. Leave `typesense.dns` empty and search features are skipped.
 - Redis must run with `maxmemory-policy noeviction`; Asynq depends on it.
 
-Authentication uses the `X-Tract-Key` header. The master key is `server.secret_key`; per-key access is issued through `/api-keys` with `resource:action` scopes.
+Authentication uses the `X-Tract-Key` header. The master key is `server.secret_key`; per-key access is issued through `/api-keys` with `resource:action` scopes. People sign in to [the console](#the-console) instead.
 
 ---
 
@@ -719,6 +721,47 @@ When the key is named and the caller declares nothing, the key's name is used: a
 
 It is a single embedded HTML file with no build step and no framework, because the point is that a finance person can use this without a terminal — and because a page that has to be built is a page that can be missing from a release. It is served without a key (a browser cannot set a header) and carries no data: every number on it comes from the authenticated endpoints.
 
+### The console
+
+`console/` is a React app served at `/app`, in Portuguese. It takes a finance person from a statement to a signed close without a terminal: sources and uploads, the imported book, runs with the evidence behind each pair, findings, closes, API keys, users and, with billing on, the plan.
+
+```bash
+cd console && npm install && npm run build
+cd .. && tract start                       # -> http://127.0.0.1:5004/app/
+```
+
+The Docker image already has it. If the build is somewhere else, point `TRACT_CONSOLE_DIR` at it. Without a build, `/app` is simply not served.
+
+"Usar dados de exemplo" creates a source with seven invented lines and runs it. They are dated January 2020 so that they never meet real entries. The example and the imported book need `TRACT_RECONCILIATION_CANDIDATE_SOURCE=erp`; with the default, `ledger`, statements are compared with Tract's own transactions and the console says so.
+
+Whoever installs Tract signs in with an email and a password. The first user needs the master key, and can only be created while there is no user. The console asks for both on the first visit; over HTTP it is:
+
+```bash
+curl -X POST http://127.0.0.1:5004/console/auth/bootstrap \
+  -H "X-Tract-Key: $TRACT_SERVER_SECRET_KEY" -H "Content-Type: application/json" \
+  -d '{"email":"ana@empresa.com","name":"Ana","password":"at least 12 characters"}'
+```
+
+An owner then adds the others, in the console or at `/console/users`. There is no public sign-up for the console.
+
+| Role | Reaches |
+|---|---|
+| `owner` | reconciliation, billing, API keys and users |
+| `finance` | reconciliation; reads billing |
+| `viewer` | reads reconciliation |
+
+- A session is a principal with the same `resource:action` scopes an API key has, so permission and account isolation are decided in one place. It never reaches the ledger, workflows, identities, hooks or backups.
+- The cookie counts only on requests without `X-Tract-Key`. A request with a key behaves as if the cookie were not there.
+- The cookie is `HttpOnly` and `SameSite=Strict`. Over HTTPS (directly, or when the first value of `X-Forwarded-Proto` is `https`) it is also `Secure` and named `__Host-tract_session`; over HTTP it is `tract_session`. If your proxy ends TLS and does not send that header, set `server.secure_cookies` (`TRACT_SERVER_SECURE_COOKIES=true`). Do not set it on plain HTTP: nobody would stay signed in. Every write with it needs the `X-Tract-CSRF` token that sign-in returns. The database holds only the SHA-256 of the cookie.
+- A session lasts 12 hours without use and 7 days at most. Signing out ends it; changing the password or deactivating the user ends all of that user's.
+- Decisions made in the console are signed with the user's name, and `*_key` reads `console:<email>`. A name sent in the request is ignored: the session already proves who it is.
+- To let a person of the console approve adjustments, put their email in the rule's `approvers`. Their name does not count there, because two people can have the same one. API callers still declare an `approver`, as before.
+- Wrong passwords are limited per email and address together, so failing on purpose with somebody's email does not lock them out. Much higher limits per address and per email slow down guesses that are spread out. A sign-in that works is never counted, and at most half the processors check passwords at the same time (`503 CONSOLE_BUSY` after five seconds in the queue).
+- Behind a proxy, set `server.trusted_proxies`. Without it every visitor shares one address, and one of them can use up the attempts of all. The server logs a warning when `X-Forwarded-For` arrives and the setting is empty.
+- An owner may create API keys that last up to one year. Such a key cannot manage other keys. It is revoked when its creator is deactivated, stops being an owner or has the password set by somebody else; the answer lists the revoked keys in `revoked_keys`. Changing one's own password keeps them. For an integration that must not depend on a person, create the key with the master key.
+- No API key may have a name that starts with `console:`, which marks a signed-in person in the records.
+- Lost the only owner's password? The master key can set a new one: `PUT /console/users/:id` with `{"password":"..."}`.
+
 ### The module is observable
 
 A reconciliation that runs unattended has to be visible, because "nothing arrived today" and "the pull has been broken for a week" look identical from the outside. The worker exposes Prometheus metrics on `:5001/metrics`:
@@ -753,6 +796,8 @@ A bad row is rejected with its reason and the rest of the batch is stored, so on
 A provider connector's bearer token lives in the source's `headers`, and those headers are sent on every pull. They are therefore treated as secret on the way out: `GET /reconciliation/sources` and `GET /reconciliation/sources/:id` return the header **names** with every value replaced by `********`. An operator can see that an `Authorization` header is configured without being able to read it — the response used to carry the token verbatim, which is a credential in the body of a GET.
 
 The other half is what keeps redaction from becoming data loss. A client that reads a source, edits its name and sends the object back is sending the mask, not a new secret. A masked value means **unchanged**, and the stored credential is kept; a real value replaces it, so rotating an expired or leaked token still works. The mask a response emits and the mask an update recognises are the same constant, so a read-modify-write round trip cannot quietly write `********` into a credential that then fails at pull time.
+
+The stored credential is kept only while it goes to the same place. When an update changes `kind`, the scheme, host or port of `url`, or the set of `allowed_hosts`, a masked value answers `400 GEN_VALIDATION_ERROR` and names the headers to send again. Otherwise anybody allowed to edit a source could point it at a server of their own and receive the credential there. This applies to API keys and to the console alike.
 
 This closes the exposure over HTTP. The value is also **sealed at rest**: header values are encrypted with AES-256-GCM and stored as `enc:v1:<base64>`, so a database dump, a backup or a read replica does not contain a usable token.
 
@@ -1052,10 +1097,10 @@ tract license verify --token "$TOKEN" --public-key "$PUB"
 Stated plainly, because they matter when evaluating this for production:
 
 - **The ledger is single-tenant.** Ledgers, balances, transactions, identities, workflows and hooks belong to one organization per deployment. Only reconciliation, billing and API keys are split [by account](#accounts), in the application's queries: PostgreSQL row-level security is not used. The plan quota is not applied to an account's scheduled pulls yet.
-- **No admin UI.** The bundled web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. There is no general-purpose console. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The console has no password recovery by email, no SSO and no second factor. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is still no customer console beyond `/reconciliation/ui`, no login/teams and no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.
+- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
 

@@ -1,16 +1,21 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 	authz "github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	coremodel "github.com/miguellzzz72-source/tract/model"
+	"github.com/sirupsen/logrus"
 )
 
 var (
@@ -18,6 +23,7 @@ var (
 	errAPIKeyCrossOwnerAccess = errors.New("cannot manage API keys for another owner")
 	errAPIKeyScopeEscalation  = errors.New("cannot grant scopes broader than caller")
 	errAPIKeyOutlivesCaller   = errors.New("cannot create a key that expires after the caller's own")
+	errAPIKeyManagesKeys      = errors.New("a key created in the console cannot manage API keys")
 	errMissingAPIKeyPrincipal = errors.New("authenticated API key principal missing")
 )
 
@@ -87,6 +93,30 @@ func validateGrantedExpiry(isMaster bool, principal *coremodel.APIKey, expiresAt
 	return nil
 }
 
+// validateSessionScopes keeps the keys a person creates in the console from creating
+// others. Those would have no person behind them, and would survive that person losing
+// their access.
+func validateSessionScopes(requestedScopes []string) error {
+	for _, scope := range requestedScopes {
+		if resource, _ := authz.ParseScope(scope); resource == authz.ResourceAPIKeys {
+			return errAPIKeyManagesKeys
+		}
+	}
+	return nil
+}
+
+// impersonatesPerson reports whether a key's name reads like somebody signed in to the
+// console. The name is recorded next to the decisions the key takes.
+func impersonatesPerson(name string) bool {
+	visible := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, name)
+	return strings.HasPrefix(visible, authz.ConsoleKeyName)
+}
+
 func writeAPIKeyAuthorizationError(c *gin.Context, err error) bool {
 	if err == nil {
 		return false
@@ -99,7 +129,7 @@ func writeAPIKeyAuthorizationError(c *gin.Context, err error) bool {
 		respondCode(c, apierror.ErrAuthMissingPrincipal, err.Error(), nil)
 	case errAPIKeyCrossOwnerAccess:
 		respondCode(c, apierror.ErrAuthCrossOwnerAccess, err.Error(), nil)
-	case errAPIKeyScopeEscalation, errAPIKeyOutlivesCaller:
+	case errAPIKeyScopeEscalation, errAPIKeyOutlivesCaller, errAPIKeyManagesKeys:
 		respondCode(c, apierror.ErrAuthScopeEscalation, err.Error(), nil)
 	default:
 		respondError(c, err)
@@ -123,8 +153,15 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 		return
 	}
 
+	if impersonatesPerson(req.Name) {
+		respondCode(c, apierror.ErrGenValidation,
+			"name cannot start with "+authz.ConsoleKeyName+", which marks people signed in to the console", nil)
+		return
+	}
+
 	isMaster := isMasterKeyRequest(c)
 	principal, _ := currentAPIKeyPrincipal(c)
+	session, signedIn := authz.ConsoleSession(c)
 
 	ownerID, err := resolveAPIKeyOwner(isMaster, principal, req.Owner, true)
 	if writeAPIKeyAuthorizationError(c, err) {
@@ -133,6 +170,12 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 
 	if err := validateGrantedScopes(isMaster, principal, req.Scopes); writeAPIKeyAuthorizationError(c, err) {
 		return
+	}
+
+	if signedIn {
+		if err := validateSessionScopes(req.Scopes); writeAPIKeyAuthorizationError(c, err) {
+			return
+		}
 	}
 
 	if err := validateGrantedExpiry(isMaster, principal, req.ExpiresAt); writeAPIKeyAuthorizationError(c, err) {
@@ -145,7 +188,30 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 		return
 	}
 
+	if signedIn && !a.keepSessionKey(c, session, apiKey) {
+		return
+	}
+
 	c.JSON(http.StatusCreated, apiKey)
+}
+
+// keepSessionKey records who created a key in the console. When it cannot, the key is
+// revoked and nobody ever sees it, because nothing would revoke it with the person.
+func (a Api) keepSessionKey(c *gin.Context, session *consoleauth.Active, key *coremodel.APIKey) bool {
+	err := a.console.OwnKey(c.Request.Context(), session.User, key.APIKeyID)
+	if err == nil {
+		return true
+	}
+	if rerr := a.tract.RevokeAPIKey(context.WithoutCancel(c.Request.Context()), key.APIKeyID, key.OwnerID); rerr != nil {
+		logrus.WithError(rerr).WithField("api_key_id", key.APIKeyID).Error("console: could not revoke a key nobody received")
+	}
+	if errors.Is(err, consoleauth.ErrNoSession) {
+		respondCode(c, apierror.ErrAuthSessionExpired, "your access changed; sign in again", nil)
+		return false
+	}
+	logrus.WithError(err).Error("console: could not record who created a key")
+	respondCode(c, apierror.ErrGenInternal, sanitizedInternalMessage, nil)
+	return false
 }
 
 // ListAPIKeys lists all API keys for the authenticated user

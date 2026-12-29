@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	authz "github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/model"
@@ -203,8 +204,10 @@ func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
 // friction that buys nothing. With the master key there is no name to fall back on,
 // so the declaration stays required — which is the honest outcome, because that key
 // belongs to the operator and names nobody.
+//
+// Somebody signed in to the console is that person: see declaredName.
 func actorFromContext(c *gin.Context, declared string) reconciliation.Actor {
-	actor := reconciliation.Actor{Name: strings.TrimSpace(declared)}
+	actor := reconciliation.Actor{Name: declaredName(c, declared)}
 	if v, ok := c.Get("apiKey"); ok {
 		if k, ok := v.(*model.APIKey); ok && k != nil {
 			actor.Key = strings.TrimSpace(k.Name)
@@ -214,4 +217,28 @@ func actorFromContext(c *gin.Context, declared string) reconciliation.Actor {
 		actor.Name = actor.Key
 	}
 	return actor
+}
+
+// declaredName is the name a decision is signed with. A caller with a key declares it.
+// A session already proves who is there, so it signs with that person's name and
+// whatever the request says is ignored: anybody could type a colleague's.
+func declaredName(c *gin.Context, declared string) string {
+	session, ok := authz.ConsoleSession(c)
+	if !ok {
+		return strings.TrimSpace(declared)
+	}
+	if session.User.Name != "" {
+		return session.User.Name
+	}
+	return session.User.Email
+}
+
+// approverName is the name looked up in a rule's list of approvers. Somebody signed in to
+// the console is there by email: names are not unique, and an owner can give anybody the
+// name of an approver.
+func approverName(c *gin.Context, declared string) string {
+	if session, ok := authz.ConsoleSession(c); ok {
+		return session.User.Email
+	}
+	return strings.TrimSpace(declared)
 }
