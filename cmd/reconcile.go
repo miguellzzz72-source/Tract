@@ -332,7 +332,14 @@ func validateReconcileFieldMap(flag string, fields map[string]string) (map[strin
 	return out, nil
 }
 
+// sameReconcilePath reports whether two paths are one file: by name, which also
+// covers files not yet written, or by identity, which covers hard links.
 func sameReconcilePath(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	if errA == nil && errB == nil && os.SameFile(infoA, infoB) {
+		return true
+	}
 	absA, errA := filepath.Abs(a)
 	absB, errB := filepath.Abs(b)
 	if errA != nil || errB != nil {
