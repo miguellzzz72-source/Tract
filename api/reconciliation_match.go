@@ -106,7 +106,7 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 		return
 	}
 
-	run, err := a.reconService(a.recon(c)).MatchRun(ctx, src, req.IngestID, req.ToRunConfig(), a.reconCandidates(c))
+	run, err := a.accountService(c).MatchRun(ctx, src, req.IngestID, req.ToRunConfig(), a.reconCandidates(c))
 	if err != nil {
 		if run != nil {
 			// The run exists and carries the reason; return it so the caller

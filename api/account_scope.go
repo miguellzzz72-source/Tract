@@ -12,6 +12,7 @@ import (
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/reconciliation"
+	"github.com/sirupsen/logrus"
 )
 
 // accountOwner names the account a request acts for.
@@ -38,6 +39,22 @@ func (a Api) isOperator(c *gin.Context) bool {
 // requireReconStore.
 func (a Api) recon(c *gin.Context) reconciliation.Store {
 	return a.reconStores.For(a.accountOwner(c))
+}
+
+// accountService builds the reconciliation service of the caller's account.
+func (a Api) accountService(c *gin.Context) *reconciliation.Service {
+	svc := a.reconService(a.recon(c))
+	svc.HideErrorDetail = !a.isOperator(c)
+	return svc
+}
+
+// logHiddenError keeps for the operator what an account is not told.
+func (a Api) logHiddenError(c *gin.Context, err error) {
+	if a.isOperator(c) {
+		return
+	}
+	logrus.WithFields(logrus.Fields{"owner": a.accountOwner(c), "path": c.Request.URL.Path}).
+		Warn("reconciliation: " + reconciliation.ErrorDetail(err))
 }
 
 // reconCandidates returns the ledger side the caller may match against, or nil when

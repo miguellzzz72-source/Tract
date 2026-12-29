@@ -70,7 +70,7 @@ func (a Api) CloseReconciliationRun(c *gin.Context) {
 		return
 	}
 
-	close, err := a.reconService(a.recon(c)).CloseRun(ctx, src, id, actor, req.Note)
+	close, err := a.accountService(c).CloseRun(ctx, src, id, actor, req.Note)
 	if err != nil {
 		a.respondReconError(c, err)
 		return

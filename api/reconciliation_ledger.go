@@ -117,7 +117,7 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		}
 	}
 
-	result, err := a.reconService(a.recon(c)).ImportLedgerEntries(c.Request.Context(), file, format, opts)
+	result, err := a.accountService(c).ImportLedgerEntries(c.Request.Context(), file, format, opts)
 	if err != nil {
 		a.respondReconError(c, err)
 		return
@@ -178,7 +178,7 @@ func (a Api) PushReconciliationLedgerEntries(c *gin.Context) {
 		})
 	}
 
-	result, err := a.reconService(a.recon(c)).PushLedgerEntries(c.Request.Context(), entries,
+	result, err := a.accountService(c).PushLedgerEntries(c.Request.Context(), entries,
 		reconciliation.ImportOptions{
 			Currency:  currency,
 			Precision: req.Precision,

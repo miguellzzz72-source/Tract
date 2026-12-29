@@ -44,6 +44,7 @@ func (d reconPullDeps) forOwner(stores reconciliation.Stores, owner string) (*re
 	store := stores.For(owner)
 	svc := &reconciliation.Service{Store: store, HTTP: d.HTTP}
 	if owner != reconciliation.DefaultOwner {
+		svc.HideErrorDetail = true
 		return svc, reconciliation.ERPCandidates{Store: store}
 	}
 	svc.Notifier = d.Notifier

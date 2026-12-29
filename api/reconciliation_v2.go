@@ -389,8 +389,9 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.reconService(a.recon(c)).IngestFile(ctx, src, file, format)
+	ing, err := a.accountService(c).IngestFile(ctx, src, file, format)
 	if err != nil {
+		a.logHiddenError(c, err)
 		if ing != nil {
 			// The ingest row exists and carries the reason; return it so the
 			// caller sees the counts as well as the failure.
@@ -441,8 +442,9 @@ func (a Api) PullReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.reconService(a.recon(c)).IngestHTTP(ctx, src)
+	ing, err := a.accountService(c).IngestHTTP(ctx, src)
 	if err != nil {
+		a.logHiddenError(c, err)
 		if ing != nil {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
 				"error":  err.Error(),
@@ -499,8 +501,9 @@ func (a Api) PushToReconciliationSource(c *gin.Context) {
 		return
 	}
 
-	ing, err := a.reconService(a.recon(c)).IngestPush(ctx, src, payload)
+	ing, err := a.accountService(c).IngestPush(ctx, src, payload)
 	if err != nil {
+		a.logHiddenError(c, err)
 		if ing != nil {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{
 				"error":  err.Error(),

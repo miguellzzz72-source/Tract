@@ -36,13 +36,14 @@ func (a Api) connectProvider(c *gin.Context, connect func(context.Context, *reco
 		return
 	}
 
-	src, notice, err := connect(c.Request.Context(), a.reconService(a.recon(c)), req, a.reconCandidates(c))
+	src, notice, err := connect(c.Request.Context(), a.accountService(c), req, a.reconCandidates(c))
 	if notice != nil {
 		// Before the error: lines that were stored are charged even if matching them
 		// failed.
 		a.recordBillableUsage(c, notice.Records)
 	}
 	if err != nil {
+		a.logHiddenError(c, err)
 		a.respondConnectError(c, err)
 		return
 	}

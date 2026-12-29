@@ -214,7 +214,7 @@ func (s *Service) connectProvider(ctx context.Context, src *Source, cands Candid
 		provider = &HTTPProvider{}
 	}
 	if _, _, err := provider.Fetch(ctx, src, from, to); err != nil {
-		return nil, nil, err
+		return nil, nil, s.fetchError(err)
 	}
 
 	if err := s.Store.SaveSource(ctx, src); err != nil {

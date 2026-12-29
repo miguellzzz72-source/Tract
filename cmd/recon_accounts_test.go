@@ -307,3 +307,22 @@ func TestPruneAllAccounts(t *testing.T) {
 	assert.Equal(t, int64(4), deleted, "a failure for one account must not keep the others' rows")
 	assert.Equal(t, []string{"default", "acct_a", "acct_b"}, asked)
 }
+
+// The account reads its ingests; the report goes to the operator's log.
+func TestPullFailureIsDetailedOnlyForTheOperator(t *testing.T) {
+	stores := reconciliation.NewMemoryStores()
+	require.NoError(t, stores.For("acct_a").SaveSource(t.Context(), &reconciliation.Source{
+		Name: "erp", Kind: reconciliation.KindHTTP, Currency: "BRL", Precision: 100, Active: true,
+		Config: reconciliation.SourceConfig{URL: "http://localhost:1/x", AllowedHosts: []string{"localhost"}},
+	}))
+	report, err := pullAccount(t.Context(), stores, "acct_a", reconPullDeps{HTTP: &reconciliation.HTTPProvider{}}, nil)
+	require.NoError(t, err)
+	require.Len(t, report.Failed, 1)
+	assert.Contains(t, report.Failed[0].Error, "address is not public")
+
+	ingests, err := stores.For("acct_a").Ingests(t.Context(), "", "", 0, 0)
+	require.NoError(t, err)
+	require.Len(t, ingests, 1)
+	assert.Contains(t, ingests[0].Error, "could not be reached")
+	assert.NotContains(t, ingests[0].Error, "public")
+}

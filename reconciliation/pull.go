@@ -155,9 +155,10 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 		report.Failed = append(report.Failed, PullFailure{
 			SourceID: src.ID,
 			Name:     src.Name,
-			Error:    err.Error(),
+			// The report goes to the operator's log, whoever the source belongs to.
+			Error: ErrorDetail(err),
 		})
-		outcome.Error = err.Error()
+		outcome.Error = ErrorDetail(err)
 		report.Outcomes = append(report.Outcomes, outcome)
 		return report, err
 	}

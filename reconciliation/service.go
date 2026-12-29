@@ -27,6 +27,9 @@ type Service struct {
 	// Notifier delivers the result of a scheduled run. Nil means the deployment
 	// does not notify, which is a valid configuration: the API is still there.
 	Notifier Notifier
+	// HideErrorDetail is set for accounts: what they read about a failure must not
+	// describe the network of the deployment. See ErrorDetail.
+	HideErrorDetail bool
 	// Now is injectable so tests are not time-dependent.
 	Now func() time.Time
 }
@@ -98,7 +101,7 @@ func (s *Service) IngestHTTP(ctx context.Context, src *Source) (*Ingest, error) 
 
 	records, rowErrs, err := provider.Fetch(ctx, src, from, to)
 	if err != nil {
-		return s.fail(ctx, ing, err)
+		return s.fail(ctx, ing, s.fetchError(err))
 	}
 	for _, rec := range records {
 		rec.IngestID = ing.ID
@@ -159,7 +162,7 @@ func (s *Service) begin(ctx context.Context, src *Source, from, to time.Time) (*
 func (s *Service) finish(ctx context.Context, ing *Ingest, records []*Record, rowErrs []error) (*Ingest, error) {
 	stored, skipped, err := s.Store.AppendRecords(ctx, records)
 	if err != nil {
-		return s.fail(ctx, ing, err)
+		return s.fail(ctx, ing, s.storeError(err))
 	}
 
 	// Nothing stored and nothing already known, yet rows were rejected: the
