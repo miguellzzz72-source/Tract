@@ -467,6 +467,12 @@ type Record struct {
 	Description string          `json:"description"`
 	OccurredAt  time.Time       `json:"occurred_at"`
 	Raw         json.RawMessage `json:"raw,omitempty"`
+
+	// derivedID says ExternalID was made from the row itself.
+	derivedID bool
+	// anonymousID is the id the row may be stored under from before its composite
+	// columns were read. See storedAnonymously.
+	anonymousID string
 }
 
 // NormalizeMinor converts minor units from one precision to another.
@@ -889,4 +895,7 @@ type StoredCandidate struct {
 	Reference   string
 	Description string
 	ImportLabel string
+
+	// anonymousID is as in Record.
+	anonymousID string
 }

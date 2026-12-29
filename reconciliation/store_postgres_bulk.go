@@ -4,7 +4,9 @@ package reconciliation
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,4 +65,76 @@ func (s *PostgresStore) ResolveExceptions(ctx context.Context, runID string, ids
 		return 0, fmt.Errorf("resolve exceptions: %w", err)
 	}
 	return int(n), nil
+}
+
+// withoutStoredRecords drops the rows already stored under their anonymous id. Only a
+// file with composite columns has any, so most uploads ask nothing.
+func (s *PostgresStore) withoutStoredRecords(ctx context.Context, records []*Record) ([]*Record, error) {
+	var sources, ids []string
+	for _, r := range records {
+		if r.anonymousID != "" {
+			sources = append(sources, r.SourceID)
+			ids = append(ids, r.ExternalID, r.anonymousID)
+		}
+	}
+	if len(ids) == 0 {
+		return records, nil
+	}
+	slices.Sort(sources)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT source_id, external_id
+		FROM tract.reconciliation_records
+		WHERE owner_id = $1 AND source_id = ANY($2) AND external_id = ANY($3)`,
+		s.owner, pq.Array(slices.Compact(sources)), pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("look up stored records: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	known := map[string]bool{}
+	for rows.Next() {
+		var source, id string
+		if err := rows.Scan(&source, &id); err != nil {
+			return nil, fmt.Errorf("look up stored records: %w", err)
+		}
+		known[seenKey(source, id)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("look up stored records: %w", err)
+	}
+	return withoutStored(records, recordIdentities(records), known), nil
+}
+
+// withoutStoredCandidates is withoutStoredRecords for imported ledger entries.
+func (s *PostgresStore) withoutStoredCandidates(ctx context.Context, tx *sql.Tx, candidates []*StoredCandidate) ([]*StoredCandidate, error) {
+	var ids []string
+	for _, c := range candidates {
+		if c != nil && c.anonymousID != "" {
+			ids = append(ids, c.ExternalID, c.anonymousID)
+		}
+	}
+	if len(ids) == 0 {
+		return candidates, nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT external_id
+		FROM tract.reconciliation_candidates
+		WHERE owner_id = $1 AND external_id = ANY($2)`, s.owner, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("look up stored candidates: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	known := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("look up stored candidates: %w", err)
+		}
+		known[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("look up stored candidates: %w", err)
+	}
+	return withoutStored(candidates, candidateIdentities(candidates), known), nil
 }

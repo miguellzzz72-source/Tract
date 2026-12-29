@@ -80,6 +80,7 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		FieldMap:     opts.FieldMap,
 		AmountFormat: opts.AmountFormat,
 		ledger:       true,
+		file:         true,
 	}
 
 	var (
@@ -134,6 +135,7 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 			Reference:   rec.Reference,
 			Description: rec.Description,
 			ImportLabel: opts.Label,
+			anonymousID: rec.anonymousID,
 		})
 	}
 
@@ -150,9 +152,8 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 //
 // When the file has none, one is derived from the entry itself, deterministically:
 // importing the same file twice must not double the ledger, and a random id would
-// make every row new on every import. Two genuinely identical entries on the same
-// day would collide — the price of deduplicating files that carry no id, and the
-// right way round: a duplicate is visible in the totals, a doubled ledger is not.
+// make every row new on every import. The parser already does this, and gives identical
+// entries of one file an id each (see numberRepeats).
 func candidateExternalID(rec *Record) string {
 	if id := strings.TrimSpace(rec.ExternalID); id != "" {
 		return id

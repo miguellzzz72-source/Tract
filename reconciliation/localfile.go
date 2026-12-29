@@ -65,6 +65,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		FieldMap:    file.FieldMap,
 		RecordsPath: file.RecordsPath,
 		ledger:      isLedger,
+		file:        true,
 	}
 
 	var (

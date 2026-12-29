@@ -52,17 +52,19 @@ func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, form
 		records []*Record
 		rowErrs []error
 	)
+	opts := s.options(src, ing.ID)
+	opts.file = true
 	switch strings.ToLower(format) {
 	case "csv":
-		records, rowErrs = ParseCSV(r, s.options(src, ing.ID))
+		records, rowErrs = ParseCSV(r, opts)
 	case "json":
-		records, rowErrs = ParseJSON(r, s.options(src, ing.ID))
+		records, rowErrs = ParseJSON(r, opts)
 	case "ofx":
-		records, rowErrs = ParseOFX(r, s.options(src, ing.ID))
+		records, rowErrs = ParseOFX(r, opts)
 	case "xlsx":
-		records, rowErrs = ParseXLSX(r, s.options(src, ing.ID))
+		records, rowErrs = ParseXLSX(r, opts)
 	case "xls":
-		records, rowErrs = ParseXLS(r, s.options(src, ing.ID))
+		records, rowErrs = ParseXLS(r, opts)
 	default:
 		return s.fail(ctx, ing, fmt.Errorf("%w: format must be csv, json, ofx, xlsx or xls", ErrInvalidSource))
 	}

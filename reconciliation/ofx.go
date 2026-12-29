@@ -104,7 +104,8 @@ func ParseOFX(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		}
 
 		// Some exports surface an opening/closing balance as a STMTTRN row.
-		if isBalanceSummary(ofxDescription(fields)) {
+		description := ofxDescription(fields)
+		if isBalanceSummary(description) || isEmptyBalance(description, fields["TRNAMT"]) {
 			continue
 		}
 
@@ -116,6 +117,7 @@ func ParseOFX(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		records = append(records, rec)
 	}
 
+	numberRepeats(records)
 	return records, errs
 }
 
@@ -170,7 +172,8 @@ func buildOFXRecord(fields map[string]string, opts ParseOptions, currency string
 
 	description := ofxDescription(fields)
 	externalID := strings.TrimSpace(fields["FITID"])
-	if externalID == "" {
+	derived := externalID == ""
+	if derived {
 		externalID = DeriveExternalID(reference, amount, occurredAt, description)
 	}
 
@@ -184,6 +187,7 @@ func buildOFXRecord(fields map[string]string, opts ParseOptions, currency string
 		Currency:    currency,
 		Description: description,
 		OccurredAt:  occurredAt.UTC(),
+		derivedID:   derived,
 	}, nil
 }
 

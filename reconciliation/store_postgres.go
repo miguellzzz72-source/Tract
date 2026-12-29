@@ -257,6 +257,12 @@ func (s *PostgresStore) AppendRecords(ctx context.Context, records []*Record) (i
 		return 0, 0, nil
 	}
 
+	total := len(records)
+	records, err := s.withoutStoredRecords(ctx, records)
+	if err != nil {
+		return 0, 0, err
+	}
+
 	stored := 0
 	for start := 0; start < len(records); start += recordsPerInsert {
 		end := start + recordsPerInsert
@@ -265,11 +271,11 @@ func (s *PostgresStore) AppendRecords(ctx context.Context, records []*Record) (i
 		}
 		n, err := s.appendChunk(ctx, records[start:end])
 		if err != nil {
-			return stored, len(records) - stored - n, err
+			return stored, total - stored - n, err
 		}
 		stored += n
 	}
-	return stored, len(records) - stored, nil
+	return stored, total - stored, nil
 }
 
 func (s *PostgresStore) appendChunk(ctx context.Context, chunk []*Record) (int, error) {
@@ -1171,6 +1177,11 @@ func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*Stor
 		}
 	}
 
+	total := len(candidates)
+	if candidates, err = s.withoutStoredCandidates(ctx, tx, candidates); err != nil {
+		return 0, 0, err
+	}
+
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO tract.reconciliation_candidates
 			(id, external_id, amount_minor, currency, precision, occurred_at,
@@ -1182,7 +1193,7 @@ func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*Stor
 	}
 	defer func() { _ = stmt.Close() }()
 
-	stored, skipped := 0, 0
+	stored, skipped := 0, total-len(candidates)
 	for _, c := range candidates {
 		if c == nil {
 			continue
