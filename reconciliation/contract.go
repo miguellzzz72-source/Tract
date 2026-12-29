@@ -32,6 +32,10 @@ type ContractMethod struct {
 	BusinessDays bool
 }
 
+// maxTermDays is ten years. Due dates are counted day by day, so a mistyped
+// huge term would look like a hang.
+const maxTermDays = 3650
+
 type contractFile struct {
 	FeeTerms []string `json:"termos_taxa"`
 	Holidays []string `json:"feriados"`
@@ -101,6 +105,9 @@ func ParseContract(data []byte, precision int) (*Contract, error) {
 		}
 		if m.TermDays != nil && *m.TermDays < 0 {
 			return nil, contractError("meio %q: prazo_dias não pode ser negativo", name)
+		}
+		if m.TermDays != nil && *m.TermDays > maxTermDays {
+			return nil, contractError("meio %q: prazo_dias não pode passar de %d", name, maxTermDays)
 		}
 		switch raw.Days {
 		case "", "corridos":

@@ -143,3 +143,19 @@ func TestParseContractRejects(t *testing.T) {
 func TestParseContractBOM(t *testing.T) {
 	mustContract(t, "\ufeff"+testContract)
 }
+
+// An absurd term would walk the calendar one day at a time, apparently forever.
+func TestParseContractCapsTerm(t *testing.T) {
+	contract := func(days string) []byte {
+		return []byte(`{"termos_taxa":["taxa"],"meios":[{"nome":"Pix","reconhecer":["pix"],"percentual":"1","prazo_dias":` + days + `}]}`)
+	}
+	if _, err := ParseContract(contract("3650"), 100); err != nil {
+		t.Errorf("3650: %v", err)
+	}
+	for _, days := range []string{"3651", "2000000000"} {
+		_, err := ParseContract(contract(days), 100)
+		if !errors.Is(err, ErrInvalidSource) || !strings.Contains(err.Error(), "prazo_dias não pode passar de 3650") {
+			t.Errorf("%s: err = %v", days, err)
+		}
+	}
+}
