@@ -36,17 +36,25 @@ var ErrRedirectRefused = errors.New("redirect refused")
 // is a request that never ends.
 const DefaultMaxRedirects = 3
 
-var sharedCarrierGradeNAT = &net.IPNet{
-	IP:   net.ParseIP("100.64.0.0").To4(),
-	Mask: net.CIDRMask(10, 32),
+// alwaysBlocked are ranges the net package calls public and that lead inside: no
+// receiver lives there, not even in development.
+var alwaysBlocked = []*net.IPNet{
+	// Shared carrier-grade NAT.
+	{IP: net.ParseIP("100.64.0.0").To4(), Mask: net.CIDRMask(10, 32)},
+	// Azure's platform address: DNS, DHCP and the agent of every virtual machine.
+	{IP: net.ParseIP("168.63.129.16").To4(), Mask: net.CIDRMask(32, 32)},
+	// NAT64. The last four bytes are an IPv4 address, which may be any of the others.
+	{IP: net.ParseIP("64:ff9b::"), Mask: net.CIDRMask(96, 128)},
 }
 
 // blockedIP reports whether an address must not be a target of a
-// server-initiated request. The shared carrier-grade NAT range is always
-// blocked, even when the explicit private-address development opt-in is set.
+// server-initiated request. alwaysBlocked holds even when the explicit
+// private-address development opt-in is set.
 func blockedIP(ip net.IP, allowPrivate bool) bool {
-	if sharedCarrierGradeNAT.Contains(ip) {
-		return true
+	for _, blocked := range alwaysBlocked {
+		if blocked.Contains(ip) {
+			return true
+		}
 	}
 	if allowPrivate {
 		return false
