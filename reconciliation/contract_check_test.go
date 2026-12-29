@@ -209,7 +209,7 @@ func TestContractLate(t *testing.T) {
 		t.Fatalf("report = %+v", r)
 	}
 	want := LateFinding{RecordID: "stmt_000001", Reference: "P1", Method: "Pix", Gross: "99.00",
-		SoldOn: "2026-11-01", PaidOn: "2026-11-04", Days: 3, TermDays: 1}
+		SoldOn: "2026-11-01", DueOn: "2026-11-03", PaidOn: "2026-11-04", DaysLate: 1, Days: 3, TermDays: 1}
 	if r.Late[0] != want {
 		t.Errorf("late = %+v, want %+v", r.Late[0], want)
 	}
@@ -232,6 +232,95 @@ func TestContractOnTime(t *testing.T) {
 			if u.Check == "prazo" {
 				t.Errorf("%s: not checked: %+v", name, u)
 			}
+		}
+	}
+}
+
+func TestContractDueDateRolls(t *testing.T) {
+	const terms = `{"termos_taxa":["taxa"],"feriados":["2026-11-20"],"meios":[
+	  {"nome":"C1","reconhecer":["corridos"],"percentual":"0","prazo_dias":1},
+	  {"nome":"C0","reconhecer":["mesmo dia"],"percentual":"0","prazo_dias":0},
+	  {"nome":"U1","reconhecer":["uteis"],"percentual":"0","prazo_dias":1,"dias":"uteis"},
+	  {"nome":"U0","reconhecer":["util zero"],"percentual":"0","prazo_dias":0,"dias":"uteis"}]}`
+	for _, tc := range []struct {
+		method     string
+		sold, paid int
+		due        string // empty: on time
+		daysLate   int
+		days       int
+	}{
+		{"corridos", 6, 9, "", 0, 0},             // Friday, due Saturday, paid Monday
+		{"corridos", 6, 10, "2026-11-09", 1, 4},  // one day after the rolled date
+		{"corridos", 7, 9, "", 0, 0},             // due Sunday
+		{"corridos", 19, 23, "", 0, 0},           // due on a Friday holiday, then a weekend
+		{"corridos", 19, 24, "2026-11-23", 1, 5}, //
+		{"corridos", 10, 12, "2026-11-11", 1, 2}, // nothing to roll
+		{"mesmo dia", 7, 9, "", 0, 0},            //
+		{"uteis", 6, 9, "", 0, 0},                //
+		{"uteis", 6, 10, "2026-11-09", 1, 2},     //
+		{"uteis", 19, 23, "", 0, 0},              //
+		{"uteis", 5, 7, "2026-11-06", 1, 1},      // paid on the Saturday after the due Friday
+		{"util zero", 7, 9, "", 0, 0},            // sold on Saturday
+		{"util zero", 7, 10, "2026-11-09", 1, 2}, //
+	} {
+		sale := localRecord("S", "P1", "Venda "+tc.method, "99.00", nov(tc.paid))
+		r := contractRun(t, terms, []*Record{sale}, []*Record{localRecord("L", "P1", "Venda "+tc.method, "99.00", nov(tc.sold))})
+		for _, u := range r.Unchecked {
+			t.Errorf("%+v: unchecked %+v", tc, u)
+		}
+		if tc.due == "" {
+			if len(r.Late) != 0 {
+				t.Errorf("%+v: accused %+v", tc, r.Late)
+			}
+			continue
+		}
+		if len(r.Late) != 1 {
+			t.Errorf("%+v: not late", tc)
+			continue
+		}
+		l := r.Late[0]
+		if l.DueOn != tc.due || l.DaysLate != tc.daysLate || l.Days != tc.days || l.BusinessDays != strings.HasPrefix(tc.method, "ut") {
+			t.Errorf("%+v: late = %+v", tc, l)
+		}
+	}
+}
+
+func TestContractCalendarDay(t *testing.T) {
+	brt := time.FixedZone("BRT", -3*60*60)
+	for _, tc := range []struct {
+		name       string
+		sold, paid time.Time
+		paidOn     string // empty: on time
+	}{
+		{"paid at night in Brazil", nov(9), time.Date(2026, 11, 10, 22, 0, 0, 0, brt), ""},
+		{"paid the next night", nov(9), time.Date(2026, 11, 11, 22, 0, 0, 0, brt), "2026-11-11"},
+		{"sold at night in Brazil", time.Date(2026, 11, 9, 22, 0, 0, 0, brt), nov(11), "2026-11-11"},
+		{"dates only", nov(9), nov(10), ""},
+	} {
+		sale := pixSale("P1")
+		sale.OccurredAt = tc.paid
+		r := contractRun(t, testContract, []*Record{sale}, []*Record{ledgerSale("P1", tc.sold)})
+		if tc.paidOn == "" {
+			if len(r.Late) != 0 {
+				t.Errorf("%s: accused %+v", tc.name, r.Late)
+			}
+		} else if len(r.Late) != 1 || r.Late[0].PaidOn != tc.paidOn || r.Late[0].SoldOn != "2026-11-09" {
+			t.Errorf("%s: late = %+v", tc.name, r.Late)
+		}
+	}
+	night := time.Date(2026, 11, 10, 22, 0, 0, 0, brt)
+	if got := calendarDate(calendarDay(night, "USD")); got != "2026-11-11" {
+		t.Errorf("only BRL implies Brazilian time: %s", got)
+	}
+}
+
+func TestContractAnticipation(t *testing.T) {
+	for _, description := range []string{"Taxa de antecipação", "ANTECIPACAO de recebíveis"} {
+		r := contractRun(t, testContract, []*Record{
+			pixSale("P1"), pixFee("P1", "-0.98"), localRecord("A", "P1", description, "-3.00", nov(1)),
+		}, nil)
+		if len(r.Over) != 0 || r.SalesChecked != 0 || !hasUnchecked(r, "stmt_000001", "taxa", "taxa de antecipação") {
+			t.Errorf("%s: %+v", description, r)
 		}
 	}
 }

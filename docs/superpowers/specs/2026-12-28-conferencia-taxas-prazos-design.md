@@ -59,6 +59,8 @@ JSON, sem dependência nova:
 - Taxa esperada = `max(minimo, percentual × bruto + fixo)`, em centavos inteiros,
   metade arredondada para cima. Diferença de até 1 centavo é aceita.
 - `dias`: `corridos` ou `uteis` (sem sábado, domingo e `feriados`).
+- Nos dois casos, vencimento em sábado, domingo ou data de `feriados` passa para o
+  próximo dia útil.
 - `prazo_dias` é opcional; sem ele, o meio só confere a taxa.
 - Campo desconhecido, número inválido ou meio sem `reconhecer` faz o comando falhar
   antes de gerar qualquer relatório.
@@ -72,16 +74,26 @@ descrição contém um termo de `termos_taxa`; estorno não conta. Resultados:
 - cobrada acima do esperado → **cobrança a mais**;
 - abaixo → **cobrança a menor**, listada à parte e sem compensar o total acima;
 - não conferida: sem referência, mais de uma venda no grupo, meio não reconhecido,
-  ou sem linha de taxa quando o contrato prevê uma (lote ou repasse líquido).
+  ou sem linha de taxa quando o contrato prevê uma (lote ou repasse líquido);
+- linha negativa da mesma referência que mencione "antecip" deixa a taxa da venda não
+  conferida, com o motivo `taxa de antecipação`, e nunca entra na soma.
 
 Extratos em que venda e taxa não trazem a mesma referência ficam como não conferidos
 nesta versão. Em `demo/pilot-semireal` (CSV e OFX), 1.008 das 1.069 linhas positivas
 formam par venda e taxa pela referência.
 
 **Prazo.** Só para vendas com par `matched` pelo motor, com um único lançamento
-positivo no livro. Dias = data da linha do extrato − data do lançamento. Acima de
-`prazo_dias` → **repasse atrasado**. Pares em revisão ou ambíguos ficam como não
+positivo no livro. Vencimento = data do lançamento + `prazo_dias`, levado ao próximo
+dia útil quando cai em sábado, domingo ou feriado. Linha do extrato com data depois do
+vencimento → **repasse atrasado**; o item traz venda, vencimento, repasse e os dias
+corridos de atraso após o vencimento. Pares em revisão ou ambíguos ficam como não
 conferidos. Isso pressupõe que o livro usa a data da venda; o relatório diz isso.
+
+Dia do registro: exatamente meia-noite UTC é tratado como só data e mantido; qualquer
+outro horário, em BRL, usa a data em UTC−3.
+
+Atraso tão longo que o motor não confirma o par fica como `par não confirmado`. Por
+isso o valor repassado com atraso é um mínimo, e o relatório diz isso.
 
 ## Relatório
 

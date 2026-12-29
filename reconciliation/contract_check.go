@@ -17,6 +17,7 @@ const (
 	reasonNoReference   = "sem referência"
 	reasonManySales     = "mais de uma venda na mesma referência"
 	reasonFeeReversal   = "estorno de taxa"
+	reasonAnticipation  = "taxa de antecipação"
 	reasonUnknownMethod = "meio de pagamento não reconhecido"
 	reasonNoFeeLine     = "sem linha de taxa"
 	reasonOtherCurrency = "outra moeda"
@@ -60,16 +61,24 @@ type FeeFinding struct {
 	Difference string `json:"difference"`
 }
 
-// LateFinding is a sale paid out after the agreed term. Dates are YYYY-MM-DD.
+// LateFinding is a sale paid out after its due date. Dates are YYYY-MM-DD.
+//
+// Days and TermDays are counted from the sale in the contract's unit, business
+// days when BusinessDays is set. The due date may roll past a weekend or
+// holiday, so Days minus TermDays is not the delay: DaysLate is, in calendar
+// days after DueOn.
 type LateFinding struct {
-	RecordID  string `json:"record_id"`
-	Reference string `json:"reference"`
-	Method    string `json:"method"`
-	Gross     string `json:"gross"`
-	SoldOn    string `json:"sold_on"`
-	PaidOn    string `json:"paid_on"`
-	Days      int    `json:"days"`
-	TermDays  int    `json:"term_days"`
+	RecordID     string `json:"record_id"`
+	Reference    string `json:"reference"`
+	Method       string `json:"method"`
+	Gross        string `json:"gross"`
+	SoldOn       string `json:"sold_on"`
+	DueOn        string `json:"due_on"`
+	PaidOn       string `json:"paid_on"`
+	DaysLate     int    `json:"days_late"`
+	Days         int    `json:"days"`
+	TermDays     int    `json:"term_days"`
+	BusinessDays bool   `json:"business_days"`
 }
 
 // UncheckedLine is one check that could not be done. The same line appears
@@ -87,6 +96,7 @@ type referenceGroup struct {
 	sales         int
 	fee           *big.Int // sum of the fee lines, positive; nil without one
 	reversal      bool
+	anticipation  bool
 	otherCurrency bool // a fee line is not in the contract's currency
 }
 
@@ -171,12 +181,16 @@ func checkContract(c *Contract, statement []*Record, ledgerByID map[string]*Reco
 			unchecked(checkTerm, reason)
 			continue
 		}
-		days := paymentDelayDays(sold, rec.OccurredAt, method.BusinessDays, c.Holidays)
-		if days > *method.TermDays {
+		soldOn, paidOn := calendarDay(sold, currency), calendarDay(rec.OccurredAt, currency)
+		due := payoutDueDate(soldOn, *method.TermDays, method.BusinessDays, c.Holidays)
+		if paidOn.After(due) {
 			report.Late = append(report.Late, LateFinding{
 				RecordID: rec.ID, Reference: ref, Method: method.Name, Gross: gross,
-				SoldOn: calendarDate(sold), PaidOn: calendarDate(rec.OccurredAt),
-				Days: days, TermDays: *method.TermDays,
+				SoldOn: calendarDate(soldOn), DueOn: calendarDate(due), PaidOn: calendarDate(paidOn),
+				DaysLate:     paymentDelayDays(due, paidOn, false, nil),
+				Days:         paymentDelayDays(soldOn, paidOn, method.BusinessDays, c.Holidays),
+				TermDays:     *method.TermDays,
+				BusinessDays: method.BusinessDays,
 			})
 			late.Add(late, rec.Amount)
 		}
@@ -211,6 +225,9 @@ func groupByReference(c *Contract, statement []*Record, currency string) map[str
 		}
 		positive := rec.Amount.Sign() > 0
 		switch {
+		case !positive && strings.Contains(foldText(rec.Description), "antecip"):
+			// Anticipation has its own price, which the contract does not carry.
+			group.anticipation = true
 		case !c.isFee(rec.Description):
 			if positive {
 				group.sales++
@@ -242,6 +259,8 @@ func saleFee(rec *Record, group *referenceGroup, method ContractMethod, known bo
 		return nil, nil, reasonManySales
 	case group.reversal:
 		return nil, nil, reasonFeeReversal
+	case group.anticipation:
+		return nil, nil, reasonAnticipation
 	case !known:
 		return nil, nil, reasonUnknownMethod
 	case group.otherCurrency:
@@ -289,6 +308,44 @@ func saleDate(rec *Record, group *referenceGroup, known bool, pair *Pair, ledger
 	return sale.OccurredAt, ""
 }
 
+// calendarDay is the day a record happened, as midnight UTC. Exactly midnight
+// UTC means the file had only a date. Any other instant in a BRL run is read in
+// Brazilian time, or a payout made at night would land on the next day.
+func calendarDay(t time.Time, currency string) time.Time {
+	const day = 24 * time.Hour
+	t = t.UTC()
+	if currency == "BRL" && !t.Equal(t.Truncate(day)) {
+		t = t.Add(-3 * time.Hour)
+	}
+	return t.Truncate(day)
+}
+
+// payoutDueDate is the last day on which a sale made on sold is paid on time.
+// A due date that is not a business day rolls to the next one, whatever the
+// unit of the term.
+func payoutDueDate(sold time.Time, term int, business bool, holidays map[string]bool) time.Time {
+	due := sold
+	if business {
+		for counted := 0; counted < term; {
+			due = due.AddDate(0, 0, 1)
+			if isBusinessDay(due, holidays) {
+				counted++
+			}
+		}
+	} else {
+		due = due.AddDate(0, 0, term)
+	}
+	for !isBusinessDay(due, holidays) {
+		due = due.AddDate(0, 0, 1)
+	}
+	return due
+}
+
+func isBusinessDay(d time.Time, holidays map[string]bool) bool {
+	wd := d.Weekday()
+	return wd != time.Saturday && wd != time.Sunday && !holidays[calendarDate(d)]
+}
+
 // paymentDelayDays counts the days after the sale up to and including the
 // payout, by UTC calendar date; zero when the payout is not after the sale.
 // Business days skip Saturdays, Sundays and holidays ("2006-01-02").
@@ -303,7 +360,7 @@ func paymentDelayDays(sold, paid time.Time, business bool, holidays map[string]b
 	}
 	days := 0
 	for d := from.Add(day); !d.After(to); d = d.Add(day) {
-		if wd := d.Weekday(); wd != time.Saturday && wd != time.Sunday && !holidays[calendarDate(d)] {
+		if isBusinessDay(d, holidays) {
 			days++
 		}
 	}
