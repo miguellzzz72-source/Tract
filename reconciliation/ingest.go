@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	letter "unicode"
 	"unicode/utf8"
 
 	"github.com/miguellzzz72-source/tract/internal/netguard"
@@ -120,6 +121,9 @@ type ParseOptions struct {
 	// debit and credit mean the opposite. See ErrLedgerDebitCredit and
 	// ErrLedgerIndicator.
 	ledger bool
+	// file marks a JSON payload that is a whole file, not a push or a pull. The other
+	// formats only come as files.
+	file bool
 }
 
 // csvDelimiters are the separators tried while looking for the header row.
@@ -165,7 +169,7 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		return nil, []error{fmt.Errorf("read header: %w", err)}
 	}
 
-	index := mapCSVHeader(choice.header, opts.FieldMap)
+	index, composite := resolveCSVHeader(choice.header, opts.FieldMap)
 	if _, ok := index[FieldAmount]; !ok {
 		credit, debit, ok := creditDebitColumns(choice.header, opts.FieldMap)
 		if !ok {
@@ -240,19 +244,30 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			return nil, []error{ErrLedgerIndicator}
 		}
 
-		rec, err := buildRecord(func(field string) (string, bool) {
+		get := func(field string) (string, bool) {
 			i, ok := index[field]
 			if !ok || i >= len(line) {
 				return "", false
 			}
 			return line[i], true
-		}, opts)
+		}
+		description, _ := get(FieldDescription)
+		amount, _ := get(FieldAmount)
+		credit, _ := get(columnCredit)
+		debit, _ := get(columnDebit)
+		if isEmptyBalance(description, amount, credit, debit) {
+			continue
+		}
+
+		rec, err := buildRecord(get, opts)
 		if err != nil {
 			errs = append(errs, &RowError{Row: row, Err: err})
 			continue
 		}
+		rec.anonymousID = anonymousID(rec, composite)
 		records = append(records, rec)
 	}
+	numberRepeats(records)
 	return records, errs
 }
 
@@ -312,7 +327,37 @@ func isBalanceSummary(description string) bool {
 	return false
 }
 
-// findCSVHeader scans the leading lines for the first one that carries both the
+// isEmptyBalance reports whether a row is a balance line with nothing, or a dash, where
+// the amount goes. Without an amount there is no movement to lose, so any description
+// that opens with the word is enough.
+func isEmptyBalance(description string, amounts ...string) bool {
+	for _, raw := range amounts {
+		if strings.Trim(sanitizeNumeric(raw), "-–— ") != "" {
+			return false
+		}
+	}
+	words := strings.FieldsFunc(strings.ToLower(description), func(r rune) bool { return !letter.IsLetter(r) })
+	return len(words) > 0 && (words[0] == "saldo" || words[0] == "saldos")
+}
+
+// findCSVHeader finds the header line. Composite names only count when no line will do
+// without them, so they never move the header of a file that has a plain one.
+func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, error) {
+	choice, complete, err := scanCSVHeader(raw, fieldMap, mapCSVHeader)
+	if err != nil || complete {
+		return choice, err
+	}
+	withComposites := func(header []string, fieldMap map[string]string) map[string]int {
+		index, _ := resolveCSVHeader(header, fieldMap)
+		return index
+	}
+	if wider, complete, err := scanCSVHeader(raw, fieldMap, withComposites); err == nil && complete {
+		return wider, nil
+	}
+	return choice, nil
+}
+
+// scanCSVHeader scans the leading lines for the first one that carries both the
 // amount and date columns under any known alias or explicit field map. A line
 // with the date and a credit and debit pair is the answer only when no line has a
 // single amount: a statement may open with a summary of its credits and debits.
@@ -320,7 +365,9 @@ func isBalanceSummary(description string) bool {
 // Every candidate delimiter is tried for every candidate line: a preamble line
 // can contain a comma while the table is semicolon-separated, so detecting the
 // separator from the raw first line is not enough.
-func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, error) {
+//
+// complete says the line has what a statement needs; otherwise it is the closest.
+func scanCSVHeader(raw []byte, fieldMap map[string]string, mapHeader func([]string, map[string]string) map[string]int) (choice csvHeaderChoice, complete bool, err error) {
 	var best, split csvHeaderChoice
 	found, foundSplit := false, false
 
@@ -350,7 +397,7 @@ func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, err
 				if !ok || len(fields) == 0 {
 					continue
 				}
-				index := mapCSVHeader(fields, fieldMap)
+				index := mapHeader(fields, fieldMap)
 				choice := csvHeaderChoice{
 					offset:    start,
 					line:      lineNo,
@@ -376,11 +423,11 @@ func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, err
 				}
 			}
 			if found {
-				index := mapCSVHeader(best.header, fieldMap)
+				index := mapHeader(best.header, fieldMap)
 				_, hasAmount := index[FieldAmount]
 				_, hasDate := index[FieldDate]
 				if hasAmount && hasDate {
-					return best, nil
+					return best, true, nil
 				}
 			}
 		}
@@ -390,12 +437,12 @@ func findCSVHeader(raw []byte, fieldMap map[string]string) (csvHeaderChoice, err
 		pos = next
 	}
 	if !found {
-		return csvHeaderChoice{}, io.EOF
+		return csvHeaderChoice{}, false, io.EOF
 	}
 	if foundSplit {
-		return split, nil
+		return split, true, nil
 	}
-	return best, nil
+	return best, false, nil
 }
 
 // parseCSVHeaderLine parses a single physical line without failing the scan
@@ -476,14 +523,26 @@ func ParseJSON(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			}
 		}
 
-		rec, err := buildRecord(func(field string) (string, bool) {
+		get := func(field string) (string, bool) {
 			return lookupJSON(obj, fieldPath(field, opts.FieldMap))
-		}, opts)
+		}
+		if opts.file {
+			description, _ := get(FieldDescription)
+			amount, _ := get(FieldAmount)
+			if isEmptyBalance(description, amount) {
+				continue
+			}
+		}
+
+		rec, err := buildRecord(get, opts)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("item %d: %w", i, err))
 			continue
 		}
 		records = append(records, rec)
+	}
+	if opts.file {
+		numberRepeats(records)
 	}
 	return records, errs
 }
@@ -553,7 +612,8 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 	externalID, _ := get(FieldExternalID)
 	externalID = strings.TrimSpace(externalID)
 
-	if externalID == "" {
+	derived := externalID == ""
+	if derived {
 		externalID = DeriveExternalID(reference, amount, occurredAt, description)
 	}
 
@@ -567,6 +627,7 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 		Currency:    currency,
 		Description: description,
 		OccurredAt:  occurredAt,
+		derivedID:   derived,
 	}, nil
 }
 
@@ -707,21 +768,7 @@ var headerAccents = strings.NewReplacer(
 // normalizeHeader folds case, spaces, accents and punctuation so "Valor (R$)"
 // and "valor" are the same column.
 func normalizeHeader(h string) string {
-	h = strings.ToLower(strings.TrimSpace(h))
-	// Qualifiers such as "(R$)", "(BRL)" or "(dd/mm/aaaa)" name the format of
-	// the column, not a different column. Dropping them keeps "Valor (R$)" and
-	// "Valor" identical instead of inventing a "valor_r" field nobody aliases.
-	for {
-		open := strings.IndexByte(h, '(')
-		if open < 0 {
-			break
-		}
-		relative := strings.IndexByte(h[open:], ')')
-		if relative < 0 {
-			break
-		}
-		h = h[:open] + h[open+relative+1:]
-	}
+	h = withoutQualifiers(strings.ToLower(strings.TrimSpace(h)))
 	h = headerAccents.Replace(h)
 	var b strings.Builder
 	for _, r := range h {
@@ -733,6 +780,24 @@ func normalizeHeader(h string) string {
 		}
 	}
 	return strings.Trim(b.String(), "_")
+}
+
+// withoutQualifiers drops what is in parentheses. Qualifiers such as "(R$)", "(BRL)" or
+// "(dd/mm/aaaa)" name the format of the column, not a different column. Dropping them
+// keeps "Valor (R$)" and "Valor" identical instead of inventing a "valor_r" field
+// nobody aliases.
+func withoutQualifiers(h string) string {
+	for {
+		open := strings.IndexByte(h, '(')
+		if open < 0 {
+			return h
+		}
+		relative := strings.IndexByte(h[open:], ')')
+		if relative < 0 {
+			return h
+		}
+		h = h[:open] + h[open+relative+1:]
+	}
 }
 
 // fieldPath resolves the provider's name for a canonical field.

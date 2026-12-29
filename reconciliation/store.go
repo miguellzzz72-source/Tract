@@ -371,7 +371,9 @@ func (m *MemoryStore) AppendRecords(_ context.Context, records []*Record) (int, 
 			return 0, 0, err
 		}
 	}
-	stored, skipped := 0, 0
+	total := len(records)
+	records = withoutStored(records, recordIdentities(records), m.seen)
+	stored, skipped := 0, total-len(records)
 	for _, r := range records {
 		key := seenKey(r.SourceID, r.ExternalID)
 		if m.seen[key] {
@@ -433,6 +435,9 @@ func (m *MemoryStore) AppendCandidates(_ context.Context, candidates []*StoredCa
 	if m.candidateSeen == nil {
 		m.candidateSeen = map[string]bool{}
 	}
+	total := len(candidates)
+	candidates = withoutStored(candidates, candidateIdentities(candidates), m.candidateSeen)
+	already := total - len(candidates)
 	fresh := make(map[string]bool, len(candidates))
 	for _, c := range candidates {
 		if c != nil && !m.candidateSeen[c.ExternalID] {
@@ -444,7 +449,7 @@ func (m *MemoryStore) AppendCandidates(_ context.Context, candidates []*StoredCa
 			return 0, 0, err
 		}
 	}
-	stored, skipped := 0, 0
+	stored, skipped := 0, already
 	for _, c := range candidates {
 		if c == nil {
 			continue
