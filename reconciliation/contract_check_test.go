@@ -454,3 +454,46 @@ func TestContractPilotReference(t *testing.T) {
 		t.Fatalf("over = %+v, total %s", r.Over, r.Overcharged)
 	}
 }
+
+// The tolerance is one centavo whatever the precision, and never less than one
+// minor unit, which is all a coarser precision can express.
+func TestContractToleranceFollowsPrecision(t *testing.T) {
+	for _, tc := range []struct {
+		precision int
+		want      int64
+	}{{1, 1}, {10, 1}, {100, 1}, {1000, 10}, {10000, 100}} {
+		if got := feeTolerance(tc.precision).Int64(); got != tc.want {
+			t.Errorf("feeTolerance(%d) = %d, want %d", tc.precision, got, tc.want)
+		}
+	}
+	for fee, over := range map[string]int{"-0.990": 0, "-0.991": 1} {
+		r := checkContract(mustContractAt(t, testContract, 1000), records1000(t, fee), nil, nil, 1000, "BRL", sourceQuality{})
+		if len(r.Over) != over {
+			t.Errorf("fee %s at precision 1000: over = %+v, want %d", fee, r.Over, over)
+		}
+	}
+}
+
+func mustContractAt(t *testing.T, data string, precision int) *Contract {
+	t.Helper()
+	c, err := ParseContract([]byte(data), precision)
+	if err != nil {
+		t.Fatalf("ParseContract: %v", err)
+	}
+	return c
+}
+
+// records1000 is a R$ 99,00 Pix sale (fee 0.980) and its fee line, in thousandths.
+func records1000(t *testing.T, fee string) []*Record {
+	t.Helper()
+	sale, line := pixSale("P1"), pixFee("P1", "-0.98")
+	var err error
+	if sale.Amount, err = ParseAmount("99.000", 1000, FormatPlain); err != nil {
+		t.Fatal(err)
+	}
+	if line.Amount, err = ParseAmount(fee, 1000, FormatPlain); err != nil {
+		t.Fatal(err)
+	}
+	sale.Currency, line.Currency = "BRL", "BRL"
+	return []*Record{sale, line}
+}
