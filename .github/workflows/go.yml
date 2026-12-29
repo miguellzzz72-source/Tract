@@ -104,13 +104,13 @@ jobs:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
       # The tests that prove one account cannot reach another. Without a DSN they
-      # skip, and a skipped proof is not one: fail unless both actually passed.
+      # skip, and a skipped proof is not one: fail unless all of them passed.
       - name: Account isolation against PostgreSQL
         run: |
           set -o pipefail
-          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresEveryRouteIsolatesAccounts)$' \
+          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresAccountLimits|TestPostgresEveryRouteIsolatesAccounts)$' \
             ./reconciliation/ ./api/ | tee "$RUNNER_TEMP/isolation.log"
-          for name in TestPostgresStoresIsolation TestPostgresEveryRouteIsolatesAccounts; do
+          for name in TestPostgresStoresIsolation TestPostgresAccountLimits TestPostgresEveryRouteIsolatesAccounts; do
             grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/isolation.log"
           done
         env:
