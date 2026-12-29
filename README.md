@@ -28,11 +28,16 @@
 
 <p align="center"><sub>Product launch film (58 s, 1080p, silent loop) — <a href="assets/tract-launch-film.mp4">watch with sound</a>.</sub></p>
 
+<details>
+<summary>Vertical social cut (18 s) — click to expand</summary>
+
 <p align="center">
   <a href="assets/tract-social-film.mp4"><img src="assets/tract-social-film.webp" alt="Tract vertical social cut" width="320"></a>
 </p>
 
 <p align="center"><sub>Vertical social cut (18 s, silent loop) — <a href="assets/tract-social-film.mp4">open the MP4 with sound</a>.</sub></p>
+
+</details>
 
 Tract ingests provider statements, matches them against your ledger with an explanation for every match, isolates what does not reconcile, and closes the day with a signed, immutable snapshot. Underneath it is a headless service — an HTTP API, a background worker, and PostgreSQL for every financial fact.
 
