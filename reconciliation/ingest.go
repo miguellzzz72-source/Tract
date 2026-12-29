@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	letter "unicode"
 	"unicode/utf8"
 
 	"github.com/miguellzzz72-source/tract/internal/netguard"
@@ -277,67 +276,6 @@ func breaksInside(cells []string) int {
 		n += strings.Count(cell, "\n")
 	}
 	return n
-}
-
-// balanceSummaryPrefixes are normalized description prefixes used by banks for
-// opening/closing balance lines. They are presentation rows, not transactions.
-var balanceSummaryPrefixes = []string{
-	"saldo anterior",
-	"saldo inicial",
-	"saldo final",
-	"saldo atual",
-	"saldo do dia",
-	"saldo disponivel",
-	"saldo bloqueado",
-	"saldo em conta",
-	"saldo total",
-	"saldo consolidado",
-	"saldo de abertura",
-	"saldo de fechamento",
-	"saldo em ",
-}
-
-var balanceAccentReplacer = strings.NewReplacer(
-	"á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a",
-	"é", "e", "è", "e", "ê", "e", "ë", "e",
-	"í", "i", "ì", "i", "î", "i", "ï", "i",
-	"ó", "o", "ò", "o", "ô", "o", "õ", "o", "ö", "o",
-	"ú", "u", "ù", "u", "û", "u", "ü", "u",
-	"ç", "c",
-)
-
-// isBalanceSummary reports whether a statement description is an account
-// balance line ("Saldo anterior", "SALDO FINAL", "Saldo disponível", ...).
-// Only anchored phrases match, so a real transaction mentioning saldo in the
-// middle of its description is kept.
-func isBalanceSummary(description string) bool {
-	desc := balanceAccentReplacer.Replace(strings.ToLower(strings.TrimSpace(description)))
-	desc = strings.Trim(strings.Join(strings.Fields(desc), " "), ".-:* ")
-	if desc == "" {
-		return false
-	}
-	if desc == "saldo" {
-		return true
-	}
-	for _, prefix := range balanceSummaryPrefixes {
-		if strings.HasPrefix(desc, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// isEmptyBalance reports whether a row is a balance line with nothing, or a dash, where
-// the amount goes. Without an amount there is no movement to lose, so any description
-// that opens with the word is enough.
-func isEmptyBalance(description string, amounts ...string) bool {
-	for _, raw := range amounts {
-		if strings.Trim(sanitizeNumeric(raw), "-–— ") != "" {
-			return false
-		}
-	}
-	words := strings.FieldsFunc(strings.ToLower(description), func(r rune) bool { return !letter.IsLetter(r) })
-	return len(words) > 0 && (words[0] == "saldo" || words[0] == "saldos")
 }
 
 // findCSVHeader finds the header line. Composite names only count when no line will do
