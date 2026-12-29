@@ -25,8 +25,14 @@ func (m *MemoryStore) SaveAdjustmentRule(_ context.Context, r *AdjustmentRule) e
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := requireParent(m, m.sources, r.SourceID, ErrNoSource); err != nil {
+		return err
+	}
 	if r.ID == "" {
 		r.ID = newID("arule_")
+	}
+	if !m.ruleOwners.claim(r.ID, m.owner) {
+		return ErrNoRule
 	}
 	now := time.Now()
 	if r.CreatedAt.IsZero() {
@@ -130,6 +136,18 @@ func (m *MemoryStore) SaveAdjustment(_ context.Context, a *AdjustmentDraft) erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := requireParent(m, m.exceptions, a.ExceptionID, ErrNoException); err != nil {
+		return err
+	}
+	if err := requireParent(m, m.runs, a.RunID, ErrNoRun); err != nil {
+		return err
+	}
+	if err := requireParent(m, m.sources, a.SourceID, ErrNoSource); err != nil {
+		return err
+	}
+	if err := requireParent(m, m.adjRules, a.RuleID, ErrNoRule); err != nil {
+		return err
+	}
 	for _, id := range m.adjByException[a.ExceptionID] {
 		existing := m.adjustments[id]
 		if existing == nil || existing.Status == AdjRejected {

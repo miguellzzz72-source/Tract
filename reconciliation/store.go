@@ -149,10 +149,19 @@ type MemoryStore struct {
 	// index that makes re-importing a file idempotent.
 	candidates    []*StoredCandidate
 	candidateSeen map[string]bool
-	// webhookEvents is the set of deliveries already handled. It is keyed by the
-	// provider's event id, which is stable across automatic retries.
+	// webhookEvents is the set of deliveries already handled. It is keyed by source
+	// and provider event id, which is stable across automatic retries.
 	webhookEvents map[string]bool
+
+	// Set when the store belongs to a Stores; see strict.
+	owner        string
+	sourceOwners *idOwners
+	ruleOwners   *idOwners
 }
+
+// strict reports whether the store belongs to an account. It then refuses a write
+// whose parent it does not hold, as PostgreSQL does.
+func (m *MemoryStore) strict() bool { return m.sourceOwners != nil }
 
 // NewMemoryStore returns an empty store.
 func NewMemoryStore() *MemoryStore {
@@ -185,6 +194,9 @@ func (m *MemoryStore) SaveSource(_ context.Context, s *Source) error {
 
 	if s.ID == "" {
 		s.ID = newID("src_")
+	}
+	if !m.sourceOwners.claim(s.ID, m.owner) {
+		return ErrNoSource
 	}
 	if s.CreatedAt.IsZero() {
 		s.CreatedAt = time.Now()
@@ -266,6 +278,9 @@ func (m *MemoryStore) CreateIngest(_ context.Context, i *Ingest) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := requireParent(m, m.sources, i.SourceID, ErrNoSource); err != nil {
+		return err
+	}
 	if i.ID == "" {
 		i.ID = newID("ing_")
 	}
@@ -329,6 +344,14 @@ func (m *MemoryStore) AppendRecords(_ context.Context, records []*Record) (int, 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	for _, r := range records {
+		if err := requireParent(m, m.sources, r.SourceID, ErrNoSource); err != nil {
+			return 0, 0, err
+		}
+		if err := requireParent(m, m.ingests, r.IngestID, ErrNoIngest); err != nil {
+			return 0, 0, err
+		}
+	}
 	stored, skipped := 0, 0
 	for _, r := range records {
 		key := seenKey(r.SourceID, r.ExternalID)
@@ -369,13 +392,17 @@ func (m *MemoryStore) RecordWebhookEvent(_ context.Context, eventID, sourceID, e
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if err := requireParent(m, m.sources, sourceID, ErrNoSource); err != nil {
+		return false, err
+	}
 	if m.webhookEvents == nil {
 		m.webhookEvents = map[string]bool{}
 	}
-	if m.webhookEvents[eventID] {
+	key := seenKey(sourceID, eventID)
+	if m.webhookEvents[key] {
 		return false, nil
 	}
-	m.webhookEvents[eventID] = true
+	m.webhookEvents[key] = true
 	return true, nil
 }
 

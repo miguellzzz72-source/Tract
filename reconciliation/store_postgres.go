@@ -14,18 +14,22 @@ import (
 )
 
 // recordsPerInsert keeps the statement under Postgres' 65535 bind-parameter
-// limit (11 columns per row) with room to spare.
+// limit (12 columns per row) with room to spare.
 const recordsPerInsert = 500
 
-// PostgresStore is the durable Store. It shares the ledger's connection pool
-// rather than opening a second one.
+// PostgresStore is the durable Store of one account. It shares the ledger's
+// connection pool rather than opening a second one.
+//
+// Every statement below filters by owner_id or stamps it, and a write that points
+// at a parent checks the parent has the same owner. Get one from Stores.For.
 type PostgresStore struct {
-	db *sql.DB
+	db    *sql.DB
+	owner string
 }
 
-// NewPostgresStore wraps an existing pool.
+// NewPostgresStore wraps an existing pool as the default account.
 func NewPostgresStore(db *sql.DB) *PostgresStore {
-	return &PostgresStore{db: db}
+	return &PostgresStore{db: db, owner: DefaultOwner}
 }
 
 func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
@@ -53,10 +57,10 @@ func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
 		return fmt.Errorf("marshal source config: %w", err)
 	}
 
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO tract.reconciliation_sources
-			(id, name, kind, config, currency, precision, active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO tract.reconciliation_sources AS s
+			(id, name, kind, config, currency, precision, active, created_at, updated_at, owner_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (id) DO UPDATE
 		SET name = EXCLUDED.name,
 		    kind = EXCLUDED.kind,
@@ -64,11 +68,25 @@ func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
 		    currency = EXCLUDED.currency,
 		    precision = EXCLUDED.precision,
 		    active = EXCLUDED.active,
-		    updated_at = EXCLUDED.updated_at`,
+		    updated_at = EXCLUDED.updated_at
+		WHERE s.owner_id = EXCLUDED.owner_id`,
 		src.ID, src.Name, src.Kind, cfg, src.Currency, src.Precision, src.Active,
-		src.CreatedAt, src.UpdatedAt)
+		src.CreatedAt, src.UpdatedAt, s.owner)
 	if err != nil {
 		return fmt.Errorf("save source: %w", err)
+	}
+	return affectedOr(res, ErrNoSource, "save source")
+}
+
+// affectedOr returns missing when a write touched no row. On an upsert that means
+// the id exists and belongs to another account.
+func affectedOr(res sql.Result, missing error, what string) error {
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if n == 0 {
+		return missing
 	}
 	return nil
 }
@@ -89,7 +107,7 @@ func (s *PostgresStore) Source(ctx context.Context, id string) (*Source, error) 
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, name, kind, config, currency, precision, active, created_at, updated_at
 		FROM tract.reconciliation_sources
-		WHERE id = $1`, id)
+		WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanSource(row)
 }
 
@@ -97,9 +115,9 @@ func (s *PostgresStore) Sources(ctx context.Context, activeOnly bool, limit, off
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, name, kind, config, currency, precision, active, created_at, updated_at
 		FROM tract.reconciliation_sources
-		WHERE ($1 = false OR active = true)
+		WHERE owner_id = $4 AND ($1 = false OR active = true)
 		ORDER BY name, id
-		LIMIT NULLIF($2, 0) OFFSET $3`, activeOnly, limit, offset)
+		LIMIT NULLIF($2, 0) OFFSET $3`, activeOnly, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list sources: %w", err)
 	}
@@ -123,13 +141,16 @@ func (s *PostgresStore) CreateIngest(ctx context.Context, ing *Ingest) error {
 	if ing.CreatedAt.IsZero() {
 		ing.CreatedAt = time.Now()
 	}
+	if err := s.requireOwned(ctx, s.db, ownedSources, ErrNoSource, ing.SourceID); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO tract.reconciliation_ingests
 			(id, source_id, status, window_start, window_end, record_count,
-			 skipped_count, error, created_at, finished_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10)`,
+			 skipped_count, error, created_at, finished_at, owner_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10, $11)`,
 		ing.ID, ing.SourceID, ing.Status, ing.WindowStart, ing.WindowEnd,
-		ing.RecordCount, ing.SkippedCount, ing.Error, ing.CreatedAt, ing.FinishedAt)
+		ing.RecordCount, ing.SkippedCount, ing.Error, ing.CreatedAt, ing.FinishedAt, s.owner)
 	if err != nil {
 		return fmt.Errorf("create ingest: %w", err)
 	}
@@ -144,8 +165,8 @@ func (s *PostgresStore) UpdateIngest(ctx context.Context, ing *Ingest) error {
 		    skipped_count = $4,
 		    error = NULLIF($5, ''),
 		    finished_at = $6
-		WHERE id = $1`,
-		ing.ID, ing.Status, ing.RecordCount, ing.SkippedCount, ing.Error, ing.FinishedAt)
+		WHERE id = $1 AND owner_id = $7`,
+		ing.ID, ing.Status, ing.RecordCount, ing.SkippedCount, ing.Error, ing.FinishedAt, s.owner)
 	if err != nil {
 		return fmt.Errorf("update ingest: %w", err)
 	}
@@ -160,7 +181,7 @@ func (s *PostgresStore) Ingest(ctx context.Context, id string) (*Ingest, error) 
 		SELECT id, source_id, status, window_start, window_end,
 		       record_count, skipped_count, COALESCE(error, ''), created_at, finished_at
 		FROM tract.reconciliation_ingests
-		WHERE id = $1`, id)
+		WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanIngest(row)
 }
 
@@ -169,10 +190,11 @@ func (s *PostgresStore) Ingests(ctx context.Context, sourceID, status string, li
 		SELECT id, source_id, status, window_start, window_end,
 		       record_count, skipped_count, COALESCE(error, ''), created_at, finished_at
 		FROM tract.reconciliation_ingests
-		WHERE ($1 = '' OR source_id = $1)
+		WHERE owner_id = $5
+		  AND ($1 = '' OR source_id = $1)
 		  AND ($2 = '' OR status = $2)
 		ORDER BY created_at DESC, id DESC
-		LIMIT NULLIF($3, 0) OFFSET $4`, sourceID, status, limit, offset)
+		LIMIT NULLIF($3, 0) OFFSET $4`, sourceID, status, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list ingests: %w", err)
 	}
@@ -215,10 +237,23 @@ func (s *PostgresStore) AppendRecords(ctx context.Context, records []*Record) (i
 }
 
 func (s *PostgresStore) appendChunk(ctx context.Context, chunk []*Record) (int, error) {
+	const columns = 12
 	var (
 		placeholders = make([]string, 0, len(chunk))
-		args         = make([]any, 0, len(chunk)*11)
+		args         = make([]any, 0, len(chunk)*columns)
+		sources      = make([]string, 0, len(chunk))
+		ingests      = make([]string, 0, len(chunk))
 	)
+	for _, r := range chunk {
+		sources = append(sources, r.SourceID)
+		ingests = append(ingests, r.IngestID)
+	}
+	if err := s.requireOwned(ctx, s.db, ownedSources, ErrNoSource, sources...); err != nil {
+		return 0, err
+	}
+	if err := s.requireOwned(ctx, s.db, ownedIngests, ErrNoIngest, ingests...); err != nil {
+		return 0, err
+	}
 
 	for i, r := range chunk {
 		if r.ID == "" {
@@ -227,21 +262,21 @@ func (s *PostgresStore) appendChunk(ctx context.Context, chunk []*Record) (int, 
 		if r.Precision <= 0 {
 			r.Precision = 100
 		}
-		base := i * 11
+		base := i * columns
 		placeholders = append(placeholders, fmt.Sprintf(
-			"($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
+			"($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
 			base+1, base+2, base+3, base+4, base+5, base+6,
-			base+7, base+8, base+9, base+10, base+11))
+			base+7, base+8, base+9, base+10, base+11, base+12))
 		args = append(args,
 			r.ID, r.IngestID, r.SourceID, r.ExternalID, r.Reference,
 			minorToInt64(r.Amount), r.Precision, r.Currency, r.Description,
-			r.OccurredAt, rawOrNil(r.Raw))
+			r.OccurredAt, rawOrNil(r.Raw), s.owner)
 	}
 
 	query := `
 		INSERT INTO tract.reconciliation_records
 			(id, ingest_id, source_id, external_id, reference, amount_minor,
-			 precision, currency, description, occurred_at, raw)
+			 precision, currency, description, occurred_at, raw, owner_id)
 		VALUES ` + strings.Join(placeholders, ",") + `
 		ON CONFLICT (source_id, external_id) DO NOTHING`
 
@@ -258,9 +293,9 @@ func (s *PostgresStore) Records(ctx context.Context, ingestID string, limit, off
 		SELECT id, ingest_id, source_id, external_id, reference, amount_minor,
 		       precision, currency, description, occurred_at, raw
 		FROM tract.reconciliation_records
-		WHERE ingest_id = $1
+		WHERE ingest_id = $1 AND owner_id = $4
 		ORDER BY occurred_at, id
-		LIMIT NULLIF($2, 0) OFFSET $3`, ingestID, limit, offset)
+		LIMIT NULLIF($2, 0) OFFSET $3`, ingestID, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list records: %w", err)
 	}
@@ -280,19 +315,22 @@ func (s *PostgresStore) Records(ctx context.Context, ingestID string, limit, off
 // RecordWebhookEvent stores one delivery and reports whether it is new.
 //
 // The insert is the check: ON CONFLICT DO NOTHING reports zero rows affected when
-// the id is already there, so two concurrent deliveries of the same retry cannot
-// both see "new". A SELECT followed by an INSERT would have that race, and the
-// consequence would be two pulls for one event.
+// the source already has the id, so two concurrent deliveries of the same retry
+// cannot both see "new". A SELECT followed by an INSERT would have that race, and
+// the consequence would be two pulls for one event.
 func (s *PostgresStore) RecordWebhookEvent(ctx context.Context, eventID, sourceID, event string, at time.Time) (bool, error) {
 	if strings.TrimSpace(eventID) == "" {
 		return false, fmt.Errorf("%w: empty event id", ErrInvalidWebhook)
 	}
 
+	if err := s.requireOwned(ctx, s.db, ownedSources, ErrNoSource, sourceID); err != nil {
+		return false, err
+	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO tract.reconciliation_webhook_events (id, source_id, event, received_at)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (id) DO NOTHING`,
-		eventID, sourceID, event, at.UTC())
+		INSERT INTO tract.reconciliation_webhook_events (id, source_id, event, received_at, owner_id)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (source_id, id) DO NOTHING`,
+		eventID, sourceID, event, at.UTC(), s.owner)
 	if err != nil {
 		return false, fmt.Errorf("record webhook event: %w", err)
 	}
@@ -309,8 +347,8 @@ func (s *PostgresStore) RecordWebhookEvent(ctx context.Context, eventID, sourceI
 // in one place — the caller — and the store stays a store.
 func (s *PostgresStore) PruneWebhookEvents(ctx context.Context, before time.Time) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM tract.reconciliation_webhook_events WHERE received_at < $1`,
-		before.UTC())
+		`DELETE FROM tract.reconciliation_webhook_events WHERE received_at < $1 AND owner_id = $2`,
+		before.UTC(), s.owner)
 	if err != nil {
 		return 0, fmt.Errorf("prune webhook events: %w", err)
 	}
@@ -324,8 +362,8 @@ func (s *PostgresStore) PruneWebhookEvents(ctx context.Context, before time.Time
 func (s *PostgresStore) CountRecords(ctx context.Context, ingestID string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM tract.reconciliation_records WHERE ingest_id = $1`,
-		ingestID).Scan(&n)
+		`SELECT COUNT(*) FROM tract.reconciliation_records WHERE ingest_id = $1 AND owner_id = $2`,
+		ingestID, s.owner).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count records: %w", err)
 	}
@@ -441,9 +479,9 @@ func (s *PostgresStore) RecordsBySource(ctx context.Context, sourceID string, li
 		SELECT id, ingest_id, source_id, external_id, reference, amount_minor,
 		       precision, currency, description, occurred_at, raw
 		FROM tract.reconciliation_records
-		WHERE source_id = $1
+		WHERE source_id = $1 AND owner_id = $4
 		ORDER BY occurred_at, id
-		LIMIT NULLIF($2, 0) OFFSET $3`, sourceID, limit, offset)
+		LIMIT NULLIF($2, 0) OFFSET $3`, sourceID, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list records by source: %w", err)
 	}
@@ -463,15 +501,21 @@ func (s *PostgresStore) CreateRun(ctx context.Context, r *Run) error {
 	if err != nil {
 		return fmt.Errorf("marshal run config: %w", err)
 	}
+	if err := s.requireOwned(ctx, s.db, ownedSources, ErrNoSource, r.SourceID); err != nil {
+		return err
+	}
+	if err := s.requireOwned(ctx, s.db, ownedIngests, ErrNoIngest, r.IngestID); err != nil {
+		return err
+	}
 
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO tract.reconciliation_runs
 			(id, source_id, ingest_id, status, config, matched, review, ambiguous,
-			 unmatched, record_count, candidate_count, error, created_at, finished_at)
+			 unmatched, record_count, candidate_count, error, created_at, finished_at, owner_id)
 		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11,
-		        NULLIF($12, ''), $13, $14)`,
+		        NULLIF($12, ''), $13, $14, $15)`,
 		r.ID, r.SourceID, r.IngestID, r.Status, cfg, r.Matched, r.Review, r.Ambiguous,
-		r.Unmatched, r.RecordCount, r.CandidateCnt, r.Error, r.CreatedAt, r.FinishedAt)
+		r.Unmatched, r.RecordCount, r.CandidateCnt, r.Error, r.CreatedAt, r.FinishedAt, s.owner)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return fmt.Errorf("%w: run %s", ErrAlreadyExists, r.ID)
@@ -495,9 +539,9 @@ func (s *PostgresStore) UpdateRun(ctx context.Context, r *Run) error {
 		SET status = $2, config = $3, matched = $4, review = $5, ambiguous = $6,
 		    unmatched = $7, record_count = $8, candidate_count = $9,
 		    error = NULLIF($10, ''), finished_at = $11
-		WHERE id = $1`,
+		WHERE id = $1 AND owner_id = $12`,
 		r.ID, r.Status, cfg, r.Matched, r.Review, r.Ambiguous, r.Unmatched,
-		r.RecordCount, r.CandidateCnt, r.Error, r.FinishedAt)
+		r.RecordCount, r.CandidateCnt, r.Error, r.FinishedAt, s.owner)
 	if err != nil {
 		return fmt.Errorf("update run: %w", err)
 	}
@@ -518,7 +562,7 @@ func (s *PostgresStore) Run(ctx context.Context, id string) (*Run, error) {
 		       review, ambiguous, unmatched, record_count, candidate_count,
 		       COALESCE(error, ''), created_at, finished_at
 		FROM tract.reconciliation_runs
-		WHERE id = $1`, id)
+		WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanRun(row)
 }
 
@@ -529,10 +573,11 @@ func (s *PostgresStore) Runs(ctx context.Context, sourceID, status string, limit
 		       review, ambiguous, unmatched, record_count, candidate_count,
 		       COALESCE(error, ''), created_at, finished_at
 		FROM tract.reconciliation_runs
-		WHERE ($1 = '' OR source_id = $1)
+		WHERE owner_id = $5
+		  AND ($1 = '' OR source_id = $1)
 		  AND ($2 = '' OR status = $2)
 		ORDER BY created_at DESC, id DESC
-		LIMIT NULLIF($3, 0) OFFSET $4`, sourceID, status, limit, offset)
+		LIMIT NULLIF($3, 0) OFFSET $4`, sourceID, status, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list runs: %w", err)
 	}
@@ -562,9 +607,19 @@ func (s *PostgresStore) SavePairs(ctx context.Context, runID string, pairs []*St
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// 13 columns per row, so 500 rows stays far under the 65535 bind limit.
+	sources := make([]string, 0, len(pairs))
+	records := make([]string, 0, len(pairs))
+	for _, p := range pairs {
+		sources = append(sources, p.SourceID)
+		records = append(records, p.RecordID)
+	}
+	if err := s.requireRunChildren(ctx, tx, runID, sources, records); err != nil {
+		return err
+	}
+
+	// 14 columns per row, so 500 rows stays far under the 65535 bind limit.
 	const perInsert = 500
-	const columns = 13
+	const columns = 14
 
 	for start := 0; start < len(pairs); start += perInsert {
 		end := start + perInsert
@@ -577,7 +632,7 @@ func (s *PostgresStore) SavePairs(ctx context.Context, runID string, pairs []*St
 		args := make([]any, 0, len(chunk)*columns)
 		sb.WriteString(`INSERT INTO tract.reconciliation_pairs
 			(id, run_id, source_id, record_id, external_id, internal_ids, score,
-			 status, signals, amount_diff_minor, time_diff_ns, grouped, created_at)
+			 status, signals, amount_diff_minor, time_diff_ns, grouped, created_at, owner_id)
 			VALUES `)
 
 		for i, p := range chunk {
@@ -612,6 +667,7 @@ func (s *PostgresStore) SavePairs(ctx context.Context, runID string, pairs []*St
 				p.ID, runID, p.SourceID, p.RecordID, p.ExternalID,
 				pqStringArray(p.InternalIDs), p.Score, p.Status, signals,
 				minorToInt64(p.AmountDiff), int64(p.TimeDiff), p.Grouped, p.CreatedAt,
+				s.owner,
 			)
 		}
 
@@ -637,10 +693,10 @@ func (s *PostgresStore) Pairs(ctx context.Context, runID, status string, limit, 
 		       COALESCE(reviewed_by, ''), COALESCE(reviewed_by_key, ''),
 		       reviewed_at, created_at
 		FROM tract.reconciliation_pairs
-		WHERE run_id = $1
+		WHERE run_id = $1 AND owner_id = $5
 		  AND ($2 = '' OR status = $2)
 		ORDER BY score DESC, id
-		LIMIT NULLIF($3, 0) OFFSET $4`, runID, status, limit, offset)
+		LIMIT NULLIF($3, 0) OFFSET $4`, runID, status, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list pairs: %w", err)
 	}
@@ -665,7 +721,7 @@ func (s *PostgresStore) Pair(ctx context.Context, id string) (*StoredPair, error
 		       COALESCE(reviewed_by, ''), COALESCE(reviewed_by_key, ''),
 		       reviewed_at, created_at
 		FROM tract.reconciliation_pairs
-		WHERE id = $1`, id)
+		WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanPair(row)
 }
 
@@ -680,9 +736,9 @@ func (s *PostgresStore) ReviewPair(ctx context.Context, id, status string, actor
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE tract.reconciliation_pairs
 		SET status = $2, reviewed_by = $3, reviewed_by_key = $4, reviewed_at = $5
-		WHERE id = $1
+		WHERE id = $1 AND owner_id = $6
 		  AND status IN ('matched', 'review', 'ambiguous')`,
-		id, status, strings.TrimSpace(actor.Name), strings.TrimSpace(actor.Key), at)
+		id, status, strings.TrimSpace(actor.Name), strings.TrimSpace(actor.Key), at, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("review pair: %w", err)
 	}
@@ -809,6 +865,18 @@ func isUniqueViolation(err error) bool {
 	return false
 }
 
+// requireRunChildren checks the parents of a run's pairs or findings: the run, and
+// the sources and records the rows name.
+func (s *PostgresStore) requireRunChildren(ctx context.Context, tx *sql.Tx, runID string, sources, records []string) error {
+	if err := s.requireOwned(ctx, tx, ownedRuns, ErrNoRun, runID); err != nil {
+		return err
+	}
+	if err := s.requireOwned(ctx, tx, ownedSources, ErrNoSource, sources...); err != nil {
+		return err
+	}
+	return s.requireOwned(ctx, tx, ownedRecords, ErrNoRecord, records...)
+}
+
 // --- exceptions ------------------------------------------------------------
 
 // SaveExceptions inserts a run's exceptions in one transaction.
@@ -823,7 +891,17 @@ func (s *PostgresStore) SaveExceptions(ctx context.Context, runID string, list [
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	const columns = 16
+	sources := make([]string, 0, len(list))
+	records := make([]string, 0, len(list))
+	for _, e := range list {
+		sources = append(sources, e.SourceID)
+		records = append(records, e.RecordID)
+	}
+	if err := s.requireRunChildren(ctx, tx, runID, sources, records); err != nil {
+		return err
+	}
+
+	const columns = 17
 	const perInsert = 400
 
 	for start := 0; start < len(list); start += perInsert {
@@ -838,7 +916,7 @@ func (s *PostgresStore) SaveExceptions(ctx context.Context, runID string, list [
 		sb.WriteString(`INSERT INTO tract.reconciliation_exceptions
 			(id, run_id, source_id, kind, severity, record_id, external_id,
 			 internal_ids, amount_minor, currency, precision, explanation,
-			 suggestion, status, created_at, occurred_at)
+			 suggestion, status, created_at, occurred_at, owner_id)
 			VALUES `)
 
 		for i, e := range chunk {
@@ -871,7 +949,7 @@ func (s *PostgresStore) SaveExceptions(ctx context.Context, runID string, list [
 				nullString(e.RecordID), nullString(e.ExternalID),
 				pqStringArray(e.InternalIDs), minorToInt64(e.Amount),
 				e.Currency, e.Precision, e.Explanation, e.Suggestion,
-				e.Status, e.CreatedAt, e.OccurredAt,
+				e.Status, e.CreatedAt, e.OccurredAt, s.owner,
 			)
 		}
 
@@ -899,12 +977,12 @@ func (s *PostgresStore) Exceptions(ctx context.Context, runID, status, kind stri
 		       COALESCE(resolved_by_key, ''), resolved_at,
 		       created_at
 		FROM tract.reconciliation_exceptions
-		WHERE run_id = $1
+		WHERE run_id = $1 AND owner_id = $6
 		  AND ($2 = '' OR status = $2)
 		  AND ($3 = '' OR kind = $3)
 		ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END,
 		         kind, external_id, id
-		LIMIT NULLIF($4, 0) OFFSET $5`, runID, status, kind, limit, offset)
+		LIMIT NULLIF($4, 0) OFFSET $5`, runID, status, kind, limit, offset, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("list exceptions: %w", err)
 	}
@@ -931,7 +1009,7 @@ func (s *PostgresStore) Exception(ctx context.Context, id string) (*Exception, e
 		       COALESCE(resolved_by_key, ''), resolved_at,
 		       created_at
 		FROM tract.reconciliation_exceptions
-		WHERE id = $1`, id)
+		WHERE id = $1 AND owner_id = $2`, id, s.owner)
 	return scanException(row)
 }
 
@@ -948,9 +1026,9 @@ func (s *PostgresStore) ResolveException(ctx context.Context, id, status, resolu
 		UPDATE tract.reconciliation_exceptions
 		SET status = $2, resolution = $3, resolved_by = $4, resolved_by_key = $5,
 		    resolved_at = $6
-		WHERE id = $1 AND status = 'open'`,
+		WHERE id = $1 AND owner_id = $7 AND status = 'open'`,
 		id, status, resolution, strings.TrimSpace(actor.Name),
-		strings.TrimSpace(actor.Key), at)
+		strings.TrimSpace(actor.Key), at, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("resolve exception: %w", err)
 	}
@@ -972,8 +1050,8 @@ func (s *PostgresStore) CountExceptions(ctx context.Context, runID string) (map[
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT severity, COUNT(*)
 		FROM tract.reconciliation_exceptions
-		WHERE run_id = $1 AND status = 'open'
-		GROUP BY severity`, runID)
+		WHERE run_id = $1 AND owner_id = $2 AND status = 'open'
+		GROUP BY severity`, runID, s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("count exceptions: %w", err)
 	}
@@ -1050,9 +1128,9 @@ func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*Stor
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO tract.reconciliation_candidates
 			(id, external_id, amount_minor, currency, precision, occurred_at,
-			 reference, description, import_label)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		ON CONFLICT (external_id) DO NOTHING`)
+			 reference, description, import_label, owner_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (owner_id, external_id) DO NOTHING`)
 	if err != nil {
 		return 0, 0, fmt.Errorf("append candidates: %w", err)
 	}
@@ -1068,7 +1146,7 @@ func (s *PostgresStore) AppendCandidates(ctx context.Context, candidates []*Stor
 		}
 		res, err := stmt.ExecContext(ctx,
 			c.ID, c.ExternalID, amountString(c.Amount), c.Currency, c.Precision,
-			c.OccurredAt.UTC(), c.Reference, c.Description, c.ImportLabel)
+			c.OccurredAt.UTC(), c.Reference, c.Description, c.ImportLabel, s.owner)
 		if err != nil {
 			return 0, 0, fmt.Errorf("append candidates: %w", err)
 		}
@@ -1099,10 +1177,10 @@ func (s *PostgresStore) CandidatesInWindow(ctx context.Context, currency string,
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, amount_minor, currency, occurred_at, reference, description
 		FROM tract.reconciliation_candidates
-		WHERE currency = $1 AND precision = $2
+		WHERE owner_id = $5 AND currency = $1 AND precision = $2
 		  AND occurred_at >= $3 AND occurred_at <= $4
 		ORDER BY occurred_at`,
-		currency, precision, from.UTC(), to.UTC())
+		currency, precision, from.UTC(), to.UTC(), s.owner)
 	if err != nil {
 		return nil, fmt.Errorf("candidates in window: %w", err)
 	}
