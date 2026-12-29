@@ -27,11 +27,6 @@ type PostgresStore struct {
 	owner string
 }
 
-// NewPostgresStore wraps an existing pool as the default account.
-func NewPostgresStore(db *sql.DB) *PostgresStore {
-	return &PostgresStore{db: db, owner: DefaultOwner}
-}
-
 func (s *PostgresStore) SaveSource(ctx context.Context, src *Source) error {
 	if src.ID == "" {
 		src.ID = newID("src_")

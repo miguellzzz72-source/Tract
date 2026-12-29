@@ -603,8 +603,7 @@ func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asyn
 		return fmt.Errorf("reconciliation prune: no database: %w", err)
 	}
 
-	svc := &reconciliation.Service{Store: reconciliation.NewPostgresStore(ds.Conn)}
-	deleted, err := svc.PruneWebhookEvents(ctx, reconciliation.DefaultWebhookRetention)
+	deleted, err := pruneAllAccounts(ctx, reconciliation.NewPostgresStores(ds.Conn))
 	if err != nil {
 		return fmt.Errorf("reconciliation prune: %w", err)
 	}
@@ -722,44 +721,27 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 		return fmt.Errorf("reconciliation pull: no database: %w", err)
 	}
 
-	store := reconciliation.NewPostgresStore(ds.Conn)
-	src, err := store.Source(ctx, payload.SourceID)
-	if err != nil {
+	stores := reconciliation.NewPostgresStores(ds.Conn)
+	report, err := pullAccountSource(ctx, stores, payload.SourceID, b.reconPullDeps(stores),
+		billingServiceFromConfig(b.cnf, ds.Conn))
+	if errors.Is(err, reconciliation.ErrNoSource) {
 		// The source was deleted between the event and the task. Nothing to do,
 		// and retrying will not bring it back.
-		if errors.Is(err, reconciliation.ErrNoSource) {
-			logrus.WithField("source_id", payload.SourceID).
-				Info("reconciliation: pull task for a source that no longer exists")
-			return nil
-		}
-		return fmt.Errorf("reconciliation pull: %w", err)
-	}
-
-	svc := &reconciliation.Service{
-		Store: store,
-		HTTP: &reconciliation.HTTPProvider{
-			AbacatePayBaseURL:  b.cnf.Reconciliation.AbacatePayBaseURL,
-			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
-			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
-			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
-			AsaasBaseURL:       b.cnf.Reconciliation.AsaasBaseURL,
-		},
-	}
-	svc.Notifier = reconNotifier(b.cnf)
-	billingSvc := billingServiceFromConfig(b.cnf, ds.Conn)
-	if billingBlocksWorker(ctx, billingSvc) {
+		logrus.WithField("source_id", payload.SourceID).
+			Info("reconciliation: pull task for a source that no longer exists")
 		return nil
 	}
-
-	report, err := svc.PullOne(ctx, src, reconCandidateSource(b.cnf, b.tract, store))
 	if err != nil {
 		// A provider failure is worth retrying: tokens expire, providers have bad
 		// minutes. The ingest row already recorded the reason.
-		return fmt.Errorf("reconciliation pull of %s: %w", payload.SourceID, err)
+		return fmt.Errorf("reconciliation pull: %w", err)
 	}
 
+	if report.Empty() {
+		// Over quota; the skip is already logged.
+		return nil
+	}
 	recordReconciliationMetrics(ctx, report)
-	billingMeterWorker(ctx, billingSvc, report.Records)
 
 	if len(report.Failed) > 0 {
 		logrus.Warn("reconciliation pull: " + report.Summary())
@@ -769,7 +751,8 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 	return nil
 }
 
-// pullReconciliation pulls every provider connector and matches what arrived.
+// pullReconciliation pulls every provider connector of every account and matches
+// what arrived.
 //
 // The work itself lives in the reconciliation package, which is where it can be
 // tested without Redis. This handler exists to give it a durable, retryable home:
@@ -788,28 +771,13 @@ func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) e
 		return fmt.Errorf("reconciliation pull: no database: %w", err)
 	}
 
-	svc := &reconciliation.Service{
-		Store: reconciliation.NewPostgresStore(ds.Conn),
-		HTTP: &reconciliation.HTTPProvider{
-			AbacatePayBaseURL:  b.cnf.Reconciliation.AbacatePayBaseURL,
-			StripeBaseURL:      b.cnf.Reconciliation.StripeBaseURL,
-			MercadoPagoBaseURL: b.cnf.Reconciliation.MercadoPagoBaseURL,
-			PagarMeBaseURL:     b.cnf.Reconciliation.PagarMeBaseURL,
-			AsaasBaseURL:       b.cnf.Reconciliation.AsaasBaseURL,
-		},
-	}
-	svc.Notifier = reconNotifier(b.cnf)
-	billingSvc := billingServiceFromConfig(b.cnf, ds.Conn)
-	if billingBlocksWorker(ctx, billingSvc) {
-		return nil
-	}
-	report, err := svc.PullAll(ctx, reconCandidateSource(b.cnf, b.tract, reconciliation.NewPostgresStore(ds.Conn)))
+	stores := reconciliation.NewPostgresStores(ds.Conn)
+	report, err := pullAllAccounts(ctx, stores, b.reconPullDeps(stores), billingServiceFromConfig(b.cnf, ds.Conn))
+	// Counted before the error is returned: the accounts that were pulled were pulled.
+	recordReconciliationMetrics(ctx, report)
 	if err != nil {
 		return fmt.Errorf("reconciliation pull: %w", err)
 	}
-
-	recordReconciliationMetrics(ctx, report)
-	billingMeterWorker(ctx, billingSvc, report.Records)
 
 	if report.Empty() {
 		logrus.Debug("reconciliation pull: " + report.Summary())
@@ -1054,7 +1022,8 @@ func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context,
 	}, nil
 }
 
-// reconCandidateSource picks the ledger side of the match.
+// reconCandidateSource picks the ledger side of the operator's matches. Accounts are
+// never offered it: they match against the book they imported.
 //
 // Explicit configuration rather than a fallback: a deployment that imported a
 // partial ERP file and silently fell back to the internal ledger would match
