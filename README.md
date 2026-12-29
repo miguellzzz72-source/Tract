@@ -783,6 +783,8 @@ The push is stricter about identity: `external_id` is **required**, while the fi
 
 Amounts in a push are **signed decimals**, because a ledger entry carries its direction in its sign. A statement line is the opposite: the direction is a separate column and the amount is a magnitude. Getting that backwards is how money out becomes money in.
 
+A ledger **file** that marks its amounts `D`/`C` (or `Débito`/`Crédito`) is refused whole: in the books a debit to the bank account is money in, on the statement it is money out, and nothing in the file says which was meant. Send a signed amount without that column, use `Entrada`/`Saída`, or map `direction` in `field_map` to confirm that debit is money out.
+
 A bad row is rejected with its reason and the rest of the batch is stored, so one malformed entry cannot hide a hundred good ones. A bad `occurred_at` rejects the whole request instead: that is a client bug, and importing the rest would hide it behind a count that looks almost right.
 
 ### A source's credential is never returned

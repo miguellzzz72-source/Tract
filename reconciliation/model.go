@@ -198,6 +198,12 @@ var (
 	ErrLedgerDebitCredit = errors.New("reconciliation: the ledger file has debit and credit columns, " +
 		"which do not say whether money came in or went out; " +
 		"send one signed amount column, or name it in field_map as amount")
+	// ErrLedgerIndicator refuses a ledger file with one amount column whose direction
+	// is a D or a C beside it, for the same reason as ErrLedgerDebitCredit.
+	ErrLedgerIndicator = errors.New("reconciliation: the ledger file marks its amounts as debit or credit, " +
+		"which does not say whether money came in or went out; " +
+		"send one signed amount column without the indicator, or use Entrada and Saída as its values; " +
+		"naming the indicator in field_map as direction reads debit as money out")
 )
 
 // MaxMinorAmount bounds a single amount to the int64 range, which is what the

@@ -117,7 +117,8 @@ type ParseOptions struct {
 	// and a debit column.
 	creditDebit bool
 	// ledger marks a file from the client's books rather than from a bank, where
-	// debit and credit mean the opposite. See ErrLedgerDebitCredit.
+	// debit and credit mean the opposite. See ErrLedgerDebitCredit and
+	// ErrLedgerIndicator.
 	ledger bool
 }
 
@@ -180,6 +181,11 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		return nil, []error{fmt.Errorf("required column %q not found", FieldDate)}
 	}
 
+	var indicator ledgerIndicator
+	if opts.ledger && !opts.creditDebit {
+		indicator = newLedgerIndicator(choice.header, index, opts.FieldMap)
+	}
+
 	reader := csv.NewReader(bytes.NewReader(raw[choice.offset:]))
 	reader.Comma = choice.delimiter
 	reader.FieldsPerRecord = -1 // validate per row so one ragged line does not abort the file
@@ -228,6 +234,10 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		// a large balance with an unrelated entry.
 		if descIdx, ok := index[FieldDescription]; ok && descIdx < len(line) && isBalanceSummary(line[descIdx]) {
 			continue
+		}
+		// Ahead of anything else about the row: it condemns the file.
+		if indicator.marks(line) {
+			return nil, []error{ErrLedgerIndicator}
 		}
 
 		rec, err := buildRecord(func(field string) (string, bool) {
@@ -458,6 +468,12 @@ func ParseJSON(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		if !ok {
 			errs = append(errs, fmt.Errorf("item %d: not an object", i))
 			continue
+		}
+
+		if opts.ledger && opts.FieldMap[FieldDirection] == "" {
+			if direction, ok := lookupJSON(obj, FieldDirection); ok && isDebitCredit(direction) {
+				return nil, []error{ErrLedgerIndicator}
+			}
 		}
 
 		rec, err := buildRecord(func(field string) (string, bool) {

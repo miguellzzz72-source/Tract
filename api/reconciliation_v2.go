@@ -173,6 +173,7 @@ func reconErrorCode(err error) (apierror.ErrorCode, bool) {
 		return apierror.ErrReconPrecisionMismatch, true
 	case errors.Is(err, reconciliation.ErrInvalidFormat),
 		errors.Is(err, reconciliation.ErrLedgerDebitCredit),
+		errors.Is(err, reconciliation.ErrLedgerIndicator),
 		errors.Is(err, reconciliation.ErrEmptyValue),
 		errors.Is(err, reconciliation.ErrNotANumber),
 		errors.Is(err, reconciliation.ErrAmountSign),

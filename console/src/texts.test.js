@@ -46,6 +46,12 @@ test('a book with debit and credit columns is refused with the way out', () => {
   assert.ok(readFileSync(new URL('../../reconciliation/model.go', import.meta.url), 'utf8').includes(said))
 })
 
+test('a book with a debit or credit indicator is refused with the way out', () => {
+  const said = 'reconciliation: the ledger file marks its amounts as debit or credit'
+  assert.match(errorText({ code: 'RECON_UPLOAD_FAILED', detail: `${said}, which ...` }), /D\/C.*coluna de valor com sinal.*Entrada ou Saída/)
+  assert.ok(readFileSync(new URL('../../reconciliation/model.go', import.meta.url), 'utf8').includes(said))
+})
+
 test('a finding names the entry and never its internal identifier', () => {
   const entry = { internal_id: 'cand_1', reference: '', description: 'Venda loja 3' }
   const orphan = { explanation: 'ledger transaction  of 55.00 on 2026-01-05 has no statement line', internal_ids: ['cand_1'], ledger_entries: [entry] }
