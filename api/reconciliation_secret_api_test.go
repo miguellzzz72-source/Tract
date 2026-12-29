@@ -130,3 +130,68 @@ func TestReconSourceUpdateRotatesCredential(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Bearer tok_novo", stored.Config.Headers["Authorization"])
 }
+
+// TestReconSourceUpdateDoesNotRedirectItsCredential: whoever may edit a source cannot
+// read its credential, so they must not be able to have it sent to a place of their own.
+func TestReconSourceUpdateDoesNotRedirectItsCredential(t *testing.T) {
+	const token = "tok_live_9f2a7c"
+	body := func(kind, auth string, change map[string]any) []byte {
+		config := map[string]any{
+			"url": "https://api.provedor.com/v1/statement", "headers": map[string]string{"Authorization": auth},
+			"allowed_hosts": []string{"api.provedor.com", "cdn.provedor.com"},
+		}
+		for k, v := range change {
+			config[k] = v
+			if v == nil {
+				delete(config, k)
+			}
+		}
+		b, err := json.Marshal(map[string]any{"name": "Provedor", "kind": kind, "currency": "BRL", "precision": 100, "config": config})
+		require.NoError(t, err)
+		return b
+	}
+	for name, tc := range map[string]struct {
+		kind   string
+		change map[string]any
+		kept   bool
+	}{
+		"another host":            {"http", map[string]any{"url": "https://evil.example/x", "allowed_hosts": []string{"evil.example"}}, false},
+		"another port":            {"http", map[string]any{"url": "https://api.provedor.com:8443/v1/statement"}, false},
+		"no TLS":                  {"http", map[string]any{"url": "http://api.provedor.com/v1/statement"}, false},
+		"one more allowed host":   {"http", map[string]any{"allowed_hosts": []string{"api.provedor.com", "cdn.provedor.com", "evil.example"}}, false},
+		"one allowed host less":   {"http", map[string]any{"allowed_hosts": []string{"api.provedor.com"}}, false},
+		"another kind":            {"stripe", map[string]any{"url": nil}, false},
+		"another path":            {"http", map[string]any{"url": "https://api.provedor.com/v2/statement?page=1"}, true},
+		"the same, written apart": {"http", map[string]any{"url": "HTTPS://API.provedor.com:443/v1/statement", "allowed_hosts": []string{" CDN.provedor.com", "api.provedor.com"}}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := reconciliation.NewMemoryStore()
+			router := reconMatchRouter(store, stubCandidates{})
+			created := reconDo(t, router, http.MethodPost, "/reconciliation/sources", body("http", bearer(token), nil), "application/json")
+			require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+			var out struct {
+				SourceID string `json:"source_id"`
+			}
+			require.NoError(t, json.Unmarshal(created.Body.Bytes(), &out))
+			path := "/reconciliation/sources/" + out.SourceID
+			before, err := store.Source(t.Context(), out.SourceID)
+			require.NoError(t, err)
+
+			masked := reconDo(t, router, http.MethodPut, path, body(tc.kind, reconciliation.SecretMask, tc.change), "application/json")
+			after, err := store.Source(t.Context(), out.SourceID)
+			require.NoError(t, err)
+			if tc.kept {
+				require.Equal(t, http.StatusOK, masked.Code, masked.Body.String())
+				assert.Equal(t, bearer(token), after.Config.Headers["Authorization"])
+				return
+			}
+			require.Equal(t, http.StatusBadRequest, masked.Code, masked.Body.String())
+			assert.Contains(t, masked.Body.String(), "Authorization", "it says what to send again")
+			assert.Equal(t, before, after, "nothing was saved")
+
+			// With the secret in hand the same change is allowed.
+			again := reconDo(t, router, http.MethodPut, path, body(tc.kind, bearer(token), tc.change), "application/json")
+			assert.Equal(t, http.StatusOK, again.Code, again.Body.String())
+		})
+	}
+}

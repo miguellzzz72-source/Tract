@@ -2255,6 +2255,10 @@ paths:
     put:
       tags: [Reconciliation]
       summary: Update Reconciliation Source
+      description: |
+        A header value sent back as `********` keeps the stored one, as long as
+        `kind`, the scheme, host and port of `url` and the set of `allowed_hosts`
+        stay the same. Otherwise the answer is 400 and the value has to be sent again.
       operationId: updateReconciliationSource
       parameters:
         - name: id
