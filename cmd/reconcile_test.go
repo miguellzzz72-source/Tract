@@ -433,6 +433,26 @@ func TestReconcileReportNamesFilesByBaseName(t *testing.T) {
 	}
 }
 
+func TestReconcileRejectsAFileThatContradictsTheAmountFormat(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv", "data;valor\n05/01/2026;1.500,00\n05/01/2026;150.00\n")
+	ledger := writeReconcileTestFile(t, dir, "livro.csv", "data;valor\n05/01/2026;1.500,00\n")
+	reportPath := filepath.Join(dir, "report.html")
+
+	_, _, err := executeReconcile(t, statement, ledger, "--out", reportPath, "--amount-format", "br")
+	if err == nil {
+		t.Fatal("a value that contradicts --amount-format must fail the command")
+	}
+	for _, want := range []string{"extrato.csv", "150.00", "br"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q does not contain %q", err, want)
+		}
+	}
+	if _, statErr := os.Stat(reportPath); !os.IsNotExist(statErr) {
+		t.Fatalf("no report may be written, stat = %v", statErr)
+	}
+}
+
 // A hard link is the input under another name, which no path comparison shows.
 func TestReconcileRefusesToOverwriteAHardLinkedInput(t *testing.T) {
 	dir := t.TempDir()

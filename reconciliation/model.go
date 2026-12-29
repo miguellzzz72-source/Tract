@@ -547,6 +547,60 @@ func decimalsForPrecision(p int) int {
 	return n
 }
 
+// AmountFormatError reports an amount written in another separator convention
+// than the one it was read under, such as "150.00" under br.
+//
+// It is a type of its own because it condemns the file and not only the row: the
+// value shows that the format is wrong for at least part of the file, so the rows
+// that do parse cannot be trusted either.
+type AmountFormatError struct {
+	Value  string
+	Format string
+}
+
+func (e *AmountFormatError) Error() string {
+	example := "1500.00, with no thousands separator"
+	switch e.Format {
+	case FormatBR:
+		example = "1.500,00 or 1500,00"
+	case FormatUS:
+		example = "1,500.00 or 1500.00"
+	}
+	return fmt.Sprintf("reconciliation: amount %q contradicts amount_format %s (expected a value like %s)",
+		e.Value, e.Format, example)
+}
+
+// Unwrap keeps errors.Is(err, ErrInvalidFormat) true.
+func (e *AmountFormatError) Unwrap() error { return ErrInvalidFormat }
+
+// amountFormatConflict returns an error when any of the row errors is an amount
+// that contradicts the format, and nil otherwise. A caller that gets one must not
+// store the rows that did parse. It wraps the first conflict, which carries its
+// row, and counts the others.
+func amountFormatConflict(rowErrs []error) error {
+	var (
+		first error
+		count int
+	)
+	for _, err := range rowErrs {
+		var mismatch *AmountFormatError
+		if errors.As(err, &mismatch) {
+			if first == nil {
+				first = err
+			}
+			count++
+		}
+	}
+	switch count {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("nothing was stored: %w", first)
+	default:
+		return fmt.Errorf("nothing was stored: %w; and %d more like it", first, count-1)
+	}
+}
+
 // ParseAmount converts a decimal string into signed minor units.
 //
 // format declares the separator convention. An undeclared comma is rejected
@@ -602,6 +656,12 @@ func ParseAmount(raw string, precision int, format string) (*big.Int, error) {
 	}
 
 	normalized, err := normalizeSeparators(s, format)
+	if errors.Is(err, errContradictsFormat) {
+		if format == "" {
+			format = FormatPlain
+		}
+		return nil, &AmountFormatError{Value: strings.TrimSpace(raw), Format: format}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -688,10 +748,21 @@ func sanitizeNumeric(raw string) string {
 	return numericNoise.Replace(s)
 }
 
+// errContradictsFormat is normalizeSeparators' verdict on a number that follows
+// some other convention. ParseAmount turns it into an AmountFormatError, which
+// quotes the value as the file wrote it.
+var errContradictsFormat = errors.New("value contradicts the amount format")
+
 // normalizeSeparators rewrites a value into plain "1234.56" form.
+//
+// It never drops a separator the convention does not explain: reading "150.00"
+// under br by deleting the dot is how 150 becomes fifteen thousand.
 func normalizeSeparators(s, format string) (string, error) {
 	switch format {
 	case "", FormatPlain:
+		if looksNumeric(s) && (strings.Contains(s, ",") || strings.Count(s, ".") > 1) {
+			return "", errContradictsFormat
+		}
 		if strings.Contains(s, ",") {
 			// Refusing is the point: "1,500" could be 1500 or 1.5 depending on
 			// the provider's locale, and only the source config knows which.
@@ -700,13 +771,50 @@ func normalizeSeparators(s, format string) (string, error) {
 		return s, nil
 	case FormatBR:
 		// Brazilian convention: dot groups thousands, comma is the decimal mark.
-		return strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", "."), nil
+		return ungroup(s, ".", ",")
 	case FormatUS:
 		// US convention: comma groups thousands, dot is the decimal mark.
-		return strings.ReplaceAll(s, ",", ""), nil
+		return ungroup(s, ",", ".")
 	default:
 		return "", fmt.Errorf("%w: %q", ErrInvalidFormat, format)
 	}
+}
+
+// ungroup removes the thousands separator of a value whose grouping is exact: a
+// first group of one to three digits, then groups of three, and none after the
+// decimal mark. The integer part may also be ungrouped ("1500,00") or empty
+// (",50").
+func ungroup(s, group, mark string) (string, error) {
+	if !looksNumeric(s) {
+		// Scientific notation is a number, but not in this convention.
+		if _, err := decimal.NewFromString(s); err == nil {
+			return "", errContradictsFormat
+		}
+		return s, nil // not a number at all; ParseAmount says so
+	}
+
+	whole, frac, _ := strings.Cut(s, mark)
+	if strings.ContainsAny(frac, ".,") {
+		return "", errContradictsFormat
+	}
+	if groups := strings.Split(whole, group); len(groups) > 1 {
+		if len(groups[0]) < 1 || len(groups[0]) > 3 {
+			return "", errContradictsFormat
+		}
+		for _, g := range groups[1:] {
+			if len(g) != 3 {
+				return "", errContradictsFormat
+			}
+		}
+		whole = strings.Join(groups, "")
+	}
+	return whole + "." + frac, nil
+}
+
+// looksNumeric reports whether s has a digit and nothing but digits and
+// separators, whatever convention they follow.
+func looksNumeric(s string) bool {
+	return strings.ContainsAny(s, "0123456789") && strings.Trim(s, "0123456789.,") == ""
 }
 
 // FormatAmount renders minor units as a decimal string, for humans and for
