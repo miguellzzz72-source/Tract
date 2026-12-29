@@ -137,6 +137,66 @@ func TestParseAmountRejectsDoubleSign(t *testing.T) {
 	}
 }
 
+// A bank writes the sign on either side of the currency symbol. Both are one
+// sign, so both are read; the grouping rules of the format still apply.
+func TestParseAmountReadsTheSignAroundTheCurrencySymbol(t *testing.T) {
+	cases := []struct{ raw, format, want string }{
+		{"-R$ 1,99", FormatBR, "-199"},
+		{"-R$1,99", FormatBR, "-199"},
+		{"- R$ 1,99", FormatBR, "-199"},
+		{"R$ -1,99", FormatBR, "-199"},
+		{"R$ - 1,99", FormatBR, "-199"},
+		{"R$-1.234,56", FormatBR, "-123456"},
+		{"+R$ 1,00", FormatBR, "100"},
+		{"+ R$ 1,00", FormatBR, "100"},
+		{"R$ +1,00", FormatBR, "100"},
+		{"(R$ 450,00)", FormatBR, "-45000"},
+		{"( R$ 1.450,00 )", FormatBR, "-145000"},
+		{"R$ (450,00)", FormatBR, "-45000"},
+		{"\u2212R$ 1,99", FormatBR, "-199"},
+		{"\u2212 R$ 1.234,56", FormatBR, "-123456"},
+		{"R$ \u22121,99", FormatBR, "-199"},
+		{"-\u00a0R$\u00a01.234,56", FormatBR, "-123456"},
+		{"-R$ 1.99", FormatPlain, "-199"},
+		{"-$1,234.56", FormatUS, "-123456"},
+		{"-US$ 1,234.56", FormatUS, "-123456"},
+		{"-€ 9,90", FormatBR, "-990"},
+	}
+	for _, tc := range cases {
+		got, err := ParseAmount(tc.raw, 100, tc.format)
+		if err != nil {
+			t.Errorf("ParseAmount(%q, %s): %v", tc.raw, tc.format, err)
+			continue
+		}
+		if got.String() != tc.want {
+			t.Errorf("ParseAmount(%q, %s) = %s, want %s", tc.raw, tc.format, got, tc.want)
+		}
+	}
+}
+
+func TestParseAmountRejectsAnAmbiguousSignAroundTheCurrencySymbol(t *testing.T) {
+	for _, raw := range []string{
+		"--1", "--R$ 1,00", "-R$ -1,00", "+R$ -1,00", "-R$ +1,00", "+-R$ 1,00", "\u2212R$ \u22121,00",
+		"(-1,00)", "(-R$ 1,00)", "(R$ -1,00)", "-(R$ 1,00)", "-R$ (1,00)", "((R$ 1,00))",
+		"(R$ 1,00", "R$ 1,00)", "R$ 1-", "R$ 1,00-", "-R$ 1,00-", "R$ R$ 1,00", "-R$ R$ 1,00",
+		"R$-", "-R$", "(R$)", "1,00 -R$",
+	} {
+		if got, err := ParseAmount(raw, 100, FormatBR); err == nil {
+			t.Errorf("ParseAmount(%q) = %s, want an error", raw, got)
+		}
+	}
+	// A symbol after the sign does not loosen the convention.
+	for raw, format := range map[string]string{
+		"-R$ 150.00": FormatBR, "-R$ 1,234.56": FormatBR, "(R$ 1.23.456)": FormatBR,
+		"-$150,00": FormatUS, "-R$ 1,99": FormatPlain,
+	} {
+		var mismatch *AmountFormatError
+		if got, err := ParseAmount(raw, 100, format); !errors.As(err, &mismatch) {
+			t.Errorf("ParseAmount(%q, %s) = (%v, %v), want AmountFormatError", raw, format, got, err)
+		}
+	}
+}
+
 // TestParseAmountRejectsUnbalancedParenthesis checks we do not guess which half
 // of the pair the exporter meant.
 func TestParseAmountRejectsUnbalancedParenthesis(t *testing.T) {
