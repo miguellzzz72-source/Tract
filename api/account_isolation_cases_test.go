@@ -257,10 +257,17 @@ func isolationRouteCases() map[string]routeCase {
 		"GET /reconciliation/runs/:id/pairs":              byID(r+"/runs/:id/pairs", "", run),
 		"GET /reconciliation/runs/:id/exceptions":         byID(r+"/runs/:id/exceptions", "", run),
 		"GET /reconciliation/runs/:id/exceptions/summary": byID(r+"/runs/:id/exceptions/summary", "", run),
-		"GET /reconciliation/pairs/:id":                   byID(r+"/pairs/:id", "", pair),
-		"POST /reconciliation/pairs/:id/review":           byID(r+"/pairs/:id/review", `{"decision":"confirmed","reviewer":"maria"}`, pair),
-		"GET /reconciliation/exceptions/:id":              byID(r+"/exceptions/:id", "", exception),
-		"POST /reconciliation/exceptions/:id/resolve":     byID(r+"/exceptions/:id/resolve", `{"status":"ignored","resolution":"x","reviewer":"maria"}`, exceptionTwo),
+		"POST /reconciliation/runs/:id/exceptions/resolve": func(_ *isolationWorld, v, b *tenant) []attempt {
+			body := `{"status":"ignored","resolution":"x","reviewer":"maria","exception_ids":["` + v.exceptionTwo + `"]}`
+			return []attempt{
+				{path: r + "/runs/" + v.run + "/exceptions/resolve", body: body, want: http.StatusNotFound, foreign: v.run},
+				{path: r + "/runs/" + b.run + "/exceptions/resolve", body: body, want: http.StatusOK, contains: []string{`"changed":0`, `"skipped":1`}},
+			}
+		},
+		"GET /reconciliation/pairs/:id":               byID(r+"/pairs/:id", "", pair),
+		"POST /reconciliation/pairs/:id/review":       byID(r+"/pairs/:id/review", `{"decision":"confirmed","reviewer":"maria"}`, pair),
+		"GET /reconciliation/exceptions/:id":          byID(r+"/exceptions/:id", "", exception),
+		"POST /reconciliation/exceptions/:id/resolve": byID(r+"/exceptions/:id/resolve", `{"status":"ignored","resolution":"x","reviewer":"maria"}`, exceptionTwo),
 
 		// Adjustments.
 		"POST /reconciliation/adjustment-rules": func(_ *isolationWorld, v, _ *tenant) []attempt {

@@ -88,19 +88,22 @@ func NewRunResponses(runs []*reconciliation.Run) []RunResponse {
 // operator why the matcher paired two rows without re-deriving it. AmountDiff
 // is a signed decimal string for the same reason every other amount is.
 type PairResponse struct {
-	PairID      string                  `json:"pair_id"`
-	RunID       string                  `json:"run_id"`
-	SourceID    string                  `json:"source_id"`
-	RecordID    string                  `json:"record_id"`
-	ExternalID  string                  `json:"external_id"`
-	InternalIDs []string                `json:"internal_ids"`
-	Score       int                     `json:"score"`
-	Status      string                  `json:"status"`
-	Signals     []reconciliation.Signal `json:"signals"`
-	AmountDiff  string                  `json:"amount_diff"`
-	TimeDiffSec int64                   `json:"time_diff_sec"`
-	Grouped     bool                    `json:"grouped"`
-	ReviewedBy  string                  `json:"reviewed_by,omitempty"`
+	PairID      string   `json:"pair_id"`
+	RunID       string   `json:"run_id"`
+	SourceID    string   `json:"source_id"`
+	RecordID    string   `json:"record_id"`
+	ExternalID  string   `json:"external_id"`
+	InternalIDs []string `json:"internal_ids"`
+	// LedgerEntries names the internal ids, in the same order. One that can no longer be
+	// named is left out.
+	LedgerEntries []LedgerEntryResponse   `json:"ledger_entries,omitempty"`
+	Score         int                     `json:"score"`
+	Status        string                  `json:"status"`
+	Signals       []reconciliation.Signal `json:"signals"`
+	AmountDiff    string                  `json:"amount_diff"`
+	TimeDiffSec   int64                   `json:"time_diff_sec"`
+	Grouped       bool                    `json:"grouped"`
+	ReviewedBy    string                  `json:"reviewed_by,omitempty"`
 	// ReviewedByKey is the credential that authenticated the decision. Empty
 	// means the master key, which names nobody.
 	ReviewedByKey string     `json:"reviewed_by_key,omitempty"`
@@ -165,10 +168,12 @@ type ExceptionResponse struct {
 	RecordID    string   `json:"record_id,omitempty"`
 	ExternalID  string   `json:"external_id,omitempty"`
 	InternalIDs []string `json:"internal_ids,omitempty"`
-	Amount      string   `json:"amount"`
-	AmountMinor string   `json:"amount_minor"`
-	Currency    string   `json:"currency"`
-	Precision   int      `json:"precision"`
+	// LedgerEntries names the internal ids, as in PairResponse.
+	LedgerEntries []LedgerEntryResponse `json:"ledger_entries,omitempty"`
+	Amount        string                `json:"amount"`
+	AmountMinor   string                `json:"amount_minor"`
+	Currency      string                `json:"currency"`
+	Precision     int                   `json:"precision"`
 	// OccurredAt is when the money moved, which is what dates a prepared
 	// adjustment. A panel that only knows when the run happened cannot answer
 	// "which period does this belong to?".

@@ -124,6 +124,8 @@ export const recon = {
   findingSummary: (runId) => get(`/reconciliation/runs/${id(runId)}/exceptions/summary`),
   resolve: (findingId, status, resolution) =>
     post(`/reconciliation/exceptions/${id(findingId)}/resolve`, { status, resolution }),
+  resolveMany: (runId, findingIds, status, resolution) =>
+    post(`/reconciliation/runs/${id(runId)}/exceptions/resolve`, { status, resolution, exception_ids: findingIds }),
 
   close: (runId, note) => post(`/reconciliation/runs/${id(runId)}/close`, { note }),
   closes: (params = {}) => get(`/reconciliation/closes${query({ limit: 50, ...params })}`),

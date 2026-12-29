@@ -201,6 +201,10 @@ func readXLSGrid(data []byte) ([][]string, error) {
 			cells = cells[:len(cells)-1]
 		}
 		if len(cells) > 0 {
+			// Blank rows are kept, so a rejected row has the number it has on screen.
+			for len(grid) < r {
+				grid = append(grid, nil)
+			}
 			grid = append(grid, cells)
 		}
 	}

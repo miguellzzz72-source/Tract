@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { recon } from '../api.js'
 import { day, distance, isZero, money, subtract } from '../format.js'
-import { isDerived } from '../records.js'
+import { entryLabel, entryTitle, groupNames, lineTitle } from '../entries.js'
 import { href } from '../router.js'
 import { pairStatuses, signalDetail, signalNames } from '../texts.js'
 import { useAction } from './hooks.js'
@@ -14,8 +14,7 @@ export function Pair(props) {
 }
 
 function Statement({ pair, record, currency }) {
-  const id = record?.external_id || pair.external_id
-  const title = record?.reference || (isDerived(id) && record?.description) || id
+  const title = lineTitle(record, pair.external_id)
   return (
     <span className="side paper">
       <span className="visually-hidden">Extrato: </span>
@@ -40,13 +39,21 @@ function Alone(props) {
   )
 }
 
+// What the entries say on the closed pair: one by its name, a group by the first ones.
+function bookSide(pair) {
+  const entries = pair.ledger_entries || []
+  const count = pair.internal_ids.length
+  if (count === 1) return { title: entryTitle(entries[0]), text: entries[0]?.description }
+  return { title: `${count} lançamentos`, text: groupNames(entries) }
+}
+
 function Matched({ pair, record, currency, canReview, onReview }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const differs = !isZero(pair.amount_diff)
   const pending = pair.status === 'review' || pair.status === 'ambiguous'
   const bookAmount = record && subtract(record.amount, pair.amount_diff)
-  const entries = pair.internal_ids.length
+  const book = bookSide(pair)
 
   return (
     <li className={`pair ${pair.status}`}>
@@ -54,8 +61,9 @@ function Matched({ pair, record, currency, canReview, onReview }) {
         <Statement pair={pair} record={record} currency={currency} />
         <span className="side carbon">
           <span className="visually-hidden">Livro: </span>
-          <span className="side-ref">{entries > 1 ? `${entries} lançamentos` : 'Lançamento'}</span>
-          <span className="side-text">{pair.time_diff_sec ? `a ${distance(pair.time_diff_sec)}` : 'mesma data'}</span>
+          <span className="side-ref">{book.title}</span>
+          <span className="side-text">{book.text !== book.title && book.text}</span>
+          <span className="side-date">{pair.time_diff_sec ? `a ${distance(pair.time_diff_sec)}` : 'mesma data'}</span>
           <span className="side-amount">{bookAmount ? money(bookAmount, currency) : ''}</span>
           {differs && <span className="side-diff flagged">Diferença de {money(pair.amount_diff, currency)}</span>}
         </span>
@@ -89,7 +97,12 @@ function Evidence({ id, pair, canReview, onReview }) {
           </div>
         ))}
       </dl>
-      <p className="note">Lançamento: <code>{pair.internal_ids.join(', ')}</code></p>
+      {pair.ledger_entries?.length > 0 && (
+        <div className="note">
+          <p>No livro:</p>
+          <ul>{pair.ledger_entries.map((e) => <li key={e.internal_id}>{entryLabel(e)}, em {day(e.occurred_at)}</li>)}</ul>
+        </div>
+      )}
       {pair.reviewed_by && <p className="note">{pairStatuses[pair.status]} por {pair.reviewed_by}.</p>}
       {canReview && (
         <div className="actions">

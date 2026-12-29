@@ -18,6 +18,3 @@ export async function loadRecords(run) {
   }
   return records
 }
-
-// A file without identifiers gets derived ones, which say nothing to a person.
-export const isDerived = (id) => /^[0-9a-f]{32}$/.test(id || '')

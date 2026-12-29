@@ -81,12 +81,13 @@ func isolationException(run, source, record string) *Exception {
 	return e
 }
 
-func isolationCandidate() *StoredCandidate {
+func isolationCandidate(owner string) *StoredCandidate {
 	return &StoredCandidate{
 		// The service derives the row id from the label and the external id, so two
 		// accounts importing the same order produce the same row id as well.
 		ID: "cand_" + hashCandidateID("", sharedExternalID), ExternalID: sharedExternalID,
 		Amount: mustMoney("10.00"), Currency: "BRL", Precision: 100, OccurredAt: day0,
+		Reference: "DOC-1", Description: "livro de " + owner,
 	}
 }
 
@@ -105,9 +106,12 @@ func seedIsolated(t *testing.T, s Store, owner string) isolationIDs {
 	src := &Source{ID: newID("src_"), Name: "extrato " + owner, Kind: KindFile, Currency: "BRL", Precision: 100, Active: true}
 	must("source", s.SaveSource(ctx, src))
 	ids.source = src.ID
-	ing := &Ingest{ID: newID("ing_"), SourceID: src.ID, Status: IngestCompleted, CreatedAt: day0}
+	ing := &Ingest{ID: newID("ing_"), SourceID: src.ID, Status: IngestRunning, CreatedAt: day0}
 	must("ingest", s.CreateIngest(ctx, ing))
 	ids.ingest = ing.ID
+	ing.Status, ing.RejectedCount = IngestCompleted, 2
+	ing.Rejected = []RejectedLine{{Row: 3, Reason: "linha de " + owner}}
+	must("ingest result", s.UpdateIngest(ctx, ing))
 
 	rec := isolationRecord(src.ID, ing.ID)
 	stored, _, err := s.AppendRecords(ctx, []*Record{rec})
@@ -117,7 +121,7 @@ func seedIsolated(t *testing.T, s Store, owner string) isolationIDs {
 	}
 	ids.record = rec.ID
 
-	stored, _, err = s.AppendCandidates(ctx, []*StoredCandidate{isolationCandidate()})
+	stored, _, err = s.AppendCandidates(ctx, []*StoredCandidate{isolationCandidate(owner)})
 	must("candidates", err)
 	if stored != 1 {
 		t.Fatalf("seed %s: %s was treated as already known", owner, sharedExternalID)
@@ -172,10 +176,15 @@ func isolationSnapshot(t *testing.T, s Store, ids isolationIDs) string {
 	read("sources", len(sources), 1, sources, err)
 	ingests, err := s.Ingests(ctx, "", "", 0, 0)
 	read("ingests", len(ingests), 1, ingests, err)
+	if got := ingests[0]; got.RejectedCount != 2 || len(got.Rejected) != 1 || got.Rejected[0] != (RejectedLine{Row: 3, Reason: "linha de " + ids.owner}) {
+		t.Fatalf("%s reads its rejected rows as %+v", ids.owner, got)
+	}
 	records, err := s.RecordsBySource(ctx, ids.source, 0, 0)
 	read("records", len(records), 1, records, err)
 	cands, err := s.CandidatesInWindow(ctx, "BRL", 100, day0.Add(-time.Hour), day0.Add(time.Hour))
 	read("candidates", len(cands), 1, cands, err)
+	entries, err := s.LedgerEntries(ctx, []string{isolationCandidate("").ID})
+	read("ledger entries", len(entries), 1, entries, err)
 	runs, err := s.Runs(ctx, "", "", 0, 0)
 	read("runs", len(runs), 1, runs, err)
 	pairs, err := s.Pairs(ctx, ids.run, "", 0, 0)

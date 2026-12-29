@@ -84,6 +84,9 @@ type IngestResponse struct {
 	Error        string     `json:"error,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	FinishedAt   *time.Time `json:"finished_at,omitempty"`
+	// RejectedCount is how many rows could not be read. Rejected names the first ones.
+	RejectedCount int                           `json:"rejected_count"`
+	Rejected      []reconciliation.RejectedLine `json:"rejected,omitempty"`
 }
 
 // NewIngestResponse converts an ingest for output.
@@ -97,6 +100,9 @@ func NewIngestResponse(i *reconciliation.Ingest) IngestResponse {
 		Error:        i.Error,
 		CreatedAt:    i.CreatedAt,
 		FinishedAt:   i.FinishedAt,
+
+		RejectedCount: i.RejectedCount,
+		Rejected:      i.Rejected,
 	}
 	if !i.WindowStart.IsZero() {
 		start := i.WindowStart

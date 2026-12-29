@@ -108,6 +108,20 @@ func (s *Tract) ReconciliationCandidatesForLedger(ctx context.Context, ledgerID,
 	return out, nil
 }
 
+// ReconciliationLedgerEntries names the ledger transactions a pair or a finding points at.
+func (s *Tract) ReconciliationLedgerEntries(ctx context.Context, ids []string) ([]*reconciliation.LedgerEntry, error) {
+	txns, err := s.datasource.GetTransactionLabels(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("load ledger transactions: %w", err)
+	}
+	out := make([]*reconciliation.LedgerEntry, 0, len(txns))
+	for _, txn := range txns {
+		out = append(out, &reconciliation.LedgerEntry{ID: txn.TransactionID, Reference: txn.Reference,
+			Description: txn.Description, OccurredAt: txn.CreatedAt})
+	}
+	return out, nil
+}
+
 // transactionMinor converts a stored transaction amount into minor units at
 // targetPrecision.
 //

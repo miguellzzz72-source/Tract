@@ -2152,6 +2152,36 @@ paths:
                   $ref: '#/components/schemas/Exception'
         default:
           $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}/exceptions/resolve:
+    post:
+      tags: [Reconciliation]
+      summary: Resolve Reconciliation Exceptions
+      description: >-
+        Records the same decision on several findings of one run, all in one
+        step, with the audit fields of a single resolution. Findings that are
+        not open, or not of this run, are left as they are and counted as
+        skipped, so a caller has to compare `changed` with `requested`.
+      operationId: resolveReconciliationExceptions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveExceptionsRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolveExceptionsResult'
+        default:
+          $ref: '#/components/responses/Error'
   /reconciliation/runs/{id}/exceptions/summary:
     get:
       tags: [Reconciliation]
@@ -3816,6 +3846,17 @@ components:
         error: { type: string }
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time, nullable: true }
+        rejected_count: { type: integer, description: How many rows could not be read. }
+        rejected:
+          type: array
+          maxItems: 100
+          description: The first rows that could not be read.
+          items: { $ref: '#/components/schemas/RejectedLine' }
+    RejectedLine:
+      type: object
+      properties:
+        row: { type: integer, description: "Row of the file, counted from 1. Absent when what arrived has no rows; the reason then names the movement." }
+        reason: { type: string }
     Record:
       type: object
       properties:
@@ -3872,6 +3913,7 @@ components:
         record_id: { type: string }
         external_id: { type: string }
         internal_ids: { type: array, items: { type: string } }
+        ledger_entries: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
         score: { type: integer }
         status: { type: string, enum: [matched, review, ambiguous, confirmed, rejected] }
         signals: { type: array, items: { $ref: '#/components/schemas/Signal' } }
@@ -3882,6 +3924,15 @@ components:
         reviewed_by_key: { type: string, description: API key that authenticated the decision; empty for the master key. }
         reviewed_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
+    LedgerEntry:
+      type: object
+      description: How a person recognises one of the internal_ids. One that can no longer be named is left out.
+      properties:
+        internal_id: { type: string }
+        external_id: { type: string, description: "The client's own identifier, or one derived from the row when the file had none." }
+        reference: { type: string }
+        description: { type: string }
+        occurred_at: { type: string, format: date-time }
     ReviewRequest:
       type: object
       required: [decision]
@@ -3899,6 +3950,7 @@ components:
         record_id: { type: string }
         external_id: { type: string }
         internal_ids: { type: array, items: { type: string } }
+        ledger_entries: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
         amount: { type: string }
         amount_minor: { type: string }
         currency: { type: string }
@@ -3919,6 +3971,25 @@ components:
         status: { type: string, enum: [resolved, ignored] }
         resolution: { type: string }
         reviewer: { type: string, description: The declaration; a named key stands in when empty. }
+    ResolveExceptionsRequest:
+      type: object
+      required: [status, resolution, exception_ids]
+      properties:
+        status: { type: string, enum: [resolved, ignored] }
+        resolution: { type: string }
+        reviewer: { type: string, description: The declaration; a named key stands in when empty. }
+        exception_ids: { type: array, minItems: 1, maxItems: 1000, items: { type: string } }
+    ResolveExceptionsResult:
+      type: object
+      properties:
+        run_id: { type: string }
+        status: { type: string, enum: [resolved, ignored] }
+        requested: { type: integer, description: Distinct findings in the request. }
+        changed: { type: integer }
+        skipped: { type: integer, description: "Not open, or not findings of this run. They were not changed." }
+        resolved_by: { type: string }
+        resolved_by_key: { type: string }
+        resolved_at: { type: string, format: date-time }
     ExceptionSummary:
       type: object
       properties:

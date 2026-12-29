@@ -213,7 +213,7 @@ func (a Api) GetReconciliationRunPairs(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, model2.NewPairResponses(pairs, a.sourcePrecision(c, run.SourceID)))
+	c.JSON(http.StatusOK, a.pairResponses(c, pairs, a.sourcePrecision(c, run.SourceID)))
 }
 
 // GetReconciliationPair returns one pair.
@@ -233,7 +233,7 @@ func (a Api) GetReconciliationPair(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, model2.NewPairResponse(pair, a.sourcePrecision(c, pair.SourceID)))
+	c.JSON(http.StatusOK, a.pairResponse(c, pair))
 }
 
 // ReviewReconciliationPair records a human decision.
@@ -279,7 +279,7 @@ func (a Api) ReviewReconciliationPair(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, model2.NewPairResponse(pair, a.sourcePrecision(c, pair.SourceID)))
+	c.JSON(http.StatusOK, a.pairResponse(c, pair))
 }
 
 // sourcePrecision reads the precision a pair's minor units are expressed in.
@@ -337,6 +337,7 @@ func (e errString) Error() string { return string(e) }
 func (a Api) registerReconciliationExceptionRoutes(router *gin.Engine) {
 	router.GET("/reconciliation/runs/:id/exceptions", a.GetReconciliationRunExceptions)
 	router.GET("/reconciliation/runs/:id/exceptions/summary", a.GetReconciliationExceptionSummary)
+	router.POST("/reconciliation/runs/:id/exceptions/resolve", a.ResolveReconciliationExceptions)
 	router.GET("/reconciliation/exceptions/:id", a.GetReconciliationException)
 	router.POST("/reconciliation/exceptions/:id/resolve", a.ResolveReconciliationException)
 }
@@ -389,7 +390,7 @@ func (a Api) GetReconciliationRunExceptions(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, model2.NewExceptionResponses(list))
+	c.JSON(http.StatusOK, a.exceptionResponses(c, list))
 }
 
 // GetReconciliationExceptionSummary returns the open findings by severity.
@@ -445,7 +446,7 @@ func (a Api) GetReconciliationException(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, model2.NewExceptionResponse(e))
+	c.JSON(http.StatusOK, a.exceptionResponse(c, e))
 }
 
 // ResolveReconciliationException closes a finding.
@@ -471,23 +472,8 @@ func (a Api) ResolveReconciliationException(c *gin.Context) {
 		return
 	}
 
-	status := strings.ToLower(strings.TrimSpace(req.Status))
-	if status != reconciliation.ExcResolved && status != reconciliation.ExcIgnored {
-		respondCode(c, apierror.ErrReconInvalidDecision,
-			"status must be resolved or ignored", nil)
-		return
-	}
-	if strings.TrimSpace(req.Resolution) == "" {
-		respondCode(c, apierror.ErrGenValidation,
-			"resolution is required: say what was done, not just that it is done", nil)
-		return
-	}
-	// The name comes from the body or, when the key is named, from the key itself.
-	// The key is recorded alongside either way.
-	actor := actorFromContext(c, req.Reviewer)
-	if actor.Name == "" {
-		respondCode(c, apierror.ErrGenValidation,
-			"reviewer is required: a resolution without a name is not a record", nil)
+	status, actor, ok := resolutionFrom(c, req)
+	if !ok {
 		return
 	}
 
@@ -497,5 +483,29 @@ func (a Api) ResolveReconciliationException(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, model2.NewExceptionResponse(e))
+	c.JSON(http.StatusOK, a.exceptionResponse(c, e))
+}
+
+// resolutionFrom checks a decision about one finding or many, and says who is behind it.
+func resolutionFrom(c *gin.Context, req model2.ResolveExceptionRequest) (string, reconciliation.Actor, bool) {
+	status := strings.ToLower(strings.TrimSpace(req.Status))
+	if status != reconciliation.ExcResolved && status != reconciliation.ExcIgnored {
+		respondCode(c, apierror.ErrReconInvalidDecision,
+			"status must be resolved or ignored", nil)
+		return "", reconciliation.Actor{}, false
+	}
+	if strings.TrimSpace(req.Resolution) == "" {
+		respondCode(c, apierror.ErrGenValidation,
+			"resolution is required: say what was done, not just that it is done", nil)
+		return "", reconciliation.Actor{}, false
+	}
+	// The name comes from the body or, when the key is named, from the key itself.
+	// The key is recorded alongside either way.
+	actor := actorFromContext(c, req.Reviewer)
+	if actor.Name == "" {
+		respondCode(c, apierror.ErrGenValidation,
+			"reviewer is required: a resolution without a name is not a record", nil)
+		return "", reconciliation.Actor{}, false
+	}
+	return status, actor, true
 }

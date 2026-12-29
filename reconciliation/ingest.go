@@ -171,23 +171,36 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 	reader.LazyQuotes = true    // bank exports quote inconsistently
 	reader.TrimLeadingSpace = true
 
-	if _, err := reader.Read(); err != nil {
+	header, err := reader.Read()
+	if err != nil {
 		return nil, []error{fmt.Errorf("read header: %w", err)}
 	}
 
 	var (
 		records []*Record
 		errs    []error
+		// Line breaks inside cells so far. A spreadsheet shows such a row as one, so
+		// they do not count towards the number the operator looks for.
+		inside = breaksInside(header)
 	)
-	for row := choice.line + 1; ; row++ {
+	for {
 		line, err := reader.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("row %d: %w", row, err))
+			row := choice.line
+			var parse *csv.ParseError
+			if errors.As(err, &parse) {
+				row = choice.line - 1 + parse.StartLine - inside
+			}
+			errs = append(errs, &RowError{Row: row, Err: err})
 			continue
 		}
+		// The reader skips blank lines, so its position is the only one to trust.
+		at, _ := reader.FieldPos(0)
+		row := choice.line - 1 + at - inside
+		inside += breaksInside(line)
 		if allCellsEmpty(line) {
 			continue
 		}
@@ -210,12 +223,20 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			return line[i], true
 		}, opts)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("row %d: %w", row, err))
+			errs = append(errs, &RowError{Row: row, Err: err})
 			continue
 		}
 		records = append(records, rec)
 	}
 	return records, errs
+}
+
+func breaksInside(cells []string) int {
+	n := 0
+	for _, cell := range cells {
+		n += strings.Count(cell, "\n")
+	}
+	return n
 }
 
 // balanceSummaryPrefixes are normalized description prefixes used by banks for

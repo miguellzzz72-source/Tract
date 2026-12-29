@@ -20,7 +20,11 @@ import (
 	"strings"
 )
 
-const xlsxMaxXMLBytes = 64 << 20
+const (
+	xlsxMaxXMLBytes = 64 << 20
+	// xlsxMaxRows is the last row a worksheet can have.
+	xlsxMaxRows = 1 << 20
+)
 
 type xlsxCell struct {
 	text string
@@ -332,7 +336,7 @@ func parseXLSXSheet(data []byte, shared []string, dateStyles []bool, date1904 bo
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	var rows [][]xlsxCell
 	var row []xlsxCell
-	nextCol := 0
+	nextCol, rowNumber := 0, 0
 	inCell := false
 	var cellType, cellRef string
 	styleIdx := -1
@@ -353,6 +357,7 @@ func parseXLSXSheet(data []byte, shared []string, dateStyles []bool, date1904 bo
 			case "row":
 				row = nil
 				nextCol = 0
+				rowNumber, _ = strconv.Atoi(xmlAttr(t.Attr, "r"))
 			case "c":
 				inCell = true
 				cellType = xmlAttr(t.Attr, "t")
@@ -416,6 +421,10 @@ func parseXLSXSheet(data []byte, shared []string, dateStyles []bool, date1904 bo
 				inCell, inV, inIS, inT = false, false, false, false
 			case "row":
 				if trimmed := trimXLSXRow(row); len(trimmed) > 0 {
+					// Blank rows are kept, so a rejected row has the number it has on screen.
+					for rowNumber <= xlsxMaxRows && len(rows) < rowNumber-1 {
+						rows = append(rows, nil)
+					}
 					rows = append(rows, trimmed)
 				}
 				row = nil

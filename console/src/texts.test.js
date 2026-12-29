@@ -39,6 +39,16 @@ test('findings are told in Portuguese', () => {
   assert.equal(findingExplanation(unnamed, { description: 'PIX R$ 1' }), 'A linha PIX R$ 1 está a 5 dias do lançamento no livro.')
 })
 
+test('a finding names the entry and never its internal identifier', () => {
+  const entry = { internal_id: 'cand_1', reference: '', description: 'Venda loja 3' }
+  const orphan = { explanation: 'ledger transaction  of 55.00 on 2026-01-05 has no statement line', internal_ids: ['cand_1'], ledger_entries: [entry] }
+  assert.equal(findingExplanation(orphan), 'O lançamento Venda loja 3, de 55,00 em 05/01/2026, não aparece no extrato.')
+  assert.equal(findingExplanation({ ...orphan, ledger_entries: undefined }), 'O lançamento sem identificação, de 55,00 em 05/01/2026, não aparece no extrato.')
+  assert.equal(findingExplanation({ ...orphan, ledger_entries: [{ internal_id: 'cand_1', external_id: 'NF-4' }] }), 'O lançamento NF-4, de 55,00 em 05/01/2026, não aparece no extrato.')
+  const unknown = { explanation: 'something new about cand_1', internal_ids: ['cand_1'], ledger_entries: [entry] }
+  assert.equal(findingExplanation(unknown), 'something new about Venda loja 3')
+})
+
 test('the server still says what the translation expects', () => {
   const source = ['match.go', 'exceptions.go'].map((f) => readFileSync(new URL(`../../reconciliation/${f}`, import.meta.url), 'utf8')).join('\n')
   for (const format of [

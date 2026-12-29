@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { recon } from '../api.js'
+import { lineTitle } from '../entries.js'
 import { day, moment, money, plural } from '../format.js'
 import { go } from '../router.js'
 import { useSession } from '../session.jsx'
@@ -7,6 +8,7 @@ import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { BookWarning } from '../ui/Shell.jsx'
 import { FileForm } from '../ui/FileForm.jsx'
+import { Rejected } from '../ui/Rejected.jsx'
 import { Button, Confirm, Failure, Field, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
 import { RunList } from './Runs.jsx'
 
@@ -97,6 +99,7 @@ function Bring({ source, onArrive }) {
         />
       )}
       <Failure error={upload.error || pull.error} />
+      <Rejected ingest={(upload.error || pull.error)?.body?.ingest} open />
     </Section>
   )
 }
@@ -110,24 +113,17 @@ function Arrived({ ingest, records }) {
           <p>Confira se os valores saíram certos:</p>
           <ul className="preview">
             {records.slice(0, 3).map((r) => (
-              <li key={r.record_id}><span>{day(r.occurred_at)}</span><span>{r.description || r.reference || r.external_id}</span><span>{money(r.amount, r.currency)}</span></li>
+              <li key={r.record_id}><span>{day(r.occurred_at)}</span><span>{r.description || lineTitle(r)}</span><span>{money(r.amount, r.currency)}</span></li>
             ))}
           </ul>
         </>
       )}
       {ingest.skipped_count > 0 && <p>{plural(ingest.skipped_count, 'linha já conhecida foi mantida', 'linhas já conhecidas foram mantidas')} como estava.</p>}
-      {ingest.error && <Rejected text={ingest.error} />}
+      <Rejected ingest={ingest} open />
       {fresh && <p>Agora rode a conciliação abaixo.</p>}
     </Notice>
   )
 }
-
-const Rejected = ({ text }) => (
-  <details>
-    <summary>Algumas linhas não puderam ser lidas</summary>
-    <p className="code" lang="en">{text}</p>
-  </details>
-)
 
 function Match({ source, ingests }) {
   const { canWrite } = useSession()
@@ -195,7 +191,7 @@ function Ingests({ ingests }) {
               {plural(i.record_count, 'linha nova', 'linhas novas')}
               {i.skipped_count > 0 && `, ${plural(i.skipped_count, 'já conhecida', 'já conhecidas')}`}
             </span>
-            {i.error && <Rejected text={i.error} />}
+            <Rejected ingest={i} />
           </div>
           <p className="row-end">{ingestStatus[i.status] || i.status}</p>
         </li>

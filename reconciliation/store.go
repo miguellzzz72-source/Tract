@@ -45,6 +45,9 @@ type Store interface {
 	AppendCandidates(ctx context.Context, candidates []*StoredCandidate) (stored int, skipped int, err error)
 	// CandidatesInWindow returns the imported entries the matcher reads.
 	CandidatesInWindow(ctx context.Context, currency string, precision int, from, to time.Time) ([]*Candidate, error)
+	// LedgerEntries names imported entries by the internal id a pair or a finding
+	// carries, in no particular order. Ids the account does not hold are left out.
+	LedgerEntries(ctx context.Context, ids []string) ([]*LedgerEntry, error)
 
 	// RecordWebhookEvent remembers one delivery. It reports whether the event is
 	// new: false means the provider is retrying something already handled, and
@@ -77,6 +80,10 @@ type Store interface {
 	Exceptions(ctx context.Context, runID, status, kind string, limit, offset int) ([]*Exception, error)
 	Exception(ctx context.Context, id string) (*Exception, error)
 	ResolveException(ctx context.Context, id, status, resolution string, actor Actor, at time.Time) (*Exception, error)
+	// ResolveExceptions records the same decision on several findings of one run, all
+	// in one step, and reports how many it changed. A finding that is not open, or not
+	// of this run, stays as it is.
+	ResolveExceptions(ctx context.Context, runID string, ids []string, status, resolution string, actor Actor, at time.Time) (changed int, err error)
 	CountExceptions(ctx context.Context, runID string) (map[string]int, error)
 
 	// Adjustments. A rule is the explicit permission to prepare one kind of
