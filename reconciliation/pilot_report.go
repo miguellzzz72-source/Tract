@@ -203,8 +203,8 @@ func ComputePilotReport(closes []*PilotClose, from, to time.Time) *PilotReport {
 
 	r.Criteria = []PilotCriterion{match, closeTime, divergence}
 
-	switch {
-	case r.Closes == 0:
+	switch r.Closes {
+	case 0:
 		r.Verdict = PilotInsufficientData
 		r.Caveats = append(r.Caveats, "no signed closes overlap the period; there is nothing to measure yet")
 	default:

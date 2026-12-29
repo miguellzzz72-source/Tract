@@ -59,6 +59,12 @@ Se você já tinha um `tract.json`, o `init` não mexe nele — a chave é a que
 
 > `secret_key` é a chave mestra do deployment, não uma chave por cliente. Um deployment serve um cliente — é essa a arquitetura hoje.
 
+### Prefere uma tela?
+
+Abra http://localhost:5004/app/. No primeiro acesso, o console pede essa chave e cria o seu usuário; depois disso, você entra com e-mail e senha. Dá para subir extrato, importar o livro, conciliar, resolver achados e assinar o fechamento por lá.
+
+Para comparar com um livro importado, e para usar os dados de exemplo, defina `TRACT_RECONCILIATION_CANDIDATE_SOURCE=erp` nos serviços `server` e `worker`. Sem isso, os extratos são comparados com o ledger do próprio Tract.
+
 ## 3. Conectar a AbacatePay
 
 Um campo. O Tract já sabe o endpoint, a autenticação, a paginação e o formato do payload; você só entrega o token.

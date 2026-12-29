@@ -216,7 +216,7 @@ func TestPostgresStoreRecordAndPrune(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	ctx := context.Background()
@@ -260,7 +260,7 @@ func TestPostgresStoreNilResourceIDsIsEmptyArray(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	rec := testRecord("log_1")
@@ -283,7 +283,7 @@ func TestPostgresStoreEmptyRawIsNull(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	rec := testRecord("log_1")
@@ -310,7 +310,7 @@ func TestPostgresStorePending(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	received := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -347,7 +347,7 @@ func TestPostgresStoreMarkProcessedAndRecordFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -376,7 +376,7 @@ func TestPostgresStoreApplyState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -407,7 +407,7 @@ func TestPostgresStoreRejectsInvalidRecordBeforeSQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	rec := testRecord("")
@@ -424,7 +424,7 @@ func TestPostgresPruneKeepsUnprocessedAndQuarantineIsExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	ctx := context.Background()
@@ -464,7 +464,7 @@ func TestPostgresApplyStateCarriesTheRegressionGuard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	store := NewPostgresStore(db)
 	ctx := context.Background()

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // PostgresStore is the durable Store. It shares the API's connection pool, the
@@ -17,6 +19,69 @@ type PostgresStore struct {
 // NewPostgresStore wraps an existing pool.
 func NewPostgresStore(db *sql.DB) *PostgresStore {
 	return &PostgresStore{db: db}
+}
+
+func (s *PostgresStore) CreateAccount(ctx context.Context, account *Account) error {
+	if account == nil || account.AccountID == "" {
+		return fmt.Errorf("%w: account id is required", ErrInvalidRequest)
+	}
+	email := NormalizeEmail(account.Email)
+	if email == "" {
+		return fmt.Errorf("%w: email is required", ErrInvalidRequest)
+	}
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO tract.billing_accounts (account_id, email, name, company, created_at)
+		VALUES ($1, $2, $3, $4, $5)`,
+		account.AccountID, email, account.Name, account.Company, account.CreatedAt.UTC())
+	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			return ErrEmailTaken
+		}
+		return fmt.Errorf("create account: %w", err)
+	}
+	account.Email = email
+	return nil
+}
+
+func scanAccount(row rowScanner) (*Account, error) {
+	var account Account
+	err := row.Scan(&account.AccountID, &account.Email, &account.Name, &account.Company, &account.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	account.CreatedAt = account.CreatedAt.UTC()
+	return &account, nil
+}
+
+func (s *PostgresStore) Account(ctx context.Context, accountID string) (*Account, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT account_id, email, name, company, created_at
+		FROM tract.billing_accounts
+		WHERE account_id = $1`, accountID)
+	account, err := scanAccount(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrStoreNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load account: %w", err)
+	}
+	return account, nil
+}
+
+func (s *PostgresStore) AccountByEmail(ctx context.Context, email string) (*Account, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT account_id, email, name, company, created_at
+		FROM tract.billing_accounts
+		WHERE email = $1`, NormalizeEmail(email))
+	account, err := scanAccount(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrStoreNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load account by email: %w", err)
+	}
+	return account, nil
 }
 
 func (s *PostgresStore) Subscription(ctx context.Context, ownerID string) (*Subscription, error) {

@@ -8,11 +8,13 @@ import (
 	"context"
 	"crypto/ed25519"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/sirupsen/logrus"
 )
 
@@ -29,9 +31,10 @@ func billingServiceFromConfig(cfg *config.Configuration, db *sql.DB) *billing.Se
 // for tests; nil means the wall clock.
 func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time) *billing.Service {
 	svcCfg := billing.Config{
-		DefaultOwner: b.DefaultOwner,
-		TrialDays:    billing.TrialDays,
-		Now:          now,
+		DefaultOwner:  b.DefaultOwner,
+		TrialDays:     billing.TrialDays,
+		SignupEnabled: b.SignupEnabled,
+		Now:           now,
 	}
 
 	if key := strings.TrimSpace(b.LicensePrivateKey); key != "" {
@@ -82,34 +85,51 @@ func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time)
 	return billing.NewService(billing.NewPostgresStore(db), svcCfg)
 }
 
-// billingBlocksWorker reports whether the default account has exhausted its
-// quota, so a scheduled pull does not keep ingesting into a blocked account.
-// An entitlement lookup failure lets the pull continue: missing a scheduled
-// pull because the billing table hiccuped is worse than carrying a few lines.
-func billingBlocksWorker(ctx context.Context, svc *billing.Service) bool {
-	if svc == nil {
-		return false
+// billedOwner names the billing account of a reconciliation owner. They are the same
+// except for the operator, which billing.default_owner may rename.
+func billedOwner(svc *billing.Service, owner string) string {
+	if owner == reconciliation.DefaultOwner {
+		return svc.DefaultOwner()
 	}
-	ent, err := svc.Entitlement(ctx, svc.DefaultOwner())
+	return owner
+}
+
+// billingBlocksWorker reports whether an account has exhausted its quota, so a
+// scheduled pull does not keep ingesting into a blocked account.
+//
+// When the quota cannot be read the operator's pull continues: missing it because the
+// billing table hiccuped is worse than carrying a few lines. Anybody can open an
+// account, so for the others the error is returned and the queue tries again.
+func billingBlocksWorker(ctx context.Context, svc *billing.Service, owner string) (bool, error) {
+	if svc == nil {
+		return false, nil
+	}
+	ent, err := svc.Entitlement(ctx, billedOwner(svc, owner))
 	if err != nil {
+		if owner != reconciliation.DefaultOwner {
+			return false, fmt.Errorf("resolve entitlement: %w", err)
+		}
 		logrus.WithError(err).Warn("billing: worker could not resolve entitlement; continuing")
-		return false
+		return false, nil
 	}
 	if ent.Blocked {
 		logrus.WithFields(logrus.Fields{
 			"owner": ent.OwnerID, "plan": ent.PlanID, "used": ent.UsedLines, "included": ent.IncludedLines,
 		}).Warn("billing: scheduled pull skipped because the account is over quota")
-		return true
+		return true, nil
 	}
-	return false
+	return false, nil
 }
 
-// billingMeterWorker records statement lines stored by a scheduled pull.
-func billingMeterWorker(ctx context.Context, svc *billing.Service, lines int) {
+// billingMeterWorker records statement lines stored by a scheduled pull. They are
+// stored, so they are charged even if the time of the task ran out meanwhile.
+func billingMeterWorker(ctx context.Context, svc *billing.Service, owner string, lines int) {
 	if svc == nil || lines <= 0 {
 		return
 	}
-	if _, err := svc.RecordUsage(ctx, svc.DefaultOwner(), int64(lines)); err != nil {
-		logrus.WithError(err).Warn("billing: worker could not record usage")
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := svc.RecordUsage(ctx, billedOwner(svc, owner), int64(lines)); err != nil {
+		logrus.WithError(err).WithField("owner", owner).Warn("billing: worker could not record usage")
 	}
 }

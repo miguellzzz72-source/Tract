@@ -14,6 +14,7 @@ import (
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/sirupsen/logrus"
 )
 
@@ -71,10 +72,32 @@ func isReadQueryPath(path string) bool {
 	return ok && collection != "" && collection != "reindex" && !strings.Contains(collection, "/")
 }
 
+// Permits reports whether scopes authorize a request, along with the permission the
+// request needs. The resource is empty when the path belongs to none, which no scope
+// authorizes.
+//
+// It is the whole decision Authenticate makes about a scoped key, exported so the
+// account isolation test can ask which routes such a key reaches.
+func Permits(scopes []string, method, path string) (Resource, Action, bool) {
+	resource := getResourceFromPath(path)
+	if resource == "" {
+		return "", "", false
+	}
+	action := methodToAction[method]
+	allowed := HasPermission(scopes, resource, method)
+	if method == http.MethodPost && isReadQueryPath(path) {
+		action = ActionRead
+		allowed = allowed || HasPermission(scopes, resource, http.MethodGet)
+	}
+	return resource, action, allowed
+}
+
 // AuthMiddleware handles authentication and authorization for API routes.
 // It supports both master key and API key authentication using the X-Tract-Key header.
 type AuthMiddleware struct {
 	service *tract.Tract
+	// sessions is nil when the deployment has no console; its cookie then means nothing.
+	sessions *consoleauth.Service
 }
 
 // NewAuthMiddleware creates a new instance of AuthMiddleware.
@@ -205,6 +228,7 @@ func injectAPIKeyToMetadata(c *gin.Context, apiKeyID string) error {
 // It checks for the X-Tract-Key header and validates it against either the master key or API keys.
 // For API keys, it verifies the key's validity and checks permissions based on the resource and HTTP method.
 // For POST requests with API keys, it injects the API key ID into the metadata of the request body.
+// A request without the header may be authenticated by the console's session cookie instead.
 //
 // Returns:
 // - gin.HandlerFunc: A middleware function that performs the authentication.
@@ -245,13 +269,20 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 			return
 		}
 
+		// Skip auth for the console's static assets, for the same reason, and for the two
+		// routes somebody needs before being signed in.
+		if c.Request != nil && c.Request.URL != nil && isPublicConsole(c.Request) {
+			c.Next()
+			return
+		}
+
 		// Skip auth for the reconciliation page.
 		//
 		// Exact path, not a prefix: /reconciliation/ui is the page, and every
 		// /reconciliation/... endpoint it calls still needs the key. A prefix here
 		// would open the whole API.
 		if c.Request != nil && c.Request.URL != nil &&
-			c.Request.URL.Path == "/reconciliation/ui" {
+			(c.Request.URL.Path == "/reconciliation/ui" || c.Request.URL.Path == "/signup") {
 			c.Next()
 			return
 		}
@@ -284,7 +315,11 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 
 		// Check if secure mode is enabled
 		conf, err := config.Fetch()
-		if err == nil && conf != nil && !conf.Server.Secure {
+		insecure := err == nil && conf != nil && !conf.Server.Secure
+		if m.authenticateSession(c, !insecure) {
+			return
+		}
+		if insecure {
 			// Skip authentication when secure mode is disabled
 			c.Next()
 			return
@@ -323,18 +358,11 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 			return
 		}
 
-		resource := getResourceFromPath(c.Request.URL.Path)
+		// Check if API key has permission for this resource and method
+		resource, action, allowed := Permits(apiKey.Scopes, c.Request.Method, c.Request.URL.Path)
 		if resource == "" {
 			abortWithCode(c, apierror.ErrAuthUnknownResource, "Unknown resource type")
 			return
-		}
-
-		// Check if API key has permission for this resource and method
-		action := methodToAction[c.Request.Method]
-		allowed := HasPermission(apiKey.Scopes, resource, c.Request.Method)
-		if c.Request.Method == http.MethodPost && isReadQueryPath(c.Request.URL.Path) {
-			action = ActionRead
-			allowed = allowed || HasPermission(apiKey.Scopes, resource, http.MethodGet)
 		}
 		if !allowed {
 			abortWithCode(c, apierror.ErrAuthInsufficientPermissions, "Insufficient permissions for "+string(resource)+":"+string(action))

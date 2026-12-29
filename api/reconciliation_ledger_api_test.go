@@ -24,7 +24,7 @@ import (
 func ledgerRouter(store *reconciliation.MemoryStore) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: stubCandidates{}}
 	apiInstance.registerReconciliationV2Routes(router)
 	apiInstance.registerReconciliationLedgerRoutes(router)
 	return router
@@ -324,7 +324,7 @@ func TestLedgerPushRouteIsRegistered(t *testing.T) {
 func TestReconciliationPageIsServedWithoutAKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: reconciliation.NewMemoryStore(), reconLedger: stubCandidates{}}
+	apiInstance := Api{reconStores: oneAccount(reconciliation.NewMemoryStore()), reconLedger: stubCandidates{}}
 	apiInstance.registerReconciliationUIRoutes(router)
 
 	rec := httptest.NewRecorder()
@@ -359,7 +359,7 @@ func TestResolveRecordsTheCredentialBehindTheName(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: stubCandidates{}}
 	// A named key, as a deployment with one key per person would have. The
 	// middleware goes on before the route: gin snapshots the handler chain at
 	// registration, so a Use afterwards silently does nothing.
@@ -404,7 +404,7 @@ func TestResolveFallsBackToTheKeyName(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: stubCandidates{}}
 	router.Use(func(c *gin.Context) {
 		c.Set("apiKey", &model.APIKey{APIKeyID: "key_2", Name: "ana-notebook"})
 		c.Next()
@@ -446,7 +446,7 @@ func TestResolveStillNeedsANameWithoutANamedKey(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	apiInstance := Api{recon: store, reconLedger: stubCandidates{}}
+	apiInstance := Api{reconStores: oneAccount(store), reconLedger: stubCandidates{}}
 	apiInstance.registerReconciliationExceptionRoutes(router)
 	// Master key: nothing in the context, as the middleware leaves it.
 

@@ -33,6 +33,17 @@ func TestStatusForCode(t *testing.T) {
 		{ErrAuthMetricsTokenRequired, http.StatusUnauthorized},
 		{ErrAuthInvalidBearerToken, http.StatusUnauthorized},
 		{ErrAuthMetricsDisabled, http.StatusForbidden},
+		{ErrAuthSessionExpired, http.StatusUnauthorized},
+		{ErrAuthCSRFInvalid, http.StatusForbidden},
+		{ErrAuthInvalidCredentials, http.StatusUnauthorized},
+		{ErrConUnavailable, http.StatusServiceUnavailable},
+		{ErrConAlreadySetUp, http.StatusConflict},
+		{ErrConUserNotFound, http.StatusNotFound},
+		{ErrConEmailTaken, http.StatusConflict},
+		{ErrConLastOwner, http.StatusConflict},
+		{ErrConPasswordInvalid, http.StatusBadRequest},
+		{ErrConWrongPassword, http.StatusForbidden},
+		{ErrConBusy, http.StatusServiceUnavailable},
 		{ErrAPIKeyNotFound, http.StatusNotFound},
 		{ErrAPIKeyOwnerRequired, http.StatusBadRequest},
 		{ErrAPIKeyInvalid, http.StatusBadRequest},
@@ -148,7 +159,7 @@ func TestCodeNamingConvention(t *testing.T) {
 		ErrNotFound: true, ErrConflict: true, ErrBadRequest: true,
 		ErrInvalidInput: true, ErrInternalServer: true, ErrRateLimited: true,
 	}
-	prefixes := []string{"GEN_", "AUTH_", "APIKEY_", "TXN_", "BAL_", "LGR_", "ACC_", "IDT_", "RECON_", "META_", "HOOK_", "QUEUE_", "SRCH_", "ADMIN_", "WFL_", "PAY_", "BILL_"}
+	prefixes := []string{"GEN_", "AUTH_", "APIKEY_", "CONSOLE_", "TXN_", "BAL_", "LGR_", "ACC_", "IDT_", "RECON_", "META_", "HOOK_", "QUEUE_", "SRCH_", "ADMIN_", "WFL_", "PAY_", "BILL_"}
 	for code := range statusByCode {
 		if legacySet[code] {
 			continue

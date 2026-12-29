@@ -167,9 +167,9 @@ func (c *apiClient) get(ctx context.Context, path string, query url.Values) (any
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		detail, readErr := errorDetail(response.Body)
 		if readErr != nil {
-			return nil, fmt.Errorf("Tract API returned %d (reading body: %v)", response.StatusCode, readErr)
+			return nil, fmt.Errorf("tract API returned %d (reading body: %v)", response.StatusCode, readErr)
 		}
-		return nil, fmt.Errorf("Tract API returned %d: %s", response.StatusCode, detail)
+		return nil, fmt.Errorf("tract API returned %d: %s", response.StatusCode, detail)
 	}
 
 	body, err := readBody(response.Body, maxBodySize)
@@ -202,7 +202,7 @@ func readBody(r io.Reader, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 	if int64(len(body)) > limit {
-		return nil, fmt.Errorf("Tract API response exceeds %d bytes", limit)
+		return nil, fmt.Errorf("tract API response exceeds %d bytes", limit)
 	}
 	return body, nil
 }
