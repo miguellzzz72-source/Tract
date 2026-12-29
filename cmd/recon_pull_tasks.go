@@ -27,9 +27,13 @@ import (
 const (
 	// accountPullTask pulls every source of one account.
 	accountPullTask = "new:recon-pull-account"
-	// reconPullQueue carries the dispatch and the operator's own pull. The webhook
-	// workers serve it.
-	reconPullQueue = "recon"
+	// backgroundQueue carries everything the schedule fires, the operator's own pull and
+	// the pulls its provider webhooks ask for. The webhook workers serve it.
+	//
+	// Every task needs a queue by name: without one asynq uses "default", which no
+	// worker serves. Earlier versions left these tasks there. Do not start serving it to
+	// make them run: it may hold one task for every minute a worker was up.
+	backgroundQueue = "background"
 	// accountPullQueue carries the pulls of the other accounts.
 	accountPullQueue = "recon-accounts"
 )
@@ -67,7 +71,7 @@ func newAccountPullTask(dispatchID, owner string) (*asynq.Task, error) {
 		asynq.Retention(accountPullRetention),
 	}
 	if owner == reconciliation.DefaultOwner {
-		return asynq.NewTask(accountPullTask, payload, append(opts, asynq.Queue(reconPullQueue))...), nil
+		return asynq.NewTask(accountPullTask, payload, append(opts, asynq.Queue(backgroundQueue))...), nil
 	}
 	return asynq.NewTask(accountPullTask, payload, append(opts,
 		asynq.Queue(accountPullQueue),

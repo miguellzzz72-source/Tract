@@ -395,7 +395,7 @@ func initializeWebhookQueues() map[string]int {
 	queues := make(map[string]int)
 	queues[cfg.Queue.WebhookQueue] = 3
 	queues[cfg.Queue.IndexQueue] = 1
-	queues[reconPullQueue] = 1
+	queues[backgroundQueue] = 1
 
 	return queues
 }
@@ -446,7 +446,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		if queue == "" {
 			return nil, fmt.Errorf("reconciliation pull queue is not configured")
 		}
-		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil), asynq.Queue(reconPullQueue)); err != nil {
+		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			// A malformed cron is a configuration error and must fail at start-up.
 			// Discovering it at 06:00 tomorrow, as silence, is the alternative.
 			return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
@@ -458,7 +458,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 	// same visibility, and one place to look when a schedule did not fire.
 	if pruneSpec != "" {
 		if _, err := scheduler.Register(pruneSpec,
-			asynq.NewTask(conf.Queue.ReconPruneQueue, nil)); err != nil {
+			asynq.NewTask(conf.Queue.ReconPruneQueue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			return nil, fmt.Errorf("invalid reconciliation prune schedule %q "+
 				"(expected five fields: minute hour day month weekday): %w", pruneSpec, err)
 		}
@@ -468,7 +468,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		if queue == "" {
 			return nil, fmt.Errorf("payment projection queue is not configured")
 		}
-		if _, err := scheduler.Register(projectionSpec, asynq.NewTask(queue, nil)); err != nil {
+		if _, err := scheduler.Register(projectionSpec, asynq.NewTask(queue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			return nil, fmt.Errorf("invalid payment projection schedule %q "+
 				"(expected five fields: minute hour day month weekday): %w", projectionSpec, err)
 		}
@@ -982,6 +982,7 @@ func newReconPullEnqueuer(conf *config.Configuration) (func(ctx context.Context,
 		}
 		bucket := time.Now().Unix() / 60
 		task := asynq.NewTask(reconPullSourceQueue, payload,
+			asynq.Queue(backgroundQueue),
 			asynq.TaskID(fmt.Sprintf("recon-pull:%s:%d", sourceID, bucket)),
 			asynq.MaxRetry(5),
 		)

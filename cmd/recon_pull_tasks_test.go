@@ -57,7 +57,7 @@ func TestDispatchQueuesOneTaskPerAccount(t *testing.T) {
 		assert.LessOrEqual(t, task.Timeout, 10*time.Minute)
 	}
 	// The operator is not in the accounts' queue, where they could keep it waiting.
-	operator, _ := owners(reconPullQueue)
+	operator, _ := owners(backgroundQueue)
 	assert.Equal(t, []string{reconciliation.DefaultOwner}, operator)
 
 	// The next day is another dispatch.
