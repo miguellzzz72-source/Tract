@@ -61,6 +61,9 @@ type Api struct {
 	billing *billing.Service
 	// billingOwner is the account master-key traffic bills to.
 	billingOwner string
+	// signupKeyCreate overrides API key creation for signup. Nil uses the
+	// tract service; tests inject a recorder so no database is needed.
+	signupKeyCreate signupKeyCreator
 }
 
 // WithBilling attaches the commercial layer (plans, monthly usage quota,
@@ -236,6 +239,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerReconciliationLedgerRoutes(router)
 	a.registerReconciliationUIRoutes(router)
 	a.registerBillingRoutes(router)
+	a.registerSignupRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

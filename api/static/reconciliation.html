@@ -191,6 +191,7 @@ async function load() {
   try {
     loadBilling();
     const list = await api("/reconciliation/runs?limit=1");
+    show($("authCard"), false);
     const runs = Array.isArray(list) ? list : (list.items || []);
     if (!runs.length) {
       $("sub").textContent = "Nenhuma conciliação ainda. Suba um extrato ou conecte um provedor.";

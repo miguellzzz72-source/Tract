@@ -2354,6 +2354,41 @@ paths:
                 $ref: '#/components/schemas/GenericObject'
         default:
           $ref: '#/components/responses/Error'
+  /signup:
+    get:
+      tags: [Billing]
+      summary: Self-serve signup page
+      operationId: getSignupPage
+      responses:
+        '200':
+          description: HTML signup screen
+          content:
+            text/html:
+              schema: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
+    post:
+      tags: [Billing]
+      summary: Create an account, API key and trial
+      description: Requires billing.signup_enabled. Returns the plaintext API key once.
+      operationId: signup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericObject'
+      responses:
+        '201':
+          description: Account, API key, trial and console URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+      security: []
   /transactions:
     get:
       tags: [Transactions]

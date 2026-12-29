@@ -251,7 +251,7 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 		// /reconciliation/... endpoint it calls still needs the key. A prefix here
 		// would open the whole API.
 		if c.Request != nil && c.Request.URL != nil &&
-			c.Request.URL.Path == "/reconciliation/ui" {
+			(c.Request.URL.Path == "/reconciliation/ui" || c.Request.URL.Path == "/signup") {
 			c.Next()
 			return
 		}

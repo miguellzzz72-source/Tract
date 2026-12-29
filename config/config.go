@@ -390,6 +390,12 @@ type BillingConfig struct {
 	// the issuing deployment; self-hosted installs verify with the public key.
 	LicensePrivateKey string `json:"license_private_key" envconfig:"TRACT_BILLING_LICENSE_PRIVATE_KEY"`
 	LicensePublicKey  string `json:"license_public_key"  envconfig:"TRACT_BILLING_LICENSE_PUBLIC_KEY"`
+
+	// SignupEnabled exposes the public GET/POST /signup routes that create an
+	// account, an API key and the one-time Pro trial. Off by default: a
+	// deployment that enables billing only for plans should not also accept
+	// anonymous account creation until the operator opts in.
+	SignupEnabled bool `json:"signup_enabled" envconfig:"TRACT_BILLING_SIGNUP_ENABLED"`
 }
 
 // HashChainConfig controls the background hash-chainer that seals transaction

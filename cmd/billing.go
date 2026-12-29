@@ -29,9 +29,10 @@ func billingServiceFromConfig(cfg *config.Configuration, db *sql.DB) *billing.Se
 // for tests; nil means the wall clock.
 func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time) *billing.Service {
 	svcCfg := billing.Config{
-		DefaultOwner: b.DefaultOwner,
-		TrialDays:    billing.TrialDays,
-		Now:          now,
+		DefaultOwner:  b.DefaultOwner,
+		TrialDays:     billing.TrialDays,
+		SignupEnabled: b.SignupEnabled,
+		Now:           now,
 	}
 
 	if key := strings.TrimSpace(b.LicensePrivateKey); key != "" {

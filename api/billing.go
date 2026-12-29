@@ -67,6 +67,8 @@ func (a Api) respondBillingError(c *gin.Context, err error) {
 		respondCode(c, apierror.ErrBillPlanUnavailable, err.Error(), nil)
 	case errors.Is(err, billing.ErrTrialAlreadyUsed):
 		respondCode(c, apierror.ErrBillTrialAlreadyUsed, err.Error(), nil)
+	case errors.Is(err, billing.ErrEmailTaken):
+		respondCode(c, apierror.ErrBillEmailTaken, "an account with this email already exists; sign in with your API key or use another email", nil)
 	case errors.Is(err, billing.ErrProviderUnavailable):
 		respondCode(c, apierror.ErrBillProviderUnavailable, err.Error(), nil)
 	case errors.Is(err, billing.ErrProviderRejected):

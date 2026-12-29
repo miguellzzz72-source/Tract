@@ -166,6 +166,7 @@ const (
 	ErrBillInvalidRequest         ErrorCode = "BILL_INVALID_REQUEST"
 	ErrBillPlanUnavailable        ErrorCode = "BILL_PLAN_UNAVAILABLE"
 	ErrBillTrialAlreadyUsed       ErrorCode = "BILL_TRIAL_ALREADY_USED"
+	ErrBillEmailTaken             ErrorCode = "BILL_EMAIL_TAKEN"
 	ErrBillQuotaExceeded          ErrorCode = "BILL_QUOTA_EXCEEDED"
 	ErrBillProviderUnavailable    ErrorCode = "BILL_PROVIDER_UNAVAILABLE"
 	ErrBillProviderRejected       ErrorCode = "BILL_PROVIDER_REJECTED"
@@ -324,6 +325,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrBillInvalidRequest:         http.StatusBadRequest,
 	ErrBillPlanUnavailable:        http.StatusBadRequest,
 	ErrBillTrialAlreadyUsed:       http.StatusConflict,
+	ErrBillEmailTaken:             http.StatusConflict,
 	ErrBillProviderUnavailable:    http.StatusServiceUnavailable,
 	ErrBillProviderRejected:       http.StatusBadGateway,
 	ErrBillWebhookUnauthorized:    http.StatusUnauthorized,

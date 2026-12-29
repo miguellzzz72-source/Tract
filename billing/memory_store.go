@@ -2,26 +2,78 @@ package billing
 
 import (
 	"context"
+	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
 
 // MemoryStore is the in-memory Store used by tests and local demos.
 type MemoryStore struct {
-	mu            sync.Mutex
-	subscriptions map[string]*Subscription
-	usage         map[string]map[string]*Usage
-	events        map[string]bool
+	mu              sync.Mutex
+	subscriptions   map[string]*Subscription
+	usage           map[string]map[string]*Usage
+	events          map[string]bool
+	accounts        map[string]*Account
+	accountsByEmail map[string]string
 }
 
 // NewMemoryStore creates an empty in-memory billing store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
-		subscriptions: map[string]*Subscription{},
-		usage:         map[string]map[string]*Usage{},
-		events:        map[string]bool{},
+		subscriptions:   map[string]*Subscription{},
+		usage:           map[string]map[string]*Usage{},
+		events:          map[string]bool{},
+		accounts:        map[string]*Account{},
+		accountsByEmail: map[string]string{},
 	}
+}
+
+func (m *MemoryStore) CreateAccount(_ context.Context, account *Account) error {
+	if account == nil || strings.TrimSpace(account.AccountID) == "" {
+		return fmt.Errorf("%w: account id is required", ErrInvalidRequest)
+	}
+	email := NormalizeEmail(account.Email)
+	if email == "" {
+		return fmt.Errorf("%w: email is required", ErrInvalidRequest)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.accountsByEmail[email]; exists {
+		return ErrEmailTaken
+	}
+	if _, exists := m.accounts[account.AccountID]; exists {
+		return fmt.Errorf("%w: duplicate account id", ErrInvalidRequest)
+	}
+	cp := *account
+	cp.Email = email
+	m.accounts[cp.AccountID] = &cp
+	m.accountsByEmail[email] = cp.AccountID
+	return nil
+}
+
+func (m *MemoryStore) Account(_ context.Context, accountID string) (*Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	account, ok := m.accounts[accountID]
+	if !ok {
+		return nil, ErrStoreNotFound
+	}
+	cp := *account
+	return &cp, nil
+}
+
+func (m *MemoryStore) AccountByEmail(_ context.Context, email string) (*Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, ok := m.accountsByEmail[NormalizeEmail(email)]
+	if !ok {
+		return nil, ErrStoreNotFound
+	}
+	account := m.accounts[id]
+	cp := *account
+	return &cp, nil
 }
 
 func (m *MemoryStore) Subscription(_ context.Context, ownerID string) (*Subscription, error) {
