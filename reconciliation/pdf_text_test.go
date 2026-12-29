@@ -166,6 +166,8 @@ func TestPDFTextRefusals(t *testing.T) {
 		"empty page":            {pdfWithContents(""), ErrPDFNoText},
 		"font with no map": {pdfWithStreams("<</Font <</F1 <</Type /Font /Subtype /Type0 /Encoding /Identity-H>>>>>>",
 			flateStream("", word)), ErrPDFNoText},
+		"last page in a font with no map": {pdfWithStreams("<</Font <</F1 3 0 R /F2 <</Type /Font /Subtype /Type0 /Encoding /Identity-H>>>>>>",
+			flateStream("", strings.Repeat(word, 9)), flateStream("", strings.ReplaceAll(word, "/F1", "/F2"))), ErrPDFNoText},
 		"too many pages": {fixturePDF(many...), ErrPDFTooLarge},
 		"not a pdf":      {[]byte("%PDF-1.7\nnothing else here, really\n%%EOF"), ErrPDFInvalid},
 		"empty":          {nil, ErrPDFInvalid},

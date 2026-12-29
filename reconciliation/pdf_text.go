@@ -92,7 +92,7 @@ func readPDFText(data []byte) (pages [][]pdfLine, err error) {
 	var readable, unreadable int
 	for i, page := range r.pages {
 		lines := r.page(page)
-		if len(lines) == 0 && r.image {
+		if len(lines) == 0 && r.image || r.unreadable > r.readable {
 			return nil, fmt.Errorf("%w (page %d)", ErrPDFNoText, i+1)
 		}
 		pages = append(pages, lines)
@@ -468,11 +468,18 @@ func joinPDFWords(glyphs []pdfWord) []pdfWord {
 		text.Reset()
 		open = false
 	}
+	var before pdfWord
 	for _, g := range glyphs {
 		if strings.TrimSpace(g.text) == "" {
 			flush()
 			continue
 		}
+		// Bold is sometimes the same text drawn again, a hair to the side.
+		shift := g.x0 - before.x0
+		if open && g.text == before.text && shift < 0.1*g.size && shift < (g.x1-g.x0)/2 {
+			continue
+		}
+		before = g
 		if open && g.x0-words[len(words)-1].x1 > 0.18*g.size {
 			flush()
 		}
