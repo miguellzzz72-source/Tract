@@ -91,7 +91,7 @@ func TestStorageErrorsDoNotDescribeTheNetwork(t *testing.T) {
 	a := Api{reconStores: unwritable{reconciliation.NewMemoryStores()}, reconLedger: &spyLedger{}}
 	router := callerRouter(a, "acct_x")
 	id := createReconSource(t, router, fileSourceBody)
-	body, contentType := form("x.csv", "id,valor,data\nTX-1,1.00,2026-01-05\n", nil)
+	body, contentType := form("x.csv", "id,valor,data\nTX-1,\"1,00\",2026-01-05\n", nil)
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", []byte(body), contentType)
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "could not be stored")
