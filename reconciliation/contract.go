@@ -163,6 +163,16 @@ func (m ContractMethod) ExpectedFee(gross *big.Int) *big.Int {
 // MethodFor picks the method whose term is the longest one found in the
 // description. It reports false when nothing matches or two methods tie.
 func (c *Contract) MethodFor(description string) (ContractMethod, bool) {
+	i := c.methodIndex(description)
+	if i < 0 {
+		return ContractMethod{}, false
+	}
+	return c.Methods[i], true
+}
+
+// methodIndex is MethodFor as a position in Methods, or -1. Names may repeat,
+// so they do not identify a method.
+func (c *Contract) methodIndex(description string) int {
 	text := foldText(description)
 	best, length, tied := -1, 0, false
 	for i, m := range c.Methods {
@@ -175,10 +185,10 @@ func (c *Contract) MethodFor(description string) (ContractMethod, bool) {
 			best, length = i, n
 		}
 	}
-	if best < 0 || tied {
-		return ContractMethod{}, false
+	if tied {
+		return -1
 	}
-	return c.Methods[best], true
+	return best
 }
 
 // foldText lowercases and drops accents, so "Cartão" and "CARTAO" compare equal.
