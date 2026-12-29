@@ -54,6 +54,13 @@ func creditDebitColumns(header []string, fieldMap map[string]string) (credit, de
 	return credit, debit, credit >= 0 && debit >= 0 && creditPair == debitPair
 }
 
+// isAccountingCredit reports whether a credit column is named by the accounting
+// word, whose direction depends on whose books it is in, and not by "Entrada",
+// which is money in on either side.
+func isAccountingCredit(header string) bool {
+	return strings.Contains(normalizeHeader(header), "credit")
+}
+
 // amountColumns lists the columns that hold money: the amount or, without one,
 // the credit and debit pair. It is empty when the header has neither.
 func amountColumns(header []string, fieldMap map[string]string) []int {
@@ -67,14 +74,21 @@ func amountColumns(header []string, fieldMap map[string]string) []int {
 }
 
 // parseCreditDebit reads the amount of a row that has a credit and a debit
-// column: credit is money in, debit is money out. Exactly one must be filled. A
-// bank may or may not sign the debit, so its sign changes nothing; a negative
-// credit has no such reading and is refused.
+// column: credit is money in, debit is money out. Exactly one must hold a value;
+// the zero or dash some banks write in the other one is not a value. A bank may or
+// may not sign the debit, so its sign changes nothing; a negative credit has no
+// such reading and is refused.
 func parseCreditDebit(get func(field string) (string, bool), opts ParseOptions) (*big.Int, error) {
+	// parse returns an empty raw for a cell that holds no value.
 	parse := func(column string) (raw string, amount *big.Int, err error) {
 		raw, _ = get(column)
-		if raw = strings.TrimSpace(raw); raw != "" {
-			amount, err = ParseAmount(raw, opts.Precision, opts.AmountFormat)
+		raw = strings.TrimSpace(raw)
+		if raw == "" || sanitizeNumeric(raw) == "-" {
+			return "", nil, nil
+		}
+		amount, err = ParseAmount(raw, opts.Precision, opts.AmountFormat)
+		if err == nil && amount.Sign() == 0 {
+			return "", nil, nil
 		}
 		return raw, amount, err
 	}
@@ -91,7 +105,7 @@ func parseCreditDebit(get func(field string) (string, bool), opts ParseOptions) 
 
 	switch {
 	case rawCredit == "" && rawDebit == "":
-		return nil, fmt.Errorf("%w: credit or debit is required", ErrEmptyValue)
+		return nil, fmt.Errorf("%w: credit and debit are both empty or zero", ErrEmptyValue)
 	case rawCredit != "" && rawDebit != "":
 		return nil, fmt.Errorf("%w: credit %q and debit %q are both filled", ErrAmountSign, rawCredit, rawDebit)
 	case rawDebit != "":

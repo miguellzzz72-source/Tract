@@ -191,6 +191,13 @@ var (
 	ErrAmountRange     = errors.New("reconciliation: amount exceeds the representable range")
 	ErrInvalidFormat   = errors.New("reconciliation: unknown amount format")
 	ErrInvalidSource   = errors.New("reconciliation: invalid source")
+	// ErrLedgerDebitCredit refuses a ledger file whose amounts are only told apart
+	// by a debit and a credit column. In the books a debit to the bank account is
+	// money in; on the bank's statement it is money out. Nothing in the file says
+	// which one was meant, and the wrong one inverts every entry.
+	ErrLedgerDebitCredit = errors.New("reconciliation: the ledger file has debit and credit columns, " +
+		"which do not say whether money came in or went out; " +
+		"send one signed amount column, or name it in field_map as amount")
 )
 
 // MaxMinorAmount bounds a single amount to the int64 range, which is what the

@@ -116,6 +116,9 @@ type ParseOptions struct {
 	// creditDebit is set by ParseCSV for a file whose amount is split in a credit
 	// and a debit column.
 	creditDebit bool
+	// ledger marks a file from the client's books rather than from a bank, where
+	// debit and credit mean the opposite. See ErrLedgerDebitCredit.
+	ledger bool
 }
 
 // csvDelimiters are the separators tried while looking for the header row.
@@ -166,6 +169,9 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		credit, debit, ok := creditDebitColumns(choice.header, opts.FieldMap)
 		if !ok {
 			return nil, []error{fmt.Errorf("required column %q not found", FieldAmount)}
+		}
+		if opts.ledger && isAccountingCredit(choice.header[credit]) {
+			return nil, []error{ErrLedgerDebitCredit}
 		}
 		index[columnCredit], index[columnDebit] = credit, debit
 		opts.creditDebit = true

@@ -75,6 +75,23 @@ func TestReconcileReadsCreditAndDebitColumns(t *testing.T) {
 	}
 }
 
+func TestReconcileRefusesDebitAndCreditInTheLedger(t *testing.T) {
+	dir := t.TempDir()
+	statement := writeReconcileTestFile(t, dir, "extrato.csv", "Data;Valor;Saldo\n05/01/2026;10,00;10,00\n")
+	ledger := writeReconcileTestFile(t, dir, "razao.csv", "Data;Débito;Crédito;Movimento\n05/01/2026;10,00;;10,00\n")
+	reportPath := filepath.Join(dir, "report.html")
+	_, _, err := executeReconcile(t, statement, ledger, "--out", reportPath)
+	if err == nil || !strings.Contains(err.Error(), "--ledger-map amount=") {
+		t.Fatalf("err = %v, want the refusal with the way out", err)
+	}
+	if _, serr := os.Stat(reportPath); !os.IsNotExist(serr) {
+		t.Fatalf("a report was written (stat err %v)", serr)
+	}
+	if _, _, err := executeReconcile(t, statement, ledger, "--out", reportPath, "--ledger-map", "amount=Movimento"); err != nil {
+		t.Fatalf("mapped amount: %v", err)
+	}
+}
+
 func TestReconcileCSVEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	statement := writeReconcileTestFile(t, dir, "extrato.csv",
