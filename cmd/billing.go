@@ -13,6 +13,7 @@ import (
 
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/sirupsen/logrus"
 )
 
@@ -83,31 +84,29 @@ func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time)
 	return billing.NewService(billing.NewPostgresStore(db), svcCfg)
 }
 
-// billingBlocksWorker reports whether the default account has exhausted its
-// quota, so a scheduled pull does not keep ingesting into a blocked account.
-// An entitlement lookup failure lets the pull continue: missing a scheduled
-// pull because the billing table hiccuped is worse than carrying a few lines.
-func billingBlocksWorker(ctx context.Context, svc *billing.Service) bool {
-	if svc == nil {
-		return false
+// billingBlocksWorker reports whether an account has exhausted its quota, so a
+// scheduled pull does not keep ingesting into a blocked account.
+func billingBlocksWorker(ctx context.Context, svc *billing.Service, owner string) (bool, error) {
+	if svc == nil || owner != reconciliation.DefaultOwner {
+		return false, nil
 	}
 	ent, err := svc.Entitlement(ctx, svc.DefaultOwner())
 	if err != nil {
 		logrus.WithError(err).Warn("billing: worker could not resolve entitlement; continuing")
-		return false
+		return false, nil
 	}
 	if ent.Blocked {
 		logrus.WithFields(logrus.Fields{
 			"owner": ent.OwnerID, "plan": ent.PlanID, "used": ent.UsedLines, "included": ent.IncludedLines,
 		}).Warn("billing: scheduled pull skipped because the account is over quota")
-		return true
+		return true, nil
 	}
-	return false
+	return false, nil
 }
 
 // billingMeterWorker records statement lines stored by a scheduled pull.
-func billingMeterWorker(ctx context.Context, svc *billing.Service, lines int) {
-	if svc == nil || lines <= 0 {
+func billingMeterWorker(ctx context.Context, svc *billing.Service, owner string, lines int) {
+	if svc == nil || lines <= 0 || owner != reconciliation.DefaultOwner {
 		return
 	}
 	if _, err := svc.RecordUsage(ctx, svc.DefaultOwner(), int64(lines)); err != nil {

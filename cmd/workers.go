@@ -395,6 +395,7 @@ func initializeWebhookQueues() map[string]int {
 	queues := make(map[string]int)
 	queues[cfg.Queue.WebhookQueue] = 3
 	queues[cfg.Queue.IndexQueue] = 1
+	queues[reconPullQueue] = 1
 
 	return queues
 }
@@ -445,7 +446,7 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		if queue == "" {
 			return nil, fmt.Errorf("reconciliation pull queue is not configured")
 		}
-		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil)); err != nil {
+		if _, err := scheduler.Register(pullSpec, asynq.NewTask(queue, nil), asynq.Queue(reconPullQueue)); err != nil {
 			// A malformed cron is a configuration error and must fail at start-up.
 			// Discovering it at 06:00 tomorrow, as silence, is the alternative.
 			return nil, fmt.Errorf("invalid reconciliation pull schedule %q "+
@@ -586,6 +587,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.IndexQueue, b.indexData)
 	mux.HandleFunc("new:index:batch", b.indexBatchData)
 	mux.HandleFunc(cfg.Queue.ReconPullQueue, b.pullReconciliation)
+	mux.HandleFunc(accountPullTask, b.pullReconciliationAccount)
 	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
 	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
 	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
@@ -751,48 +753,6 @@ func (b *tractInstance) pullReconciliationSource(ctx context.Context, t *asynq.T
 	return nil
 }
 
-// pullReconciliation pulls every provider connector of every account and matches
-// what arrived.
-//
-// The work itself lives in the reconciliation package, which is where it can be
-// tested without Redis. This handler exists to give it a durable, retryable home:
-// a scheduled pull that only lived in a ticker would be lost on every deploy, and
-// a deploy at 06:00 would mean a day with no reconciliation.
-//
-// It returns nil even when individual sources fail. The report names them, and
-// retrying the whole task because one client's token expired would re-pull the
-// healthy sources over and over — the failure is a fact to surface, not a reason
-// to repeat the work.
-func (b *tractInstance) pullReconciliation(ctx context.Context, _ *asynq.Task) error {
-	ds, err := database.GetDBConnection(b.cnf)
-	if err != nil || ds == nil {
-		// Without a database there is nothing to pull into. Returning the error
-		// lets Asynq retry, which is right: the connection may come back.
-		return fmt.Errorf("reconciliation pull: no database: %w", err)
-	}
-
-	stores := reconciliation.NewPostgresStores(ds.Conn)
-	report, err := pullAllAccounts(ctx, stores, b.reconPullDeps(stores), billingServiceFromConfig(b.cnf, ds.Conn))
-	// Counted before the error is returned: the accounts that were pulled were pulled.
-	recordReconciliationMetrics(ctx, report)
-	if err != nil {
-		return fmt.Errorf("reconciliation pull: %w", err)
-	}
-
-	if report.Empty() {
-		logrus.Debug("reconciliation pull: " + report.Summary())
-		return nil
-	}
-	if len(report.Failed) > 0 {
-		// A warning, not an error: the sources that worked did work, and the
-		// ones that did not are named.
-		logrus.Warn("reconciliation pull: " + report.Summary())
-		return nil
-	}
-	logrus.Info("reconciliation pull: " + report.Summary())
-	return nil
-}
-
 // workerCommands defines the "workers" command to start worker processes.
 // The workers listen to various queues such as transaction processing, indexing, and inflight expiry.
 func workerCommands(b *tractInstance) *cobra.Command {
@@ -850,6 +810,11 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 		return err
 	}
 
+	accountSrv, err := initializeAccountPullServer(conf)
+	if err != nil {
+		return err
+	}
+
 	monitoringSrv := startMonitoringServer(conf)
 
 	if err := srv.Start(mux); err != nil {
@@ -862,6 +827,9 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 	}
 	if err := webhookSrv.Start(webhookMux); err != nil {
 		return fmt.Errorf("could not start webhook worker server: %w", err)
+	}
+	if err := accountSrv.Start(webhookMux); err != nil {
+		return fmt.Errorf("could not start account pull worker server: %w", err)
 	}
 
 	reconScheduler, err := startReconPullScheduler(conf)
@@ -899,6 +867,7 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 		}
 	}
 
+	accountSrv.Shutdown()
 	webhookSrv.Shutdown()
 	if hotSrv != nil {
 		hotSrv.Shutdown()

@@ -2,8 +2,8 @@ package main
 
 // Background reconciliation, one account at a time.
 //
-// The operator's account keeps what a deployment configures: the ledger, the
-// notification channels, the quota. No other account touches any of them. It
+// The operator's account keeps what a deployment configures: the ledger and the
+// notification channels. No other account touches either of them. It
 // matches against the book it imported and nobody is told, because the only
 // destination a deployment has is the operator's.
 
@@ -11,16 +11,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/reconciliation"
-	"github.com/sirupsen/logrus"
 )
-
-// accountPullTimeout bounds the scheduled pull of one account. A source sets its own
-// request timeout, so without this one account could hold the queue for the rest.
-const accountPullTimeout = 5 * time.Minute
 
 // reconPullDeps is what a pull needs besides the data. Notifier and Ledger are the
 // operator's.
@@ -73,53 +67,32 @@ func accountOwners(ctx context.Context, stores reconciliation.Stores) ([]string,
 	return out, nil
 }
 
-// pullAllAccounts pulls and matches every account's sources.
+// pullAccount pulls and matches every source of one account, and charges the lines to
+// the plan of that same account. The report is empty when it is over its quota.
 //
-// An error asks the queue to run everything again, so only a failure of the
-// operator's own store returns one, as before accounts existed. An account that
-// cannot be read is named in the report and skipped: otherwise a single account
-// could keep the whole deployment retrying.
-//
-// billingSvc is the operator's quota and applies to the operator's lines alone.
-func pullAllAccounts(ctx context.Context, stores reconciliation.Stores, deps reconPullDeps, billingSvc *billing.Service) (*reconciliation.PullReport, error) {
-	report := &reconciliation.PullReport{Failed: []reconciliation.PullFailure{}}
-	owners, err := accountOwners(ctx, stores)
+// An error asks the queue to run the account again, so a source that fails is not one:
+// it is named in the report.
+func pullAccount(ctx context.Context, stores reconciliation.Stores, owner string, deps reconPullDeps, billingSvc *billing.Service) (*reconciliation.PullReport, error) {
+	if blocked, err := billingBlocksWorker(ctx, billingSvc, owner); err != nil || blocked {
+		return &reconciliation.PullReport{}, err
+	}
+	svc, ledger := deps.forOwner(stores, owner)
+	pullCtx := ctx
+	if owner != reconciliation.DefaultOwner {
+		var cancel context.CancelFunc
+		pullCtx, cancel = context.WithTimeout(ctx, accountPullTimeout)
+		defer cancel()
+	}
+	report, err := svc.PullAll(pullCtx, ledger)
 	if err != nil {
-		return report, err
+		return &reconciliation.PullReport{}, err
 	}
-	var operatorErr error
-	for _, owner := range owners {
-		svc, ledger := deps.forOwner(stores, owner)
-		if owner == reconciliation.DefaultOwner {
-			if billingBlocksWorker(ctx, billingSvc) {
-				continue
-			}
-			one, err := svc.PullAll(ctx, ledger)
-			if err != nil {
-				operatorErr = err
-				continue
-			}
-			billingMeterWorker(ctx, billingSvc, one.Records)
-			report.Merge(one)
-			continue
-		}
-
-		accountCtx, cancel := context.WithTimeout(ctx, accountPullTimeout)
-		one, err := svc.PullAll(accountCtx, ledger)
-		cancel()
-		if err != nil {
-			logrus.WithError(err).WithField("owner", owner).
-				Warn("reconciliation pull: account skipped")
-			report.Failed = append(report.Failed, reconciliation.PullFailure{Name: owner, Error: err.Error()})
-			continue
-		}
-		report.Merge(one)
-	}
-	return report, operatorErr
+	billingMeterWorker(ctx, billingSvc, owner, report.Records)
+	return report, nil
 }
 
 // pullAccountSource pulls one source as the account it belongs to. The report is
-// empty when the operator is over quota.
+// empty when that account is over quota.
 func pullAccountSource(ctx context.Context, stores reconciliation.Stores, sourceID string, deps reconPullDeps, billingSvc *billing.Service) (*reconciliation.PullReport, error) {
 	owner, err := stores.SourceOwner(ctx, sourceID)
 	if err != nil {
@@ -129,18 +102,15 @@ func pullAccountSource(ctx context.Context, stores reconciliation.Stores, source
 	if err != nil {
 		return nil, err
 	}
-	if owner != reconciliation.DefaultOwner {
-		billingSvc = nil
-	}
-	if billingBlocksWorker(ctx, billingSvc) {
-		return &reconciliation.PullReport{}, nil
+	if blocked, err := billingBlocksWorker(ctx, billingSvc, owner); err != nil || blocked {
+		return &reconciliation.PullReport{}, err
 	}
 	svc, ledger := deps.forOwner(stores, owner)
 	report, err := svc.PullOne(ctx, src, ledger)
 	if err != nil {
 		return nil, fmt.Errorf("pull source %s: %w", sourceID, err)
 	}
-	billingMeterWorker(ctx, billingSvc, report.Records)
+	billingMeterWorker(ctx, billingSvc, owner, report.Records)
 	return report, nil
 }
 

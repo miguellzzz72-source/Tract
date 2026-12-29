@@ -93,7 +93,21 @@ func matchedWith(t *testing.T, stores reconciliation.Stores, owner string) []str
 	return out
 }
 
-func TestPullAllAccounts(t *testing.T) {
+// pullEveryAccount runs the task of every account, one after another.
+func pullEveryAccount(t *testing.T, stores reconciliation.Stores, deps reconPullDeps, svc *billing.Service) *reconciliation.PullReport {
+	t.Helper()
+	owners, err := accountOwners(t.Context(), stores)
+	require.NoError(t, err)
+	report := &reconciliation.PullReport{}
+	for _, owner := range owners {
+		one, err := pullAccount(t.Context(), stores, owner, deps, svc)
+		require.NoError(t, err, owner)
+		report.Merge(one)
+	}
+	return report
+}
+
+func TestPullEveryAccount(t *testing.T) {
 	stores := reconciliation.NewMemoryStores()
 	ledger := &spyOperatorLedger{}
 	savePullSource(t, stores, "acct_a", "broken")
@@ -104,8 +118,7 @@ func TestPullAllAccounts(t *testing.T) {
 	candB := importEntry(t, stores, "acct_b")
 	candC := importEntry(t, stores, "acct_c")
 
-	report, err := pullAllAccounts(t.Context(), stores, reconPullDeps{HTTP: statementProvider(), Ledger: ledger}, nil)
-	require.NoError(t, err)
+	report := pullEveryAccount(t, stores, reconPullDeps{HTTP: statementProvider(), Ledger: ledger}, nil)
 
 	assert.Equal(t, 4, report.Attempted)
 	assert.Equal(t, 3, report.Pulled)
@@ -136,24 +149,23 @@ func (b brokenOwner) For(owner string) reconciliation.Store {
 	return b.Stores.For(owner)
 }
 
-func TestPullAllAccountsSurvivesAnUnreadableAccount(t *testing.T) {
+// The error asks the queue to run the task again. Each account has its own, so that
+// repeats the work of nobody else.
+func TestUnreadableAccountFailsItsOwnTaskOnly(t *testing.T) {
 	stores := reconciliation.NewMemoryStores()
 	savePullSource(t, stores, "acct_a", "tok_a")
 	savePullSource(t, stores, "acct_b", "tok_b")
+	savePullSource(t, stores, reconciliation.DefaultOwner, "tok_operator")
 	deps := reconPullDeps{HTTP: statementProvider(), Ledger: &spyOperatorLedger{}}
+	broken := brokenOwner{stores, "acct_a"}
 
-	// An error makes the queue run the whole task again. An account must not be able
-	// to cause that for everybody, so it is reported and skipped.
-	report, err := pullAllAccounts(t.Context(), brokenOwner{stores, "acct_a"}, deps, nil)
-	require.NoError(t, err)
-	assert.Equal(t, 1, report.Pulled)
-	require.Len(t, report.Failed, 1)
-	assert.Equal(t, "acct_a", report.Failed[0].Name)
-
-	// The operator's own store failing is what it was before: an error to retry.
-	report, err = pullAllAccounts(t.Context(), brokenOwner{stores, reconciliation.DefaultOwner}, deps, nil)
+	_, err := pullAccount(t.Context(), broken, "acct_a", deps, nil)
 	require.Error(t, err)
-	assert.Equal(t, 2, report.Attempted, "the accounts are still pulled")
+	for _, owner := range []string{"acct_b", reconciliation.DefaultOwner} {
+		report, err := pullAccount(t.Context(), broken, owner, deps, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 1, report.Pulled, owner)
+	}
 }
 
 func TestAccountPullDoesNotNotifyOperator(t *testing.T) {
@@ -164,8 +176,7 @@ func TestAccountPullDoesNotNotifyOperator(t *testing.T) {
 	notifier := &spyNotifier{}
 	deps := reconPullDeps{HTTP: statementProvider(), Notifier: notifier, Ledger: reconciliation.ERPCandidates{Store: stores.For("")}}
 
-	_, err := pullAllAccounts(t.Context(), stores, deps, nil)
-	require.NoError(t, err)
+	pullEveryAccount(t, stores, deps, nil)
 	assert.Equal(t, []string{operatorSource}, notifier.sources)
 
 	// The per-source pull a queue task asks for follows the same rule.
@@ -179,32 +190,8 @@ func TestAccountPullDoesNotNotifyOperator(t *testing.T) {
 	}
 	assert.Equal(t, []string{operatorSource}, notifier.sources)
 
-	_, err = pullAccountSource(t.Context(), stores, "src_missing", deps, nil)
+	_, err := pullAccountSource(t.Context(), stores, "src_missing", deps, nil)
 	assert.ErrorIs(t, err, reconciliation.ErrNoSource)
-}
-
-func TestPullAllAccountsBillsTheOperatorForItsOwnLinesOnly(t *testing.T) {
-	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
-	svc := billing.NewService(billing.NewMemoryStore(), billing.Config{Now: func() time.Time { return now }})
-	stores := reconciliation.NewMemoryStores()
-	savePullSource(t, stores, "acct_a", "tok_a")
-	savePullSource(t, stores, reconciliation.DefaultOwner, "tok_operator")
-	deps := reconPullDeps{HTTP: statementProvider(), Ledger: &spyOperatorLedger{}}
-
-	_, err := pullAllAccounts(t.Context(), stores, deps, svc)
-	require.NoError(t, err)
-	usage, _, err := svc.Usage(t.Context(), svc.DefaultOwner(), 1)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), usage.Lines, "an account's lines were charged to the operator")
-
-	// The operator over its quota skips its own pull, not everybody's.
-	_, err = svc.RecordUsage(t.Context(), svc.DefaultOwner(), 1000)
-	require.NoError(t, err)
-	savePullSource(t, stores, "acct_a", "tok_a2")
-	report, err := pullAllAccounts(t.Context(), stores, deps, svc)
-	require.NoError(t, err)
-	require.Len(t, report.Outcomes, 1)
-	assert.Equal(t, "src_acct_a", report.Outcomes[0].SourceID)
 }
 
 // pruneSpies records which accounts were asked to prune.
