@@ -756,7 +756,7 @@ The other half is what keeps redaction from becoming data loss. A client that re
 
 This closes the exposure over HTTP. The value is also **sealed at rest**: header values are encrypted with AES-256-GCM and stored as `enc:v1:<base64>`, so a database dump, a backup or a read replica does not contain a usable token.
 
-The key comes from `TRACT_RECON_SECRET_KEY`. Without it the key is derived from `TRACT_TOKENIZATION_SECRET`, and without that nothing is sealed and the process logs a warning — degrading rather than refusing, because a ledger that stops accepting writes after an upgrade would be a worse failure than a plaintext token in a database the operator already controls.
+The key comes from `TRACT_RECON_SECRET_KEY`. Without it the key is derived from `TRACT_TOKENIZATION_SECRET`, and without that nothing is sealed and the process logs a warning — degrading rather than refusing, because a ledger that stops accepting writes after an upgrade would be a worse failure than a plaintext token in a database the operator already controls. The exception is `billing.signup_enabled`: with it on, the server and the workers refuse to start without a key. Both need the same one, because the workers open what the server sealed.
 
 The format is self-describing on purpose. A value without the `enc:v1:` prefix is read as plaintext, so rows written before sealing existed keep working and are sealed on their next write — no data migration, which is just as well because the key lives in the process and not in the database.
 

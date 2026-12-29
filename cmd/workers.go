@@ -823,6 +823,11 @@ func workerCommands(b *tractInstance) *cobra.Command {
 // so the full worker lifecycle is testable; startup failures are returned to
 // the caller, which keeps the process-exit decision at the command layer.
 func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuration) error {
+	if err := checkSignupHasSealingKey(conf); err != nil {
+		return err
+	}
+	configureReconSecrets(conf)
+
 	phClient, shutdown, err := initializeTelemetryAndObservability(context.Background(), conf)
 	if err != nil {
 		return err

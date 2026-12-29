@@ -220,6 +220,9 @@ func TestSignupRequiresSecureMode(t *testing.T) {
 
 	conf.Server.Secure = true
 	assert.NoError(t, checkSignupIsSecure(conf))
+	log.Reset()
+	assert.PanicsWithValue(t, 1, func() { serverCommands(&tractInstance{}).Run(nil, nil) })
+	assert.Contains(t, log.String(), "TRACT_RECON_SECRET_KEY", "signup without a sealing key must not start either")
 	assert.NoError(t, checkSignupIsSecure(&config.Configuration{}), "an insecure deployment without signup still starts")
 }
 
