@@ -46,6 +46,7 @@ type reconcileOptions struct {
 	ledgerMap            map[string]string
 	statementRecordsPath string
 	ledgerRecordsPath    string
+	contractPath         string
 	now                  func() time.Time
 }
 
@@ -88,6 +89,7 @@ detected from the files themselves. Portuguese headers such as "Data da venda",
 	flags.StringToStringVar(&opts.ledgerMap, "ledger-map", nil, "Map ledger columns to canonical fields (canonical=column)")
 	flags.StringVar(&opts.statementRecordsPath, "statement-records-path", "", "Path to the records array inside a JSON statement")
 	flags.StringVar(&opts.ledgerRecordsPath, "ledger-records-path", "", "Path to the records array inside a JSON ledger")
+	flags.StringVar(&opts.contractPath, "contract", "", "PSP contract (JSON) to check fees and payout terms against")
 
 	return cmd
 }
@@ -106,7 +108,8 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 		if out.path == "" || out.path == "-" {
 			continue
 		}
-		if sameReconcilePath(out.path, statementPath) || sameReconcilePath(out.path, ledgerPath) {
+		if sameReconcilePath(out.path, statementPath) || sameReconcilePath(out.path, ledgerPath) ||
+			opts.contractPath != "" && sameReconcilePath(out.path, opts.contractPath) {
 			return fmt.Errorf("%s não pode apontar para um arquivo de entrada (%s)", out.flag, out.path)
 		}
 	}
@@ -130,6 +133,16 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 	ledgerData, err := os.ReadFile(ledgerPath)
 	if err != nil {
 		return fmt.Errorf("ler livro %s: %w", ledgerPath, err)
+	}
+	var contract *reconciliation.Contract
+	if opts.contractPath != "" {
+		data, err := os.ReadFile(opts.contractPath)
+		if err != nil {
+			return fmt.Errorf("ler contrato %s: %w", opts.contractPath, err)
+		}
+		if contract, err = reconciliation.ParseContract(data, opts.precision); err != nil {
+			return err
+		}
 	}
 
 	now := time.Now
@@ -162,6 +175,7 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 			AllowGroups:  opts.groups,
 			MaxGroupSize: opts.maxGroupSize,
 			Now:          now().UTC(),
+			Contract:     contract,
 		},
 		opts.amountFormat,
 	)
@@ -350,8 +364,15 @@ func writeReconcileSummary(w io.Writer, report *reconciliation.LocalReport, opts
 			report.Stats.Matched, report.Stats.Review, report.Stats.Ambiguous, report.Stats.Unmatched, report.Stats.Orphans),
 		fmt.Sprintf("  divergências: %d (alta %d · média %d · baixa %d)",
 			report.Stats.Findings, report.Stats.FindingsHigh, report.Stats.FindingsMedium, report.Stats.FindingsLow),
-		fmt.Sprintf("  relatório HTML: %s", outLabel),
 	}
+	if c := report.Contract; c != nil {
+		lines = append(lines,
+			fmt.Sprintf("  taxas: %d venda(s) com taxa conferida · cobrado a mais: %s",
+				c.SalesChecked, reconciliation.FormatLocalMoney(c.Overcharged, currency)),
+			fmt.Sprintf("  repasses atrasados: %d · valor repassado com atraso: pelo menos %s",
+				len(c.Late), reconciliation.FormatLocalMoney(c.LateTotal, currency)))
+	}
+	lines = append(lines, fmt.Sprintf("  relatório HTML: %s", outLabel))
 	if opts.jsonPath != "" {
 		jsonLabel := opts.jsonPath
 		if jsonLabel == "-" {

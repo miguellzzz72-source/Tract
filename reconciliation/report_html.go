@@ -8,9 +8,11 @@ package reconciliation
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"fmt"
 	"html/template"
+	"slices"
 	"strings"
 	"time"
 )
@@ -27,7 +29,16 @@ var localReportTemplate = template.Must(template.New("local-report").Funcs(templ
 	"add":        func(a, b int) int { return a + b },
 	"isNegative": func(amount string) bool { return strings.HasPrefix(strings.TrimSpace(amount), "-") },
 	"nonZero":    nonZeroAmount,
+	"feeTable": func(rows []FeeFinding, currency string) feeTable {
+		return feeTable{Rows: rows, Currency: currency}
+	},
 }).Parse(localReportTemplateSource))
+
+// feeTable feeds the template shared by the over and undercharge tables.
+type feeTable struct {
+	Rows     []FeeFinding
+	Currency string
+}
 
 // reportHTMLView keeps the page shell in the template and carries the large
 // tables as prebuilt, already-escaped rows. Review and ambiguous pairs keep
@@ -43,6 +54,38 @@ type reportHTMLView struct {
 	FindingsRows   template.HTML
 	OrphanRows     template.HTML
 	RejectedRows   template.HTML
+	// UncheckedCounts sums Contract.Unchecked; empty without a contract.
+	UncheckedCounts []uncheckedCount
+}
+
+// uncheckedCount is how many lines one check skipped for one reason.
+type uncheckedCount struct {
+	Check, Reason string
+	Count         int
+}
+
+// countUnchecked groups by check and reason, never by line alone: the same line
+// is listed once for its fee and once for its term.
+func countUnchecked(contract *ContractReport) []uncheckedCount {
+	if contract == nil {
+		return nil
+	}
+	var out []uncheckedCount
+	at := map[uncheckedCount]int{}
+	for _, line := range contract.Unchecked {
+		key := uncheckedCount{Check: line.Check, Reason: line.Reason}
+		i, seen := at[key]
+		if !seen {
+			i = len(out)
+			at[key] = i
+			out = append(out, key)
+		}
+		out[i].Count++
+	}
+	slices.SortStableFunc(out, func(a, b uncheckedCount) int {
+		return cmp.Or(cmp.Compare(b.Check, a.Check), cmp.Compare(b.Count, a.Count))
+	})
+	return out
 }
 
 func buildReportHTMLView(report *LocalReport) reportHTMLView {
@@ -64,6 +107,8 @@ func buildReportHTMLView(report *LocalReport) reportHTMLView {
 		FindingsRows:   renderFindingsRows(report.Findings),
 		OrphanRows:     renderOrphanRows(report.Orphans),
 		RejectedRows:   renderRejectedRows(report.Rejected),
+
+		UncheckedCounts: countUnchecked(report.Contract),
 	}
 }
 

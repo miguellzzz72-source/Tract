@@ -423,6 +423,37 @@ It reads two files - statement and ledger - and writes `reconciliation-report.ht
 - Useful flags: `-o -` writes HTML to stdout (the summary moves to stderr), `--json relatorio.json` (or `-`) also emits the structured report, and `--fail-on high|medium|low` exits non-zero after writing the report so CI or a cron can gate on findings. `--tolerance`, `--tolerance-percent`, `--window`, `--min-score`, `--auto-score`, `--groups` and `--precision` mirror the server's matching knobs. The first-try defaults are `--tolerance 0.50` plus `--tolerance-percent 4` (covers a fee that is a percentage plus a fixed cent amount, like Pix and card acquiring) and `--window 45d` (covers card credit settling D+30).
 - Invalid flags and unreadable files fail before any report is written; the command never touches a database, queue or network.
 
+#### Fees and payout terms: `--contract`
+
+A clean match does not prove the fee was right: a ledger that copies the PSP's fee agrees with it. `--contract` compares the statement with what was agreed:
+
+```bash
+tract reconcile extrato.csv livro.csv --contract contrato.json
+```
+
+```json
+{
+  "termos_taxa": ["taxa", "tarifa"],
+  "feriados": ["2026-11-02", "2026-11-20"],
+  "meios": [
+    {"nome": "Pix", "reconhecer": ["pix recebido"], "percentual": "0.99",
+     "fixo": "0.00", "minimo": "0.49", "prazo_dias": 1, "dias": "corridos"},
+    {"nome": "Cartão de crédito", "reconhecer": ["cartão de crédito"],
+     "percentual": "3.99", "fixo": "0.39", "prazo_dias": 30, "dias": "corridos"}
+  ]
+}
+```
+
+The report gains a "Taxas e prazos" section (and `contract` in `--json`) with overcharges, late payouts and undercharges; the terminal summary shows the main totals. These results are not findings: they do not affect severities or `--fail-on`. Without `--contract` the output does not change.
+
+- `reconhecer` is matched against the sale line's description, ignoring case and accents. `termos_taxa` marks the fee lines. Amounts and rates use a decimal point.
+- The expected fee is `max(minimo, percentual × gross + fixo)`; a difference of one cent is accepted. The fee is read from the lines that share the sale's reference.
+- `prazo_dias` is optional (without it only the fee is checked); `dias` is `corridos` (calendar) or `uteis` (business days).
+- **The term is counted from the ledger entry's date, which must be the sale date.** A due date on a weekend or holiday rolls to the next business day, and **only the dates listed in `feriados` count as holidays**.
+- The late total is a minimum: a payout so late that the matcher cannot confirm the pair is not counted.
+- Anything that cannot be checked with certainty is reported as not checked, with the reason, never as a charge or a delay. Anticipation fee lines are left unchecked.
+- The [browser page](https://tractledger.pages.dev/try/) has no contract field yet. The WebAssembly function already accepts it: `tractReconcile(statementName, statementBytes, ledgerName, ledgerBytes, contractJSON)`.
+
 ### Money never touches a float
 
 A record's amount is stored as `amount_minor BIGINT` plus an explicit `precision` (a power of ten). It crosses the API boundary as **two strings** — `"amount":"1234.56"` and `"amount_minor":"123456"` — never as a JSON number, because a client that parses numbers into a float would round the one field where rounding silently changes the answer. `shopspring/decimal` appears only at the parse boundary; everything downstream is `big.Int`.
