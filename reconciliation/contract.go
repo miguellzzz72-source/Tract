@@ -3,9 +3,11 @@ package reconciliation
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
+	"reflect"
 	"strings"
 	"time"
 	"unicode"
@@ -62,6 +64,10 @@ func ParseContract(data []byte, precision int) (*Contract, error) {
 	dec.DisallowUnknownFields()
 	var file contractFile
 	if err := dec.Decode(&file); err != nil {
+		var wrongType *json.UnmarshalTypeError
+		if errors.As(err, &wrongType) && wrongType.Field != "" {
+			return nil, contractError("%s: %s", strings.TrimPrefix(wrongType.Field, "."), expectedJSON(wrongType.Type.Kind()))
+		}
 		return nil, contractError("JSON inválido: %v", err)
 	}
 	if _, err := dec.Token(); err != io.EOF {
@@ -94,8 +100,11 @@ func ParseContract(data []byte, precision int) (*Contract, error) {
 		if strings.Contains(raw.Rate, ",") {
 			return nil, contractError("meio %q: percentual: use ponto como separador decimal, não vírgula", name)
 		}
+		if strings.TrimSpace(raw.Rate) == "" {
+			return nil, contractError("meio %q: percentual é obrigatório (use \"0\" se não houver)", name)
+		}
 		if m.RateBps, err = ParseTolerancePercent(raw.Rate); err != nil {
-			return nil, contractError("meio %q: percentual: %v", name, err)
+			return nil, contractError("meio %q: percentual: use um número de 0 a 100 com no máximo duas casas decimais, como \"0.99\" (recebido %q)", name, raw.Rate)
 		}
 		if m.Fixed, err = contractAmount(raw.Fixed, precision); err != nil {
 			return nil, contractError("meio %q: fixo: %v", name, err)
@@ -119,6 +128,20 @@ func ParseContract(data []byte, precision int) (*Contract, error) {
 		c.Methods = append(c.Methods, m)
 	}
 	return c, nil
+}
+
+// expectedJSON says in Portuguese what a contract field should have held.
+func expectedJSON(kind reflect.Kind) string {
+	switch kind {
+	case reflect.String:
+		return `deve ser um texto entre aspas, como "0.99"`
+	case reflect.Int:
+		return "deve ser um número inteiro, sem aspas"
+	case reflect.Slice:
+		return "deve ser uma lista, entre colchetes"
+	default:
+		return "tem o tipo errado"
+	}
 }
 
 // contractAmount parses an optional non-negative amount; absent means zero.

@@ -159,3 +159,19 @@ func TestParseContractCapsTerm(t *testing.T) {
 		}
 	}
 }
+
+// The person writing the contract reads Portuguese, not Go's decoder.
+func TestParseContractErrorsInPortuguese(t *testing.T) {
+	for name, tc := range map[string]struct{ rate, want string }{
+		"number":         {`,"percentual":0.99`, `meios.percentual: deve ser um texto entre aspas`},
+		"missing":        {``, `meio "Pix": percentual é obrigatório`},
+		"empty":          {`,"percentual":""`, `meio "Pix": percentual é obrigatório`},
+		"three decimals": {`,"percentual":"0.999"`, `meio "Pix": percentual: use um número de 0 a 100 com no máximo duas casas decimais`},
+		"negative":       {`,"percentual":"-1"`, `meio "Pix": percentual: use um número de 0 a 100`},
+	} {
+		_, err := ParseContract([]byte(`{"termos_taxa":["taxa"],"meios":[{"nome":"Pix","reconhecer":["pix"]`+tc.rate+`}]}`), 100)
+		if !errors.Is(err, ErrInvalidSource) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want it to mention %q", name, err, tc.want)
+		}
+	}
+}
