@@ -53,6 +53,8 @@ type ImportResult struct {
 	// under, which is the first thing to check when the numbers look wrong.
 	Currency  string `json:"currency"`
 	Precision int    `json:"precision"`
+	// Warning says the entries were stored but this server will not use them.
+	Warning string `json:"warning,omitempty"`
 }
 
 // ImportLedgerEntries reads ledger entries and stores them as match candidates.

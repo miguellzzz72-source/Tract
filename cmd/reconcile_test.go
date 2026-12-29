@@ -452,3 +452,29 @@ func TestReconcileRejectsAFileThatContradictsTheAmountFormat(t *testing.T) {
 		t.Fatalf("no report may be written, stat = %v", statErr)
 	}
 }
+
+// A hard link is the input under another name, which no path comparison shows.
+func TestReconcileRefusesToOverwriteAHardLinkedInput(t *testing.T) {
+	dir := t.TempDir()
+	content := "data;valor;descricao\n05/01/2026;50,00;Sem par\n"
+	statement := writeReconcileTestFile(t, dir, "extrato.csv", content)
+	ledger := writeReconcileTestFile(t, dir, "livro.csv", content)
+	link := filepath.Join(dir, "relatorio.html")
+	if err := os.Link(statement, link); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+
+	for _, args := range [][]string{
+		{"--out", link},
+		{"--out", filepath.Join(dir, "r.html"), "--json", link},
+	} {
+		_, _, err := executeReconcile(t, append([]string{statement, ledger}, args...)...)
+		if err == nil || !strings.Contains(err.Error(), "não pode apontar para um arquivo de entrada") {
+			t.Fatalf("%v: err = %v, want input-overwrite refusal", args, err)
+		}
+	}
+	got, err := os.ReadFile(statement)
+	if err != nil || string(got) != content {
+		t.Fatalf("statement was modified: %q (%v)", got, err)
+	}
+}

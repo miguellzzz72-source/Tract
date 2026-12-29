@@ -143,3 +143,35 @@ func TestParseContractRejects(t *testing.T) {
 func TestParseContractBOM(t *testing.T) {
 	mustContract(t, "\ufeff"+testContract)
 }
+
+// An absurd term would walk the calendar one day at a time, apparently forever.
+func TestParseContractCapsTerm(t *testing.T) {
+	contract := func(days string) []byte {
+		return []byte(`{"termos_taxa":["taxa"],"meios":[{"nome":"Pix","reconhecer":["pix"],"percentual":"1","prazo_dias":` + days + `}]}`)
+	}
+	if _, err := ParseContract(contract("3650"), 100); err != nil {
+		t.Errorf("3650: %v", err)
+	}
+	for _, days := range []string{"3651", "2000000000"} {
+		_, err := ParseContract(contract(days), 100)
+		if !errors.Is(err, ErrInvalidSource) || !strings.Contains(err.Error(), "prazo_dias não pode passar de 3650") {
+			t.Errorf("%s: err = %v", days, err)
+		}
+	}
+}
+
+// The person writing the contract reads Portuguese, not Go's decoder.
+func TestParseContractErrorsInPortuguese(t *testing.T) {
+	for name, tc := range map[string]struct{ rate, want string }{
+		"number":         {`,"percentual":0.99`, `meios.percentual: deve ser um texto entre aspas`},
+		"missing":        {``, `meio "Pix": percentual é obrigatório`},
+		"empty":          {`,"percentual":""`, `meio "Pix": percentual é obrigatório`},
+		"three decimals": {`,"percentual":"0.999"`, `meio "Pix": percentual: use um número de 0 a 100 com no máximo duas casas decimais`},
+		"negative":       {`,"percentual":"-1"`, `meio "Pix": percentual: use um número de 0 a 100`},
+	} {
+		_, err := ParseContract([]byte(`{"termos_taxa":["taxa"],"meios":[{"nome":"Pix","reconhecer":["pix"]`+tc.rate+`}]}`), 100)
+		if !errors.Is(err, ErrInvalidSource) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want it to mention %q", name, err, tc.want)
+		}
+	}
+}
