@@ -18,7 +18,7 @@ type refHit struct {
 type fastBucket struct {
 	entries  []candEntry
 	byRef    map[string][]int32
-	byRefSub map[string][]int32
+	byGram   map[string][]int32
 	byDocTok map[string][]int32
 	refLens  []int
 	docLens  []int
@@ -32,7 +32,7 @@ func newFastBucket(entries []candEntry) *fastBucket {
 	b := &fastBucket{
 		entries:  entries,
 		byRef:    make(map[string][]int32, len(entries)),
-		byRefSub: make(map[string][]int32, len(entries)*4),
+		byGram:   make(map[string][]int32, len(entries)*4),
 		byDocTok: make(map[string][]int32),
 	}
 	lens := map[int]bool{}
@@ -48,12 +48,16 @@ func newFastBucket(entries []candEntry) *fastBucket {
 				if len(ref) >= 4 {
 					lens[len(ref)] = true
 				}
-				for l := 4; l <= len(ref); l++ {
-					for start := 0; start+l <= len(ref); start++ {
-						sub := ref[start : start+l]
-						b.byRefSub[sub] = append(b.byRefSub[sub], int32(i))
+				// Every contained reference has all its four-byte windows in
+				// the longer reference. Store each window once per candidate.
+				for start := 0; start+4 <= len(ref); start++ {
+					gram := ref[start : start+4]
+					list := b.byGram[gram]
+					if len(list) == 0 || list[len(list)-1] != int32(i) {
+						b.byGram[gram] = append(list, int32(i))
 					}
 				}
+
 			}
 		}
 		for _, tok := range e.feat.docRefs {
@@ -94,6 +98,20 @@ func (b *fastBucket) lookupRefCandidates(recFeat partyFeatures, seen []int32, st
 			}
 		}
 	}
+	// The rarest window bounds the candidate set. The caller always
+	// verifies full containment before scoring, so false positives are safe.
+	contained := func(s string) {
+		if len(s) < 4 || len(s) > maxIndexedRefLen {
+			return
+		}
+		best := b.byGram[s[:4]]
+		for i := 1; i+4 <= len(s) && len(best) > 0; i++ {
+			if list := b.byGram[s[i:i+4]]; len(list) < len(best) {
+				best = list
+			}
+		}
+		add(best)
+	}
 	s := recFeat.ref
 	if s != "" {
 		add(b.byRef[s])
@@ -108,7 +126,7 @@ func (b *fastBucket) lookupRefCandidates(recFeat partyFeatures, seen []int32, st
 		}
 		// The record reference inside a candidate reference.
 		if len(s) >= 4 {
-			add(b.byRefSub[s])
+			contained(s)
 		}
 		// A description number of the candidate inside the record reference.
 		for _, l := range b.docLens {
@@ -122,7 +140,7 @@ func (b *fastBucket) lookupRefCandidates(recFeat partyFeatures, seen []int32, st
 	}
 	// A description number of the record inside the candidate reference.
 	for _, tok := range recFeat.docRefs {
-		add(b.byRefSub[tok])
+		contained(tok)
 	}
 	if len(b.longRefs) > 0 {
 		add(b.longRefs)
@@ -264,18 +282,8 @@ func compareReviewEdges(a, b reviewEdge, records []*Record) int {
 // entries sorted by amount. Only used when a reference-backed group exists
 // for a record that has no claimed single pair yet.
 func bestFreeSingle(rec *Record, rf partyFeatures, entries []candEntry, consumed map[string]string, cfg MatchConfig, tol *big.Int) *Pair {
-	var lo, hi big.Int
-	lo.Sub(rec.Amount, tol)
-	hi.Add(rec.Amount, tol)
-	start := sort.Search(len(entries), func(i int) bool {
-		return entries[i].c.Amount.Cmp(&lo) >= 0
-	})
 	var best *Pair
-	for i := start; i < len(entries); i++ {
-		e := entries[i]
-		if e.c.Amount.Cmp(&hi) > 0 {
-			break
-		}
+	for _, e := range amountBand(entries, rec.Amount, tol) {
 		if _, taken := consumed[e.c.ID]; taken {
 			continue
 		}
