@@ -50,7 +50,7 @@ test('a finding names the entry and never its internal identifier', () => {
 })
 
 test('the server still says what the translation expects', () => {
-  const source = ['match.go', 'exceptions.go'].map((f) => readFileSync(new URL(`../../reconciliation/${f}`, import.meta.url), 'utf8')).join('\n')
+  const source = ['match.go', 'match_scoring.go', 'exceptions.go'].map((f) => readFileSync(new URL(`../../reconciliation/${f}`, import.meta.url), 'utf8')).join('\n')
   for (const format of [
     'amount %s matches exactly', 'amount differs by %s, within the %s tolerance', 'reference %q matches', 'reference %q is contained in %q',
     '%s apart', 'shares %s', 'another free candidate scored %d, within %d point(s)',
