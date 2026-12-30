@@ -23,17 +23,15 @@ package reconciliation
 import (
 	"math/big"
 	"slices"
-	"sort"
-	"strings"
 )
 
 // maxScoreWithoutReference is the most points a pair can earn without any
 // reference evidence: exact amount + full date + shared description.
 const maxScoreWithoutReference = pointsAmountExact + pointsDate + pointsDescription
 
-// maxIndexedRefLen bounds substring indexing of one candidate reference.
+// maxIndexedRefLen bounds window indexing of one candidate reference.
 // Longer references are rare and checked through longRefs, so a pathological
-// input cannot grow the index quadratically.
+// input cannot generate unbounded index entries.
 const maxIndexedRefLen = 64
 
 // canUseFastMatch reports whether auto pairs necessarily carry a reference,
@@ -45,53 +43,11 @@ func canUseFastMatch(cfg MatchConfig) bool {
 
 // matchFast is the default path. See the file comment for the invariant.
 func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *MatchResult {
-	result := &MatchResult{Consumed: map[string]string{}}
-
-	// Stable orders, identical to matchFull.
-	pool := make([]*Candidate, 0, len(internals))
-	for _, c := range internals {
-		if c != nil && c.Amount != nil {
-			pool = append(pool, c)
-		}
-	}
-	sort.SliceStable(pool, func(i, j int) bool {
-		if !pool[i].OccurredAt.Equal(pool[j].OccurredAt) {
-			return pool[i].OccurredAt.Before(pool[j].OccurredAt)
-		}
-		return pool[i].ID < pool[j].ID
-	})
-	records := make([]*Record, 0, len(externals))
-	for _, r := range externals {
-		if r != nil && r.Amount != nil {
-			records = append(records, r)
-		}
-	}
-	sort.SliceStable(records, func(i, j int) bool {
-		if !records[i].OccurredAt.Equal(records[j].OccurredAt) {
-			return records[i].OccurredAt.Before(records[j].OccurredAt)
-		}
-		return records[i].ID < records[j].ID
-	})
-
-	ledgerOf := func(id string) string {
-		if v := strings.ToUpper(strings.TrimSpace(id)); v != "" {
-			return v
-		}
-		return DefaultLedgerID
-	}
-	bucketKey := func(ledgerID, currency string) string {
-		return ledgerOf(ledgerID) + "\x00" + strings.ToUpper(strings.TrimSpace(currency))
-	}
-
-	rawBuckets := make(map[string][]candEntry)
-	candByID := make(map[string]candEntry, len(pool))
-	for _, c := range pool {
-		key := bucketKey(c.LedgerID, c.Currency)
-		e := candEntry{c: c, feat: featuresFor(c.Reference, c.Description)}
-		rawBuckets[key] = append(rawBuckets[key], e)
-		candByID[c.ID] = e
-	}
-	buckets := make(map[string]*fastBucket, len(rawBuckets))
+	run := prepareMatch(externals, internals)
+	records, recFeats, recKeys := run.records, run.features, run.scopes
+	assigned, result := run.assigned, run.result
+	rawBuckets := run.buckets
+	buckets := make(map[matchScope]*fastBucket, len(rawBuckets))
 	maxBucket := 0
 	for key, entries := range rawBuckets {
 		b := newFastBucket(entries)
@@ -104,8 +60,6 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	var stamp int32
 	var hitsBuf []int32
 
-	recFeats := statementFeatures(records)
-	recKeys := make([]string, len(records))
 	refHitsByRec := make([][]refHit, len(records))
 	refPairsByRec := make([][]*Pair, len(records))
 	var autoAll []*Pair
@@ -114,8 +68,7 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	// these can reach AutoScore, and they are also the only rivals that can
 	// come within one point of an auto pair.
 	for ri, rec := range records {
-		key := bucketKey(rec.LedgerID, rec.Currency)
-		recKeys[ri] = key
+		key := recKeys[ri]
 		rf := recFeats[ri]
 		b := buckets[key]
 		if b == nil {
@@ -133,14 +86,16 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 			continue
 		}
 		tol := cfg.toleranceFor(rec.Amount)
-		hits := make([]refHit, 0, len(hitsBuf))
+		var hits []refHit
 		for _, ci := range hitsBuf {
 			e := b.entries[ci]
 			pts, _, _ := referenceEvidence(rf, e.feat)
 			if pts == 0 {
 				continue
 			}
-			hits = append(hits, refHit{e: e, pts: pts})
+			if cfg.AllowGroups {
+				hits = append(hits, refHit{e: e, pts: pts})
+			}
 			if p := score(rec, e.c, rf, e.feat, cfg, tol); p != nil {
 				refPairsByRec[ri] = append(refPairsByRec[ri], p)
 				if p.Status == PairMatched {
@@ -153,21 +108,9 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		}
 	}
 
-	assigned := make(map[string]*Pair, len(records))
-	claim := func(p *Pair) bool {
-		if _, done := assigned[p.ExternalID]; done {
-			return false
-		}
-		if _, taken := result.Consumed[p.InternalIDs[0]]; taken {
-			return false
-		}
-		result.Consumed[p.InternalIDs[0]] = p.ExternalID
-		assigned[p.ExternalID] = p
-		return true
-	}
 	sortPairs(autoAll)
 	for _, p := range autoAll {
-		claim(p)
+		run.claim(p)
 	}
 
 	// Phase 2: reference-backed groups compete with an assigned pair and with
@@ -227,10 +170,7 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 				}
 				continue
 			}
-			for _, id := range g.InternalIDs {
-				result.Consumed[id] = rec.ID
-			}
-			assigned[rec.ID] = g
+			run.assign(g)
 		}
 	}
 
@@ -238,23 +178,18 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	// claimed above are scored, and only against each other. An unassigned
 	// record cannot have a free auto pair left: it would have been claimed in
 	// phase 1.
-	freeByKey := make(map[string][]candEntry, len(buckets))
-	for key, b := range buckets {
-		free := make([]candEntry, 0, len(b.entries))
-		for _, e := range b.entries {
-			if _, taken := result.Consumed[e.c.ID]; !taken {
-				free = append(free, e)
-			}
-		}
-		freeByKey[key] = free
-	}
+	freeByKey := run.freeCandidates()
 	// Size the edge slice from the free bands first: the upper bound is a
 	// cheap binary search per remaining record, and it avoids the repeated
 	// doubling-and-copying of a million-element slice.
-	var lo, hi big.Int
+	type reviewBand struct {
+		entries []candEntry
+		tol     *big.Int
+	}
+	bands := make([]reviewBand, len(records))
 	edgeCap := 0
 	for ri, rec := range records {
-		if _, done := assigned[rec.ID]; done {
+		if assigned[rec.ID] != nil {
 			continue
 		}
 		entries := freeByKey[recKeys[ri]]
@@ -262,37 +197,19 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 			continue
 		}
 		tol := cfg.toleranceFor(rec.Amount)
-		lo.Sub(rec.Amount, tol)
-		hi.Add(rec.Amount, tol)
-		start := sort.Search(len(entries), func(i int) bool {
-			return entries[i].c.Amount.Cmp(&lo) >= 0
-		})
-		end := sort.Search(len(entries), func(i int) bool {
-			return entries[i].c.Amount.Cmp(&hi) > 0
-		})
-		edgeCap += end - start
+		band := amountBand(entries, rec.Amount, tol)
+		bands[ri] = reviewBand{band, tol}
+		// Bound speculative allocation when most candidates fail later gates.
+		edgeCap = min(1<<20, edgeCap+len(band))
 	}
 	reviewEdges := make([]reviewEdge, 0, edgeCap)
-	for ri, rec := range records {
-		if _, done := assigned[rec.ID]; done {
+	for ri, band := range bands {
+		if len(band.entries) == 0 {
 			continue
 		}
-		entries := freeByKey[recKeys[ri]]
-		if len(entries) == 0 {
-			continue
-		}
-		tol := cfg.toleranceFor(rec.Amount)
-		lo.Sub(rec.Amount, tol)
-		hi.Add(rec.Amount, tol)
-		start := sort.Search(len(entries), func(i int) bool {
-			return entries[i].c.Amount.Cmp(&lo) >= 0
-		})
+		rec, tol := records[ri], band.tol
 		rf := recFeats[ri]
-		for i := start; i < len(entries); i++ {
-			if entries[i].c.Amount.Cmp(&hi) > 0 {
-				break
-			}
-			e := entries[i]
+		for _, e := range band.entries {
 			if edge, ok := reviewEdgeScore(rec, rf, e.feat, e.c, cfg, tol); ok {
 				edge.recIdx = int32(ri)
 				reviewEdges = append(reviewEdges, edge)
@@ -320,24 +237,14 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 			AmountDiff:  new(big.Int).Sub(rec.Amount, e.cand.Amount),
 			TimeDiff:    rec.OccurredAt.Sub(e.cand.OccurredAt),
 		}
-		result.Consumed[e.cand.ID] = rec.ID
-		assigned[rec.ID] = p
+		run.assign(p)
 		reviewAssigned[e.recIdx] = true
 	}
 
 	// Phase 4: sums with no reference tying them, only for records no single
 	// pair explains.
 	if cfg.AllowGroups {
-		freeAfter := make(map[string][]candEntry, len(buckets))
-		for key, b := range buckets {
-			free := make([]candEntry, 0, len(b.entries))
-			for _, e := range b.entries {
-				if _, taken := result.Consumed[e.c.ID]; !taken {
-					free = append(free, e)
-				}
-			}
-			freeAfter[key] = free
-		}
+		freeAfter := run.freeCandidates()
 		for ri, rec := range records {
 			if _, done := assigned[rec.ID]; done {
 				continue
@@ -346,10 +253,7 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 			if g == nil {
 				continue
 			}
-			for _, id := range g.InternalIDs {
-				result.Consumed[id] = rec.ID
-			}
-			assigned[rec.ID] = g
+			run.assign(g)
 		}
 	}
 
@@ -378,74 +282,67 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		})
 	}
 
-	// Report in canonical order, with the same ambiguity check as matchFull.
-	for ri, rec := range records {
-		p, ok := assigned[rec.ID]
-		if !ok {
-			result.Unmatched = append(result.Unmatched, rec.ID)
-			continue
-		}
-		if !p.Grouped {
-			if e, found := candByID[p.InternalIDs[0]]; found {
-				p.Signals = explainPair(rec, e.c, recFeats[ri], e.feat, cfg, p.AmountDiff, p.TimeDiff)
-			}
-		}
-		if p.Status != PairAmbiguous {
-			switch {
-			case p.Grouped:
-				// Recompute rivals over the final free set; group records are
-				// few and the band scan is cheap.
-				b := buckets[recKeys[ri]]
-				if b != nil {
-					tol := cfg.toleranceFor(rec.Amount)
-					lo.Sub(rec.Amount, tol)
-					hi.Add(rec.Amount, tol)
-					entries := b.entries
-					start := sort.Search(len(entries), func(i int) bool {
-						return entries[i].c.Amount.Cmp(&lo) >= 0
-					})
-					var rivals []*Pair
-					for i := start; i < len(entries); i++ {
-						e := entries[i]
-						if e.c.Amount.Cmp(&hi) > 0 {
-							break
-						}
-						if _, taken := result.Consumed[e.c.ID]; taken {
-							continue
-						}
-						if rival := score(rec, e.c, recFeats[ri], e.feat, cfg, tol); rival != nil {
-							rivals = append(rivals, rival)
-						}
-					}
-					sortPairs(rivals)
-					if alts := rivalAlternatives(p, rivals, result.Consumed); len(alts) > 0 {
-						markAmbiguous(p, alts)
-					}
-				}
-			case reviewAssigned[ri]:
-				if alts := rivalAlts[ri]; len(alts) > 0 {
-					markAmbiguous(p, alts)
-				}
-			default:
-				// Auto pair: only reference-positive rivals can come within one
-				// point (a non-reference pair scores at most 80).
+	return run.report(cfg, func(ri int, p *Pair) []Alternative {
+		rec := records[ri]
+		switch {
+		case p.Grouped:
+			// Recompute rivals over the final free set; group records are
+			// few and the band scan is cheap.
+			b := buckets[recKeys[ri]]
+			if b != nil {
+				tol := cfg.toleranceFor(rec.Amount)
 				var rivals []*Pair
-				for _, rival := range refPairsByRec[ri] {
-					if rival.InternalIDs[0] == p.InternalIDs[0] {
+				for _, e := range amountBand(b.entries, rec.Amount, tol) {
+					if _, taken := result.Consumed[e.c.ID]; taken {
 						continue
 					}
-					if _, taken := result.Consumed[rival.InternalIDs[0]]; taken {
-						continue
+					if rival := score(rec, e.c, recFeats[ri], e.feat, cfg, tol); rival != nil {
+						rivals = append(rivals, rival)
 					}
-					rivals = append(rivals, rival)
 				}
 				sortPairs(rivals)
-				if alts := rivalAlternatives(p, rivals, result.Consumed); len(alts) > 0 {
-					markAmbiguous(p, alts)
-				}
+				return rivalAlternatives(p, rivals, result.Consumed)
 			}
+			return nil
+		case reviewAssigned[ri]:
+			return rivalAlts[ri]
+		default:
+			// Auto pair: only reference-positive rivals can come within one
+			// point (a non-reference pair scores at most 80).
+			var rivals []*Pair
+			for _, rival := range refPairsByRec[ri] {
+				if rival.InternalIDs[0] == p.InternalIDs[0] {
+					continue
+				}
+				if _, taken := result.Consumed[rival.InternalIDs[0]]; taken {
+					continue
+				}
+				rivals = append(rivals, rival)
+			}
+			sortPairs(rivals)
+			return rivalAlternatives(p, rivals, result.Consumed)
 		}
-		result.Pairs = append(result.Pairs, p)
+	})
+}
+
+// freeCandidates takes a snapshot in amount order. Keep the original buckets
+// intact for the final ambiguity check and skip fully claimed scopes.
+func (run *matchRun) freeCandidates() map[matchScope][]candEntry {
+	free := make(map[matchScope][]candEntry)
+	for key, entries := range run.buckets {
+		var available []candEntry
+		for i, e := range entries {
+			if _, taken := run.result.Consumed[e.c.ID]; taken {
+				continue
+			}
+			if available == nil {
+				available = make([]candEntry, 0, len(entries)-i)
+			}
+			available = append(available, e)
+		}
+		if len(available) > 0 {
+			free[key] = available
+		}
 	}
-	return result
+	return free
 }
