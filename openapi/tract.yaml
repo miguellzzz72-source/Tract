@@ -2127,6 +2127,24 @@ paths:
                 $ref: '#/components/schemas/Close'
         default:
           $ref: '#/components/responses/Error'
+  /reconciliation/runs/{id}/fees:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Run Fees
+      operationId: getReconciliationRunFees
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        default:
+          $ref: '#/components/responses/Error'
   /reconciliation/runs/{id}/exceptions:
     get:
       tags: [Reconciliation]
@@ -2384,6 +2402,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}/fees:
+    put:
+      tags: [Reconciliation]
+      summary: Set Reconciliation Source Fees
+      operationId: setReconciliationSourceFees
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/sources/{id}/upload:

@@ -26,6 +26,8 @@ func (r SourceRequest) ToSource() *reconciliation.Source {
 	if r.Active != nil {
 		active = *r.Active
 	}
+	// The contract has its own endpoint, which validates it.
+	r.Config.FeeContract = nil
 	return &reconciliation.Source{
 		Name:      r.Name,
 		Kind:      r.Kind,

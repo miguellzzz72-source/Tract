@@ -229,8 +229,10 @@ func isolationRouteCases() map[string]routeCase {
 		"GET /reconciliation/sources": func(_ *isolationWorld, _, b *tenant) []attempt {
 			return []attempt{{path: r + "/sources", want: http.StatusOK, contains: []string{b.source}}}
 		},
-		"GET /reconciliation/sources/:id": byID(r+"/sources/:id", "", source),
-		"PUT /reconciliation/sources/:id": byID(r+"/sources/:id", sourceBody("x"), source),
+		"GET /reconciliation/sources/:id":      byID(r+"/sources/:id", "", source),
+		"PUT /reconciliation/sources/:id":      byID(r+"/sources/:id", sourceBody("x"), source),
+		"PUT /reconciliation/sources/:id/fees": byID(r+"/sources/:id/fees", `{"termos_taxa":["taxa"],"meios":[{"nome":"Pix","reconhecer":["pix"],"percentual":"1"}]}`, source),
+		"GET /reconciliation/runs/:id/fees":    byID(r+"/runs/:id/fees", "", run),
 		"POST /reconciliation/sources/:id/upload": func(_ *isolationWorld, v, _ *tenant) []attempt {
 			body, contentType := form("x.csv", "id,amount,date\nTX-9,1.00,2026-01-05\n", nil)
 			return []attempt{{path: r + "/sources/" + v.source + "/upload", body: body, contentType: contentType,

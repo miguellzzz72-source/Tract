@@ -34,6 +34,8 @@ func (a Api) registerReconciliationV2Routes(router *gin.Engine) {
 	router.GET("/reconciliation/sources", a.GetReconciliationSources)
 	router.GET("/reconciliation/sources/:id", a.GetReconciliationSource)
 	router.PUT("/reconciliation/sources/:id", a.UpdateReconciliationSource)
+	router.PUT("/reconciliation/sources/:id/fees", a.SetReconciliationSourceFees)
+	router.GET("/reconciliation/runs/:id/fees", a.GetReconciliationRunFees)
 
 	// Three ways in, one normalization. A file is pushed by an operator, an
 	// http source is pulled by Tract, and a push source is called by the
@@ -302,6 +304,7 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 
 	updated := req.ToSource()
 	updated.ID = existing.ID
+	updated.Config.FeeContract = existing.Config.FeeContract
 
 	// A client that read the source, renamed it and sent the whole object back is
 	// sending the mask where the credential was. A masked value means "unchanged";

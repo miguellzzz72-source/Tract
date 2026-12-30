@@ -444,6 +444,8 @@ The report gains a "Taxas e prazos" section (and `contract` in `--json`) with ov
 
 - `reconhecer` is matched against the sale line's description, ignoring case and accents. `termos_taxa` marks the fee lines. Amounts and rates use a decimal point.
 - The expected fee is `max(minimo, percentual × gross + fixo)`; a difference of one cent is accepted. The fee is read from the lines that share the sale's reference, and each finding lists the lines that were summed. A fee line that mentions a chargeback, dispute, refund, withdrawal or transfer (`chargeback`, `contestação`, `disputa`, `devolução`, `reembolso`, `saque`, `transferência`) is another event's fee: the sale is left unchecked.
+- Terms that change are written as several lines with the same `nome`: `vigencia_inicio` and `vigencia_fim` (`AAAA-MM-DD`) bound the sale date, `parcelas_de` and `parcelas_ate` the number of installments (read from `6x`, `parcela 2/6` or `à vista`). Lines may not overlap. A sale whose date or installments are not certain is left unchecked.
+- In the console, "Taxas contratadas" on a source saves the same contract, and each of its runs shows what differs from it. That check is computed when the run is opened, from the contract as it is then; it is not part of the signed close.
 - `prazo_dias` is optional (without it only the fee is checked); `dias` is `corridos` (calendar) or `uteis` (business days).
 - **The term is counted from the ledger entry's date, which must be the sale date.** A due date on a weekend or holiday rolls to the next business day, and **only the dates listed in `feriados` count as holidays**.
 - **The sale and its payout are paired by reference.** If your reference identifies a customer rather than an order, confirm the pair before claiming a delay.
