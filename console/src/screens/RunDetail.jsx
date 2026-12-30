@@ -6,6 +6,7 @@ import { go, href } from '../router.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Balance } from '../ui/Balance.jsx'
+import { FeeCheck } from '../ui/FeeCheck.jsx'
 import { Pair } from '../ui/Pair.jsx'
 import { Button, Choice, Confirm, Failure, Field, LinkButton, Loaded, Loading, Notice, Page, Section } from '../ui/parts.jsx'
 
@@ -48,6 +49,7 @@ export function RunDetail({ id }) {
           <LinkButton kind="solid" href={href('achados', id)}>Resolver achados</LinkButton>
         </Notice>
       )}
+      <FeeCheck run={run} />
       <Pairs run={run} source={source} records={records} locked={Boolean(close)} onReview={state.reload} />
       <Close run={run} source={source} summary={summary} close={close} />
     </Page>

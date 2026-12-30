@@ -7,6 +7,7 @@ import { useSession } from '../session.jsx'
 import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { BookWarning } from '../ui/Shell.jsx'
+import { FeeForm } from '../ui/FeeForm.jsx'
 import { FileForm } from '../ui/FileForm.jsx'
 import { Rejected } from '../ui/Rejected.jsx'
 import { Button, Confirm, Failure, Field, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
@@ -32,6 +33,7 @@ export function SourceDetail({ id }) {
       {source.active && <Bring source={source} onArrive={done} />}
       {arrived && <Arrived {...arrived} />}
       {ingests.some((i) => i.record_count > 0) && source.active && <Match source={source} ingests={ingests} />}
+      <FeeForm source={source} />
       <Section title="Conciliações desta fonte">
         {runs.length ? <RunList runs={runs} /> : <p className="note">Nenhuma ainda.</p>}
       </Section>

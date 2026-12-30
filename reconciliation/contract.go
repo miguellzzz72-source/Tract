@@ -32,6 +32,12 @@ type ContractMethod struct {
 	Fixed, Min   *big.Int // minor units; zero when absent
 	TermDays     *int     // nil checks the fee only
 	BusinessDays bool
+	// From and To are the first and last sale day, "2006-01-02", the terms were
+	// in force. Empty means no limit on that side.
+	From, To string
+	// MinInstallments and MaxInstallments bound the sales the terms apply to.
+	// Both zero means any number.
+	MinInstallments, MaxInstallments int
 }
 
 // maxTermDays is ten years. Due dates are counted day by day, so a mistyped
@@ -49,6 +55,10 @@ type contractFile struct {
 		Min      string   `json:"minimo"`
 		TermDays *int     `json:"prazo_dias"`
 		Days     string   `json:"dias"`
+		From     string   `json:"vigencia_inicio"`
+		To       string   `json:"vigencia_fim"`
+		MinN     *int     `json:"parcelas_de"`
+		MaxN     *int     `json:"parcelas_ate"`
 	} `json:"meios"`
 }
 
@@ -124,6 +134,14 @@ func ParseContract(data []byte, precision int) (*Contract, error) {
 			m.BusinessDays = true
 		default:
 			return nil, contractError("meio %q: dias deve ser \"corridos\" ou \"uteis\"", name)
+		}
+		if err := m.setRange(raw.From, raw.To, raw.MinN, raw.MaxN); err != nil {
+			return nil, contractError("meio %q: %v", name, err)
+		}
+		for _, other := range c.Methods {
+			if m.clashes(other) {
+				return nil, contractError("meio %q: há duas linhas valendo para as mesmas datas e parcelas", name)
+			}
 		}
 		c.Methods = append(c.Methods, m)
 	}

@@ -93,6 +93,8 @@ export const recon = {
   createSource: (source) => post('/reconciliation/sources', source),
   updateSource: (sourceId, source) => put(`/reconciliation/sources/${id(sourceId)}`, source),
   connect: (provider, body) => post(`/reconciliation/connect/${id(provider)}`, body),
+  setFees: (sourceId, contract) => put(`/reconciliation/sources/${id(sourceId)}/fees`, contract),
+  runFees: (runId) => get(`/reconciliation/runs/${id(runId)}/fees`),
   pull: (sourceId) => post(`/reconciliation/sources/${id(sourceId)}/pull`),
   upload(sourceId, file) {
     const form = new FormData()

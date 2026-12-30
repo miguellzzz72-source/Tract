@@ -253,6 +253,9 @@ type SourceConfig struct {
 	// another ledger with the same amount, currency and date could be paired
 	// with this source's record and look like a clean match.
 	LedgerID string `json:"ledger_id,omitempty"`
+	// FeeContract is what was agreed with the provider, in the format
+	// ParseContract reads. Runs of the source are checked against it.
+	FeeContract json.RawMessage `json:"fee_contract,omitempty"`
 }
 
 // DefaultLedgerID matches the ledger seeded by the first migration. It is
