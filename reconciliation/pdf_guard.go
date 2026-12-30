@@ -74,7 +74,7 @@ func newPDFMeter(data []byte, clock pdfClock) (*pdfMeter, error) {
 		if size > pdfMaxStream || !known {
 			// An image may well be like this, and is never read.
 			size = -1
-		} else if at, _ := nextPDFStream(unpacked.Bytes(), 0); at >= 0 || !pdfFiltersKnown(unpacked.Bytes()) {
+		} else if hasPDFStream(unpacked.Bytes()) || !pdfFiltersKnown(unpacked.Bytes()) {
 			// A stream declared inside another would be read without being measured.
 			return nil, ErrPDFInvalid
 		}
@@ -156,6 +156,16 @@ func nextPDFStream(data []byte, pos int) (start, end int) {
 		return end + 1, end
 	}
 	return -1, end
+}
+
+func hasPDFStream(data []byte) bool {
+	for pos := 0; ; {
+		start, end := nextPDFStream(data, pos)
+		if start >= 0 || end < 0 {
+			return start >= 0
+		}
+		pos = end
+	}
 }
 
 // unpackPDFStream unpacks what the library would, one byte past the limit at most. Data

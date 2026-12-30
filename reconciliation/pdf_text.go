@@ -41,6 +41,9 @@ type pdfPage struct {
 	lines []pdfLine
 	// picture is how much of the page is images, or curved shapes, which letters may be.
 	picture float64
+	// pictures are where they are, and area the size of the page.
+	pictures []pdfRect
+	area     float64
 }
 
 // readPDFText returns the lines of each page from top to bottom, or the reason why the
@@ -74,7 +77,7 @@ func readPDFText(clock pdfClock, data []byte) (pages []pdfPage, err error) {
 	meter.budget = pdfMaxUnpacked
 
 	catalog := file.Trailer().Key("Root")
-	r := &pdfTextReader{meter: meter, catalog: catalog, fonts: map[[sha256.Size]byte]*pdfFont{}}
+	r := &pdfTextReader{meter: meter, layers: newPDFLayers(catalog), fonts: map[[sha256.Size]byte]*pdfFont{}}
 	r.collect(catalog.Key("Pages"), pdfPageNode{box: pdfEverywhere}, 0)
 	for i, node := range r.pages {
 		page := r.page(node)
@@ -103,7 +106,7 @@ func popPDFArgs(stack *pdf.Stack) []pdf.Value {
 // pdfTextReader follows the operators of the pages.
 type pdfTextReader struct {
 	meter       *pdfMeter
-	catalog     pdf.Value
+	layers      pdfLayers
 	pages       []pdfPageNode
 	done        []pdfPage
 	nodes       int
@@ -123,7 +126,8 @@ type pdfTextReader struct {
 	readable, unreadable int
 	image                bool
 	// inked is how much of the page is images and curved shapes.
-	inked float64
+	inked    float64
+	pictures []pdfRect
 	// layersOff is how many layers that do not show are open.
 	layersOff int
 }
@@ -151,7 +155,7 @@ func refusePDF(err error) { panic(errPDFAbort{err}) }
 var looksLikeMoney = regexp.MustCompile(`\d[.,]\d{2}(\D|$)`)
 
 func (r *pdfTextReader) page(node pdfPageNode) pdfPage {
-	r.glyphs, r.marks, r.paints, r.image, r.inked, r.layersOff = nil, nil, nil, false, 0, 0
+	r.glyphs, r.marks, r.paints, r.pictures, r.image, r.inked, r.layersOff = nil, nil, nil, nil, false, 0, 0
 	r.readable, r.unreadable = 0, 0
 	r.sideways.Reset()
 
@@ -188,9 +192,12 @@ func (r *pdfTextReader) page(node pdfPageNode) pdfPage {
 	if looksLikeMoney.MatchString(r.sideways.String()) {
 		refusePDF(ErrPDFInvalid)
 	}
-	page := pdfPage{picture: r.inked / r.box.area()}
-	if math.IsInf(r.box.x0, 0) && r.inked > 0 {
-		page.picture = 1 // of a page that does not say its size
+	page := pdfPage{picture: r.inked / r.box.area(), pictures: r.pictures, area: r.box.area()}
+	if math.IsInf(r.box.x0, 0) {
+		page.area = 595 * 842
+		if r.inked > 0 {
+			page.picture = 1 // of a page that does not say its size
+		}
 	}
 	if len(r.glyphs) > 0 && (!r.image || slices.ContainsFunc(r.marks, func(m pdfMark) bool { return !m.hidden })) {
 		page.lines = joinPDFLines(r.visible())
@@ -233,6 +240,7 @@ type pdfDrawing struct {
 	text, line pdfMatrix
 	depth      int
 	fonts      map[string]*pdfFont // by the names the resources give them
+	layers     map[string]bool     // whether each one is off
 	path       []pdfSubpath
 	// clipping is set when the path being made will cut what comes after it.
 	clipping bool
@@ -442,7 +450,7 @@ func (d *pdfDrawing) place(text string, at pdfMatrix, width float64) {
 // draw follows a drawing kept apart from the page.
 func (d *pdfDrawing) draw(name string) {
 	object := d.resources.Key("XObject").Key(name)
-	if !object.Key("OC").IsNull() && d.reader.layerOff(object, "OC") {
+	if !object.Key("OC").IsNull() && d.hiddenLayer(object, "OC", name) {
 		d.reader.layersOff++
 		defer func() { d.reader.layersOff-- }()
 	}
@@ -450,7 +458,7 @@ func (d *pdfDrawing) draw(name string) {
 	case "Image":
 		d.reader.image = true
 		box := d.state.ctm.rect(0, 0, 1, 1).and(d.state.clip)
-		d.reader.inked += box.area()
+		d.reader.picture(box)
 		solid := object.Key("SMask").IsNull() && object.Key("Mask").IsNull() && !object.Key("ImageMask").Bool()
 		d.reader.paint(pdfPaint{box: box, hides: solid && d.state.fillAlpha >= pdfOpaque})
 	case "Form":

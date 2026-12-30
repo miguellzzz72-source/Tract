@@ -71,7 +71,14 @@ func (r *pdfTextReader) checkAnnotations(list pdf.Value) {
 			rect.Len() == 4 && (rect.Index(0).Float64() == rect.Index(2).Float64() || rect.Index(1).Float64() == rect.Index(3).Float64()) {
 			continue
 		}
-		if !a.Key("AP").Key("N").IsNull() || !a.Key("V").IsNull() || kind == "FreeText" {
+		// The value of a field may be on the one above it.
+		filled := kind == "FreeText" || !a.Key("AP").Key("N").IsNull()
+		for field, depth := a, 0; !filled && !field.IsNull(); field, depth = field.Key("Parent"), depth+1 {
+			if filled = !field.Key("V").IsNull(); depth > pdfMaxDepth {
+				refusePDF(ErrPDFInvalid)
+			}
+		}
+		if filled {
 			refusePDF(&pdfPageError{ErrPDFInvalid, len(r.done) + 1, "it has a form, a stamp or a note over the text"})
 		}
 	}

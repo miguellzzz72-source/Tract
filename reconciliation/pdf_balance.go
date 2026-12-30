@@ -102,6 +102,12 @@ func proveBalance(entries []pdfEntry) error {
 				}
 				proven = true
 			}
+		case pdfBreak:
+			// Only a balance that goes on tells the same account from another. From zero,
+			// every account goes on.
+			if running == 0 && i > 0 && i < lastMovement && !date.IsZero() {
+				return noPDFTable(e.page, "a table begins again, and it may be of another account")
+			}
 		case pdfPoint:
 			if err := differs(e, "balance", e.amount, running); err != nil {
 				return err

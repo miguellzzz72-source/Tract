@@ -344,3 +344,18 @@ func FuzzPDFStatement(f *testing.F) {
 		}
 	})
 }
+
+// A word like the one that opens a stream must not hide the stream after it.
+func TestPDFStreamInsideAnother(t *testing.T) {
+	for text, want := range map[string]bool{
+		"<</A (a stream of)>> <</Length 9>>\nstream\nx": true, "<</Length 9>>stream\r\nx": true, "xstream\nstream of": false, "": false,
+	} {
+		if got := hasPDFStream([]byte(text)); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+		file := pdfWithStreams("<<>>", flateStream("", text+strings.Repeat(" ", 20)))
+		if _, err := newPDFMeter(file, testClock()); (err != nil) != want {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}

@@ -5,12 +5,8 @@ package reconciliation
 // that must not happen.
 
 import (
-	"encoding/hex"
-	"io"
-	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/ledongthuc/pdf"
 	"golang.org/x/text/encoding/charmap"
@@ -165,133 +161,6 @@ func (f *pdfFont) simpleEncoding(dict pdf.Value) {
 		}
 		code++
 	}
-}
-
-// readToUnicode reads the map the producer left for whoever copies the text. It wins
-// over the encoding, which only names glyphs.
-func (f *pdfFont) readToUnicode(stream pdf.Value) {
-	if stream.Kind() != pdf.Stream {
-		return
-	}
-	data, err := io.ReadAll(io.LimitReader(stream.Reader(), pdfMaxStream))
-	if err != nil {
-		refusePDF(ErrPDFInvalid)
-	}
-	set := func(code uint32, text string) {
-		switch text = strings.Trim(text, "\x00"); {
-		case len(text) > pdfMaxGlyphText, strings.Contains(text, pdfUnreadable):
-			delete(f.text, code)
-		case text != "":
-			f.text[code] = text
-		}
-	}
-	// The map is a program, of which only the lists of codes matter. An item is a text,
-	// or a list of them.
-	type item struct {
-		text []byte
-		list [][]byte
-	}
-	var items []item
-	inList, inCodes := false, false
-	for at := cmapTokens.FindIndex(data); at != nil; at = cmapTokens.FindIndex(data) {
-		token := data[at[0]:at[1]]
-		data = data[at[1]:]
-		f.spend(0)
-		switch string(token[:min(len(token), 16)]) {
-		case "beginbfchar", "beginbfrange":
-			items, inList, inCodes = nil, false, true
-		case "endbfchar":
-			f.spend(len(items) / 2)
-			for i := 0; i+1 < len(items); i += 2 {
-				set(cmapCode(items[i].text), utf16Text(items[i+1].text))
-			}
-			items, inCodes = nil, false
-		case "endbfrange":
-			for i := 0; i+2 < len(items); i += 3 {
-				first, last, to := cmapCode(items[i].text), cmapCode(items[i+1].text), items[i+2]
-				if last > 0xFFFF {
-					refusePDF(ErrPDFInvalid)
-				}
-				if to.list != nil {
-					f.spend(len(to.list))
-					for j, text := range to.list {
-						if code := first + uint32(j); code <= last {
-							set(code, utf16Text(text))
-						}
-					}
-					continue
-				}
-				if first > last {
-					continue
-				}
-				f.spend(int(last-first) + 1)
-				start := []rune(utf16Text(to.text))
-				for code := first; code <= last; code++ {
-					set(code, string(start))
-					if len(start) > 0 {
-						start[len(start)-1]++
-					}
-				}
-			}
-			items, inCodes = nil, false
-		case "[":
-			items, inList = append(items, item{list: [][]byte{}}), true
-		case "]":
-			inList = false
-		default:
-			if token[0] != '<' || len(token) == 2 && token[1] == '<' || !inCodes {
-				continue
-			}
-			if last := len(items) - 1; inList {
-				if items[last].list = append(items[last].list, token); len(items[last].list) > 0x10000 {
-					refusePDF(ErrPDFInvalid)
-				}
-			} else {
-				items = append(items, item{text: token})
-			}
-		}
-		if len(items) > pdfMaxFontEntries {
-			refusePDF(ErrPDFTooLarge)
-		}
-	}
-}
-
-// cmapTokens splits a ToUnicode map. Comments and strings in parentheses are matched to
-// be passed over.
-var cmapTokens = regexp.MustCompile(`%[^\r\n]*|\([^)]*\)|<<|>>|<[^<>]*>|\[|\]|[a-z]+`)
-
-// cmapBytes reads a code or a text of a map. One longer than any of them can be says
-// nothing that can be read.
-func cmapBytes(token []byte) []byte {
-	if len(token) > 6*pdfMaxGlyphText {
-		return []byte{0xFF, 0xFD}
-	}
-	raw, err := hex.DecodeString(strings.Join(strings.Fields(strings.Trim(string(token), "<>")), ""))
-	if err != nil {
-		refusePDF(ErrPDFInvalid)
-	}
-	return raw
-}
-
-func cmapCode(token []byte) uint32 {
-	raw := cmapBytes(token)
-	if len(raw) == 0 || len(raw) > 4 {
-		refusePDF(ErrPDFInvalid)
-	}
-	code := uint32(0)
-	for _, b := range raw {
-		code = code<<8 | uint32(b)
-	}
-	return code
-}
-
-func utf16Text(token []byte) string {
-	raw := cmapBytes(token)
-	units := make([]uint16, len(raw)/2)
-	for i := range units {
-		units[i] = uint16(raw[2*i])<<8 | uint16(raw[2*i+1])
-	}
-	return string(utf16.Decode(units))
 }
 
 // glyphText is the character a glyph name stands for, or "".

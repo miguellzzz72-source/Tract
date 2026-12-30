@@ -27,6 +27,7 @@ const (
 	pdfMaxWords    = 200    // on a line
 	pdfMaxWordText = 400    // bytes
 	pdfMaxAllWords = 400000 // in the file
+	pdfMaxAllText  = 4 << 20
 )
 
 type pdfRole int
@@ -74,11 +75,15 @@ type pdfRegion struct {
 	layout *pdfLayout
 	// headed is false on a page that goes on with no header of its own.
 	headed bool
+	// again is set for a header under rows of the same page.
+	again  bool
 	lines  []pdfLine
 	labels []pdfLabel
 
 	rows    []*pdfRow
 	columns map[pdfRole][]pdfText
+	// used are the lines whose text went to a row.
+	used []bool
 }
 
 // pdfLabel is a line that only says a balance or a total.
@@ -119,14 +124,11 @@ func readPDFTable(clock pdfClock, pages []pdfPage, fieldMap map[string]string) (
 	if err := checkPDFSize(pages); err != nil {
 		return nil, err
 	}
-	if err := checkPDFNumbering(pages); err != nil {
-		return nil, err
-	}
 	pages = slices.Clone(pages)
 	for i := range pages {
 		pages[i].lines = slices.Clone(pages[i].lines)
 	}
-	t := &pdfTable{clock: clock, years: pdfPeriodOf(pages), fieldMap: fieldMap, preamble: map[string]bool{}}
+	t := &pdfTable{clock: clock, years: pdfPeriodOf(pages), fieldMap: fieldMap, preamble: map[string]bool{}, numbering: pdfNumbering{at: map[int]int{}}}
 	for _, page := range pages {
 		for i := range page.lines {
 			t.mustGoOn()
@@ -157,6 +159,9 @@ func readPDFTable(clock pdfClock, pages []pdfPage, fieldMap map[string]string) (
 			return nil, err
 		}
 	}
+	if err := t.numbering.complete(len(pages)); err != nil {
+		return nil, err
+	}
 	for _, check := range []func() error{t.oneAccount, t.noPageTwice, t.sureDates, t.sameNotation} {
 		if err := check(); err != nil {
 			return nil, err
@@ -180,9 +185,10 @@ type pdfTable struct {
 	values, balances []pdfAmount
 	// preamble is what is printed above the first table. Pages may repeat it.
 	preamble map[string]bool
-	// account is the number of the account, and dayFirst and slashed what the dates show
-	// of their order.
-	account           string
+	// accounts are the numbers named above every table so far.
+	accounts  []string
+	numbering pdfNumbering
+	// dayFirst and slashed are what the dates show of their order.
 	dayFirst, slashed bool
 }
 
@@ -206,8 +212,14 @@ func (t *pdfTable) divide(number int, page pdfPage) error {
 	}
 	if headerAt < 0 && began {
 		open(false)
+		first := slices.IndexFunc(lines, func(l pdfLine) bool { return len(l.amounts) > 0 })
+		if err := t.sameAccount(number, lines[:max(first, 0)]); err != nil {
+			return err
+		}
 	}
 	rows := false
+	above := 0 // where what may be above the next header begins
+	highest, lowest := math.Inf(-1), math.Inf(1)
 	for i := 0; i < len(lines); i++ {
 		t.mustGoOn()
 		line := lines[i]
@@ -215,16 +227,28 @@ func (t *pdfTable) divide(number int, page pdfPage) error {
 			if err := t.enter(number, header.columns); err != nil {
 				return err
 			}
+			if err := t.sameAccount(number, lines[above:i]); err != nil {
+				return err
+			}
 			open(true)
+			region.again = rows
 			t.reopened = t.closed
 			i += header.lines - 1
+			above = i + 1
 			continue
 		}
 		outside := region == nil || i < headerAt
 		amounts := len(line.amounts)
-		if amounts == 0 && (outside || t.closed || !region.headed && !rows) {
-			if err := t.sameAccount(number, line); err != nil {
+		if !outside && amounts > 0 {
+			above = i + 1
+			highest, lowest = max(highest, line.y), min(lowest, line.y)
+		}
+		if only := pdfOnlyNumber.MatchString(wordsText(line.words)); amounts == 0 && (outside || t.closed || only) {
+			if err := t.numbering.read(number, line); err != nil {
 				return err
+			}
+			if only {
+				continue
 			}
 		}
 		if labels := t.labelsOf(number, line, outside); len(labels) > 0 {
@@ -250,13 +274,26 @@ func (t *pdfTable) divide(number int, page pdfPage) error {
 				t.preamble[text] = true
 			}
 		case t.closed:
-			if amounts > 0 && (line.startsWithDate() || t.reopened || t.current.fits(line)) {
+			if amounts > 0 && (line.startsWithDate() || t.reopened || t.current.fits(line)) && !t.current.informs(line) {
 				return noPDFTable(number, "there are amounts after the end of the statement")
 			}
 		default:
 			region.lines = append(region.lines, line)
 			rows = rows || amounts > 0
 		}
+	}
+	// Beside the rows, an image that is not the paper they are printed on may be a scan of
+	// more of them.
+	beside := 0.0
+	for _, p := range page.pictures {
+		if p.y1 < highest {
+			beside += p.and(pdfRect{math.Inf(-1), math.Inf(-1), math.Inf(1), lowest}).area()
+		} else if began && p.y0 > lowest {
+			beside += p.and(pdfRect{math.Inf(-1), highest, math.Inf(1), math.Inf(1)}).area()
+		}
+	}
+	if rows && !t.closed && beside > 0.25*page.area {
+		return noPDFTable(number, "it has a large image beside the rows")
 	}
 	// A page with no rows and an image larger than a logo may be a scan of rows. Before
 	// the table it may also be a cover, unless the image is most of it.

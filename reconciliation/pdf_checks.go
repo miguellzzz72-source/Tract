@@ -11,81 +11,167 @@ import (
 )
 
 func checkPDFSize(pages []pdfPage) error {
-	words := 0
+	words, text := 0, 0
 	for i, page := range pages {
 		if len(page.lines) > pdfMaxLines {
 			return noPDFTable(i+1, "it has too much text")
 		}
 		for _, line := range page.lines {
 			words += len(line.words)
-			if len(line.words) > pdfMaxWords || slices.ContainsFunc(line.words, func(w pdfWord) bool { return len(w.text) > pdfMaxWordText }) {
+			if len(line.words) > pdfMaxWords {
 				return noPDFTable(i+1, "it has too much text")
+			}
+			for _, w := range line.words {
+				if text += len(w.text); len(w.text) > pdfMaxWordText {
+					return noPDFTable(i+1, "it has too much text")
+				}
 			}
 		}
 	}
-	if words > pdfMaxAllWords {
+	if words > pdfMaxAllWords || text > pdfMaxAllText {
 		return ErrPDFTooLarge
 	}
 	return nil
 }
 
-var pdfPageNumber = regexp.MustCompile(`(?i)\b(?:p[áa]g(?:ina)?|page|folha|fls?)\b\s*\.?\s*:?\s*(\d{1,4})\s*(?:de|of|/)\s*(\d{1,4})\b`)
+var (
+	pdfPageNumber = regexp.MustCompile(`(?i)\b(?:p[áa]g(?:ina)?|page|folha|fls?)\b\s*\.?\s*:?\s*(\d{1,4})\s*(?:de|of|/)\s*(\d{1,4})\b`)
+	// pdfOnlyNumber is a line that is nothing but the number of the page.
+	pdfOnlyNumber = regexp.MustCompile(`(?i)^(?:p[áa]gina|page)\s*:?\s*\d{1,4}\s*(?:de|of)\s*\d{1,4}$`)
+)
 
-// checkPDFNumbering refuses a file that says it has pages which are not in it, or that
-// has one of them twice.
-func checkPDFNumbering(pages []pdfPage) error {
-	at, total := map[int]int{}, 0
-	numbered := 0
-	for i, page := range pages {
-		seen := 0
-		for _, line := range page.lines {
-			m := pdfPageNumber.FindStringSubmatch(wordsText(line.words))
-			if m == nil {
-				continue
-			}
-			number, _ := strconv.Atoi(m[1])
-			of, _ := strconv.Atoi(m[2])
-			if seen == number {
-				continue
-			}
-			if seen != 0 || at[number] != 0 || total != 0 && of != total || number < 1 || number > of {
-				return noPDFTable(i+1, "the numbers of the pages do not follow")
-			}
-			seen, total, at[number] = number, of, i+1
-		}
-		if seen != 0 {
-			numbered++
-		}
+// pdfNumbering is what the pages say of their numbers.
+type pdfNumbering struct {
+	at              map[int]int // the page each number is on
+	total, numbered int
+	last            int // the page that had the last number
+}
+
+// read looks for the number of the page in a line that is not of the table: "PAG 05/11"
+// in a description is a payment.
+func (n *pdfNumbering) read(page int, line pdfLine) error {
+	m := pdfPageNumber.FindStringSubmatch(wordsText(line.words))
+	if m == nil {
+		return nil
 	}
-	// Some pages may have no number, as a first one often does.
-	if total-numbered > len(pages)-numbered {
-		return noPDFTable(len(pages), fmt.Sprintf("the file has %d pages and says it has %d", len(pages), total))
+	number, _ := strconv.Atoi(m[1])
+	of, _ := strconv.Atoi(m[2])
+	if n.at[number] == page {
+		return nil
+	}
+	if n.last == page || n.at[number] != 0 || n.total != 0 && of != n.total || number < 1 || number > of {
+		return noPDFTable(page, "the numbers of the pages do not follow")
+	}
+	n.total, n.at[number], n.last = of, page, page
+	n.numbered++
+	return nil
+}
+
+// complete refuses a file that says it has pages which are not in it. Some may have no
+// number, as a first one often does.
+func (n *pdfNumbering) complete(pages int) error {
+	if n.total-n.numbered > pages-n.numbered {
+		return noPDFTable(pages, fmt.Sprintf("the file has %d pages and says it has %d", pages, n.total))
 	}
 	return nil
 }
 
-var pdfAccount = regexp.MustCompile(`(?:\bconta|\bc/c|\bcc)\b(?:[\s:/.\-]|\b(?:corrente|poupanca|pagamento|digital|pj|pf|de|no|n|numero|e|agencia|ag)\b|º|°)*` +
-	`(\d[\d.\-x]*(?:\s*/\s*\d[\d.\-x]*)*)`)
+var (
+	pdfAccountLabels = wordSet("conta contas cc conta-corrente")
+	pdfAgencyLabels  = wordSet("ag agencia agencias")
+	pdfAccountFiller = wordSet("corrente poupanca pagamento digital pj pf de no n nº n° numero - :")
+	pdfAccountText   = regexp.MustCompile(`^\d[\d.\-]*x?$`)
+)
 
-// sameAccount refuses the pages of another account. It looks at what is around the
-// table: a description may name the account of someone else.
-func (t *pdfTable) sameAccount(page int, line pdfLine) error {
-	text := balanceAccentReplacer.Replace(strings.ToLower(wordsText(line.words)))
-	for _, m := range pdfAccount.FindAllStringSubmatch(text, -1) {
-		if pdfDateStart.MatchString(m[1]) {
-			continue
+// accountsIn finds the account numbers of a line. Each number is of the label before it,
+// and in "Agência / Conta: 0001 / 12345-6" they come in the order of the labels.
+func accountsIn(line pdfLine) (accounts []string) {
+	text := strings.ReplaceAll(balanceAccentReplacer.Replace(strings.ToLower(wordsText(line.words))), "c/c", " cc ")
+	var labels []bool // whether each label waiting for a number is of an account
+	joined := false
+	for _, word := range strings.Fields(strings.ReplaceAll(text, "/", " / ")) {
+		word = strings.Trim(word, ".:;,()")
+		account := pdfAccountLabels[word]
+		switch {
+		case account || pdfAgencyLabels[word]:
+			if !joined {
+				labels = nil
+			}
+			labels = append(labels, account)
+		case pdfAccountText.MatchString(word):
+			if len(labels) > 0 {
+				if labels[0] && len(word) >= 4 {
+					accounts = append(accounts, word)
+				}
+				labels = labels[1:]
+			}
+		case word != "" && word != "/" && word != "e" && !pdfAccountFiller[word]:
+			labels = nil
 		}
-		parts := strings.Split(m[1], "/")
-		number := strings.TrimLeft(strings.NewReplacer(".", "", "-", "", " ", "").Replace(parts[len(parts)-1]), "0")
-		if len(number) < 4 {
-			continue
+		joined = word == "/" || word == "e"
+	}
+	return accounts
+}
+
+// samePDFAccount compares two numbers, of which one may lack the check digit.
+func samePDFAccount(a, b string) bool {
+	plain := func(s string) string {
+		return strings.TrimLeft(strings.NewReplacer(".", "", "-", "").Replace(s), "0")
+	}
+	short := func(s string) string {
+		if i := strings.LastIndexByte(s, '-'); i > 0 && len(s)-i <= 3 {
+			s = s[:i]
 		}
-		if t.account != "" && t.account != number {
-			return noPDFTable(page, "it has another account")
+		return plain(s)
+	}
+	return plain(a) == plain(b) || short(a) == plain(b) || plain(a) == short(b)
+}
+
+// sameAccount compares the accounts named above a table with those above the others. A
+// page may name a savings account too; one of them has to be in all.
+func (t *pdfTable) sameAccount(page int, lines []pdfLine) error {
+	var named []string
+	for _, line := range lines {
+		if len(line.amounts) == 0 && len(named) < 20 {
+			named = append(named, accountsIn(line)...)
 		}
-		t.account = number
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	if t.accounts == nil {
+		t.accounts = named
+		return nil
+	}
+	t.accounts = slices.DeleteFunc(slices.Clone(t.accounts), func(a string) bool {
+		return !slices.ContainsFunc(named, func(b string) bool { return samePDFAccount(a, b) })
+	})
+	if len(t.accounts) == 0 {
+		return noPDFTable(page, "it has another account")
 	}
 	return nil
+}
+
+var (
+	pdfLimitText = regexp.MustCompile(`^(limites?|cet|custo efetivo|cheque especial|taxas? de juros)\b`)
+	pdfFeesText  = regexp.MustCompile(`^(tarifas|juros|encargos)\b`)
+)
+
+// informs reports whether a line under the end of the statement is one of those banks
+// add to it: the limit of the account, its rates, the fees of the year. "Tarifas" and
+// "Juros" are also names of movements, so not in the column of the movements.
+func (l *pdfLayout) informs(line pdfLine) bool {
+	if len(line.amounts) != 1 || line.startsWithDate() {
+		return false
+	}
+	a := line.amounts[0]
+	text := balanceAccentReplacer.Replace(strings.ToLower(wordsText(line.words[:a.from])))
+	if pdfLimitText.MatchString(text) {
+		return true
+	}
+	return pdfFeesText.MatchString(text) && !slices.ContainsFunc(l.headersOver(pdfColumn{x0: a.x0, x1: a.x1}), func(c pdfColumn) bool {
+		return c.role.money() && c.role != roleBalance
+	})
 }
 
 // oneAccount refuses a file with no movements, or with more of them after the line that

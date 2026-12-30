@@ -179,7 +179,7 @@ func (d *pdfDrawing) finish(fill bool) {
 			}
 			r.paint(p)
 			if sub.curved {
-				r.inked += box.area()
+				r.picture(box)
 			}
 		}
 	}
@@ -212,6 +212,18 @@ func (r *pdfTextReader) paint(p pdfPaint) {
 	}
 	p.after = len(r.glyphs)
 	r.paints = append(r.paints, p)
+}
+
+// picture takes note of an image, or of a curved shape.
+func (r *pdfTextReader) picture(box pdfRect) {
+	area := box.and(r.box).area()
+	if area == 0 {
+		return
+	}
+	if r.inked += area; len(r.pictures) >= pdfMaxPaints {
+		refusePDF(ErrPDFTooLarge)
+	}
+	r.pictures = append(r.pictures, box.and(r.box))
 }
 
 // pdfMark is what decides whether a character shows.
@@ -289,23 +301,66 @@ func (r *pdfTextReader) hides(i int) bool {
 	return mark.color.same(under)
 }
 
-// layerOff reports whether what an optional layer has is not shown, or may not be.
+// pdfLayers are the optional layers of a file and whether they show.
+type pdfLayers struct {
+	// all show unless there is something here.
+	all bool
+	// listed are the ones that differ from the rest, by the number of their object.
+	listed  map[string]bool
+	restOff bool
+	// unsure is set when it depends on what the reader is doing.
+	unsure bool
+}
+
+var pdfReference = regexp.MustCompile(`\d+ \d+ R`)
+
+func newPDFLayers(catalog pdf.Value) pdfLayers {
+	layers := catalog.Key("OCProperties").Key("D")
+	l := pdfLayers{listed: map[string]bool{}, unsure: layers.Key("AS").Len() > 0, restOff: layers.Key("BaseState").Name() == "OFF"}
+	list := layers.Key("OFF")
+	if l.restOff {
+		list = layers.Key("ON")
+	}
+	// Values do not tell which object they are; written out, the list does.
+	for _, reference := range pdfReference.FindAllString(list.String(), -1) {
+		l.listed[reference] = true
+	}
+	l.all = !l.unsure && !l.restOff && len(l.listed) == 0
+	return l
+}
+
+var pdfNamedReference = regexp.MustCompile(`/([^\s/<>\[\]()]+) (\d+ \d+ R)`)
+
+// layerOff reports whether what an optional layer has is not shown, or may not be. The
+// layer is the one the owner names with the key.
 func (r *pdfTextReader) layerOff(owner pdf.Value, key string) bool {
-	layers := r.catalog.Key("OCProperties").Key("D")
-	if layers.IsNull() {
+	if r.layers.all {
 		return false
 	}
-	off := layers.Key("OFF")
-	if off.Len() == 0 && layers.Key("AS").Len() == 0 && (layers.Key("BaseState").IsNull() || layers.Key("BaseState").Name() == "ON") {
-		return false
-	}
-	// Values do not tell which object they are; written out, the dictionary does.
-	m := regexp.MustCompile(`/` + regexp.QuoteMeta(key) + ` (\d+ \d+ R)`).FindStringSubmatch(owner.String())
-	if m == nil || layers.Key("AS").Len() > 0 || owner.Key(key).Key("Type").Name() != "OCG" {
+	if r.layers.unsure || len(key) > 127 || owner.Key(key).Key("Type").Name() != "OCG" {
 		return true
 	}
-	return slices.Contains(regexp.MustCompile(`\d+ \d+ R`).FindAllString(off.String(), -1), m[1]) ||
-		layers.Key("BaseState").Name() == "OFF" && !strings.Contains(layers.Key("ON").String(), m[1])
+	for _, m := range pdfNamedReference.FindAllStringSubmatch(owner.String(), -1) {
+		if m[1] == key {
+			return r.layers.listed[m[2]] != r.layers.restOff
+		}
+	}
+	return true
+}
+
+// hiddenLayer is layerOff remembered, because a page may enter a layer many times.
+func (d *pdfDrawing) hiddenLayer(owner pdf.Value, key, name string) bool {
+	if d.reader.layers.all {
+		return false
+	}
+	off, ok := d.layers[name]
+	if !ok {
+		if off = d.reader.layerOff(owner, key); d.layers == nil {
+			d.layers = map[string]bool{}
+		}
+		d.layers[name] = off
+	}
+	return off
 }
 
 // doPaint follows the operators that make shapes, choose colors and open layers.
@@ -384,7 +439,7 @@ func (d *pdfDrawing) doPaint(op string, args []pdf.Value, number func(int) float
 			s.strokeAlpha = alpha.Float64()
 		}
 	case "BMC", "BDC":
-		off := len(args) == 2 && args[0].Name() == "OC" && d.reader.layerOff(d.resources.Key("Properties"), name())
+		off := len(args) == 2 && args[0].Name() == "OC" && d.hiddenLayer(d.resources.Key("Properties"), name(), "/"+name())
 		if d.marked = append(d.marked, off); len(d.marked) > 1000 {
 			refusePDF(ErrPDFInvalid)
 		}

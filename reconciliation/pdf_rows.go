@@ -22,6 +22,7 @@ type pdfText struct {
 	y, size float64
 	text    string
 	row     int // the one it is level with, or -1
+	line    int // of the region
 }
 
 const (
@@ -55,16 +56,18 @@ func (t *pdfTable) findRows(region *pdfRegion) error {
 	}
 
 	columns := map[pdfRole][]pdfText{}
-	for _, l := range lines {
+	region.used = make([]bool, len(lines))
+	for i, l := range lines {
 		size := l.line.words[0].size
 		level := slices.IndexFunc(rows, func(r *pdfRow) bool { return math.Abs(r.y-l.line.y) <= pdfLevel*max(size, r.size) })
 		if level < 0 {
-			if err := layout.looseLine(page, l.line, l.cells, columns); err != nil {
+			if err := layout.looseLine(page, i, l.line, l.cells, columns); err != nil {
 				return err
 			}
 			continue
 		}
 		row := rows[level]
+		region.used[i] = true
 		for _, cell := range l.cells {
 			switch role, ok := layout.roleOf(cell); {
 			case isPDFDash(cell.text):
@@ -78,7 +81,7 @@ func (t *pdfTable) findRows(region *pdfRegion) error {
 			case role == roleDate:
 				row.texts[role] = append(row.texts[role], cell.text)
 			default:
-				columns[role] = append(columns[role], pdfText{l.line.y, size, cell.text, level})
+				columns[role] = append(columns[role], pdfText{l.line.y, size, cell.text, level, i})
 			}
 		}
 	}
@@ -112,6 +115,16 @@ func (t *pdfTable) readRows(region *pdfRegion) error {
 			t.continueText(above)
 		}
 	}
+	for i, line := range region.lines {
+		if !region.used[i] && len(line.amounts) == 0 {
+			if err := t.numbering.read(region.page, line); err != nil {
+				return err
+			}
+		}
+	}
+	if region.again {
+		t.entries = append(t.entries, pdfEntry{kind: pdfBreak, page: region.page})
+	}
 	return t.addEntries(region, region.rows)
 }
 
@@ -141,7 +154,7 @@ func (l *pdfLayout) roleOf(c pdfCell) (pdfRole, bool) {
 
 // looseLine reads a line that has no amounts: more text of a row, or something that is
 // not of the table.
-func (l *pdfLayout) looseLine(page int, line pdfLine, cells []pdfCell, columns map[pdfRole][]pdfText) error {
+func (l *pdfLayout) looseLine(page, number int, line pdfLine, cells []pdfCell, columns map[pdfRole][]pdfText) error {
 	type piece struct {
 		role pdfRole
 		text string
@@ -167,7 +180,7 @@ func (l *pdfLayout) looseLine(page int, line pdfLine, cells []pdfCell, columns m
 	}
 	if !foreign {
 		for _, p := range pieces {
-			columns[p.role] = append(columns[p.role], pdfText{line.y, line.words[0].size, p.text, -1})
+			columns[p.role] = append(columns[p.role], pdfText{line.y, line.words[0].size, p.text, -1, number})
 		}
 		return nil
 	}
@@ -193,6 +206,7 @@ func (region *pdfRegion) joinTexts(role pdfRole) (above []string, err error) {
 	give := func(row int, lines ...pdfText) {
 		for _, line := range lines {
 			rows[row].texts[role] = append(rows[row].texts[role], line.text)
+			region.used[line.line] = true
 		}
 	}
 	unclear := noPDFTable(region.page, "it is not clear to which row a text belongs")
@@ -272,6 +286,7 @@ func (region *pdfRegion) joinTexts(role pdfRole) (above []string, err error) {
 			if previous < 0 && len(above) == 0 {
 				for _, line := range block {
 					above = append(above, line.text)
+					region.used[line.line] = true
 				}
 				continue
 			}

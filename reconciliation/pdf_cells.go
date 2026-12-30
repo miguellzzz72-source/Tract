@@ -230,6 +230,9 @@ var (
 // namesPeriod reports whether a text only announces the period of the statement. That of
 // a comparison, or of a year accumulated, is another.
 func namesPeriod(text string) bool {
+	if len(text) > 200 {
+		return false
+	}
 	words := strings.FieldsFunc(balanceAccentReplacer.Replace(strings.ToLower(text)), func(r rune) bool { return !unicode.IsLetter(r) })
 	return slices.ContainsFunc(words, func(w string) bool { return pdfPeriodNames[w] }) &&
 		!slices.ContainsFunc(words, func(w string) bool { return !pdfPeriodWords[w] })
@@ -303,6 +306,8 @@ const (
 	pdfDebits
 	// pdfOther is the label of something else, such as the limit or a subtotal.
 	pdfOther
+	// pdfBreak is a header under rows of the same page.
+	pdfBreak
 )
 
 var (
