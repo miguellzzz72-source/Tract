@@ -169,6 +169,21 @@ export const keys = {
   revoke: (keyId) => request('DELETE', `/api-keys/${id(keyId)}`),
 }
 
+export const ledger = {
+  balances: () => get('/balances?limit=100'),
+  // Queued ones are left out unless asked for: each has another row once it is done.
+  transactions({ status, place, limit, offset }) {
+    const where = (field, value) => ({ field, operator: 'eq', value })
+    // A list matches all of its filters or any of them, so by place the status is left alone.
+    return post('/transactions/filter', place
+      ? { filters: [where('source', place), where('destination', place)], logical_operator: 'or', limit, offset }
+      : { filters: [status ? where('status', status) : { field: 'status', operator: 'ne', value: 'QUEUED' }], limit, offset })
+  },
+  record: (transaction) => post('/transactions', transaction),
+  refund: (transactionId) => post(`/refund-transaction/${id(transactionId)}`, { skip_queue: true }),
+  settle: (transactionId, status) => put(`/transactions/inflight/${id(transactionId)}`, { status, skip_queue: true }),
+}
+
 export const billing = {
   subscription: () => get('/billing/subscription'),
   trial: () => post('/billing/trial'),
