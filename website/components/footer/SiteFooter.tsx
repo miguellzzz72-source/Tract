@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Mark, Wordmark } from "@/components/brand/Mark";
 import { MotionSwitch } from "@/components/motion/MotionSwitch";
-import { mailto, navLinks, repoFile, site, startHref } from "@/site.config";
+import { mailto, navLinks, repoFile, site, startHref, tryHref } from "@/site.config";
 import styles from "./SiteFooter.module.css";
 
 const groups = [
-  { title: "Site", links: [...navLinks, { label: "Get started", href: startHref }, { label: "Try in the browser", href: "/try/" }] },
+  { title: "Site", links: [...navLinks, { label: "Get started", href: startHref }, { label: "Try in the browser", href: tryHref }] },
   {
     title: "Source",
     links: [
@@ -32,7 +32,7 @@ export function SiteFooter() {
               <ul>
                 {g.links.map((l) => (
                   <li key={l.href}>
-                    {l.href.startsWith("/") && l.href !== "/try/" ? <Link href={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
+                    {l.href.startsWith("/") ? <Link href={l.href}>{l.label}</Link> : <a href={l.href}>{l.label}</a>}
                   </li>
                 ))}
               </ul>

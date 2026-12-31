@@ -67,54 +67,58 @@ func compactLocalEvidence(p LocalPair) string {
 
 func renderCaseRows(cases []LocalCase) template.HTML {
 	var w htmlRowsBuilder
-	w.b.Grow(len(cases) * 900)
+	w.b.Grow(len(cases) * 1000)
 	for _, c := range cases {
-		w.s(`<tr><td data-label="O que aconteceu"><div class="title">`)
+		w.s(`<li class="case"><div><header><h3>`)
 		w.e(c.Title)
-		w.s(`</div><div>`)
+		w.s(`</h3>`)
+		for _, amount := range []string{c.Unrecorded, c.Unconfirmed} {
+			if nonZeroAmount(amount) {
+				w.s(`<b class="gap">`)
+				w.e(FormatLocalMoney(amount, c.Currency))
+				w.s(`</b>`)
+			}
+		}
+		w.s(`</header><p>`)
 		w.e(c.Explanation)
-		w.s(`</div><div class="why suggest">`)
+		w.s(`</p><p class="suggest">`)
 		w.e(c.Suggestion)
-		w.s(`</div></td><td data-label="No extrato">`)
+		w.s(`</p></div><div class="sides"><span>No extrato</span><span>No livro</span><div class="rows">`)
 		for _, line := range c.Statement {
-			w.caseEntry(LocalEntry(line))
+			w.caseRow("paper", LocalEntry(line))
 		}
 		w.caseNone(len(c.Statement), "Nada no extrato")
-		w.s(`</td><td data-label="No livro">`)
+		w.s(`</div><div class="rows">`)
 		for _, entry := range c.Ledger {
-			w.caseEntry(entry)
+			w.caseRow("carbon", entry)
 		}
 		w.caseNone(len(c.Ledger), "Nada no livro")
-		w.s(`</td></tr>`)
+		w.s(`</div></div></li>`)
 	}
 	return w.html()
 }
 
-func (w *htmlRowsBuilder) caseEntry(entry LocalEntry) {
-	w.s(`<div class="entry"><div class="amt`)
-	if localAmountIsNegative(entry.Amount) {
-		w.s(` negative`)
+func (w *htmlRowsBuilder) caseRow(ground string, entry LocalEntry) {
+	w.s(`<div class="row `, ground, `"><div>`)
+	title := entry.Description
+	if title == "" {
+		title = compactIDLine(entry.Reference, entry.ExternalID)
 	}
-	w.s(`">`)
-	w.e(FormatLocalMoney(entry.Amount, entry.Currency))
-	w.s(`</div><div class="date">`)
+	w.e(title)
+	w.s(`<small>`)
 	w.e(formatLocalDate(entry.OccurredAt))
-	w.s(`</div>`)
-	if entry.Description != "" {
-		w.s(`<div class="desc">`)
-		w.e(entry.Description)
-		w.s(`</div>`)
-	}
-	w.s(`<div class="id">`)
+	w.s(`</small><small>`)
 	w.writeID(entry.Reference, entry.ExternalID)
-	w.s(`</div></div>`)
+	w.s(`</small></div><b>`)
+	w.e(FormatLocalMoney(entry.Amount, entry.Currency))
+	w.s(`</b></div>`)
 }
 
 func (w *htmlRowsBuilder) caseNone(rows int, text string) {
 	if rows == 0 {
-		w.s(`<span class="muted">`)
+		w.s(`<div class="none">`)
 		w.e(text)
-		w.s(`</span>`)
+		w.s(`</div>`)
 	}
 }
 

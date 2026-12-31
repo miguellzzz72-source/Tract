@@ -22,6 +22,7 @@ export const navLinks = [
 
 export const startHref = "/start/";
 export const pricingHref = "/pricing/";
+export const tryHref = "/try/";
 
 /** A file in the repository, on the main branch. */
 export const repoFile = (path: string) => `${site.repo}/blob/main/${path}`;

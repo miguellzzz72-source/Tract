@@ -133,6 +133,10 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 			"ou, no comando, se no seu arquivo débito for saída, confirme com --ledger-map direction=NOME_DA_COLUNA",
 			label, file.Name, format)
 	}
+	var missing *missingColumnError
+	if len(errs) == 1 && errors.As(errs[0], &missing) {
+		return nil, nil, missing.explain(label, file.Name, isLedger)
+	}
 	for _, rowErr := range errs {
 		var mismatch *AmountFormatError
 		if !errors.As(rowErr, &mismatch) {
@@ -243,4 +247,24 @@ func summarizeLocalErrors(errs []error) string {
 		parts = append(parts, fmt.Sprintf("e mais %d", len(errs)-max))
 	}
 	return strings.Join(parts, "; ")
+}
+
+// missingColumnError says a table has no column for a field it cannot do without.
+type missingColumnError struct{ field string }
+
+func (e *missingColumnError) Error() string {
+	return fmt.Sprintf("required column %q not found", e.field)
+}
+
+// explain is the same news for whoever chose the file.
+func (e *missingColumnError) explain(label, name string, isLedger bool) error {
+	column, flag := "valor", "--statement-map"
+	if e.field == FieldDate {
+		column = "data"
+	}
+	if isLedger {
+		flag = "--ledger-map"
+	}
+	return fmt.Errorf("%s %s: não achei a coluna de %s. O arquivo precisa de uma coluna de data e uma de valor; "+
+		"se ela tem outro nome, mude o cabeçalho ou, no comando, use %s %s=NOME_DA_COLUNA", label, name, column, flag, e.field)
 }

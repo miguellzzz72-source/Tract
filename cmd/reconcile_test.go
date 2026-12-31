@@ -428,7 +428,7 @@ func TestReconcileRejectsFilesWithoutUsableRecords(t *testing.T) {
 	malformed := writeReconcileTestFile(t, dir, "malformed.csv", "a;b\n1;2\n")
 	if _, _, err := executeReconcile(t, malformed, ledger, "--out", filepath.Join(dir, "r.html")); err == nil {
 		t.Fatal("expected an error for a statement with no recognizable columns")
-	} else if !strings.Contains(err.Error(), "nenhum registro utilizável") {
+	} else if !strings.Contains(err.Error(), "não achei a coluna de valor") {
 		t.Fatalf("error = %v", err)
 	}
 
