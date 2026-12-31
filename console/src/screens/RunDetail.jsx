@@ -82,7 +82,7 @@ function Pairs({ run, source, records, locked, onReview }) {
   const reviewed = () => { state.reload(); onReview() }
 
   return (
-    <Section title="Pares" note="O extrato no claro, o livro no escuro. Abra um par para ver por que foram ligados.">
+    <Section title="Pares" note="O banco no claro, as suas vendas e lançamentos no escuro. Abra um par para ver por que foram ligados.">
       <Choice label="Mostrar" value={filter} onChange={(v) => { setFilter(v); setPages(1) }} options={options} />
       {state.loading ? <Loading label="Carregando os pares" /> : state.error ? <Failure error={state.error} onRetry={state.retry} /> : (
         <>

@@ -5,8 +5,9 @@ import { go, href } from '../router.js'
 import { SAMPLE_NAME, loadSample } from '../sample.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { FileField, useFile } from '../ui/FileField.jsx'
-import { Button, Denied, Failure, Field, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
+import { useFile } from '../ui/FileField.jsx'
+import { Paper, Papers } from '../ui/Papers.jsx'
+import { Button, Denied, Failure, Field, Loaded, Notice, Page } from '../ui/parts.jsx'
 import { Preview } from '../ui/Preview.jsx'
 import { Rejected } from '../ui/Rejected.jsx'
 import { rememberImport } from './Book.jsx'
@@ -19,18 +20,13 @@ export function Check() {
   const state = useLoad(recon.sources, [])
   if (!canWrite) return <Page title="Conferir"><Denied what="Seu papel é só de leitura. Alguém do financeiro confere os períodos." /></Page>
   return (
-    <Page title="Conferir um período" lead="Dois arquivos: o que o banco diz e o que você vendeu. O Tract compara linha por linha e mostra o que não bate.">
-      {deployment.preview && <Preview />}
+    <Page title="Conferir um período" lead="O que o banco diz de um lado, o que você vendeu do outro. O Tract compara linha por linha.">
       <Loaded state={state} rows={4}>
         {(sources) => (
           <>
             {deployment.candidate_source === 'ledger'
               ? <Notice title="Este servidor compara com o próprio ledger"><p>As vendas vêm das transações registradas nele. Para conferir, suba só o extrato em <a href={href('fontes')}>Fontes</a>.</p></Notice>
-              : <Compare accounts={sources.filter((s) => s.kind === 'file' && s.active && s.name !== SAMPLE_NAME)} />}
-            <Section title="Usa Mercado Pago, Stripe, Pagar.me, AbacatePay ou Asaas?">
-              <p>Conecte a conta e o Tract busca o extrato sozinho, todo dia.</p>
-              <div><a href={href('fontes', null, { nova: '1' })}>Conectar em vez de subir arquivo</a></div>
-            </Section>
+              : <Compare preview={deployment.preview} accounts={sources.filter((s) => s.kind === 'file' && s.active && s.name !== SAMPLE_NAME)} />}
           </>
         )}
       </Loaded>
@@ -40,13 +36,17 @@ export function Check() {
 
 const NEW = 'nova'
 
-function Compare({ accounts }) {
+// How many steps compareFiles announces.
+const STEPS = 4
+
+function Compare({ accounts, preview }) {
   const [chosen, setChosen] = useState(accounts[0]?.source_id || NEW)
   const account = accounts.find((s) => s.source_id === chosen)
   const [known, setKnown] = useState(null)
-  const [name, setName] = useState('')
+  const [name, setName] = useState('Conta principal')
   const [checked, setChecked] = useState(false)
   const [step, setStep] = useState('')
+  const [done, setDone] = useState(0)
   const [unread, setUnread] = useState(null)
   // A Brazilian spreadsheet writes 1.234,56, and the server refuses a file that does not.
   const statement = useFile('br')
@@ -54,13 +54,18 @@ function Compare({ accounts }) {
 
   const compare = useAction(async () => {
     setUnread(null)
-    const done = await compareFiles(recon, { account, known, name, statement, sales, onStep: setStep, onAccount: setKnown })
-    if (done.problem) {
-      setUnread(done.rejected)
+    setDone(0)
+    const onStep = (text) => {
+      setStep(text)
+      setDone((n) => n + 1 / STEPS)
+    }
+    const result = await compareFiles(recon, { account, known, name: name.trim() || 'Conta principal', statement, sales, onStep, onAccount: setKnown })
+    if (result.problem) {
+      setUnread(result.rejected)
       return
     }
     rememberImport()
-    go('conciliacoes', done.run.run_id)
+    go('conciliacoes', result.run.run_id)
   })
   const sample = useAction(async () => go('conciliacoes', (await loadSample()).run_id))
 
@@ -71,24 +76,15 @@ function Compare({ accounts }) {
   }
 
   return (
-    <Section>
-      <form className="form check-files" onSubmit={submit}>
-        {accounts.length > 0 && (
-          <Field label="Conta">
-            <select value={chosen} onChange={(e) => setChosen(e.target.value)}>
-              {accounts.map((s) => <option key={s.source_id} value={s.source_id}>{s.name}</option>)}
-              <option value={NEW}>Outra conta</option>
-            </select>
-          </Field>
-        )}
-        {chosen === NEW && !known && (
-          <Field label="Nome da conta" hint="Como você a chama no dia a dia. Por exemplo, Itaú da loja.">
-            <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-          </Field>
-        )}
-        <FileField label="Extrato do banco" hint="Baixe no site do banco. Se houver escolha, prefira OFX. Excel e CSV também servem." value={statement} checked={checked} />
-        <FileField label="Suas vendas" hint="A planilha do seu sistema ou do seu ERP, com data e valor. O número do pedido ajuda muito." value={sales} checked={checked} />
-        <p className="note">Não tem essa planilha? <button type="button" className="text" onClick={saveTemplate}>Baixe um modelo</button> e preencha no Excel. Tarifas e saídas vão com sinal de menos.</p>
+    <>
+      <form className="check-files" onSubmit={submit} noValidate>
+        <Papers progress={compare.busy ? done : 0}>
+          <Paper side="bank" title="Extrato do banco" value={statement} checked={checked}
+            hint="Baixe no site do banco, em exportar ou salvar. OFX é o melhor. Excel e CSV também servem." />
+          <Paper side="sales" title="Suas vendas" value={sales} checked={checked}
+            hint="A planilha do seu sistema, com data e valor. O número do pedido ajuda muito."
+            aside={<button type="button" className="text" onClick={saveTemplate}>Não tenho planilha: baixar um modelo</button>} />
+        </Papers>
         <Failure error={compare.error} />
         <Rejected ingest={compare.error?.body?.ingest} open />
         {unread && (
@@ -97,17 +93,38 @@ function Compare({ accounts }) {
             <Rejected ingest={{ rejected: unread.slice(0, 100), rejected_count: unread.length }} open />
           </Notice>
         )}
-        <Button type="submit" kind="solid" busy={compare.busy} busyLabel={step || 'Comparando…'}>Conferir agora</Button>
-      </form>
-      <div className="sample">
-        <div>
-          <h3>Quer ver antes com dados inventados?</h3>
-          <p>O exemplo é de janeiro de 2020 e não se mistura com os seus arquivos.</p>
+        <div className="check-go">
+          {accounts.length > 0 && (
+            <Field label="Conta">
+              <select value={chosen} onChange={(e) => setChosen(e.target.value)}>
+                {accounts.map((s) => <option key={s.source_id} value={s.source_id}>{s.name}</option>)}
+                <option value={NEW}>Outra conta</option>
+              </select>
+            </Field>
+          )}
+          {chosen === NEW && !known && (
+            <Field label="Nome da conta">
+              <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+          )}
+          <Button type="submit" kind="solid" busy={compare.busy} busyLabel={step || 'Comparando…'}>Conferir agora</Button>
         </div>
-        <Button busy={sample.busy} busyLabel="Preparando…" onClick={sample.run}>Usar dados de exemplo</Button>
-        <Failure error={sample.error} />
-      </div>
-    </Section>
+        {preview && <Preview />}
+      </form>
+      <ul className="other-ways">
+        <li>
+          <h2>Só quero ver como fica</h2>
+          <p>Dados inventados, de janeiro de 2020. Não se misturam com os seus.</p>
+          <Button busy={sample.busy} busyLabel="Preparando…" onClick={sample.run}>Usar dados de exemplo</Button>
+          <Failure error={sample.error} />
+        </li>
+        <li>
+          <h2>Não quero baixar arquivo</h2>
+          <p>Ligue Mercado Pago, Stripe, Pagar.me, AbacatePay ou Asaas, e o Tract busca todo dia.</p>
+          <a className="button" href={href('fontes', null, { nova: '1' })}>Conectar uma conta</a>
+        </li>
+      </ul>
+    </>
   )
 }
 

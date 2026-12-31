@@ -3,6 +3,7 @@ import { auth } from '../api.js'
 import { useRoute } from '../router.js'
 import { useSession } from '../session.jsx'
 import { ssoReason } from '../sso.js'
+import { bank, sales, TOTAL } from '../proof.js'
 import { Brand } from '../ui/Mark.jsx'
 import { Button, Failure, Field, Notice, PasswordInput } from '../ui/parts.jsx'
 import { useAction } from '../ui/hooks.js'
@@ -28,14 +29,24 @@ export function Gate({ title, children }) {
   )
 }
 
-// Two sides of the same days facing each other, and the one line that has no pair. It
-// is the product in one drawing, so it says nothing the page does not.
+// The product in one drawing: two papers with the same total, and the three lines that hide
+// each other in it. It says nothing the page does not.
 function Bands() {
-  const widths = [82, 58, 71, 40, 64, 90, 52]
   return (
     <div className="bands" aria-hidden="true">
-      <div className="band paper">{widths.map((w, i) => <i key={i} className={i === 3 ? 'odd' : ''} style={{ width: `${w}%` }} />)}</div>
-      <div className="band carbon">{widths.map((w, i) => <i key={i} className={i === 3 ? 'gap' : ''} style={{ width: `${w}%` }} />)}</div>
+      <Side side="bank" name="Extrato do banco" rows={bank} />
+      <Side side="sales" name="Suas vendas" rows={sales} />
+    </div>
+  )
+}
+
+function Side({ side, name, rows }) {
+  return (
+    <div className={`band ${side}`}>
+      <p className="band-head"><span>{name}</span><b>{TOTAL}</b></p>
+      {rows.map((row, i) => (row
+        ? <p key={i} className={row[2] ? 'odd' : ''} style={{ '--i': i }}><span>{row[0]}</span><b>{row[1]}</b></p>
+        : <p key={i} className="gap" />))}
     </div>
   )
 }

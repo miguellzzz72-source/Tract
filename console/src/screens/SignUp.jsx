@@ -33,7 +33,6 @@ export function SignUp() {
   return (
     <Gate title="Criar conta">
       <p className="lead">14 dias com tudo do plano Pro, sem cartão. Depois, a conta continua no plano grátis.</p>
-      {preview && <Preview />}
       <form className="form" onSubmit={submit}>
         <Field label="Seu nome" hint="Assina os achados resolvidos e os fechamentos.">
           <input name="name" autoComplete="name" required autoFocus maxLength={120} value={form.name} onChange={set('name')} />
@@ -47,6 +46,7 @@ export function SignUp() {
         <Field label="Senha" hint={`De 12 a 72 caracteres. Uma frase funciona bem.${emailEnabled ? '' : ' Guarde bem: ainda não dá para recuperar por e-mail.'}`} error={checked && problem}>
           <PasswordInput name="password" autoComplete="new-password" required value={form.password} onChange={set('password')} />
         </Field>
+        {preview && <Preview />}
         <Failure error={create.error} />
         <Button type="submit" kind="solid" busy={create.busy} busyLabel="Criando…">Criar conta e entrar</Button>
       </form>

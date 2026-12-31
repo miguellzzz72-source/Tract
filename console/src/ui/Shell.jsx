@@ -118,15 +118,13 @@ function Unconfirmed() {
   })
   if (!deployment.email_enabled || user.verified_at || user.owner_id === 'default') return null
   return (
-    <Notice title="Confirme seu e-mail">
-      <p>
-        Enviamos um link para {user.email}. Até abrir esse link, você usa a conta normalmente, mas não cria usuários nem chaves de API.
-      </p>
+    <div className="confirm-email" role="status">
+      <p><b>Confirme seu e-mail.</b> Abra o link que enviamos para {user.email}. Sem isso, não dá para criar usuários nem chaves de API.</p>
       {sent
         ? <p>Outro link está a caminho. Veja também o lixo eletrônico.</p>
-        : <Button kind="quiet" busy={resend.busy} busyLabel="Enviando…" onClick={resend.run}>Enviar outro link</Button>}
+        : <button type="button" className="text" disabled={resend.busy} onClick={resend.run}>{resend.busy ? 'Enviando…' : 'Enviar outro link'}</button>}
       <Failure error={resend.error} />
-    </Notice>
+    </div>
   )
 }
 
