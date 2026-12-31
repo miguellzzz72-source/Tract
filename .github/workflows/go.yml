@@ -134,9 +134,9 @@ jobs:
       - name: Account isolation against PostgreSQL
         run: |
           set -o pipefail
-          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresAccountLimits|TestPostgresBulkResolve|TestPostgresCases|TestPostgresEveryRouteIsolatesAccounts)$' \
+          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresAccountLimits|TestPostgresBulkResolve|TestPostgresCases|TestPostgresPayments|TestPostgresEveryRouteIsolatesAccounts)$' \
             ./reconciliation/ ./api/ | tee "$RUNNER_TEMP/isolation.log"
-          for name in TestPostgresStoresIsolation TestPostgresAccountLimits TestPostgresBulkResolve TestPostgresCases TestPostgresEveryRouteIsolatesAccounts; do
+          for name in TestPostgresStoresIsolation TestPostgresAccountLimits TestPostgresBulkResolve TestPostgresCases TestPostgresPayments TestPostgresEveryRouteIsolatesAccounts; do
             grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/isolation.log"
           done
         env:

@@ -210,6 +210,12 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 			reference = paymentID
 		}
 		description := mercadoPagoDescription(payment)
+		method := paymentMethod(payment.PaymentMethodID, payment.PaymentTypeID)
+		// What came back of a payment that ended in a chargeback was taken, not refunded.
+		returned := MovementRefund
+		if strings.EqualFold(strings.TrimSpace(payment.Status), "charged_back") {
+			returned = MovementDispute
+		}
 
 		gross, err := mercadoPagoAmount(payment.TransactionAmount.String(), precision)
 		if err != nil {
@@ -225,6 +231,9 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 				Currency:    currency,
 				Description: description,
 				OccurredAt:  occurredAt.UTC(),
+				PaymentID:   paymentID,
+				Movement:    MovementPayment,
+				Method:      method,
 			})
 		}
 
@@ -258,6 +267,9 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 				Currency:    currency,
 				Description: description + " · fee",
 				OccurredAt:  occurredAt.UTC(),
+				PaymentID:   paymentID,
+				Movement:    MovementFee,
+				Method:      method,
 			})
 		}
 
@@ -312,6 +324,9 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 				Currency:    currency,
 				Description: description + " · refund",
 				OccurredAt:  refundedAt.UTC(),
+				PaymentID:   paymentID,
+				Movement:    returned,
+				Method:      method,
 			})
 			emittedRefunds.Add(emittedRefunds, magnitude)
 		}
@@ -342,6 +357,9 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 						Currency:    currency,
 						Description: description + " · refund",
 						OccurredAt:  residualAt.UTC(),
+						PaymentID:   paymentID,
+						Movement:    returned,
+						Method:      method,
 					})
 				}
 			}

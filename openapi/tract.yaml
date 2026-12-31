@@ -2220,6 +2220,92 @@ paths:
                 $ref: '#/components/schemas/MatchingRule'
         default:
           $ref: '#/components/responses/Error'
+  /reconciliation/payments:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Payments
+      description: >-
+        The payments of every provider in one shape, newest first. A payment is
+        the sum of the lines its provider sent, so it always agrees with the
+        reconciliation, and one that moved no money yet, like an unpaid boleto,
+        is not here. Lines pushed with `payment_id` and `movement` are listed too.
+      operationId: getReconciliationPayments
+      parameters:
+        - name: source_id
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only] }
+        - name: method
+          in: query
+          description: pix, boleto, credit_card, debit_card, card or balance. Others are the provider's own name.
+          schema: { type: string }
+        - name: search
+          in: query
+          description: Part of the payment's identifier, or of the reference or description of any of its lines. An amount finds the payments of that gross amount.
+          schema: { type: string, maxLength: 200 }
+        - name: from
+          in: query
+          description: First day of the payment, included.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last day of the payment, included.
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payment'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/payments/summary:
+    get:
+      tags: [Reconciliation]
+      summary: Get Reconciliation Payment Summary
+      description: The chosen payments added up, one row for each currency.
+      operationId: getReconciliationPaymentSummary
+      parameters:
+        - name: source_id
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only] }
+        - name: method
+          in: query
+          description: pix, boleto, credit_card, debit_card, card or balance. Others are the provider's own name.
+          schema: { type: string }
+        - name: search
+          in: query
+          description: Part of the payment's identifier, or of the reference or description of any of its lines. An amount finds the payments of that gross amount.
+          schema: { type: string, maxLength: 200 }
+        - name: from
+          in: query
+          description: First day of the payment, included.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last day of the payment, included.
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentTotal'
+        default:
+          $ref: '#/components/responses/Error'
   /reconciliation/pairs/{id}:
     get:
       tags: [Reconciliation]
@@ -2655,6 +2741,10 @@ paths:
     post:
       tags: [Reconciliation]
       summary: Push To Reconciliation Source
+      description: >-
+        Each line may say which payment it is part of, with `payment_id`,
+        `movement` (payment, fee, refund, dispute, payout or other) and
+        `method`. Those payments then appear in `/reconciliation/payments`.
       operationId: pushToReconciliationSource
       parameters:
         - name: id
@@ -4240,6 +4330,50 @@ components:
         reviewed_by_key: { type: string, description: API key that authenticated the decision; empty for the master key. }
         reviewed_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
+    PaymentAmounts:
+      type: object
+      description: Decimal strings. Net is gross − fee − refunded − disputed + other.
+      properties:
+        currency: { type: string }
+        gross: { type: string, description: What the customer paid. }
+        fee: { type: string, description: What the provider kept. }
+        refunded: { type: string }
+        disputed: { type: string, description: Taken back by a chargeback and not returned. }
+        other: { type: string, description: Lines of another kind, like an anticipation. }
+        net: { type: string }
+    Payment:
+      allOf:
+        - $ref: '#/components/schemas/PaymentAmounts'
+        - type: object
+          properties:
+            source_id: { type: string }
+            provider: { type: string }
+            payment_id: { type: string, description: The provider's identifier. }
+            reference: { type: string }
+            description: { type: string }
+            method: { type: string }
+            status: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only] }
+            occurred_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            book: { type: string, enum: [recorded, review, missing, unchecked], description: 'What the latest run says, fees aside.' }
+            movements: { type: array, items: { $ref: '#/components/schemas/PaymentMovement' } }
+    PaymentMovement:
+      type: object
+      properties:
+        record_id: { type: string }
+        movement: { type: string, enum: [payment, fee, refund, dispute, payout, other] }
+        description: { type: string }
+        amount: { type: string, description: Signed. }
+        occurred_at: { type: string, format: date-time }
+        book: { type: string, enum: [recorded, review, missing, unchecked] }
+        internal_ids: { type: array, items: { type: string } }
+        ledger_entries: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+    PaymentTotal:
+      allOf:
+        - $ref: '#/components/schemas/PaymentAmounts'
+        - type: object
+          properties:
+            count: { type: integer }
     LedgerEntry:
       type: object
       description: How a person recognises one of the internal_ids. One that can no longer be named is left out.

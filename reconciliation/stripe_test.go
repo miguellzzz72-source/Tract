@@ -3,9 +3,11 @@ package reconciliation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -227,6 +229,31 @@ func TestFetchStripePaginates(t *testing.T) {
 	}
 	if len(starts) != 2 || starts[0] != "" || starts[1] != "txn_1" {
 		t.Fatalf("cursors = %v, want ['', txn_1]", starts)
+	}
+}
+
+// The charge behind each refund is asked for, and a restricted key that may not read it
+// still brings the statement.
+func TestFetchStripeWithARestrictedKey(t *testing.T) {
+	var expanded []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		expanded = append(expanded, r.URL.Query().Get("expand[]"))
+		if r.URL.Query().Has("expand[]") {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		more := r.URL.Query().Get("starting_after") == ""
+		_, _ = fmt.Fprintf(w, `{"data":[{"id":"txn_%t","amount":100,"fee":0,"currency":"brl","created":1678043844,"type":"charge","source":"ch_1"}],"has_more":%t}`, more, more)
+	}))
+	defer srv.Close()
+	provider := &HTTPProvider{StripeBaseURL: srv.URL, Client: srv.Client()}
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	records, _, err := provider.Fetch(context.Background(), stripeTestSource(), from, from.Add(24*time.Hour))
+	if err != nil || len(records) != 2 || records[0].PaymentID != "ch_1" {
+		t.Fatalf("records = %+v, %v", records, err)
+	}
+	if want := []string{"data.source", "", ""}; !slices.Equal(expanded, want) {
+		t.Errorf("asked for %q, want %q", expanded, want)
 	}
 }
 

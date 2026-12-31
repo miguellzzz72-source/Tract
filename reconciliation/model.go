@@ -470,6 +470,11 @@ type Record struct {
 	Description string          `json:"description"`
 	OccurredAt  time.Time       `json:"occurred_at"`
 	Raw         json.RawMessage `json:"raw,omitempty"`
+	// PaymentID is the provider's identifier of the payment this line is part of, Movement
+	// what it is of that payment, and Method how it was paid. All empty for a bank.
+	PaymentID string `json:"payment_id,omitempty"`
+	Movement  string `json:"movement,omitempty"`
+	Method    string `json:"method,omitempty"`
 
 	// derivedID says ExternalID was made from the row itself.
 	derivedID bool

@@ -182,6 +182,9 @@ func ParsePagarMePayables(body io.Reader, opts ParseOptions) (PagarMePage, error
 		reference := pagarMePayableReference(p, id)
 		description := pagarMePayableDescription(p)
 		externalID := "payable:" + id
+		movement := pagarMeMovement(p.Type, p.OriginatorModel)
+		paymentID := pagarMePaymentID(p, movement, id)
+		method := paymentMethod(p.PaymentMethod)
 
 		page.Records = append(page.Records, &Record{
 			IngestID:    opts.IngestID,
@@ -193,6 +196,9 @@ func ParsePagarMePayables(body io.Reader, opts ParseOptions) (PagarMePage, error
 			Currency:    currency,
 			Description: description,
 			OccurredAt:  occurredAt.UTC(),
+			PaymentID:   paymentID,
+			Movement:    movement,
+			Method:      method,
 		})
 
 		fees, ferr := pagarMePayableFees(p, precision)
@@ -215,6 +221,9 @@ func ParsePagarMePayables(body io.Reader, opts ParseOptions) (PagarMePage, error
 			Currency:    currency,
 			Description: description + " · fee",
 			OccurredAt:  occurredAt.UTC(),
+			PaymentID:   paymentID,
+			Movement:    MovementFee,
+			Method:      method,
 		})
 	}
 	return page, nil
@@ -275,6 +284,20 @@ func pagarMePayableReference(p pagarMePayable, id string) string {
 		}
 	}
 	return id
+}
+
+// pagarMePaymentID is the charge behind a payable. Charges from before July 2023 do not
+// name it; then a sale stands on its own, and a refund cannot be tied to its sale.
+func pagarMePaymentID(p pagarMePayable, movement, id string) string {
+	for _, candidate := range []string{p.ChargeID.String(), p.TransactionID.String()} {
+		if candidate != "" {
+			return candidate
+		}
+	}
+	if movement == MovementPayment {
+		return id
+	}
+	return ""
 }
 
 func pagarMePayableOccurredAt(p pagarMePayable) (time.Time, error) {

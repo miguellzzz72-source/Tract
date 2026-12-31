@@ -149,7 +149,10 @@ func ParseStripeBalanceTransactions(body io.Reader, opts ParseOptions) ([]*Recor
 		}
 		providerPrecision := stripeCurrencyPrecision(currency)
 
-		reference := stripeString(txn.Source)
+		source := stripeSourceOf(txn.Source)
+		movement := stripeMovement(txn.Type, source.Object)
+		paymentID, method := source.payment(movement)
+		reference := source.ID
 		if reference == "" {
 			reference = txn.ID
 		}
@@ -169,6 +172,9 @@ func ParseStripeBalanceTransactions(body io.Reader, opts ParseOptions) ([]*Recor
 				Currency:    currency,
 				Description: description,
 				OccurredAt:  occurredAt,
+				PaymentID:   paymentID,
+				Movement:    movement,
+				Method:      method,
 			})
 		}
 
@@ -188,6 +194,9 @@ func ParseStripeBalanceTransactions(body io.Reader, opts ParseOptions) ([]*Recor
 				Currency:    currency,
 				Description: description + " · fee",
 				OccurredAt:  occurredAt,
+				PaymentID:   paymentID,
+				Movement:    MovementFee,
+				Method:      method,
 			})
 		}
 	}
@@ -230,6 +239,40 @@ func stripeUnixSeconds(raw json.Number) (int64, error) {
 		return 0, fmt.Errorf("%w: %q is not a unix timestamp", ErrNotANumber, text)
 	}
 	return value.Int64(), nil
+}
+
+// stripeSource is what a balance transaction is about: only its identifier, or the whole
+// object when the request asked for it.
+type stripeSource struct {
+	ID     string         `json:"id"`
+	Object string         `json:"object"`
+	Charge providerScalar `json:"charge"`
+	Method struct {
+		Type string `json:"type"`
+	} `json:"payment_method_details"`
+}
+
+func stripeSourceOf(raw json.RawMessage) stripeSource {
+	var source stripeSource
+	if id := stripeString(raw); id != "" {
+		return stripeSource{ID: id}
+	}
+	if err := json.Unmarshal(raw, &source); err != nil {
+		return stripeSource{}
+	}
+	return source
+}
+
+// payment is the charge behind a movement. A refund and a dispute name it only when
+// their object came along; without it they stay out of the payment instead of making one.
+func (s stripeSource) payment(movement string) (id, method string) {
+	switch movement {
+	case MovementPayment:
+		return s.ID, paymentMethod(s.Method.Type)
+	case MovementRefund, MovementDispute:
+		return s.Charge.String(), ""
+	}
+	return "", ""
 }
 
 func stripeString(raw json.RawMessage) string {
@@ -291,9 +334,14 @@ func (p *HTTPProvider) fetchStripe(ctx context.Context, src *Source, from, to ti
 		all     []*Record
 		rowErrs []error
 		cursor  string
+		// The charge behind each refund and dispute, and how it was paid.
+		detailed = true
 	)
 	for page := 0; page < stripeMaxPages; page++ {
 		target := StripeBalanceURLAt(base, src.Currency, from, to, cursor)
+		if detailed {
+			target += "&" + url.Values{"expand[]": {"data.source"}}.Encode()
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
 			return nil, nil, fmt.Errorf("build request: %w", err)
@@ -310,6 +358,12 @@ func (p *HTTPProvider) fetchStripe(ctx context.Context, src *Source, from, to ti
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			_, _ = io.CopyN(io.Discard, resp.Body, 4096)
 			_ = resp.Body.Close()
+			if detailed && resp.StatusCode == http.StatusForbidden {
+				// A restricted key may read the balance and not the charges.
+				detailed = false
+				page--
+				continue
+			}
 			return nil, nil, fmt.Errorf("%w (status %d)", ErrProviderRejected, resp.StatusCode)
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {

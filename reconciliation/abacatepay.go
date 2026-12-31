@@ -31,6 +31,7 @@ package reconciliation
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -78,6 +79,7 @@ type abacatePayStatement struct {
 		Currency   string `json:"currency"`
 		CreatedAt  string `json:"createdAt"`
 		CheckoutID string `json:"checkoutId"`
+		IntentID   string `json:"paymentIntentId"`
 		Reference  string `json:"referenceId"`
 		Movements  []struct {
 			Amount        json.Number `json:"amount"`
@@ -180,7 +182,17 @@ func ParseAbacatePayStatement(body io.Reader, opts ParseOptions) ([]*Record, []e
 			currency = opts.Currency
 		}
 
+		paymentID := cmp.Or(txn.IntentID, txn.CheckoutID)
 		for i, mv := range txn.Movements {
+			// An approved card sale is listed before its money exists. The settlement comes
+			// later, as a transaction of its own.
+			if strings.EqualFold(strings.TrimSpace(mv.BalanceEffect), "none") {
+				continue
+			}
+			movement := abacatePayMovement(mv.Category, mv.Kind)
+			if paymentID == "" && movement == MovementPayment {
+				paymentID = txn.ID
+			}
 			amount, err := abacatePaySignedAmount(mv.Amount.String(), mv.BalanceEffect, precision)
 			if err != nil {
 				rowErrs = append(rowErrs, fmt.Errorf("transaction %s movement %d: %w", txn.ID, i, err))
@@ -206,11 +218,22 @@ func ParseAbacatePayStatement(body io.Reader, opts ParseOptions) ([]*Record, []e
 				Currency:    currency,
 				Description: abacatePayDescription(mv.Description, mv.Kind, mv.Method),
 				OccurredAt:  occurredAt.UTC(),
+				PaymentID:   paymentID,
+				Movement:    movement,
+				Method:      abacatePayMethod(mv.Method),
 			})
 		}
 	}
 
 	return records, rowErrs, payload.Pagination.Next, nil
+}
+
+// abacatePayMethod leaves out INTERNAL, which is how AbacatePay moves its own fees.
+func abacatePayMethod(method string) string {
+	if strings.EqualFold(strings.TrimSpace(method), "internal") {
+		return ""
+	}
+	return paymentMethod(method)
 }
 
 // abacatePaySignedAmount converts one movement into signed minor units.

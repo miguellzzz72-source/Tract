@@ -63,6 +63,7 @@ func isolationRecord(source, ingest string) *Record {
 	return &Record{
 		ID: newID("rec_"), IngestID: ingest, SourceID: source, ExternalID: newID("ext_"),
 		Amount: mustMoney("10.00"), Precision: 100, Currency: "BRL", OccurredAt: day0,
+		PaymentID: "pay_shared", Movement: MovementPayment,
 	}
 }
 
