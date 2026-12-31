@@ -38,7 +38,7 @@ func dslTestLedger(t *testing.T) (*tract.Tract, *sql.DB) {
 		Redis:      config.RedisConfig{Dns: redis.Addr()},
 	}
 	config.MockConfig(cfg)
-	_, err = runMigrations(migrate.Up)
+	_, err = runMigrations(migrate.Up, 0)
 	require.NoError(t, err)
 	db, err := database.ConnectDB(cfg.DataSource)
 	require.NoError(t, err)

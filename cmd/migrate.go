@@ -6,6 +6,8 @@ This includes commands for applying and rolling back migrations.
 package main
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/miguellzzz72-source/tract"
@@ -32,8 +34,8 @@ func migrateCommands(_ *tractInstance) *cobra.Command {
 
 // runMigrations fetches the configuration, connects to the database, and
 // applies (or rolls back) the embedded SQL migrations in the "tract" schema.
-// It returns the number of migrations applied.
-func runMigrations(direction migrate.MigrationDirection) (int, error) {
+// steps bounds how many; zero means no limit. It returns the number of migrations applied.
+func runMigrations(direction migrate.MigrationDirection, steps int) (int, error) {
 	// Define the source of the migrations.
 	migrations := migrate.EmbedFileSystemMigrationSource{
 		FileSystem: tract.SQLFiles,
@@ -53,12 +55,39 @@ func runMigrations(direction migrate.MigrationDirection) (int, error) {
 	}
 	defer func() { _ = db.Close() }()
 
-	// Set the schema for the migrations. (Previously only the up path set
-	// this; a standalone `migrate down` would have targeted the default
-	// search_path instead of the tract schema.)
-	migrate.SetSchema("tract")
+	// Going back to an older version leaves migrations it does not know in the database.
+	// They only add, so the older one can start; refusing would make going back impossible.
+	// Rolling back still refuses: undoing an older migration under a newer one is not safe.
+	set := migrate.MigrationSet{SchemaName: "tract", IgnoreUnknown: direction == migrate.Up}
+	if direction == migrate.Up {
+		warnNewerDatabase(set, db, migrations)
+	}
+	return set.ExecMax(db, "postgres", migrations, direction, steps)
+}
 
-	return migrate.Exec(db, "postgres", migrations, direction)
+// warnNewerDatabase says when the database was last used by a newer version.
+func warnNewerDatabase(set migrate.MigrationSet, db *sql.DB, source migrate.MigrationSource) {
+	known, err := source.FindMigrations()
+	if err != nil {
+		return // The run that follows reports it.
+	}
+	applied, err := set.GetMigrationRecords(db, "postgres")
+	if err != nil {
+		return
+	}
+	ids := make(map[string]bool, len(known))
+	for _, m := range known {
+		ids[m.Id] = true
+	}
+	newer := 0
+	for _, record := range applied {
+		if !ids[record.Id] {
+			newer++
+		}
+	}
+	if newer > 0 {
+		logrus.Warnf("the database has %d migration(s) of a newer version of Tract; they stay as they are", newer)
+	}
 }
 
 // migrateUpCommands creates the command for applying migrations.
@@ -68,7 +97,7 @@ func migrateUpCommands() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			n, err := runMigrations(migrate.Up)
+			n, err := runMigrations(migrate.Up, 0)
 			if err != nil {
 				return fmt.Errorf("error migrating up: %w", err)
 			}
@@ -80,14 +109,30 @@ func migrateUpCommands() *cobra.Command {
 	return cmd
 }
 
+// errNothingToRollBack keeps `--steps 0` from meaning everything.
+var errNothingToRollBack = errors.New("--steps must be 1 or more; to erase every table use --all")
+
 // migrateDownCommands creates the command for rolling back migrations.
 func migrateDownCommands() *cobra.Command {
+	var (
+		steps int
+		all   bool
+	)
 	cmd := &cobra.Command{
 		Use:           "down",
+		Short:         "roll back the last migration",
+		Long:          "Rolls back the last migration, or the last --steps. The data in what it removes is lost, so copy the database first.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			n, err := runMigrations(migrate.Down)
+			if steps < 1 {
+				return errNothingToRollBack
+			}
+			limit := steps
+			if all {
+				limit = 0
+			}
+			n, err := runMigrations(migrate.Down, limit)
 			if err != nil {
 				return fmt.Errorf("error migrating down: %w", err)
 			}
@@ -95,6 +140,9 @@ func migrateDownCommands() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().IntVar(&steps, "steps", 1, "how many migrations to roll back")
+	cmd.Flags().BoolVar(&all, "all", false, "roll back every migration, erasing all tables and data")
+	cmd.MarkFlagsMutuallyExclusive("steps", "all")
 
 	return cmd
 }
