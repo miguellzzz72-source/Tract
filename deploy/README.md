@@ -32,7 +32,7 @@ No painel do provedor, crie a máquina com Ubuntu 24.04 e acesso por **chave SSH
 3. Confira se aparece "Always Free-eligible" antes de criar.
 4. Na rede da máquina (**Virtual cloud network → Security List**), adicione duas regras de entrada: origem `0.0.0.0/0`, TCP, portas `80` e `443`.
 
-**Não peça os 12 GB.** A Oracle pode recolher a máquina que passa 7 dias usando menos de 20% do processador, da rede e da memória, os três ao mesmo tempo. Com 2 GB, a memória que o Tract e o sistema usam deve passar dos 20%; confira em **Metrics** na primeira semana.
+**Não peça os 12 GB.** A Oracle pode recolher a máquina que passa 7 dias usando menos de 20% do processador, da rede e da memória, os três ao mesmo tempo. Uma máquina pequena passa dos 20% de memória com facilidade. O Tract recém-instalado usa cerca de 130 MB, fora o sistema: confira a memória em **Metrics** na primeira semana e, se ficar abaixo de 25%, mude a máquina para 1 GB.
 
 **Se aparecer "Out of capacity"**, acabaram as máquinas grátis daquele momento: tente de novo em outro horário. Existe também a `VM.Standard.E2.1.Micro`, de 1 GB. Ela serve para testar, mas não para clientes, porque nela a memória não conta e a máquina pode ser recolhida por falta de uso.
 
