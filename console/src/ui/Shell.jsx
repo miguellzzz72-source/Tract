@@ -3,6 +3,7 @@ import { auth } from '../api.js'
 import { roles } from '../texts.js'
 import { href } from '../router.js'
 import { useSession } from '../session.jsx'
+import { SSO } from '../screens/Sso.jsx'
 import { Brand } from './Mark.jsx'
 import { Button, Failure, Notice } from './parts.jsx'
 import { useAction } from './hooks.js'
@@ -21,6 +22,7 @@ function settings({ can, isOwner, deployment }) {
   return [
     can('api-keys:read') && ['chaves', 'Chaves de API'],
     isOwner && ['usuarios', 'Usuários'],
+    isOwner && [SSO, 'Login da empresa'],
     deployment.billing_enabled && can('billing:read') && ['plano', 'Plano e uso'],
     ['conta', 'Minha conta'],
   ].filter(Boolean)

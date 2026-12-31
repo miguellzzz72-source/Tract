@@ -377,6 +377,7 @@ type Configuration struct {
 	Reconciliation          ReconciliationConfig          `json:"reconciliation"`
 	Payments                PaymentsConfig                `json:"payments"`
 	Billing                 BillingConfig                 `json:"billing"`
+	Console                 ConsoleConfig                 `json:"console"`
 	Email                   EmailConfig                   `json:"email"`
 	Queue                   QueueConfig                   `json:"queue"`
 }
@@ -412,6 +413,16 @@ type BillingConfig struct {
 	// deployment that enables billing only for plans should not also accept
 	// anonymous account creation until the operator opts in.
 	SignupEnabled bool `json:"signup_enabled" envconfig:"TRACT_BILLING_SIGNUP_ENABLED"`
+}
+
+// ConsoleConfig is what the console cannot find out by itself.
+type ConsoleConfig struct {
+	// URL is where people open the console, as in "https://app.example.com/app/". Corporate
+	// sign-in needs it. Empty uses email.console_url.
+	URL string `json:"url" envconfig:"TRACT_CONSOLE_URL"`
+	// SSOAllowPrivate lets a sign-in provider be on a private network. Turn it on only when
+	// every account of the deployment is trusted: they choose the address.
+	SSOAllowPrivate bool `json:"sso_allow_private" envconfig:"TRACT_CONSOLE_SSO_ALLOW_PRIVATE"`
 }
 
 // EmailConfig lets the console confirm addresses and recover passwords by email. It is off

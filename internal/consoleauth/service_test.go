@@ -45,7 +45,7 @@ func eachStore(t *testing.T, test func(t *testing.T, store Store)) {
 		db, err := sql.Open("postgres", dsn)
 		require.NoError(t, err)
 		clean := func() {
-			_, err := db.Exec(`DELETE FROM tract.console_users`)
+			_, err := db.Exec(`DELETE FROM tract.console_sso; DELETE FROM tract.console_users`)
 			require.NoError(t, err)
 		}
 		clean()

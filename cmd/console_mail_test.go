@@ -37,3 +37,25 @@ func TestConsoleMailFromConfig(t *testing.T) {
 		assert.Error(t, err, name)
 	}
 }
+
+func TestConsoleSSOFromConfig(t *testing.T) {
+	build := func(console, email string) (string, error) {
+		sso, err := consoleSSOFromConfig(&config.Configuration{
+			Console: config.ConsoleConfig{URL: console}, Email: config.EmailConfig{ConsoleURL: email}})
+		return sso.ConsoleURL, err
+	}
+	for _, c := range [][3]string{
+		{"", "", ""},
+		{"https://app.example.com/app", "", "https://app.example.com/app/"},
+		{"", "https://mail.example.com/app/", "https://mail.example.com/app/"},
+		{"https://app.example.com/app/", "https://mail.example.com/app/", "https://app.example.com/app/"},
+	} {
+		address, err := build(c[0], c[1])
+		require.NoError(t, err)
+		assert.Equal(t, c[2], address)
+	}
+	for _, wrong := range []string{"https://app.example.com", "http://app.example.com/app/", "app.example.com/app/"} {
+		_, err := build(wrong, "")
+		assert.ErrorContains(t, err, "console.url", wrong)
+	}
+}

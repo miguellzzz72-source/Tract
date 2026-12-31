@@ -43,7 +43,11 @@ var publicConsoleRoutes = map[string]bool{
 	"POST /console/auth/forgot": true,
 	"POST /console/auth/reset":  true,
 	"POST /console/auth/verify": true,
+	"POST /console/auth/sso":    true,
 }
+
+// ssoReturnPath is where the providers send people back, followed by one account's name for it.
+const ssoReturnPath = "/console/auth/sso/callback/"
 
 // sessionConsoleRoutes are the console's own routes, as the router knows them. No scope
 // covers them, so an API key never reaches them, and a session does without the check of
@@ -61,6 +65,10 @@ var sessionConsoleRoutes = map[string]bool{
 	"GET /console/users":                       true,
 	"POST /console/users":                      true,
 	"PUT /console/users/:id":                   true,
+	"GET /console/sso":                         true,
+	"PUT /console/sso":                         true,
+	"DELETE /console/sso":                      true,
+	"POST /console/sso/verify":                 true,
 }
 
 // isConsoleAsset reports whether path is the console's static build. Like the studio's,
@@ -74,6 +82,9 @@ func isConsoleAsset(path string) bool {
 func isPublicConsole(r *http.Request) bool {
 	if isConsoleAsset(r.URL.Path) {
 		return r.Method == http.MethodGet || r.Method == http.MethodHead
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, ssoReturnPath) {
+		return true
 	}
 	return publicConsoleRoutes[r.Method+" "+r.URL.Path]
 }
@@ -178,6 +189,34 @@ func SetSessionCookie(c *gin.Context, token string, expiresAt time.Time) {
 		Secure:   secureCookies(c),
 		SameSite: http.SameSiteStrictMode,
 	})
+}
+
+// ssoCookie holds the secret of a browser that left for a sign-in provider.
+const ssoCookie = "tract_sso"
+
+func ssoCookieName(c *gin.Context) string {
+	if secureCookies(c) {
+		return "__Host-" + ssoCookie
+	}
+	return ssoCookie
+}
+
+// SetSSOCookie ties a sign-in at a provider to this browser, so that nobody can make a
+// visitor finish somebody else's. It is Lax and not Strict because the way back starts at
+// another site. An empty secret takes it away.
+func SetSSOCookie(c *gin.Context, secret string, ttl time.Duration) {
+	maxAge := -1
+	if secret != "" {
+		maxAge = int(ttl.Seconds())
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: ssoCookieName(c), Value: secret, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: secureCookies(c), SameSite: http.SameSiteLaxMode})
+}
+
+// SSOCookie returns the secret this browser left with, or nothing.
+func SSOCookie(c *gin.Context) string {
+	secret, _ := c.Cookie(ssoCookieName(c))
+	return secret
 }
 
 // secureCookies reports whether the browser is told to send the cookie over HTTPS only:

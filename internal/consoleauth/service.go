@@ -30,6 +30,8 @@ type Config struct {
 	// Seal and Open protect the second factors at rest. By default they are what protects
 	// the provider credentials.
 	Seal, Open func(string) (string, error)
+	// SSO is what corporate sign-in needs. The zero value leaves it off.
+	SSO SSOConfig
 }
 
 // Service signs people in and manages who they are.
@@ -43,6 +45,7 @@ type Service struct {
 	compare func(hash, password []byte) error
 	seal    func(string) (string, error)
 	open    func(string) (string, error)
+	sso     SSOConfig
 	// work has one place for each password hashed at the same time. Anybody can ask for
 	// that without being signed in, so all of them together get half the processors.
 	work     chan struct{}
@@ -51,7 +54,7 @@ type Service struct {
 
 // NewService builds the service on a store.
 func NewService(store Store, cfg Config) (*Service, error) {
-	s := &Service{store: store, now: cfg.Now, cost: cfg.HashCost, compare: bcrypt.CompareHashAndPassword,
+	s := &Service{store: store, now: cfg.Now, cost: cfg.HashCost, sso: cfg.SSO, compare: bcrypt.CompareHashAndPassword,
 		work: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)), workWait: maxWorkWait}
 	if s.now == nil {
 		s.now = time.Now
@@ -78,7 +81,9 @@ type Active struct {
 	ExpiresAt time.Time
 	// Renewed says that ExpiresAt moved, so the cookie has to follow it.
 	Renewed bool
-	User    *User
+	// ViaSSO says that the company's provider opened the session.
+	ViaSSO bool
+	User   *User
 }
 
 // SetupRequired reports whether the first user is still to be created.
@@ -123,7 +128,11 @@ func (s *Service) LoginWithCode(ctx context.Context, email, password, code strin
 			return nil, err
 		}
 		if found != nil {
-			user, hash = found, []byte(found.PasswordHash)
+			user = found
+			// Without a password the decoy is compared, so that this takes as long too.
+			if found.HasPassword() {
+				hash = []byte(found.PasswordHash)
+			}
 		}
 	}
 	matches, err := s.matches(ctx, hash, password)
@@ -132,6 +141,11 @@ func (s *Service) LoginWithCode(ctx context.Context, email, password, code strin
 	}
 	if user == nil || user.DisabledAt != nil || !matches {
 		return nil, ErrInvalidCredentials
+	}
+	if refused, err := s.refusesPassword(ctx, user); err != nil {
+		return nil, err
+	} else if refused {
+		return nil, ErrSSORequired
 	}
 	if err := s.checkSecondFactor(ctx, user, code); err != nil {
 		return nil, err
@@ -160,9 +174,12 @@ func (s *Service) Resolve(ctx context.Context, token string) (*Active, error) {
 	if err != nil {
 		return nil, err
 	}
-	active := &Active{CSRFToken: session.CSRFToken, ExpiresAt: session.ExpiresAt, User: user}
-	expires := now.Add(SessionIdle)
-	if limit := session.CreatedAt.Add(SessionMax); expires.After(limit) {
+	active := &Active{CSRFToken: session.CSRFToken, ExpiresAt: session.ExpiresAt, ViaSSO: session.ViaSSO, User: user}
+	expires, longest := now.Add(SessionIdle), SessionMax
+	if session.ViaSSO {
+		longest = SSOSessionMax
+	}
+	if limit := session.CreatedAt.Add(longest); expires.After(limit) {
 		expires = limit
 	}
 	if expires.Sub(session.ExpiresAt) >= renewAfter {
@@ -260,9 +277,11 @@ func (s *Service) newUser(ctx context.Context, ownerID string, req NewUser) (*Us
 	if !req.Role.valid() {
 		return nil, errUnknownRole
 	}
-	hash, err := s.hash(ctx, req.Password)
-	if err != nil {
-		return nil, err
+	hash := noPasswordTag + newToken()
+	if req.Password != "" || !s.takesNoPassword(ctx, ownerID) {
+		if hash, err = s.hash(ctx, req.Password); err != nil {
+			return nil, err
+		}
 	}
 	now := s.now().UTC()
 	return &User{

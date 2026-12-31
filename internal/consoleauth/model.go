@@ -95,8 +95,10 @@ type User struct {
 	SecondFactorAt              *time.Time `json:"second_factor_at,omitempty"`
 	factorSecret, factorPending string
 	factorStep                  int64
-	CreatedAt                   time.Time `json:"created_at"`
-	UpdatedAt                   time.Time `json:"updated_at"`
+	// SSOLinked says that the person already came in through the company's provider.
+	SSOLinked bool      `json:"sso_linked"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Updated is a user after a change, with the API keys the change revoked.
@@ -110,11 +112,14 @@ type Session struct {
 	TokenHash string
 	UserID    string
 	CSRFToken string
+	// ViaSSO says that the company's provider opened it, and not a password.
+	ViaSSO    bool
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }
 
-// NewUser is what creating a user takes.
+// NewUser is what creating a user takes. The password may be empty in an account with
+// corporate sign-in: the person then comes in through the provider only.
 type NewUser struct {
 	Email    string
 	Name     string
@@ -197,6 +202,7 @@ func (u Update) apply(user *User) {
 
 // Store keeps users and sessions.
 type Store interface {
+	SSOStore
 	HasUsers(ctx context.Context) (bool, error)
 	// CreateFirstUser stores the user only while there is none, or ErrAlreadySetUp.
 	CreateFirstUser(ctx context.Context, user *User) error
@@ -239,7 +245,9 @@ type Store interface {
 	// CreateSession stores a session if the user is still active and passwordHash is
 	// still their password, or ErrInvalidCredentials.
 	CreateSession(ctx context.Context, session *Session, passwordHash string) error
-	// Session finds the unexpired session of an active user, or ErrNoSession.
+	// Session finds the unexpired session of an active user, or ErrNoSession. One opened
+	// with a password does not count where the account requires its provider, except for
+	// an owner.
 	Session(ctx context.Context, tokenHash string, now time.Time) (*Session, *User, error)
 	RenewSession(ctx context.Context, tokenHash string, expiresAt time.Time) error
 	DeleteSession(ctx context.Context, tokenHash string) error

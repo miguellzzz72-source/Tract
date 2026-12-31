@@ -24,10 +24,13 @@ import (
 type consoleRoutes struct {
 	Api
 	limits *loginLimits
+	// sso counts the sign-ins sent to a provider per address: each one makes this server
+	// call another.
+	sso *linkLimits
 }
 
 func (a Api) registerConsoleRoutes(router *gin.Engine) {
-	r := consoleRoutes{Api: a, limits: newLoginLimits()}
+	r := consoleRoutes{Api: a, limits: newLoginLimits(), sso: newSSOLimits()}
 	group := router.Group("/console", r.requireConsole)
 
 	group.GET("/auth/status", r.GetConsoleStatus)
@@ -44,6 +47,13 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.POST("/auth/logout", r.LogoutConsole)
 	group.GET("/auth/me", r.GetConsoleMe)
 	group.POST("/auth/password", r.ChangeConsolePassword)
+
+	group.POST("/auth/sso", r.BeginConsoleSSO)
+	group.GET("/auth/sso/callback/:connection", r.FinishConsoleSSO)
+	group.GET("/sso", r.GetConsoleSSO)
+	group.PUT("/sso", r.SaveConsoleSSO)
+	group.DELETE("/sso", r.DeleteConsoleSSO)
+	group.POST("/sso/verify", r.VerifyConsoleSSO)
 
 	group.GET("/users", r.ListConsoleUsers)
 	group.POST("/users", r.CreateConsoleUser)
@@ -90,6 +100,16 @@ func respondConsoleError(c *gin.Context, err error) {
 		{consoleauth.ErrCodeRequired, apierror.ErrConCodeRequired},
 		{consoleauth.ErrCodeInvalid, apierror.ErrConCodeInvalid},
 		{consoleauth.ErrFactorOn, apierror.ErrConFactorOn},
+		{consoleauth.ErrNoSSO, apierror.ErrConSSONotFound},
+		{consoleauth.ErrSSOUnavailable, apierror.ErrConSSOUnavailable},
+		{consoleauth.ErrSSORequired, apierror.ErrConSSORequired},
+		{consoleauth.ErrSSOIssuer, apierror.ErrConSSOProvider},
+		{consoleauth.ErrSSOSecret, apierror.ErrConSSOSecret},
+		{consoleauth.ErrSSOUntested, apierror.ErrConSSOUntested},
+		{consoleauth.ErrSSOChanged, apierror.ErrConSSOChanged},
+		{consoleauth.ErrSSOLastWay, apierror.ErrConSSOLastWay},
+		{consoleauth.ErrDomainPending, apierror.ErrConDomainPending},
+		{consoleauth.ErrDomainTaken, apierror.ErrConDomainTaken},
 	} {
 		if errors.Is(err, known.err) {
 			respondCode(c, known.code, err.Error(), nil)
@@ -118,8 +138,13 @@ func (r consoleRoutes) GetConsoleStatus(c *gin.Context) {
 		respondConsoleError(c, err)
 		return
 	}
+	sso, err := r.console.SSOAvailable(c.Request.Context())
+	if err != nil {
+		respondConsoleError(c, err)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled(),
-		"email_enabled": r.consoleMail != nil})
+		"email_enabled": r.consoleMail != nil, "sso_enabled": sso})
 }
 
 type consoleCredentials struct {
@@ -193,15 +218,20 @@ func (r consoleRoutes) openSession(c *gin.Context, status int, who consoleCreden
 		respondConsoleError(c, err)
 		return err
 	}
+	r.giveSession(c, active)
+	c.JSON(status, r.sessionResponse(active))
+	return nil
+}
+
+// giveSession puts a new session in the browser.
+func (r consoleRoutes) giveSession(c *gin.Context, active *consoleauth.Active) {
 	// The browser is about to forget the session it had, so nobody else should keep it.
 	if old := authz.SessionToken(c); old != "" {
-		if err := r.console.Logout(ctx, old); err != nil {
+		if err := r.console.Logout(c.Request.Context(), old); err != nil {
 			logrus.WithError(err).Warn("console: could not end the previous session")
 		}
 	}
 	authz.SetSessionCookie(c, active.Token, active.ExpiresAt)
-	c.JSON(status, r.sessionResponse(active))
-	return nil
 }
 
 // requireSession answers 401 when nobody is signed in, which includes the master key.
@@ -287,6 +317,9 @@ func (r consoleRoutes) sessionResponse(active *consoleauth.Active) gin.H {
 		"scopes":     active.User.Role.Scopes(),
 		"csrf_token": active.CSRFToken,
 		"expires_at": active.ExpiresAt,
+		"via_sso":    active.ViaSSO,
+		// Without a password there is nothing to change, and no second factor to turn on.
+		"sso_only":   !active.User.HasPassword(),
 		"deployment": deployment,
 	}
 }

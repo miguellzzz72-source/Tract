@@ -275,7 +275,11 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			// Whoever installs Tract signs in to the console with an email and a
 			// password. Until the first user exists nothing changes: the master key and
 			// the API keys work as they always did.
-			consoleSvc, cerr := consoleauth.NewService(consoleauth.NewPostgresStore(ds.Conn), consoleauth.Config{})
+			sso, serr := consoleSSOFromConfig(cfg)
+			if serr != nil {
+				panic(serr)
+			}
+			consoleSvc, cerr := consoleauth.NewService(consoleauth.NewPostgresStore(ds.Conn), consoleauth.Config{SSO: sso})
 			if cerr != nil {
 				logrus.WithError(cerr).Error("console: sign-in is unavailable")
 			} else {

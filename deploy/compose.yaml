@@ -12,6 +12,7 @@ x-tract: &tract
     TRACT_DATA_SOURCE_DNS: postgres://tract:${POSTGRES_PASSWORD}@postgres:5432/tract?sslmode=disable
     TRACT_REDIS_DNS: redis:6379
     TRACT_SERVER_PORT: "5004"
+    TRACT_CONSOLE_URL: https://${TRACT_DOMAIN}/app/
     TRACT_SERVER_SECURE: "true"
     TRACT_SERVER_SECURE_COOKIES: "true"
     # The address Caddy has below. Nobody else may say who the visitor is.

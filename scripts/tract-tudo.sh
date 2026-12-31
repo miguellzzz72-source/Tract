@@ -24,6 +24,10 @@ export TRACT_REDIS_MIN_IDLE_CONNS="${TRACT_REDIS_MIN_IDLE_CONNS:-1}"
 # header from outside.
 if [ "${RENDER:-}" = true ]; then
   export TRACT_SERVER_CLIENT_IP_HEADER="${TRACT_SERVER_CLIENT_IP_HEADER:-CF-Connecting-IP}"
+  # The address people open, which the company sign-in returns to.
+  if [ -n "${RENDER_EXTERNAL_URL:-}" ]; then
+    export TRACT_CONSOLE_URL="${TRACT_CONSOLE_URL:-${RENDER_EXTERNAL_URL%/}/app/}"
+  fi
 fi
 
 tract migrate up

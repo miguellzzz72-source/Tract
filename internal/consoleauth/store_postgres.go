@@ -20,11 +20,12 @@ func NewPostgresStore(db *sql.DB) *PostgresStore { return &PostgresStore{db: db}
 
 const userColumns = `u.user_id, u.email, u.name, u.password_hash, u.role, u.owner_id,
 	u.disabled_at, u.verified_at, u.second_factor_at, u.factor_secret, u.factor_pending, u.factor_step,
+	EXISTS (SELECT 1 FROM tract.console_sso_identities i WHERE i.user_id = u.user_id),
 	u.created_at, u.updated_at`
 
 func userFields(u *User) []any {
 	return []any{&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.OwnerID,
-		&u.DisabledAt, &u.VerifiedAt, &u.SecondFactorAt, &u.factorSecret, &u.factorPending, &u.factorStep,
+		&u.DisabledAt, &u.VerifiedAt, &u.SecondFactorAt, &u.factorSecret, &u.factorPending, &u.factorStep, &u.SSOLinked,
 		&u.CreatedAt, &u.UpdatedAt}
 }
 
@@ -333,12 +334,14 @@ func (s *PostgresStore) CreateSession(ctx context.Context, session *Session, pas
 
 func (s *PostgresStore) Session(ctx context.Context, tokenHash string, now time.Time) (*Session, *User, error) {
 	session, user := Session{TokenHash: tokenHash}, User{}
-	fields := append([]any{&session.UserID, &session.CSRFToken, &session.CreatedAt, &session.ExpiresAt}, userFields(&user)...)
+	fields := append([]any{&session.UserID, &session.CSRFToken, &session.ViaSSO, &session.CreatedAt, &session.ExpiresAt}, userFields(&user)...)
 	err := s.db.QueryRowContext(ctx, `
-		SELECT s.user_id, s.csrf_token, s.created_at, s.expires_at, `+userColumns+`
+		SELECT s.user_id, s.csrf_token, s.via_sso, s.created_at, s.expires_at, `+userColumns+`
 		FROM tract.console_sessions s
 		JOIN tract.console_users u ON u.user_id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2 AND u.disabled_at IS NULL`, tokenHash, now).Scan(fields...)
+		LEFT JOIN tract.console_sso c ON c.owner_id = u.owner_id
+		WHERE s.token_hash = $1 AND s.expires_at > $2 AND u.disabled_at IS NULL
+			AND (s.via_sso OR u.role = 'owner' OR c.required IS NOT TRUE)`, tokenHash, now).Scan(fields...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, ErrNoSession
 	}
