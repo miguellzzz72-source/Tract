@@ -32,11 +32,15 @@ var ledgerNotFound = map[model.Owned]struct {
 	model.OwnedLedger:   {apierror.ErrLgrNotFound, "Ledger not found"},
 	model.OwnedBalance:  {apierror.ErrBalNotFound, "Balance not found"},
 	model.OwnedIdentity: {apierror.ErrIdtNotFound, "Identity not found"},
+
+	model.OwnedTransaction: {apierror.ErrTxnNotFound, "Transaction not found"},
 }
 
-// registerLedgerRoutes mounts ledgers, balances and identities.
-func (a Api) registerLedgerRoutes(router *gin.Engine) {
-	ledger, balance, identity := a.owns(model.OwnedLedger), a.owns(model.OwnedBalance), a.owns(model.OwnedIdentity)
+// registerLedgerRoutes mounts ledgers, balances, identities and transactions.
+func (a Api) registerLedgerRoutes(engine *gin.Engine) {
+	router := engine.Group("", a.plainNames)
+	ledger, balance, identity := a.owns(model.OwnedLedger, "id"), a.owns(model.OwnedBalance, "id"), a.owns(model.OwnedIdentity, "id")
+	transaction := a.owns(model.OwnedTransaction, "id")
 
 	router.POST("/ledgers", a.CreateLedger)
 	router.GET("/ledgers/:id", ledger, a.GetLedger)
@@ -48,12 +52,26 @@ func (a Api) registerLedgerRoutes(router *gin.Engine) {
 	router.GET("/balances", a.GetBalances)
 	router.POST("/balances/filter", a.FilterBalances)
 	router.GET("/balances/:id", balance, a.GetBalance)
-	// Indicators are still one namespace for the whole deployment, and it is the operator's.
-	router.GET("/balances/indicator/:indicator/currency/:currency", a.operatorOnly, a.GetBalanceByIndicator)
+	router.GET("/balances/indicator/:indicator/currency/:currency", a.GetBalanceByIndicator)
 	router.GET("/balances/:id/at", balance, a.GetBalanceAtTime)
 	router.POST("/balances-snapshots", a.operatorOnly, a.TakeBalanceSnapshots)
 	router.PUT("/balances/:id/identity", balance, a.UpdateBalanceIdentity)
 	router.GET("/balances/:id/lineage", a.operatorOnly, balance, a.GetBalanceLineage)
+
+	router.POST("/transactions", a.QueueTransaction)
+	router.POST("/transactions/filter", a.FilterTransactions)
+	router.GET("/transactions", a.GetAllTransactions)
+	router.GET("/transactions/:id", transaction, a.GetTransaction)
+	router.GET("/transactions/reference/:reference", a.GetTransactionByRef)
+	router.POST("/refund-transaction/:id", transaction, a.RefundTransaction)
+	router.PUT("/transactions/inflight/:txID", a.owns(model.OwnedTransaction, "txID"), a.UpdateInflightStatus)
+	// A batch reports to the operator's webhook when it ends, and lineage keeps balances of its
+	// own, so neither is an account's yet.
+	router.POST("/transactions/bulk", a.operatorOnly, a.CreateBulkTransactions)
+	router.POST("/transactions/inflight/bulk/void", a.operatorOnly, a.BulkVoidInflight)
+	router.POST("/transactions/inflight/bulk/commit", a.operatorOnly, a.BulkCommitInflight)
+	router.GET("/transactions/:id/lineage", a.operatorOnly, transaction, a.GetTransactionLineage)
+	router.POST("/transactions/recover", a.operatorOnly, a.RecoverQueuedTransactions)
 
 	router.POST("/identities", a.CreateIdentity)
 	router.GET("/identities/:id", identity, a.GetIdentity)
@@ -71,9 +89,9 @@ func (a Api) registerLedgerRoutes(router *gin.Engine) {
 }
 
 // owns lets a request through when the record in its path is the caller's.
-func (a Api) owns(kind model.Owned) gin.HandlerFunc {
+func (a Api) owns(kind model.Owned, param string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !a.mustOwn(c, kind, c.Param("id")) {
+		if !a.mustOwn(c, kind, c.Param(param)) {
 			c.Abort()
 		}
 	}
@@ -132,8 +150,8 @@ func (a Api) mustOwnAll(c *gin.Context, ledgerID, balanceID, identityID string) 
 
 // mayCreateBalance says whether the caller may create this balance.
 func (a Api) mayCreateBalance(c *gin.Context, balance model.Balance) bool {
-	if !a.isOperator(c) && (balance.Indicator != "" || balance.TrackFundLineage) {
-		respondCode(c, apierror.ErrBalValidation, "indicator and track_fund_lineage are not available to this account yet", nil)
+	if !a.isOperator(c) && balance.TrackFundLineage {
+		respondCode(c, apierror.ErrBalValidation, "track_fund_lineage is not available to this account yet", nil)
 		return false
 	}
 	return a.mustOwnAll(c, balance.LedgerID, "", balance.IdentityID) && a.withinLedgerLimit(c, model.OwnedBalance)

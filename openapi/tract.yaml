@@ -397,7 +397,7 @@ paths:
     post:
       tags: [Balances]
       summary: Create Balance
-      description: The ledger and the identity must belong to the account of the key. `indicator` and `track_fund_lineage` are not available to accounts created by sign-up.
+      description: The ledger and the identity must belong to the account of the key. An account's `indicator` is its own, so two accounts may both have `@caixa`. `track_fund_lineage` is not available to accounts created by sign-up.
       operationId: createBalance
       requestBody:
         required: true
@@ -546,7 +546,7 @@ paths:
     get:
       tags: [Balances]
       summary: Get Balance By Indicator
-      description: Indicators belong to the operator; accounts created by sign-up get `403`.
+      description: Finds the balance among those of the account of the key.
       operationId: getBalanceByIndicator
       parameters:
         - name: indicator

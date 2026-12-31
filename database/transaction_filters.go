@@ -66,18 +66,8 @@ func (d Datasource) GetAllTransactionsWithFilterAndOptions(ctx context.Context, 
 		FROM tract.transactions
 	`, selectFields)
 
-	var args []interface{}
-	args = append(args, result.Args...)
-	argPos := result.NextArgPos
-
-	// Add WHERE clause if filters are provided
-	if len(result.Conditions) > 0 {
-		logicalOperator := filter.LogicalAnd
-		if filters != nil {
-			logicalOperator = filters.LogicalOperator
-		}
-		baseQuery += " WHERE " + filter.BuildConditionExpression(result.Conditions, logicalOperator)
-	}
+	where, args, argPos := whereOwned(result, filters, opts.Owner)
+	baseQuery += where
 
 	// Prepend CTEs if any
 	if len(result.CTEs) > 0 {

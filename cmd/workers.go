@@ -147,6 +147,9 @@ func handleTransactionRejection(ctx context.Context, b *tractInstance, txn *mode
 		return nil
 	}
 
+	if b.tract.BelongsToAccount(ctx, rejected) {
+		return nil // The webhooks are the operator's.
+	}
 	webhookErr := b.tract.SendWebhook(tract.NewWebhook{
 		Event:   "transaction.rejected",
 		Payload: *rejected,

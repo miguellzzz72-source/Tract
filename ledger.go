@@ -17,7 +17,7 @@ import (
 // - _ context.Context: The context for the operation (not used in this function).
 // - ledger *model.Ledger: A pointer to the newly created Ledger model.
 func (l *Tract) postLedgerActions(_ context.Context, ledger *model.Ledger) {
-	if model.IsAccountOwner(ledger.OwnerID) {
+	if model.IsAccountOwner(ledger.OwnerID) || model.LedgerOwner(ledger.LedgerID) != "" {
 		return
 	}
 	go func() {

@@ -23,9 +23,9 @@ func (d Datasource) GetStuckQueuedTransactions(ctx context.Context, threshold ti
 	// Leave the parent in this set until a terminal child exists. Metadata
 	// flags must not hide a QUEUED row with no lineage: recovery has to retry
 	// a failed REJECTED write, and operators can still find it here or via
-	// POST /transactions/recover.
+	// POST /transactions/recover. An empty column must not stop the sweep for everybody.
 	rows, err := d.Conn.QueryContext(ctx, `
-		SELECT transaction_id, parent_transaction, source, reference, amount, COALESCE(precise_amount::text, '0'), precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
+		SELECT transaction_id, COALESCE(parent_transaction, ''), source, reference, amount, COALESCE(precise_amount::text, '0'), precision, currency, destination, COALESCE(description, ''), status, created_at, meta_data, scheduled_for, COALESCE(hash, ''), effective_date
 		FROM tract.transactions t
 		WHERE t.status = 'QUEUED'
 		  AND t.created_at < $1

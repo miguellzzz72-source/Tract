@@ -75,6 +75,10 @@ type Api struct {
 	// signupKeyCreate overrides API key creation for signup. Nil uses the
 	// tract service; tests inject a recorder so no database is needed.
 	signupKeyCreate signupKeyCreator
+	// owners and counts keep what the ledger routes would otherwise ask the database for on
+	// every transaction. Nil keeps nothing.
+	owners *ownerCache
+	counts *countCache
 	// console signs people in with an email and a password. Nil means the process has
 	// no database for them: its routes answer 503 and its cookie means nothing.
 	console *consoleauth.Service
@@ -178,22 +182,6 @@ func (a Api) Router() *gin.Engine {
 	router.GET("/balance-monitors/balances/:balance_id", a.GetBalanceMonitorsByBalanceID)
 	router.PUT("/balance-monitors/:id", a.UpdateBalanceMonitor)
 	router.DELETE("/balance-monitors/:id", a.DeleteBalanceMonitor)
-
-	// Transaction routes
-	router.POST("/transactions", a.QueueTransaction)
-	router.POST("/transactions/bulk", a.CreateBulkTransactions)
-	router.POST("/transactions/filter", a.FilterTransactions)
-	router.POST("/refund-transaction/:id", a.RefundTransaction)
-	router.GET("/transactions", a.GetAllTransactions)
-	router.GET("/transactions/:id", a.GetTransaction)
-	router.GET("/transactions/reference/:reference", a.GetTransactionByRef)
-	router.PUT("/transactions/inflight/:txID", a.UpdateInflightStatus)
-	router.POST("/transactions/inflight/bulk/void", a.BulkVoidInflight)
-	router.POST("/transactions/inflight/bulk/commit", a.BulkCommitInflight)
-	router.GET("/transactions/:id/lineage", a.GetTransactionLineage)
-
-	// Recovery routes
-	router.POST("/transactions/recover", a.RecoverQueuedTransactions)
 
 	// Account routes
 	router.POST("/accounts", a.CreateAccount)
@@ -300,7 +288,7 @@ func NewAPI(b *tract.Tract) *Api {
 
 	return &Api{tract: b, router: r, auth: auth,
 		trustsProxies: trustProxies(r, conf.Server.TrustedProxies), clientIPHeader: conf.Server.ClientIPHeader,
-		proxyWarning: &sync.Once{}}
+		proxyWarning: &sync.Once{}, owners: &ownerCache{}, counts: &countCache{}}
 }
 
 func logrusAccessLogger() gin.HandlerFunc {

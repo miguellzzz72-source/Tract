@@ -129,6 +129,7 @@ func TestSignupCreatesAccountKeyAndTrial(t *testing.T) {
 		"api-keys:read", "api-keys:write", "api-keys:delete",
 		"ledgers:read", "ledgers:write", "balances:read", "balances:write",
 		"identities:read", "identities:write", "identities:delete",
+		"transactions:read", "transactions:write",
 	}, out.Scopes)
 	assert.True(t, out.ExpiresAt.Equal(now.Add(365*24*time.Hour)))
 	require.NotNil(t, out.Subscription)

@@ -69,6 +69,8 @@ type transaction interface {
 // owned defines how to tell whose a ledger record is.
 type owned interface {
 	OwnerOf(ctx context.Context, kind model.Owned, id string) (string, error)      // The account a record belongs to
+	OwnersOfBalances(ctx context.Context, ids []string) (map[string]string, error) // The account of each balance that exists
+	EnsureGeneralLedger(ctx context.Context, owner string) error                   // The ledger where an account's indicators live
 	CountOwned(ctx context.Context, kind model.Owned, owner string) (int64, error) // How many records of a kind an account has
 }
 

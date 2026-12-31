@@ -84,11 +84,26 @@ func resolveAccount(ctx context.Context, engine *tract.Tract, ref, currency stri
 	if ref == "" {
 		return "", workflow.Permanent(fmt.Errorf("empty account reference"))
 	}
-	if strings.HasPrefix(ref, "bln_") {
+	if strings.HasPrefix(ref, "bln_") && engine == nil {
 		return ref, nil
 	}
 	if engine == nil {
 		return "", workflow.Permanent(fmt.Errorf("ledger engine is not configured"))
+	}
+	// Workflows are the operator's, and a customer's money is not theirs to move.
+	if model.IndicatorOwner(ref) != "" {
+		return "", workflow.Permanent(fmt.Errorf("account %q not found in %s", ref, currency))
+	}
+	if strings.HasPrefix(ref, "bln_") {
+		// An id that does not exist goes on, and the transaction says so.
+		owners, err := engine.OwnersOfBalances(ctx, []string{ref})
+		if err != nil {
+			return "", fmt.Errorf("could not tell whose account %q is: %w", ref, err)
+		}
+		if model.IsAccountOwner(owners[ref]) {
+			return "", workflow.Permanent(fmt.Errorf("account %q not found in %s", ref, currency))
+		}
+		return ref, nil
 	}
 	bal, err := engine.GetBalanceByIndicator(ctx, ref, currency)
 	if err != nil {

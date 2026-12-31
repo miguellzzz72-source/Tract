@@ -22,6 +22,7 @@ type memoryLedger struct {
 	ledgers    []coremodel.Ledger
 	balances   []coremodel.Balance
 	identities []coremodel.Identity
+	txns       []coremodel.Transaction
 }
 
 func newMemoryLedger() *memoryLedger { return &memoryLedger{owners: map[string]string{}} }
@@ -58,7 +59,7 @@ func pick[T any](m *memoryLedger, kind coremodel.Owned, all []T, id func(T) stri
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, err := filter.BuildWithOptions(filters, map[coremodel.Owned]string{coremodel.OwnedLedger: "ledgers",
-		coremodel.OwnedBalance: "balances", coremodel.OwnedIdentity: "identity"}[kind], "", 1, opts); err != nil {
+		coremodel.OwnedBalance: "balances", coremodel.OwnedIdentity: "identity", coremodel.OwnedTransaction: "transactions"}[kind], "", 1, opts); err != nil {
 		return nil, nil, apierror.NewAPIError(apierror.ErrBadRequest, err.Error(), err)
 	}
 	owner := opts.Owner
@@ -87,7 +88,7 @@ func pick[T any](m *memoryLedger, kind coremodel.Owned, all []T, id func(T) stri
 func (m *memoryLedger) CreateLedger(l coremodel.Ledger) (coremodel.Ledger, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	l.LedgerID, l.CreatedAt = coremodel.GenerateUUIDWithSuffix("ldg"), time.Now()
+	l.LedgerID, l.CreatedAt = coremodel.NewLedgerID(l.OwnerID), time.Now()
 	m.own(coremodel.OwnedLedger, l.LedgerID, l.OwnerID)
 	m.ledgers = append(m.ledgers, l)
 	return l, nil
@@ -155,4 +156,82 @@ func (m *memoryLedger) GetIdentityByID(id string) (*coremodel.Identity, error) {
 
 func (m *memoryLedger) GetAllIdentitiesWithFilterAndOptions(_ context.Context, f *filter.QueryFilterSet, o *filter.QueryOptions, _, _ int) ([]coremodel.Identity, *int64, error) {
 	return pick(m, coremodel.OwnedIdentity, m.identities, func(i coremodel.Identity) string { return i.IdentityID }, f, o)
+}
+
+func (m *memoryLedger) EnsureGeneralLedger(_ context.Context, owner string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.own(coremodel.OwnedLedger, coremodel.GeneralLedgerOf(owner), owner)
+	return nil
+}
+
+func (m *memoryLedger) OwnersOfBalances(_ context.Context, ids []string) (map[string]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]string{}
+	for _, id := range ids {
+		if owner, ok := m.owners["balance "+id]; ok {
+			out[id] = owner
+		}
+	}
+	return out, nil
+}
+
+func (m *memoryLedger) GetBalanceByIndicator(indicator, currency string) (*coremodel.Balance, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, b := range m.balances {
+		if b.Indicator == indicator && b.Currency == currency {
+			return &b, nil
+		}
+	}
+	return nil, apierror.NewAPIError(apierror.ErrNotFound, "Balance not found", nil)
+}
+
+// fake keeps a transaction without the engine, which needs a database: it is there to be
+// attacked, not to move money.
+func (m *memoryLedger) fake(owner, from, to, reference, description string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := coremodel.GenerateUUIDWithSuffix("txn")
+	named := coremodel.Balance{BalanceID: coremodel.GenerateUUIDWithSuffix("bln"), Currency: "BRL", Indicator: coremodel.OwnIndicator(owner, from),
+		Balance: big.NewInt(0), CreditBalance: big.NewInt(0), DebitBalance: big.NewInt(0), CreatedAt: time.Now()}
+	m.balances = append(m.balances, named)
+	m.own(coremodel.OwnedBalance, named.BalanceID, owner)
+	m.txns = append(m.txns, coremodel.Transaction{TransactionID: id, Source: named.BalanceID, Destination: to, Currency: "BRL", Status: "APPLIED",
+		Reference: coremodel.OwnReference(owner, reference), Description: description, PreciseAmount: big.NewInt(1000), Precision: 100, CreatedAt: time.Now()})
+	m.own(coremodel.OwnedTransaction, id, owner)
+	return id
+}
+
+func (m *memoryLedger) find(match func(coremodel.Transaction) bool) (*coremodel.Transaction, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, txn := range m.txns {
+		if match(txn) {
+			return &txn, nil
+		}
+	}
+	return nil, apierror.NewAPIError(apierror.ErrNotFound, "Transaction not found", nil)
+}
+
+func (m *memoryLedger) GetTransaction(_ context.Context, id string) (*coremodel.Transaction, error) {
+	return m.find(func(t coremodel.Transaction) bool { return t.TransactionID == id })
+}
+
+func (m *memoryLedger) GetTransactionByRef(_ context.Context, reference string) (coremodel.Transaction, error) {
+	txn, err := m.find(func(t coremodel.Transaction) bool { return t.Reference == reference })
+	if err != nil {
+		return coremodel.Transaction{}, err
+	}
+	return *txn, nil
+}
+
+func (m *memoryLedger) GetAllTransactions(ctx context.Context, _, _ int) ([]coremodel.Transaction, error) {
+	out, _, err := m.GetAllTransactionsWithFilterAndOptions(ctx, nil, &filter.QueryOptions{}, 0, 0)
+	return out, err
+}
+
+func (m *memoryLedger) GetAllTransactionsWithFilterAndOptions(_ context.Context, f *filter.QueryFilterSet, o *filter.QueryOptions, _, _ int) ([]coremodel.Transaction, *int64, error) {
+	return pick(m, coremodel.OwnedTransaction, m.txns, func(t coremodel.Transaction) string { return t.TransactionID }, f, o)
 }

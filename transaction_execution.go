@@ -214,6 +214,10 @@ func (l *Tract) postTransactionActions(ctx context.Context, transaction *model.T
 		_, span := tracer.Start(ctx, "Post Transaction Actions")
 		defer span.End()
 
+		if l.belongsToAccount(ctx, transaction, sourceBalance, destinationBalance) {
+			return // The search index and the webhooks are the operator's.
+		}
+
 		// Create an index batch to ensure balances are indexed before the transaction
 		batch := search.NewIndexBatch(transaction.TransactionID)
 
@@ -517,9 +521,11 @@ func (l *Tract) recordTransactionSingle(ctx context.Context, transaction *model.
 
 	result, err := l.executeWithLock(ctx, transaction, func(ctx context.Context) (*model.Transaction, error) {
 		// Execute pre-transaction hooks
-		if err := l.Hooks.ExecutePreHooks(ctx, transaction.TransactionID, transaction); err != nil {
-			span.RecordError(err)
-			return nil, err
+		if l.hookable(ctx, tracthooks.PreTransaction, transaction) {
+			if err := l.Hooks.ExecutePreHooks(ctx, transaction.TransactionID, transaction); err != nil {
+				span.RecordError(err)
+				return nil, err
+			}
 		}
 
 		// Validate and prepare the transaction, including retrieving source and destination balances
@@ -600,7 +606,7 @@ func (l *Tract) runTransactionPostCommitWorkWithHooks(ctx context.Context, span 
 	}
 
 	for _, work := range postCommitWork {
-		if l.Hooks != nil {
+		if l.hookable(ctx, tracthooks.PostTransaction, work.transaction, work.sourceBalance, work.destinationBalance) {
 			var err error
 			if postHooks != nil {
 				err = l.Hooks.ExecuteHooks(ctx, postHooks, tracthooks.PostTransaction, work.transaction.TransactionID, work.transaction)

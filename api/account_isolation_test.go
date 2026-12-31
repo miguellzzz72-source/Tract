@@ -143,6 +143,8 @@ type isolationWorld struct {
 	sessions map[string]*browser
 	browsers int
 	tag      string
+	redis    *miniredis.Miniredis
+	database bool
 	tenants  []*tenant
 	// dnsRecord is the one TXT record of a world with corporate sign-in.
 	dnsRecord *string
@@ -158,17 +160,21 @@ func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool, adjust ...fun
 			config.ConfigStore.Store(previous)
 		}
 	})
+	redis, dsn := miniredis.RunT(t), "postgres://unused"
+	if db != nil {
+		dsn = os.Getenv("TRACT_TEST_POSTGRES_DSN")
+	}
 	conf := &config.Configuration{
 		Server:     config.ServerConfig{Secure: true, SecretKey: isolationMasterKey},
-		Redis:      config.RedisConfig{Dns: miniredis.RunT(t).Addr()},
-		DataSource: config.DataSourceConfig{Dns: "postgres://unused"},
+		Redis:      config.RedisConfig{Dns: redis.Addr()},
+		DataSource: config.DataSourceConfig{Dns: dsn},
 	}
 	for _, f := range adjust {
 		f(conf)
 	}
 	config.MockConfig(conf)
 
-	w := &isolationWorld{keys: &keyDatasource{IDataSource: newMemoryLedger()}, checkout: &isolationCheckout{}}
+	w := &isolationWorld{keys: &keyDatasource{IDataSource: newMemoryLedger()}, checkout: &isolationCheckout{}, redis: redis, database: db != nil}
 	w.tag = strings.ToLower(strings.TrimPrefix(coremodel.GenerateUUIDWithSuffix("t"), "t_"))
 	if db != nil {
 		w.keys.IDataSource = &database.Datasource{Conn: db}
@@ -243,6 +249,7 @@ func (w *isolationWorld) snapshot(t *testing.T, v *tenant) string {
 		"/reconciliation/adjustment-rules", "/reconciliation/closes", "/reconciliation/pilot-report?from=2026-01-01&to=2026-12-31",
 		"/api-keys?owner=" + v.owner, "/billing/usage", "/billing/subscription",
 		"/ledgers/" + v.ledger, "/balances/" + v.balance, "/identities/" + v.identity,
+		"/transactions/" + v.transaction, "/transactions/reference/" + v.reference, "/balances/indicator/" + v.named + "/currency/BRL",
 	}
 	var out strings.Builder
 	for _, path := range paths {
@@ -394,9 +401,6 @@ func TestPostgresEveryRouteIsolatesAccounts(t *testing.T) {
 				`DELETE FROM tract.reconciliation_sources WHERE id = $1`:                 v.source,
 				`DELETE FROM tract.billing_accounts WHERE account_id = $1`:               v.owner,
 				`DELETE FROM tract.billing_subscriptions WHERE owner_id = $1`:            v.owner,
-				// Another test may have taken a snapshot of every balance there is.
-				`WITH snapshots AS (DELETE FROM tract.balance_snapshots WHERE balance_id = $1)
-				 DELETE FROM tract.balances WHERE balance_id = $1`: v.balance,
 			} {
 				if _, err := db.Exec(query, arg); err != nil {
 					t.Errorf("clean up: %v", err)
