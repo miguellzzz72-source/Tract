@@ -172,6 +172,7 @@ func (r consoleRoutes) ResetConsolePassword(c *gin.Context) {
 		if err == nil {
 			logrus.WithField("user_id", updated.ID).WithField("revoked_keys", len(updated.RevokedKeys)).
 				Info("console: password reset by email")
+			auditedAs(c, updated.User)
 			r.forgetKeys(ctx, updated)
 		}
 		return err

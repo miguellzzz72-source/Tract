@@ -15,6 +15,7 @@ import (
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/audit"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/providers"
@@ -80,6 +81,8 @@ type Api struct {
 	// consoleMail sends the links that confirm an address or recover a password. Nil
 	// means the deployment sends no email.
 	consoleMail *consoleMail
+	// audit keeps who did what in each account. Nil records nothing.
+	audit audit.Store
 }
 
 // WithConsole attaches the console's users and sessions, and lets a session
@@ -164,6 +167,7 @@ func (a Api) Router() *gin.Engine {
 
 	// Apply auth middleware to all routes
 	router.Use(a.auth.Authenticate())
+	router.Use(a.recordActions)
 
 	// Ledger routes
 	router.POST("/ledgers", a.CreateLedger)

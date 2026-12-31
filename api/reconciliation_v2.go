@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -218,6 +219,7 @@ func (a Api) CreateReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, src.ID, src.Name, "kind", string(src.Kind))
 	c.JSON(http.StatusCreated, model2.NewSourceResponse(src))
 }
 
@@ -342,6 +344,7 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, updated.ID, updated.Name)
 	c.JSON(http.StatusOK, model2.NewSourceResponse(updated))
 }
 
@@ -414,6 +417,7 @@ func (a Api) UploadToReconciliationSource(c *gin.Context) {
 		return
 	}
 	a.recordBillableUsage(c, ing.RecordCount)
+	audited(c, src.ID, src.Name, "lines", strconv.Itoa(ing.RecordCount))
 	c.JSON(http.StatusCreated, model2.NewIngestResponse(ing))
 }
 

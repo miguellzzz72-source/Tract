@@ -23,6 +23,7 @@ function settings({ can, isOwner, deployment }) {
     can('api-keys:read') && ['chaves', 'Chaves de API'],
     isOwner && ['usuarios', 'Usuários'],
     isOwner && [SSO, 'Login da empresa'],
+    isOwner && ['atividade', 'Atividade'],
     deployment.billing_enabled && can('billing:read') && ['plano', 'Plano e uso'],
     ['conta', 'Minha conta'],
   ].filter(Boolean)

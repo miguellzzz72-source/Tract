@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,6 +130,7 @@ func (a Api) StartReconciliationMatch(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, run.ID, "", "source", run.SourceID, "matched", strconv.Itoa(run.Matched), "unmatched", strconv.Itoa(run.Unmatched))
 	c.JSON(http.StatusCreated, model2.NewRunResponse(run))
 }
 
@@ -283,6 +285,7 @@ func (a Api) ReviewReconciliationPair(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, id, "", "decision", decision, "signed_as", actor.Name)
 	c.JSON(http.StatusOK, a.pairResponse(c, pair))
 }
 
@@ -489,6 +492,7 @@ func (a Api) ResolveReconciliationException(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, id, "", "status", status, "signed_as", actor.Name)
 	c.JSON(http.StatusOK, a.exceptionResponse(c, e))
 }
 

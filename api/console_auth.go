@@ -55,6 +55,9 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.DELETE("/sso", r.DeleteConsoleSSO)
 	group.POST("/sso/verify", r.VerifyConsoleSSO)
 
+	group.GET("/activity", r.ListConsoleActivity)
+	group.GET("/activity.csv", r.ExportConsoleActivity)
+
 	group.GET("/users", r.ListConsoleUsers)
 	group.POST("/users", r.CreateConsoleUser)
 	group.PUT("/users/:id", r.UpdateConsoleUser)
@@ -232,6 +235,10 @@ func (r consoleRoutes) giveSession(c *gin.Context, active *consoleauth.Active) {
 		}
 	}
 	authz.SetSessionCookie(c, active.Token, active.ExpiresAt)
+	auditedAs(c, active.User)
+	if active.ViaSSO {
+		audited(c, "", "", "with", "company login")
+	}
 }
 
 // requireSession answers 401 when nobody is signed in, which includes the master key.

@@ -17,6 +17,7 @@ import { Keys } from './screens/Keys.jsx'
 import { SSO, Sso } from './screens/Sso.jsx'
 import { Users } from './screens/Users.jsx'
 import { Plan } from './screens/Plan.jsx'
+import { Activity } from './screens/Activity.jsx'
 import { Account } from './screens/Account.jsx'
 
 const screens = {
@@ -31,6 +32,7 @@ const screens = {
   fechamentos: Closes,
   chaves: Keys,
   usuarios: Users,
+  atividade: Activity,
   [SSO]: Sso,
   plano: Plan,
   conta: Account,

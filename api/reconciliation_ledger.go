@@ -125,6 +125,7 @@ func (a Api) ImportReconciliationLedger(c *gin.Context) {
 		return
 	}
 	a.warnUnusedLedger(c, result)
+	audited(c, "", "", "imported", strconv.Itoa(result.Imported), "skipped", strconv.Itoa(result.Skipped))
 	c.JSON(http.StatusCreated, result)
 }
 
