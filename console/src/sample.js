@@ -10,16 +10,18 @@ import { recon } from './api.js'
 export const SAMPLE_NAME = 'Exemplo: conta de pagamentos'
 export const SAMPLE_PERIOD = 'janeiro de 2020'
 
-const line = (external_id, amount, date, reference, description) => ({ external_id, amount, date, reference, description })
+// The last three say which payment the line is part of, as a provider's statement would.
+const line = (external_id, amount, date, reference, description, payment_id, method, movement = 'payment') =>
+  ({ external_id, amount, date, reference, description, payment_id, method, movement })
 
 const statement = [
-  line('EX-TX-01', '1284.90', '2020-01-14', 'PED-4471', 'Pix pedido 4471'),
-  line('EX-TX-02', '342.00', '2020-01-14', 'PED-4472', 'Pix pedido 4472'),
-  line('EX-TX-03', '89.90', '2020-01-15', 'PED-4473', 'Cartão pedido 4473'),
-  line('EX-TX-04', '2150.00', '2020-01-15', 'PED-4475', 'Pix pedido 4475'),
-  line('EX-TX-05', '475.50', '2020-01-16', 'PED-4476', 'Cartão pedido 4476'),
-  line('EX-TX-06', '618.02', '2020-01-16', 'PED-4477', 'Cartão pedido 4477 líquido'),
-  line('EX-TX-07', '-37.80', '2020-01-16', 'TAR-4468', 'Tarifa de contestação 4468'),
+  line('EX-TX-01', '1284.90', '2020-01-14', 'PED-4471', 'Pix pedido 4471', 'EX-PG-4471', 'pix'),
+  line('EX-TX-02', '342.00', '2020-01-14', 'PED-4472', 'Pix pedido 4472', 'EX-PG-4472', 'pix'),
+  line('EX-TX-03', '89.90', '2020-01-15', 'PED-4473', 'Cartão pedido 4473', 'EX-PG-4473', 'credit_card'),
+  line('EX-TX-04', '2150.00', '2020-01-15', 'PED-4475', 'Pix pedido 4475', 'EX-PG-4475', 'pix'),
+  line('EX-TX-05', '475.50', '2020-01-16', 'PED-4476', 'Cartão pedido 4476', 'EX-PG-4476', 'credit_card'),
+  line('EX-TX-06', '618.02', '2020-01-16', 'PED-4477', 'Cartão pedido 4477 líquido', 'EX-PG-4477', 'credit_card'),
+  line('EX-TX-07', '-37.80', '2020-01-16', 'TAR-4468', 'Tarifa de contestação 4468', 'EX-PG-4468', 'credit_card', 'fee'),
 ]
 
 const entry = (id, amount, date, reference, description) => ({

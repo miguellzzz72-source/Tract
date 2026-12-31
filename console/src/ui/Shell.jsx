@@ -10,10 +10,12 @@ import { useAction } from './hooks.js'
 const daily = [
   ['inicio', 'Início'],
   ['fontes', 'Fontes'],
+  ['pagamentos', 'Pagamentos'],
   ['conciliacoes', 'Conciliações'],
   ['achados', 'Achados'],
-  ['fechamentos', 'Fechamentos'],
 ]
+// Once a month. A phone has room for five at the thumb, so there it is in the menu.
+const monthly = ['fechamentos', 'Fechamentos']
 
 function settings({ can, isOwner, deployment }) {
   return [
@@ -27,8 +29,8 @@ function settings({ can, isOwner, deployment }) {
 function Links({ items, current }) {
   return (
     <ul>
-      {items.map(([screen, label]) => (
-        <li key={screen}>
+      {items.map(([screen, label, only]) => (
+        <li key={screen} className={only}>
           <a href={href(screen)} aria-current={current === screen ? 'page' : undefined}>{label}</a>
         </li>
       ))}
@@ -70,12 +72,12 @@ export function Shell({ screen, children }) {
       <a className="skip" href="#conteudo" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Ir para o conteúdo</a>
       <header className="rail">
         <a className="rail-brand" href="#/"><Brand /></a>
-        <nav className="daily" aria-label="Conciliação"><Links items={daily} current={screen} /></nav>
+        <nav className="daily" aria-label="Conciliação"><Links items={[...daily, [...monthly, 'wide-only']]} current={screen} /></nav>
         <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
           {open ? 'Fechar' : 'Menu'}
         </button>
         <div id="menu" className={`menu${open ? ' open' : ''}`}>
-          <nav aria-label="Configurações"><Links items={settings(session)} current={screen} /></nav>
+          <nav aria-label="Configurações"><Links items={[[...monthly, 'narrow-only'], ...settings(session)]} current={screen} /></nav>
           <div className="who">
             <p className="who-name">{user.name || user.email}</p>
             <p>{roles[user.role]?.name}</p>

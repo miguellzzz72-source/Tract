@@ -384,3 +384,92 @@
   align-items: start;
   gap: var(--s-4);
 }
+
+/* Payments */
+
+.filters {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.receipt {
+  max-width: 34rem;
+}
+
+.none {
+  display: grid;
+  gap: var(--s-3);
+  justify-items: start;
+}
+
+.payments > li {
+  padding: 0;
+}
+
+.payment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-2) var(--s-4);
+  width: 100%;
+  padding: var(--s-4) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.payment:hover > :first-child .row-title {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.payment-money {
+  grid-area: 1 / 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+.payment-state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+  font-size: var(--t-small);
+}
+
+.payment-lines {
+  display: grid;
+  gap: var(--s-3);
+  padding-bottom: var(--s-5);
+  animation: unfold var(--d-3) var(--e-land);
+}
+
+.payment-lines .signals > div {
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+}
+
+@media (min-width: 48rem) {
+  .filters {
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .payment {
+    grid-template-columns: minmax(0, 1fr) 11rem 10rem;
+    align-items: center;
+  }
+
+  .payment-money {
+    grid-area: auto;
+    order: 1;
+  }
+
+  .payment-state {
+    grid-column: auto;
+    display: grid;
+    justify-items: start;
+  }
+}
