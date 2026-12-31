@@ -19,11 +19,13 @@ type PostgresStore struct {
 func NewPostgresStore(db *sql.DB) *PostgresStore { return &PostgresStore{db: db} }
 
 const userColumns = `u.user_id, u.email, u.name, u.password_hash, u.role, u.owner_id,
-	u.disabled_at, u.verified_at, u.created_at, u.updated_at`
+	u.disabled_at, u.verified_at, u.second_factor_at, u.factor_secret, u.factor_pending, u.factor_step,
+	u.created_at, u.updated_at`
 
 func userFields(u *User) []any {
 	return []any{&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.OwnerID,
-		&u.DisabledAt, &u.VerifiedAt, &u.CreatedAt, &u.UpdatedAt}
+		&u.DisabledAt, &u.VerifiedAt, &u.SecondFactorAt, &u.factorSecret, &u.factorPending, &u.factorStep,
+		&u.CreatedAt, &u.UpdatedAt}
 }
 
 const insertUser = `

@@ -51,6 +51,9 @@ const (
 	ErrConLinkInvalid      ErrorCode = "CONSOLE_LINK_INVALID"
 	ErrConEmailUnavailable ErrorCode = "CONSOLE_EMAIL_UNAVAILABLE"
 	ErrConEmailUnverified  ErrorCode = "CONSOLE_EMAIL_UNVERIFIED"
+	ErrConCodeRequired     ErrorCode = "CONSOLE_CODE_REQUIRED"
+	ErrConCodeInvalid      ErrorCode = "CONSOLE_CODE_INVALID"
+	ErrConFactorOn         ErrorCode = "CONSOLE_SECOND_FACTOR_ON"
 
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
@@ -240,6 +243,9 @@ var statusByCode = map[ErrorCode]int{
 	ErrConLinkInvalid:      http.StatusBadRequest,
 	ErrConEmailUnavailable: http.StatusServiceUnavailable,
 	ErrConEmailUnverified:  http.StatusForbidden,
+	ErrConCodeRequired:     http.StatusForbidden,
+	ErrConCodeInvalid:      http.StatusForbidden,
+	ErrConFactorOn:         http.StatusConflict,
 
 	ErrAPIKeyNotFound:      http.StatusNotFound,
 	ErrAPIKeyOwnerRequired: http.StatusBadRequest,

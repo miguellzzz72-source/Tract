@@ -377,3 +377,24 @@
     }
   }
 }
+
+/* The second factor: a code for the camera, and codes for a drawer. */
+.qr {
+  width: 13rem;
+  max-width: 100%;
+}
+
+.factor-key {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--s-2) var(--s-5);
+  max-width: 32rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

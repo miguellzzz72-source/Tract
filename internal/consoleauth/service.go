@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/miguellzzz72-source/tract/billing"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -26,6 +27,9 @@ const maxWorkWait = 5 * time.Second
 type Config struct {
 	Now      func() time.Time
 	HashCost int
+	// Seal and Open protect the second factors at rest. By default they are what protects
+	// the provider credentials.
+	Seal, Open func(string) (string, error)
 }
 
 // Service signs people in and manages who they are.
@@ -37,6 +41,8 @@ type Service struct {
 	// as long as it does for a known one.
 	decoy   []byte
 	compare func(hash, password []byte) error
+	seal    func(string) (string, error)
+	open    func(string) (string, error)
 	// work has one place for each password hashed at the same time. Anybody can ask for
 	// that without being signed in, so all of them together get half the processors.
 	work     chan struct{}
@@ -49,6 +55,9 @@ func NewService(store Store, cfg Config) (*Service, error) {
 		work: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)), workWait: maxWorkWait}
 	if s.now == nil {
 		s.now = time.Now
+	}
+	if s.seal, s.open = cfg.Seal, cfg.Open; s.seal == nil || s.open == nil {
+		s.seal, s.open = reconciliation.SealForStorage, reconciliation.OpenFromStorage
 	}
 	if s.cost == 0 {
 		s.cost = defaultHashCost
@@ -98,8 +107,14 @@ func (s *Service) Bootstrap(ctx context.Context, req NewUser) (*User, error) {
 	return user, nil
 }
 
-// Login opens a session. Every failure is ErrInvalidCredentials.
+// Login opens a session for somebody without a second factor.
 func (s *Service) Login(ctx context.Context, email, password string) (*Active, error) {
+	return s.LoginWithCode(ctx, email, password, "")
+}
+
+// LoginWithCode opens a session. A wrong email or password is ErrInvalidCredentials. Only
+// whoever has the right password learns that a code is missing or wrong.
+func (s *Service) LoginWithCode(ctx context.Context, email, password, code string) (*Active, error) {
 	hash := s.decoy
 	var user *User
 	if email = billing.NormalizeEmail(email); billing.ValidEmail(email) {
@@ -117,6 +132,9 @@ func (s *Service) Login(ctx context.Context, email, password string) (*Active, e
 	}
 	if user == nil || user.DisabledAt != nil || !matches {
 		return nil, ErrInvalidCredentials
+	}
+	if err := s.checkSecondFactor(ctx, user, code); err != nil {
+		return nil, err
 	}
 
 	now := s.now().UTC()
@@ -163,14 +181,9 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 
 // ChangePassword replaces a person's own password and ends all their sessions.
 func (s *Service) ChangePassword(ctx context.Context, user *User, current, next string) error {
-	stored, err := s.store.UserByEmail(ctx, user.Email)
+	stored, err := s.confirmPassword(ctx, user, current)
 	if err != nil {
 		return err
-	}
-	if ok, err := s.matches(ctx, []byte(stored.PasswordHash), current); err != nil {
-		return err
-	} else if !ok {
-		return ErrWrongPassword
 	}
 	hash, err := s.hash(ctx, next)
 	if err != nil {

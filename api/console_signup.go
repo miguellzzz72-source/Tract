@@ -72,5 +72,5 @@ func (r consoleRoutes) SignupConsole(c *gin.Context) {
 		mail.inBackground(func(ctx context.Context) error { return mail.sendVerify(ctx, r.console, user) })
 	}
 	logrus.WithField("account_id", account.AccountID).Info("console: account created")
-	_ = r.openSession(c, http.StatusCreated, user.Email, req.Password)
+	_ = r.openSession(c, http.StatusCreated, consoleCredentials{Email: user.Email, Password: req.Password})
 }

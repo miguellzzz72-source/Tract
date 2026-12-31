@@ -73,7 +73,7 @@ function query(params) {
 export const auth = {
   status: () => request('GET', '/console/auth/status', { signedIn: false }),
   me: () => request('GET', '/console/auth/me', { signedIn: false }),
-  login: (email, password) => request('POST', '/console/auth/login', { json: { email, password }, signedIn: false }),
+  login: (email, password, code) => request('POST', '/console/auth/login', { json: { email, password, code }, signedIn: false }),
   signup: (account) => request('POST', '/console/auth/signup', { json: account, signedIn: false }),
   forgot: (email) => request('POST', '/console/auth/forgot', { json: { email }, signedIn: false }),
   reset: (token, password) => request('POST', '/console/auth/reset', { json: { token, password }, signedIn: false }),
@@ -82,6 +82,9 @@ export const auth = {
   // The master key goes in this one request and is kept nowhere.
   bootstrap: (masterKey, user) =>
     request('POST', '/console/auth/bootstrap', { json: user, headers: { 'X-Tract-Key': masterKey }, signedIn: false }),
+  beginFactor: (password) => post('/console/auth/second-factor', { password }),
+  enableFactor: (code) => post('/console/auth/second-factor/enable', { code }),
+  disableFactor: (password, code) => post('/console/auth/second-factor/disable', { password, code }),
   logout: () => post('/console/auth/logout'),
   changePassword: (current, next) => post('/console/auth/password', { current_password: current, new_password: next }),
 }

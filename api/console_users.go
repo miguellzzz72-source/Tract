@@ -80,15 +80,22 @@ func (r consoleRoutes) UpdateConsoleUser(c *gin.Context) {
 		Role     *consoleauth.Role `json:"role"`
 		Disabled *bool             `json:"disabled"`
 		Password *string           `json:"password"`
+		// SecondFactor may only be false: turning it on takes the person's own phone.
+		SecondFactor *bool `json:"second_factor"`
 	}
 	if !bindConsoleJSON(c, &req) {
 		return
 	}
-	if req.Name == nil && req.Role == nil && req.Disabled == nil && req.Password == nil {
-		respondCode(c, apierror.ErrGenValidation, "send name, role, disabled or password", nil)
+	id := c.Param("id")
+	if req.SecondFactor != nil {
+		r.resetSecondFactor(c, owner, actor, id, *req.SecondFactor,
+			req.Name != nil || req.Role != nil || req.Disabled != nil || req.Password != nil)
 		return
 	}
-	id := c.Param("id")
+	if req.Name == nil && req.Role == nil && req.Disabled == nil && req.Password == nil {
+		respondCode(c, apierror.ErrGenValidation, "send name, role, disabled, password or second_factor", nil)
+		return
+	}
 	if req.Password != nil && id == actor {
 		respondCode(c, apierror.ErrGenValidation,
 			"change your own password at /console/auth/password, which asks for the current one", nil)
@@ -101,13 +108,40 @@ func (r consoleRoutes) UpdateConsoleUser(c *gin.Context) {
 		return
 	}
 	logUserChange(actor, user.User, "console: user changed")
-	// They are revoked already. This makes the API forget the ones it has in its cache.
+	r.forgetKeys(c.Request.Context(), user)
+	c.JSON(http.StatusOK, user)
+}
+
+// forgetKeys makes the API forget keys that a change to a user already revoked, and that it
+// may still have in its cache.
+func (r consoleRoutes) forgetKeys(ctx context.Context, user *consoleauth.Updated) {
 	for _, key := range user.RevokedKeys {
-		if err := r.tract.RevokeAPIKey(context.WithoutCancel(c.Request.Context()), key, owner); err != nil {
+		if err := r.tract.RevokeAPIKey(context.WithoutCancel(ctx), key, user.OwnerID); err != nil {
 			logrus.WithError(err).WithField("api_key_id", key).Error("console: a revoked key may work for a few more minutes")
 		}
 	}
-	c.JSON(http.StatusOK, user)
+}
+
+// resetSecondFactor turns off the factor of a colleague who lost their phone and their
+// recovery codes. For oneself there is the route that asks for the password and a code.
+func (r consoleRoutes) resetSecondFactor(c *gin.Context, owner, actor, id string, on, mixed bool) {
+	switch {
+	case on || mixed:
+		respondCode(c, apierror.ErrGenValidation, "second_factor can only be false, and is sent alone", nil)
+		return
+	case id == actor:
+		respondCode(c, apierror.ErrGenValidation, "turn off your own at /console/auth/second-factor/disable", nil)
+		return
+	}
+	if err := r.console.ResetSecondFactor(c.Request.Context(), owner, id); err != nil {
+		respondConsoleError(c, err)
+		return
+	}
+	if actor == "" {
+		actor = "master key"
+	}
+	logrus.WithFields(logrus.Fields{"by": actor, "user_id": id}).Info("console: second factor reset")
+	c.Status(http.StatusNoContent)
 }
 
 // logUserChange records who changed who may sign in. An empty actor is the master key.

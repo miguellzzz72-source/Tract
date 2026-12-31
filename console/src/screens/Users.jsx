@@ -80,11 +80,12 @@ function Person({ person, onChange }) {
   const [demoting, setDemoting] = useState('')
   const [outcome, setOutcome] = useState('')
   const change = useAction(async (update) => {
-    const { revoked_keys: revoked = [] } = await users.update(person.user_id, update)
+    const { revoked_keys: revoked = [] } = (await users.update(person.user_id, update)) || {}
     setResetting(false)
     setDemoting('')
     setOutcome([
       update.password && 'Senha trocada. As sessões abertas dessa pessoa foram encerradas.',
+      update.second_factor === false && 'Segundo fator desligado.',
       revoked.length > 0 && `${plural(revoked.length, 'chave de API revogada', 'chaves de API revogadas')}.`,
     ].filter(Boolean).join(' '))
     // Changing yourself changes what this very page may show.
@@ -108,6 +109,7 @@ function Person({ person, onChange }) {
       <div>
         <span className="row-title">{name}{self && ' (você)'}</span>
         <span className="row-sub">{person.email}</span>
+        {person.second_factor_at && <span className="row-sub">Com segundo fator</span>}
         {disabled && <span className="row-sub">Desativado em {localDate(person.disabled_at)}</span>}
       </div>
       <div className="row-end">
@@ -118,6 +120,12 @@ function Person({ person, onChange }) {
               {Object.entries(roles).map(([key, r]) => <option key={key} value={key}>{r.name}</option>)}
             </select>
             {!self && <Button kind="quiet" onClick={() => setResetting(!resetting)}>Nova senha</Button>}
+            {!self && person.second_factor_at && (
+              <Confirm
+                label="Tirar segundo fator" question={`${name} volta a entrar só com a senha. Faça isso apenas se a pessoa perdeu o celular e os códigos de recuperação.`}
+                confirmLabel="Tirar" busy={change.busy} onConfirm={() => change.run({ second_factor: false })}
+              />
+            )}
             <Confirm label="Desativar" question={`${self ? 'Você sai' : `${name} sai`} na hora.${keysStop}`} confirmLabel="Desativar" busy={change.busy} onConfirm={() => change.run({ disabled: true })} />
           </>
         )}

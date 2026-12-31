@@ -41,7 +41,33 @@ export function SignIn() {
   const { enter, message, canSetUp, signupEnabled, emailEnabled, setStatus } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const login = useAction(async () => enter(await auth.login(email, password)))
+  const [code, setCode] = useState('')
+  const [asksCode, setAsksCode] = useState(false)
+  const login = useAction(async () => {
+    try {
+      enter(await auth.login(email, password, code))
+    } catch (error) {
+      // The password was right, so the next step is a question and not a failure.
+      if (error.code !== 'CONSOLE_CODE_REQUIRED') throw error
+      setAsksCode(true)
+    }
+  })
+  if (asksCode) {
+    return (
+      // Its own key, or React would keep the e-mail field and leave the cursor nowhere.
+      <Gate key="code" title="Código de segurança">
+        <p className="lead">Abra o aplicativo autenticador e digite o código do Tract.</p>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); login.run() }}>
+          <Field label="Código" hint="Sem o celular? Use um dos códigos de recuperação que você guardou.">
+            <input name="code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} required autoFocus maxLength={24} value={code} onChange={(e) => setCode(e.target.value)} />
+          </Field>
+          <Failure error={login.error} />
+          <Button type="submit" kind="solid" busy={login.busy} busyLabel="Entrando…">Entrar</Button>
+        </form>
+        <p className="note"><button type="button" className="text" onClick={() => { setAsksCode(false); setCode(''); setPassword(''); login.clear() }}>Entrar com outra conta</button></p>
+      </Gate>
+    )
+  }
   return (
     <Gate title="Entrar">
       {message && !login.error && <Notice><p>{message}</p></Notice>}

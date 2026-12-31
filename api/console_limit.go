@@ -20,6 +20,7 @@ const (
 	// How many failures at once, and how many come back per hour.
 	loginLimitAddress = 100
 	loginLimitEmail   = 1000
+	codeLimitEmail    = 20
 
 	loginKnownFor   = 30 * 24 * time.Hour
 	loginSweepEvery = 10 * time.Minute
@@ -65,6 +66,9 @@ type loginLimits struct {
 	mu                   sync.Mutex
 	now                  func() time.Time
 	pair, address, email *allowance
+	// code counts wrong second factors per email, whatever the address: only somebody who
+	// already has the password gets to spend it, and six digits need a low limit.
+	code *allowance
 	// known is when an email last signed in from an address. The limit per email does
 	// not apply there: enough addresses can always reach it, and would otherwise keep
 	// people out of the place they work from.
@@ -78,6 +82,7 @@ func newLoginLimits() *loginLimits {
 		pair:    newAllowance(loginBurst, loginPerHour),
 		address: newAllowance(loginLimitAddress, loginLimitAddress),
 		email:   newAllowance(loginLimitEmail, loginLimitEmail),
+		code:    newAllowance(codeLimitEmail, codeLimitEmail),
 		known:   map[string]time.Time{},
 	}
 }
@@ -130,13 +135,25 @@ func (l *loginLimits) count(at *loginAttempt, now time.Time, n float64) {
 	}
 }
 
+func (l *loginLimits) codeLeft(email string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.code.left(billing.NormalizeEmail(email), l.now())
+}
+
+func (l *loginLimits) wrongCode(email string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.code.add(billing.NormalizeEmail(email), l.now(), 1)
+}
+
 // sweep forgets what no longer limits anybody.
 func (l *loginLimits) sweep(now time.Time) {
 	if now.Sub(l.swept) < loginSweepEvery {
 		return
 	}
 	l.swept = now
-	for _, a := range []*allowance{l.address, l.pair, l.email} {
+	for _, a := range []*allowance{l.address, l.pair, l.email, l.code} {
 		for key := range a.spent {
 			a.add(key, now, 0)
 		}
