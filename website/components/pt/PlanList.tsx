@@ -3,7 +3,7 @@ import list from "@/components/pricing/Plans.module.css";
 import { TextLink } from "@/components/ui/Button";
 import { order } from "@/lib/order";
 import { linesPt, moneyPt, type Plan, type PlanId, plans } from "@/lib/plans";
-import { buyHref, mailto, preview, signUpHref } from "@/site.config";
+import { buyHref, mailto, selling, signUpHref } from "@/site.config";
 
 const who: Record<PlanId, string> = {
   free: "Para conferir o seu próprio extrato",
@@ -61,7 +61,7 @@ export function PlanList({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
       </Enter>
       <p className={list.terms}>
         Toda conta começa com 14 dias do plano Pro, sem cartão. Depois continua no Free.{" "}
-        {preview
+        {!selling
           ? "O Tract está em fase de teste: dá para montar o plano e ver a conta, e o pagamento ainda não abriu."
           : "Você só paga se escolher outro plano."}
       </p>

@@ -8,7 +8,7 @@ import { providers } from "@/components/pt/text";
 import { TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
 import { pageMeta } from "@/lib/metadata";
-import { mailto, preview, site, startHref } from "@/site.config";
+import { mailto, preview, selling, site, startHref } from "@/site.config";
 
 export const metadata = pageMeta({
   title: "Preços",
@@ -34,7 +34,7 @@ const questions: Question[] = [
   },
   {
     q: "Preciso colocar cartão?",
-    a: preview
+    a: !selling
       ? "Não. Nesta fase de teste ninguém paga nada. Quando os planos abrirem, o pagamento será por Pix, e nada será cobrado sozinho."
       : "Não. O plano pago é pago por Pix, dentro da sua conta. Nada é cobrado sozinho: cada período é um Pix que você decide pagar.",
   },

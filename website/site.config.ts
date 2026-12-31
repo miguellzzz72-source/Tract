@@ -20,6 +20,11 @@ export const appUrl = "https://tractledger.onrender.com/app/";
  * Turn it off together with TRACT_CONSOLE_PREVIEW, when the app moves to a paid host.
  */
 export const preview: boolean = true;
+/**
+ * Whether the hosted app takes money: it does once TRACT_BILLING_PIX_KEY, _NAME and _CITY are
+ * set there. public/llms.txt says the same by hand.
+ */
+export const selling: boolean = false;
 export const signInHref = `${appUrl}#/`;
 export const signUpHref = `${appUrl}#/criar-conta`;
 
