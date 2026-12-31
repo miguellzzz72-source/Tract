@@ -33,7 +33,7 @@ type ssoWorld struct {
 func newSSOWorld(t *testing.T, store Store) *ssoWorld {
 	t.Helper()
 	w := &ssoWorld{store: store, clock: &clock{now: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)}, dns: map[string][]string{}}
-	svc, err := NewService(store, Config{Now: w.clock.Now, HashCost: bcrypt.MinCost, SSO: SSOConfig{
+	svc, err := NewService(store, Config{Now: w.Now, HashCost: bcrypt.MinCost, SSO: SSOConfig{
 		ConsoleURL: "https://app.tract.test/app/", AllowPrivate: true,
 		LookupTXT: func(_ context.Context, name string) ([]string, error) {
 			if records, ok := w.dns[name]; ok {
@@ -59,7 +59,7 @@ func (w *ssoWorld) provider(t *testing.T, account string) *ssotest.IdP {
 	t.Helper()
 	p := ssotest.New()
 	t.Cleanup(p.Close)
-	p.Now = w.clock.Now
+	p.Now = w.Now
 	p.Redirect = w.SSOReturnURL(account)
 	return p
 }
@@ -319,7 +319,7 @@ func TestSSOForgedStatements(t *testing.T) {
 		"another sign-in": func(_, c map[string]any) *rsa.PrivateKey { c["nonce"] = "another"; return nil },
 		"no nonce":        func(_, c map[string]any) *rsa.PrivateKey { delete(c, "nonce"); return nil },
 		"expired": func(_, c map[string]any) *rsa.PrivateKey {
-			c["exp"] = w.clock.Now().Add(-time.Minute).Unix()
+			c["exp"] = w.Now().Add(-time.Minute).Unix()
 			return nil
 		},
 		"unverified email": func(_, c map[string]any) *rsa.PrivateKey { c["email_verified"] = false; return nil },
