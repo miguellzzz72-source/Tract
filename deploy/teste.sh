@@ -27,6 +27,9 @@ antes=$(sha256sum .env)
 ./instalar.sh > /dev/null
 [ "$antes" = "$(sha256sum .env)" ] || falha "instalar de novo trocou as chaves"
 
+# From here on in the file, because sudo does not carry the environment.
+echo "TRACT_IMAGE=$TRACT_IMAGE" >> .env
+
 passo "só o Caddy atende de fora"
 for porta in 5432 6379 5004 5001; do
   (exec 3<> "/dev/tcp/127.0.0.1/$porta") 2> /dev/null && falha "a porta $porta está aberta"
@@ -68,17 +71,17 @@ docker exec s3teste ls /tmp/tract-copias | grep -q "$copia" || { docker compose 
 
 passo "um arquivo quebrado não muda nada"
 echo lixo | sudo tee copias/quebrada.dump > /dev/null
-sudo -E ./restaurar.sh copias/quebrada.dump --sim && falha "aceitou um arquivo quebrado"
+sudo ./restaurar.sh copias/quebrada.dump --sim && falha "aceitou um arquivo quebrado"
 entrar cliente 200
 
 passo "perder os dados e restaurar"
 docker compose exec -T postgres psql -U tract -d tract -qc 'TRUNCATE tract.console_users CASCADE'
 entrar cliente 401
-sudo -E ./restaurar.sh "copias/$copia" --sim
+sudo ./restaurar.sh "copias/$copia" --sim
 entrar cliente 200
 
 passo "atualizar"
-sudo -E ./atualizar.sh > /dev/null
+sudo env TRACT_SEM_BAIXAR=1 ./atualizar.sh > /dev/null
 entrar cliente 200
 [ "$(sudo ls copias | grep -c '^tract-.*dump$')" -ge 2 ] || falha "atualizar não copiou antes"
 docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
