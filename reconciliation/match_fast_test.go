@@ -136,6 +136,10 @@ func TestLookupRefCandidatesMatchesBruteForce(t *testing.T) {
 		candidate(t, "c4", "10.00", "LOTE-0099", "", day0),
 		candidate(t, "c5", "10.00", longRef, "longo", day0),
 		candidate(t, "c6", "10.00", "outro", "sem número", day0),
+		candidate(t, "c7", "10.00", "57", "Venda", day0),
+		candidate(t, "c8", "10.00", "PED-0057", "Venda", day0),
+		candidate(t, "c9", "10.00", "157", "Venda", day0),
+		candidate(t, "c10", "10.00", "", "Pedido nº 1001", day0),
 	}
 	entries := make([]candEntry, len(cands))
 	for i, c := range cands {
@@ -154,6 +158,10 @@ func TestLookupRefCandidatesMatchesBruteForce(t *testing.T) {
 		featuresFor("LOTE-0099", ""),
 		featuresFor("PED-00456", "Pedido #00456"),
 		featuresFor(longRef[:20], ""),
+		featuresFor("E99", "PIX PEDIDO 57"),
+		featuresFor("1001", "Pix"),
+		featuresFor("PED-1001", "Pix"),
+		featuresFor("21001", "Pix"),
 	}
 	seen := make([]int32, len(entries))
 	for n, rf := range records {

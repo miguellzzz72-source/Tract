@@ -151,7 +151,8 @@ func directReference(left, right string) (int, string, string) {
 // embeddedReference matches an identifier-like token from one side's
 // description against the other side's reference. The token must cover at
 // least half of the reference so a short order number cannot accidentally
-// match a long end-to-end id that happens to contain the same digits.
+// match a long end-to-end id that happens to contain the same digits. A number shorter
+// than minFreeNumber must be the whole number of the reference.
 func embeddedReference(tokens []string, otherRef string) (int, string, string) {
 	if otherRef == "" {
 		return 0, "", ""
@@ -159,7 +160,11 @@ func embeddedReference(tokens []string, otherRef string) (int, string, string) {
 	partial := false
 	var shorter, longer string
 	for _, token := range tokens {
-		if len(token)*2 < len(otherRef) {
+		if len(token) < minFreeNumber {
+			if !endsInNumber(otherRef, token) {
+				continue
+			}
+		} else if len(token)*2 < len(otherRef) {
 			continue
 		}
 		if token == otherRef {
