@@ -36,3 +36,4 @@ sdk/typescript/package-lock.json
 sdk/python/dist/
 sdk/python/.mypy_cache/
 __pycache__/
+!sdk/python/src/tract/
