@@ -86,6 +86,13 @@ type Store interface {
 	ResolveExceptions(ctx context.Context, runID string, ids []string, status, resolution string, actor Actor, at time.Time) (changed int, err error)
 	CountExceptions(ctx context.Context, runID string) (map[string]int, error)
 
+	// Cases. They put the findings of a run together, and are written once with it.
+	SaveCases(ctx context.Context, runID string, list []*Case) error
+	// Cases lists a run's cases in order. Status is empty, CaseOpen or CaseDecided.
+	Cases(ctx context.Context, runID, status string, limit, offset int) ([]*Case, error)
+	// SummarizeCases counts a run's cases and adds up the money of the open ones.
+	SummarizeCases(ctx context.Context, runID string) (*CaseSummary, error)
+
 	// Adjustments. A rule is the explicit permission to prepare one kind of
 	// entry; a draft is the entry itself, prepared but never posted.
 	SaveAdjustmentRule(ctx context.Context, r *AdjustmentRule) error
@@ -144,6 +151,7 @@ type MemoryStore struct {
 	pairsByRun      map[string][]string
 	exceptions      map[string]*Exception
 	exceptionsByRun map[string][]string
+	casesByRun      map[string][]*Case
 	adjRules        map[string]*AdjustmentRule
 	adjRuleOrder    []string
 	adjustments     map[string]*AdjustmentDraft
@@ -183,6 +191,7 @@ func NewMemoryStore() *MemoryStore {
 		pairsByRun:      make(map[string][]string),
 		exceptions:      make(map[string]*Exception),
 		exceptionsByRun: make(map[string][]string),
+		casesByRun:      make(map[string][]*Case),
 		adjRules:        make(map[string]*AdjustmentRule),
 		adjustments:     make(map[string]*AdjustmentDraft),
 		adjByRun:        make(map[string][]string),

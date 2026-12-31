@@ -338,6 +338,8 @@ func (a Api) registerReconciliationExceptionRoutes(router *gin.Engine) {
 	router.GET("/reconciliation/runs/:id/exceptions", a.GetReconciliationRunExceptions)
 	router.GET("/reconciliation/runs/:id/exceptions/summary", a.GetReconciliationExceptionSummary)
 	router.POST("/reconciliation/runs/:id/exceptions/resolve", a.ResolveReconciliationExceptions)
+	router.GET("/reconciliation/runs/:id/cases", a.GetReconciliationRunCases)
+	router.GET("/reconciliation/runs/:id/cases/summary", a.GetReconciliationCaseSummary)
 	router.GET("/reconciliation/exceptions/:id", a.GetReconciliationException)
 	router.POST("/reconciliation/exceptions/:id/resolve", a.ResolveReconciliationException)
 }

@@ -192,6 +192,10 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	if err := s.Store.SaveExceptions(ctx, run.ID, exceptions); err != nil {
 		return fail(err)
 	}
+	cases := BuildCases(run, records, pool, result.Pairs, exceptions, precision)
+	if err := s.Store.SaveCases(ctx, run.ID, cases); err != nil {
+		return fail(err)
+	}
 
 	counts := Tally(result.Pairs)
 	run.Matched = counts.Matched

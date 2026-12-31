@@ -259,6 +259,8 @@ func isolationRouteCases() map[string]routeCase {
 		"GET /reconciliation/runs/:id/pairs":              byID(r+"/runs/:id/pairs", "", run),
 		"GET /reconciliation/runs/:id/exceptions":         byID(r+"/runs/:id/exceptions", "", run),
 		"GET /reconciliation/runs/:id/exceptions/summary": byID(r+"/runs/:id/exceptions/summary", "", run),
+		"GET /reconciliation/runs/:id/cases":              byID(r+"/runs/:id/cases", "", run),
+		"GET /reconciliation/runs/:id/cases/summary":      byID(r+"/runs/:id/cases/summary", "", run),
 		"POST /reconciliation/runs/:id/exceptions/resolve": func(_ *isolationWorld, v, b *tenant) []attempt {
 			body := `{"status":"ignored","resolution":"x","reviewer":"maria","exception_ids":["` + v.exceptionTwo + `"]}`
 			return []attempt{

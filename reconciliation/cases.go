@@ -104,6 +104,16 @@ type caseBuilder struct {
 
 // buildCases groups the findings. Exceptions must be the ones the report lists.
 func buildCases(statement, ledger []*Record, pairs []*Pair, exceptions []*Exception, precision int) ([]LocalCase, []LocalCaseTotal) {
+	built, sums := draftCases(statement, ledger, pairs, exceptions, precision).ordered()
+	out := make([]LocalCase, len(built))
+	for i, c := range built {
+		out[i] = c.LocalCase
+	}
+	return out, sums.list(precision)
+}
+
+// draftCases decides which findings and rows belong together.
+func draftCases(statement, ledger []*Record, pairs []*Pair, exceptions []*Exception, precision int) *caseBuilder {
 	b := &caseBuilder{
 		precision: precision, pairs: map[string]*Pair{}, entries: map[string]*Record{},
 		statement: map[refKey][]*Record{}, ledger: map[refKey][]*Record{},
@@ -150,7 +160,7 @@ func buildCases(statement, ledger []*Record, pairs []*Pair, exceptions []*Except
 			b.addPaired(lines[exc.RecordID], exc)
 		}
 	}
-	return b.finish()
+	return b
 }
 
 func (b *caseBuilder) open(kind string, exc *Exception, statement, ledger []*Record) *draftCase {
@@ -314,28 +324,31 @@ func (b *caseBuilder) covers(d *draftCase, exc *Exception, pair *Pair) bool {
 	})
 }
 
-func (b *caseBuilder) finish() ([]LocalCase, []LocalCaseTotal) {
-	type sized struct {
-		LocalCase
-		money *big.Int
-	}
+// builtCase is a finished case with its money in minor units.
+type builtCase struct {
+	LocalCase
+	unrecorded, unconfirmed *big.Int
+}
+
+func (c builtCase) money() *big.Int { return new(big.Int).Add(c.unrecorded, c.unconfirmed) }
+
+// ordered finishes the cases, the most serious and the most money first.
+func (b *caseBuilder) ordered() ([]builtCase, caseSums) {
 	rank := map[string]int{SeverityHigh: 0, SeverityMedium: 1, SeverityLow: 2}
-	list := make([]sized, 0, len(b.drafts))
+	list := make([]builtCase, 0, len(b.drafts))
 	sums := caseSums{}
 	for _, d := range b.drafts {
 		c, unrecorded, unconfirmed := b.describe(d)
 		sums.add(c, unrecorded, unconfirmed)
-		list = append(list, sized{c, new(big.Int).Add(unrecorded, unconfirmed)})
+		list = append(list, builtCase{c, unrecorded, unconfirmed})
 	}
-	slices.SortStableFunc(list, func(x, y sized) int {
-		return cmp.Or(cmp.Compare(rank[x.Severity], rank[y.Severity]), y.money.Cmp(x.money))
+	slices.SortStableFunc(list, func(x, y builtCase) int {
+		return cmp.Or(cmp.Compare(rank[x.Severity], rank[y.Severity]), y.money().Cmp(x.money()))
 	})
-	out := make([]LocalCase, len(list))
-	for i, c := range list {
-		out[i] = c.LocalCase
-		out[i].ID = fmt.Sprintf("caso_%04d", i+1)
+	for i := range list {
+		list[i].ID = fmt.Sprintf("caso_%04d", i+1)
 	}
-	return out, sums.list(b.precision)
+	return list, sums
 }
 
 // describe turns a draft into the case of the report, with the money in it.

@@ -214,6 +214,20 @@ func isolationCases() map[string]isolationCase {
 				}
 			}
 		},
+		"SaveCases": func(t *testing.T, s Store, a, b isolationIDs) {
+			wantErr(t, "run of A", s.SaveCases(ctx, a.run, []*Case{isolationCaseRow(a.run, a.exception)}), ErrNoRun)
+			wantErr(t, "finding of A", s.SaveCases(ctx, b.run, []*Case{isolationCaseRow(b.run, a.exception)}), ErrNoException)
+		},
+		"Cases": func(t *testing.T, s Store, a, _ isolationIDs) {
+			list, err := s.Cases(ctx, a.run, "", 0, 0)
+			wantNone(t, "list", list, err)
+		},
+		"SummarizeCases": func(t *testing.T, s Store, a, _ isolationIDs) {
+			got, err := s.SummarizeCases(ctx, a.run)
+			if err != nil || got.Open+got.Decided+len(got.Totals) != 0 {
+				t.Errorf("summarizes the cases of A: %+v, %v", got, err)
+			}
+		},
 		"SaveAdjustmentRule": func(t *testing.T, s Store, a, b isolationIDs) {
 			r := adjRule(ExcMissingInLedger)
 			r.ID, r.SourceID = newID("arule_"), a.source
