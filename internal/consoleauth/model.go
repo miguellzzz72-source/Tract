@@ -184,6 +184,10 @@ type Store interface {
 	CreateFirstUser(ctx context.Context, user *User) error
 	// CreateUser stores a user, or ErrEmailTaken.
 	CreateUser(ctx context.Context, user *User) error
+	// DeleteUser removes a user of one account, whoever they are. It exists to undo a
+	// signup that stopped halfway; people are deactivated, so that what they signed keeps
+	// its author.
+	DeleteUser(ctx context.Context, ownerID, userID string) error
 	// UserByEmail finds a user by normalized email, deactivated or not, or ErrNoUser.
 	UserByEmail(ctx context.Context, email string) (*User, error)
 	Users(ctx context.Context, ownerID string) ([]*User, error)

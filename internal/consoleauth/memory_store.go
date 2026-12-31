@@ -48,6 +48,15 @@ func (m *MemoryStore) CreateUser(_ context.Context, user *User) error {
 	return nil
 }
 
+func (m *MemoryStore) DeleteUser(_ context.Context, ownerID, userID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.users[userID].OwnerID == ownerID {
+		delete(m.users, userID)
+	}
+	return nil
+}
+
 func (m *MemoryStore) UserByEmail(_ context.Context, email string) (*User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

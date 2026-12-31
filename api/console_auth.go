@@ -33,6 +33,7 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.GET("/auth/status", r.GetConsoleStatus)
 	group.POST("/auth/bootstrap", r.BootstrapConsole)
 	group.POST("/auth/login", r.LoginConsole)
+	group.POST("/auth/signup", r.limitSignups(), r.SignupConsole)
 	group.POST("/auth/logout", r.LogoutConsole)
 	group.GET("/auth/me", r.GetConsoleMe)
 	group.POST("/auth/password", r.ChangeConsolePassword)
@@ -106,7 +107,7 @@ func (r consoleRoutes) GetConsoleStatus(c *gin.Context) {
 		respondConsoleError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"setup_required": pending})
+	c.JSON(http.StatusOK, gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled()})
 }
 
 type consoleCredentials struct {

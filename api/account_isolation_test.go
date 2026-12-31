@@ -322,7 +322,7 @@ func testEveryRouteIsolatesAccounts(t *testing.T, w *isolationWorld, prepare ...
 // publicRoutes need no key and carry no account data.
 var publicRoutes = map[string]bool{
 	"GET /": true, "GET /signup": true, "POST /signup": true, "POST /payments/webhooks/:provider": true,
-	"GET /console/auth/status": true, "POST /console/auth/login": true,
+	"GET /console/auth/status": true, "POST /console/auth/login": true, "POST /console/auth/signup": true,
 }
 
 func assertOutOfReach(t *testing.T, w *isolationWorld, b *tenant, method, path string) {

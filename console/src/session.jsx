@@ -7,6 +7,7 @@ export const useSession = () => useContext(SessionContext)
 // status: 'loading', 'error', 'setup', 'out' or 'in'
 export function SessionProvider({ children }) {
   const [state, setState] = useState({ status: 'loading' })
+  const [signupEnabled, setSignupEnabled] = useState(false)
 
   const enter = useCallback((session) => {
     setCsrfToken(session.csrf_token)
@@ -25,7 +26,8 @@ export function SessionProvider({ children }) {
     } catch (error) {
       if (error.status !== 401) return setState({ status: 'error', error })
       try {
-        const { setup_required: pending } = await auth.status()
+        const { setup_required: pending, signup_enabled: open } = await auth.status()
+        setSignupEnabled(!!open)
         setState({ status: pending ? 'setup' : 'out' })
       } catch (failure) {
         setState({ status: 'error', error: failure })
@@ -42,6 +44,7 @@ export function SessionProvider({ children }) {
     const scopes = state.session?.scopes || []
     return {
       ...state,
+      signupEnabled,
       user: state.session?.user,
       deployment: state.session?.deployment || {},
       can: (scope) => scopes.includes(scope),
@@ -53,7 +56,7 @@ export function SessionProvider({ children }) {
       // Going back and forth between the two forms, while there is still nobody.
       setStatus: (status) => setState({ status, canSetUp: true }),
     }
-  }, [state, enter, leave, load])
+  }, [state, signupEnabled, enter, leave, load])
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

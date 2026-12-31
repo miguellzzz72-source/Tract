@@ -130,7 +130,7 @@ func TestConsoleBootstrap(t *testing.T) {
 	const path = "/console/auth/bootstrap"
 	body := `{"email":"Ana@Empresa.com","name":"Ana","password":"` + consolePassword + `"}`
 
-	assert.JSONEq(t, `{"setup_required":true}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
+	assert.JSONEq(t, `{"setup_required":true,"signup_enabled":false}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
 	assertErrorCode(t, b.do(http.MethodPost, path, body), http.StatusUnauthorized, apierror.ErrAuthMissingAPIKey)
 	assertErrorCode(t, b.request(http.MethodPost, path, body, map[string]string{middleware.KeyHeader: "wrong"}),
 		http.StatusUnauthorized, apierror.ErrAuthInvalidAPIKey)
@@ -153,7 +153,7 @@ func TestConsoleBootstrap(t *testing.T) {
 
 	assertErrorCode(t, b.request(http.MethodPost, path, strings.Replace(body, "Ana@", "bia@", 1), master()),
 		http.StatusConflict, apierror.ErrConAlreadySetUp)
-	assert.JSONEq(t, `{"setup_required":false}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
+	assert.JSONEq(t, `{"setup_required":false,"signup_enabled":false}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
 }
 
 // TestConsoleBootstrapNeedsTheKeyInInsecureMode: with server.secure off nobody else

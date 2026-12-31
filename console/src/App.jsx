@@ -3,6 +3,7 @@ import { useRoute } from './router.js'
 import { Shell } from './ui/Shell.jsx'
 import { Failure, LinkButton, Loading, Page } from './ui/parts.jsx'
 import { FirstAccess, Gate, SignIn } from './screens/SignIn.jsx'
+import { SIGN_UP, SignUp } from './screens/SignUp.jsx'
 import { Home } from './screens/Home.jsx'
 import { Sources } from './screens/Sources.jsx'
 import { SourceDetail } from './screens/SourceDetail.jsx'
@@ -17,6 +18,8 @@ import { Account } from './screens/Account.jsx'
 
 const screens = {
   inicio: Home,
+  // Somebody already signed in who opens the sign-up link has nothing to create.
+  [SIGN_UP]: Home,
   fontes: ({ id, params }) => (id ? <SourceDetail key={id} id={id} /> : <Sources adding={params.has('nova')} />),
   conciliacoes: ({ id }) => (id ? <RunDetail key={id} id={id} /> : <Runs />),
   achados: ({ id }) => <Findings runId={id} />,
@@ -41,7 +44,7 @@ function Router() {
   if (session.status === 'loading') return <div className="gate"><main><Loading label="Abrindo o console" rows={2} /></main></div>
   if (session.status === 'error') return <Gate title="O console não abriu"><Failure error={session.error} onRetry={session.load} /></Gate>
   if (session.status === 'setup') return <FirstAccess />
-  if (session.status === 'out') return <SignIn />
+  if (session.status === 'out') return route.screen === SIGN_UP && session.signupEnabled ? <SignUp /> : <SignIn />
   const Screen = Object.hasOwn(screens, route.screen) ? screens[route.screen] : NotFound
   return (
     <Shell screen={route.screen}>

@@ -93,6 +93,14 @@ func (s *PostgresStore) CreateUser(ctx context.Context, user *User) error {
 	return nil
 }
 
+func (s *PostgresStore) DeleteUser(ctx context.Context, ownerID, userID string) error {
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM tract.console_users WHERE owner_id = $1 AND user_id = $2`, ownerID, userID); err != nil {
+		return fmt.Errorf("console: delete user: %w", err)
+	}
+	return nil
+}
+
 func (s *PostgresStore) UserByEmail(ctx context.Context, email string) (*User, error) {
 	var user User
 	err := s.db.QueryRowContext(ctx, `

@@ -74,6 +74,7 @@ export const auth = {
   status: () => request('GET', '/console/auth/status', { signedIn: false }),
   me: () => request('GET', '/console/auth/me', { signedIn: false }),
   login: (email, password) => request('POST', '/console/auth/login', { json: { email, password }, signedIn: false }),
+  signup: (account) => request('POST', '/console/auth/signup', { json: account, signedIn: false }),
   // The master key goes in this one request and is kept nowhere.
   bootstrap: (masterKey, user) =>
     request('POST', '/console/auth/bootstrap', { json: user, headers: { 'X-Tract-Key': masterKey }, signedIn: false }),

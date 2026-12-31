@@ -327,6 +327,26 @@ func TestUsersBelongToAnAccount(t *testing.T) {
 	})
 }
 
+// A signup that stops halfway frees the email, and touches nobody of another account.
+func TestUndoCreateFreesTheEmail(t *testing.T) {
+	eachStore(t, func(t *testing.T, store Store) {
+		svc, _, ana := bootstrapped(t, store)
+		req := NewUser{Email: "bia@loja.com", Role: RoleOwner, Password: goodPassword}
+		bia, err := svc.CreateUser(t.Context(), "acct_1", req)
+		require.NoError(t, err)
+
+		require.NoError(t, svc.UndoCreate(t.Context(), &User{ID: ana.ID, OwnerID: "acct_1"}))
+		_, err = svc.Login(t.Context(), ana.Email, goodPassword)
+		assert.NoError(t, err, "a user of another account was removed")
+
+		require.NoError(t, svc.UndoCreate(t.Context(), bia))
+		_, err = svc.Login(t.Context(), bia.Email, goodPassword)
+		assert.ErrorIs(t, err, ErrInvalidCredentials)
+		_, err = svc.CreateUser(t.Context(), "acct_2", req)
+		assert.NoError(t, err)
+	})
+}
+
 func TestUserValidation(t *testing.T) {
 	eachStore(t, func(t *testing.T, store Store) {
 		svc, _, _ := bootstrapped(t, store)

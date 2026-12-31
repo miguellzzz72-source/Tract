@@ -740,7 +740,7 @@ curl -X POST http://127.0.0.1:5004/console/auth/bootstrap \
   -d '{"email":"ana@empresa.com","name":"Ana","password":"at least 12 characters"}'
 ```
 
-An owner then adds the others, in the console or at `/console/users`. There is no public sign-up for the console.
+An owner then adds the others, in the console or at `/console/users`. With `billing.signup_enabled`, the console also has a public "Criar conta" screen at `/app/#/criar-conta`; see [Accounts](#accounts).
 
 | Role | Reaches |
 |---|---|
@@ -1056,7 +1056,12 @@ configured price rather than guessing.
 
 ### Accounts
 
-`signup_enabled` opens `POST /signup`, which creates an account and its API key.
+`signup_enabled` opens two ways in. The console's "Criar conta"
+(`POST /console/auth/signup`) creates an account, its owner with a password and the
+trial, and signs the owner in without issuing an API key; it stays closed until the
+operator has created the first user, so that a visitor cannot take that place.
+`POST /signup` creates an account and its API key, for integrations.
+The email address is not verified yet, and there is no password recovery by email.
 Each account has its own reconciliation data: sources, statements, imported
 ledger entries, runs, findings, adjustments and closes. An identifier of another
 account answers `404`, exactly like one that does not exist.
