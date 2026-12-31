@@ -86,3 +86,16 @@ func TestOrdinaryStatementIsNotAProviderExport(t *testing.T) {
 		t.Fatalf("note %q, description %q", report.Statement.Note, report.Pairs[0].Statement.Description)
 	}
 }
+
+func TestMissingColumnIsExplainedInPortuguese(t *testing.T) {
+	good := LocalFile{Name: "ia.csv", Data: []byte("data,valor\n2026-01-05,1.00\n")}
+	for text, file := range map[string]LocalFile{
+		"não achei a coluna de valor": {Name: "errado.csv", Data: []byte("nome,cidade\nAna,Recife\n")},
+		"não achei a coluna de data":  {Name: "errado.csv", Data: []byte("nome,valor\nAna,1.00\n")},
+	} {
+		_, err := ReconcileLocalFiles(file, good, LocalOptions{Now: localNow()}, "auto")
+		if err == nil || !strings.Contains(err.Error(), "extrato errado.csv: "+text) {
+			t.Errorf("error = %v, want %q", err, text)
+		}
+	}
+}

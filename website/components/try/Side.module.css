@@ -1,0 +1,130 @@
+.side {
+  --pitch: 2.75rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--s-5) var(--s-5) var(--s-4);
+  transition: background-color var(--d-2) var(--e-land);
+}
+
+.side h2 {
+  font-size: var(--t-2);
+}
+
+.side > p {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* A blank form until there is a file: the rules are where its lines will be. */
+.sheet {
+  flex: 1;
+  min-height: calc(var(--pitch) * 6 + 1px);
+  margin-top: var(--s-5);
+  overflow: hidden;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% var(--pitch);
+}
+
+.rows {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-small);
+  font-stretch: var(--w-entry);
+}
+
+.rows :is(th, td) {
+  max-width: 11rem;
+  height: var(--pitch);
+  padding: 1px var(--s-4) 0 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rows th {
+  color: var(--ink-2);
+  font-weight: 520;
+}
+
+.rows td {
+  font-weight: 560;
+}
+
+.raw {
+  overflow: hidden;
+  font-size: var(--t-fine);
+  line-height: var(--pitch);
+  text-overflow: ellipsis;
+}
+
+.note {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: var(--pitch);
+}
+
+.action {
+  align-self: start;
+  margin-top: var(--s-4);
+  padding-block: var(--s-3);
+  font-weight: 560;
+  background: linear-gradient(currentColor, currentColor) 0 calc(100% - 0.6rem) / 100% 1px no-repeat;
+}
+
+.side input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.side input::file-selector-button {
+  cursor: pointer;
+}
+
+/* The ink line of a side that is about to take a file, or that has the focus. */
+.side::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-1) linear;
+}
+
+.side:is([data-over], [data-missing], :has(input:focus-visible))::after {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .side:hover .action {
+    background-size: 100% 2px;
+  }
+}
+
+@media (max-width: 40rem) {
+  .side {
+    --pitch: 2.25rem;
+    padding: var(--s-4);
+  }
+
+  .sheet {
+    min-height: calc(var(--pitch) * 3 + 1px);
+  }
+
+  .rows :is(th, td) {
+    max-width: 5.5rem;
+    padding-right: var(--s-3);
+  }
+
+  .rows tr:nth-child(n + 4) {
+    display: none;
+  }
+}

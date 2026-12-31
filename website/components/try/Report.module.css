@@ -1,0 +1,53 @@
+.report {
+  padding-top: var(--s-7);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--s-5);
+}
+
+.head h2 {
+  scroll-margin-top: calc(var(--nav-h) + var(--s-6));
+  font-size: var(--t-1);
+}
+
+.head h2:focus {
+  outline: none;
+}
+
+.head p {
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.report iframe {
+  display: block;
+  width: 100%;
+  min-height: 40rem;
+  margin-top: var(--s-6);
+  border: 0;
+}
+
+/* The one move of the page: the report unfolds from under the bench. */
+:global(html[data-motion="full"]) .report {
+  animation: unfold var(--d-4) var(--e-travel) backwards;
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

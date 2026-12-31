@@ -3,226 +3,199 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relatório de conciliação — Tract</title>
+<title>Relatório de conciliação | Tract</title>
 <style>
+  /* The look of the site (website/DESIGN.md): paper is the statement, graphite is the
+     ledger, and yellow only marks what does not reconcile. The font travels inside the
+     file, so the report reads the same offline and attached to an e-mail. */
+  @font-face {
+    font-family: "Mona Sans"; font-weight: 400 600; font-stretch: 84% 110%;
+    src: url(data:font/woff2;base64,__REPORT_FONT__) format("woff2");
+  }
   :root {
-    --bg: #fbfbfa; --card: #ffffff; --ink: #1a1a1a; --muted: #6b6b6b;
-    --line: #e6e4df; --accent: #1f5f4f; --soft: #f4f2ee;
-    --high: #b3261e; --medium: #8a6100; --low: #4a5568;
+    --mist: #dcdddd; --paper: #f5f4f1; --carbon: #131415; --ink: #000; --ink-2: #4c4f54;
+    --line: #b7b9bb; --flag: #f5c342;
   }
-  * { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--mist); -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0; color: var(--ink);
+    font: 400 1rem/1.5 "Mona Sans", "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
   }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 64px; }
-  header { margin-bottom: 20px; }
-  .eyebrow {
-    color: var(--accent); font-size: 12px; font-weight: 600;
-    letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px;
+  h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+  ul, ol { list-style: none; }
+  ::selection { background: var(--ink); color: var(--paper); }
+  .wrap { max-width: 90rem; margin: 0 auto; padding: 2.5rem clamp(1.25rem, .5rem + 3.2vw, 4rem) 4rem; }
+  .brand { display: flex; align-items: center; gap: .55rem; margin-bottom: 1.75rem; }
+  .brand svg { display: block; fill: currentColor; }
+  h1, h2 { font-stretch: 110%; font-weight: 560; letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; }
+  h1 { font-size: 2.5rem; }
+  h2 { font-size: 1.875rem; }
+  h3 { font-size: 1.125rem; font-weight: 560; letter-spacing: -.01em; line-height: 1.3; }
+  .hint { max-width: 70ch; margin-top: .5rem; color: var(--ink-2); }
+  .block { margin-top: 4rem; }
+  .block h3 { margin-top: 2.25rem; }
+  .sub { font-size: .875rem; }
+
+  /* The two files. */
+  .files { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 1.75rem; }
+  .file { padding: 1.25rem 1.5rem 1.375rem; min-width: 0; }
+  .file b { display: block; font-size: 1.5rem; font-weight: 560; letter-spacing: -.02em; line-height: 1.2; }
+  .file .name { overflow-wrap: anywhere; font-weight: 560; }
+  .file p { margin-top: .25rem; color: var(--soft); font-size: .9375rem; }
+  .file .note { margin-top: .75rem; max-width: 60ch; }
+  .paper { background: var(--paper); color: var(--ink); --soft: #54575b; }
+  .carbon { background: var(--carbon); color: var(--paper); --soft: #a5a8ac; }
+  .files .paper { border-radius: 1.125rem 0 0 .1875rem; }
+  .files .carbon { border-radius: 0 .1875rem 1.125rem 0; }
+  .facts { margin-top: 1rem; color: var(--ink-2); }
+
+  /* The money that does not add up, one line for each kind. */
+  .sums { margin-top: 1.5rem; }
+  .sums li {
+    display: grid; grid-template-columns: 15rem 1fr auto; align-items: baseline; gap: 0 1.5rem;
+    padding: .75rem 0; border-top: 1px solid var(--line);
   }
-  h1 { font-size: 24px; font-weight: 500; margin: 0 0 8px; }
-  .meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
-  .meta strong { color: var(--ink); font-weight: 500; }
-  .privacy {
-    display: flex; align-items: center; gap: 10px;
-    background: #f0f6f3; border: 1px solid #cfe1da; color: var(--accent);
-    border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 18px;
+  .sums b { font-size: 1.875rem; font-stretch: 110%; font-weight: 560; letter-spacing: -.03em; line-height: 1.1; white-space: nowrap; }
+  .sums span { color: var(--ink-2); }
+
+  /* A case: what happened, and the rows of each file that prove it. */
+  .cases { margin-top: 1.5rem; border-top: 2px solid var(--ink); }
+  .case { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 1rem 2.5rem; padding: 1.5rem 0 1.625rem; border-bottom: 1px solid var(--line); }
+  .case p { margin-top: .375rem; max-width: 52ch; text-wrap: pretty; }
+  .case .suggest { color: var(--ink-2); font-size: .9375rem; }
+  .case header { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .875rem; }
+  .case header h3 { margin: 0; font-size: 1.25rem; }
+  .gap { padding: .125rem .5rem; background: var(--flag); font-weight: 560; border-radius: .375rem .125rem; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: .375rem 2px; grid-template-rows: auto 1fr; align-self: start; }
+  .sides > span { color: var(--ink-2); font-size: .875rem; }
+  .rows { display: grid; gap: 2px; align-content: start; }
+  .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: .6875rem .9375rem; font-stretch: 88%; }
+  .row b { font-size: 1.125rem; font-weight: 560; white-space: nowrap; }
+  .row small { display: block; color: var(--soft); font-size: .8125rem; line-height: 1.45; overflow-wrap: anywhere; }
+  .rows:has(> .none) { align-content: stretch; }
+  .none { padding: .6875rem .9375rem; border: 1px dashed var(--ink-2); }
+
+  /* Everything else is a plain table. */
+  table { width: 100%; margin-top: .875rem; border-collapse: collapse; font-size: .9375rem; line-height: 1.45; }
+  th { padding: 0 1rem .5rem 0; color: var(--ink-2); font-weight: 400; text-align: left; vertical-align: bottom; }
+  td { padding: .75rem 1rem .75rem 0; border-top: 1px solid var(--line); vertical-align: top; }
+  .amt { font-weight: 560; white-space: nowrap; }
+  .date, .id, .why, .score, .muted, .ev, .compact small { color: var(--ink-2); font-size: .8125rem; }
+  .date, .compact td:first-child { white-space: nowrap; }
+  .id { overflow-wrap: anywhere; }
+  .chip { font-weight: 560; }
+  .entry + .entry { margin-top: .625rem; padding-top: .625rem; border-top: 1px solid var(--line); }
+  .signals .lbl, .pts, .alt-title { font-weight: 560; }
+  .signals, .alts { font-size: .875rem; }
+  .alt-title { margin-top: .625rem; font-size: .875rem; }
+  .compact td { padding-block: .5rem; }
+  .compact b { font-weight: 560; white-space: nowrap; }
+  .totals { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin-top: 1rem; }
+  .totals strong { font-weight: 560; }
+  .empty { margin-top: .75rem; color: var(--ink-2); }
+  code { font: inherit; font-weight: 560; }
+  details { margin-top: 1.5rem; }
+  summary { width: fit-content; min-height: 2.75rem; padding: .625rem 0; font-weight: 560; cursor: pointer; }
+  summary:hover { text-decoration: underline; text-underline-offset: .25em; }
+  summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+  footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .875rem; }
+  footer p { max-width: 90ch; margin-top: .25rem; }
+
+  @media (max-width: 60rem) {
+    .case { grid-template-columns: minmax(0, 1fr); }
   }
-  .privacy .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-  .card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-    padding: 20px; margin-bottom: 16px;
-  }
-  .card h2 { font-size: 15px; font-weight: 500; margin: 0 0 4px; }
-  .card h3 { font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
-  .card .hint { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; }
-  .stat { flex: 1 1 130px; }
-  .stat .n { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.2; }
-  .stat .l { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .stat .s { color: var(--muted); font-size: 11px; margin-top: 2px; }
-  .stat.high .n { color: var(--high); }
-  .stat.accent .n { color: var(--accent); }
-  .totals {
-    display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 16px; padding-top: 14px;
-    border-top: 1px solid var(--line); color: var(--muted); font-size: 12px;
-  }
-  .totals strong { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-  table { width: 100%; border-collapse: collapse; }
-  th {
-    text-align: left; font-weight: 500; font-size: 12px; color: var(--muted);
-    border-bottom: 1px solid var(--line); padding: 8px 10px 8px 0;
-  }
-  td { padding: 12px 10px 12px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tr:last-child td { border-bottom: none; }
-  .chip {
-    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
-    border: 1px solid currentColor; white-space: nowrap; line-height: 1.6;
-  }
-  .high { color: var(--high); } .medium { color: var(--medium); } .low { color: var(--low); }
-  .matched { color: var(--accent); } .review { color: var(--medium); } .ambiguous { color: var(--medium); }
-  .amt { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
-  .amt.negative { color: var(--high); }
-  .date { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
-  .desc { margin-top: 2px; }
-  .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
-  .why.suggest { color: var(--accent); }
-  .row.money { margin: 14px 0 6px; }
-  .cases .title { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
-  .muted { color: var(--muted); }
-  .small { font-size: 12px; }
-  .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .score { font-size: 12px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .entry { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed var(--line); }
-  .entry:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: none; }
-  .signals { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-  .signals li { padding: 2px 0; color: var(--muted); }
-  .signals .pts { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 500; }
-  .signals .lbl { color: var(--ink); }
-  .alt-title { font-size: 12px; color: var(--ink); margin-top: 10px; font-weight: 500; }
-  .alts { list-style: none; margin: 2px 0 0; padding: 0; font-size: 12px; color: var(--muted); }
-  .alts li { padding: 2px 0; }
-  .alts .pts { color: var(--ink); font-variant-numeric: tabular-nums; }
-  .compact td { padding: 7px 10px 7px 0; font-size: 12px; }
-  .compact td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-  .compact b { font-weight: 500; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .compact .neg { color: var(--high); }
-  .compact small { color: var(--muted); font-size: 11px; }
-  .compact .ev { color: var(--muted); font-size: 11px; margin-top: 2px; }
-  .compact td > div + div { margin-top: 2px; }
-  .empty { color: var(--muted); padding: 14px 0 4px; }
-  .rejected-msg { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-  footer { color: var(--muted); font-size: 12px; margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); }
-  footer .params { margin-bottom: 6px; }
-  @media (max-width: 720px) {
-    .wrap { padding: 24px 14px 48px; }
-    table, thead, tbody, tr, td, th { display: block; }
+  @media (max-width: 45rem) {
+    h1 { font-size: 2rem; }
+    h2 { font-size: 1.625rem; }
+    .wrap { padding-top: 1.75rem; }
+    .block { margin-top: 3rem; }
+    .file { padding: 1rem; }
+    .file b { font-size: 1.125rem; }
+    .sums li { grid-template-columns: 1fr auto; }
+    .sums b { grid-column: 1 / -1; }
+    .row, .none { padding: .625rem .75rem; }
+    .row > div { flex-basis: 100%; }
+    table, tbody, tr, td { display: block; }
     thead { display: none; }
-    tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
-    tr:last-child { border-bottom: none; }
-    td { border: none; padding: 4px 0; }
-    td[data-label]::before {
-      content: attr(data-label); display: block; font-size: 11px; color: var(--muted);
-      text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px;
-    }
-    .compact td::before {
-      display: block; font-size: 11px; color: var(--muted);
-      text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px;
-    }
-    .compact td:nth-child(1)::before { content: "Data"; }
+    tr { padding: .75rem 0; border-top: 1px solid var(--line); }
+    td, .compact td { padding: .1875rem 0; border: 0; }
+    td[data-label]::before, .compact td::before { display: block; color: var(--ink-2); font-size: .8125rem; font-weight: 400; }
+    td[data-label]::before { content: attr(data-label); }
     .compact td:nth-child(2)::before { content: "Extrato"; }
     .compact td:nth-child(3)::before { content: "Livro"; }
-    .compact td:nth-child(4)::before { content: "Placar"; }
   }
   @media print {
-    body { background: #fff; }
-    .privacy { display: none; }
-    .card { break-inside: avoid; border-color: #ccc; }
+    html { background: none; }
+    .wrap { max-width: none; padding: 0; }
+    .carbon { background: none; color: var(--ink); --soft: #54575b; }
+    .paper, .carbon { border: 1px solid var(--ink-2); }
+    .gap { border: 1px solid var(--ink); }
+    .case, tr { break-inside: avoid; }
+    summary { min-height: 0; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="eyebrow">Tract · Conciliação local</div>
-    <h1>Relatório de conciliação</h1>
-    <div class="meta">
-      <span>Extrato: <strong>{{if .Statement.File}}{{.Statement.File}}{{else}}(sem nome){{end}}</strong></span>
-      <span>Livro: <strong>{{if .Ledger.File}}{{.Ledger.File}}{{else}}(sem nome){{end}}</strong></span>
-      {{if .Period.From}}<span>Período: <strong>{{brDate .Period.From}} a {{brDate .Period.To}}</strong></span>{{end}}
-      <span>Gerado em: <strong>{{dateTime .GeneratedAt}}</strong></span>
-    </div>
-  </header>
+<main class="wrap">
+  <div class="brand" role="img" aria-label="Tract"><svg height="26" viewBox="60 74 876 672" ><path opacity=".42" d="M67 417V330C67 296 92 266 140 268C196 270 244 296 292 318Z M928 441V520C928 556 906 580 868 590C784 612 690 598 618 566C650 570 668 564 688 554Z" /><path d="M72 298C78 280 92 270 112 260L474 91Q526 70 582 92L928 231L580 397Q527 420 474 397L292 318C244 296 196 270 140 268C108 267 84 278 72 298Z" /><path d="M67 529L250 443Q298 423 350 443L600 558C690 600 786 612 868 590L580 729Q525 754 470 729Z" /></svg><svg height="17" viewBox="42 60 1298 354"><path d="M84 60H165V128H245V195H165V300Q165 338 205 338H243V405C225 408 205 409 190 409C125 409 84 370 84 305V195H42V128H84Z" /><path d="M291 128H371V165C392 130 425 118 475 124V198C410 190 371 215 371 270V407H291Z" /><path fill-rule="evenodd" d="M717 128H794V407H717V376C695 400 665 414 627 414C548 414 490 350 490 266C490 182 548 118 627 118C665 118 695 132 717 157ZM644 191A74 74 0 1 0 644 339A74 74 0 1 0 644 191Z" /><path d="M1117 198L1050 229C1038 205 1015 191 987 191C947 191 917 223 917 265C917 308 947 340 987 340C1017 340 1040 325 1050 300L1122 324C1102 380 1050 414 985 414C900 414 837 350 837 266C837 182 900 118 985 118C1048 118 1095 148 1117 198Z" /><path d="M84 60H165V128H245V195H165V300Q165 338 205 338H243V405C225 408 205 409 190 409C125 409 84 370 84 305V195H42V128H84Z" transform="translate(1095 0)" /></svg></div>
+  <h1>Relatório de conciliação</h1>
 
-  <div class="privacy">
-    <span class="dot"></span>
-    <span>Relatório gerado localmente. Nenhum dado foi enviado a servidores ou serviços externos.</span>
+  <div class="files">
+    <div class="file paper">
+      <p>Extrato</p>
+      <div class="name">{{if .Statement.File}}{{.Statement.File}}{{else}}(sem nome){{end}}</div>
+      <b>{{money .Statement.Total .Config.Currency}}</b>
+      <p>{{count .Stats.StatementLines "linha" "linhas"}}{{if .Stats.RejectedStatement}}, {{count .Stats.RejectedStatement "não lida" "não lidas"}}{{end}}</p>
+      {{with .Statement.Note}}<p class="note">{{.}}</p>{{end}}
+    </div>
+    <div class="file carbon">
+      <p>Livro</p>
+      <div class="name">{{if .Ledger.File}}{{.Ledger.File}}{{else}}(sem nome){{end}}</div>
+      <b>{{money .Ledger.Total .Config.Currency}}</b>
+      <p>{{count .Stats.LedgerEntries "lançamento" "lançamentos"}}{{if .Stats.RejectedLedger}}, {{count .Stats.RejectedLedger "não lido" "não lidos"}}{{end}}</p>
+      {{with .Ledger.Note}}<p class="note">{{.}}</p>{{end}}
+    </div>
   </div>
+  <p class="facts">{{count .Stats.Matched "par conciliado" "pares conciliados"}} e {{add .Stats.Review .Stats.Ambiguous}} para revisar.{{if .Period.From}} Período de {{brDate .Period.From}} a {{brDate .Period.To}}.{{end}} Gerado em {{dateTime .GeneratedAt}}.</p>
 
-  <div class="card">
-    <div class="row">
-      <div class="stat">
-        <div class="n">{{.Stats.StatementLines}}</div>
-        <div class="l">linhas no extrato</div>
-        {{if .Stats.RejectedStatement}}<div class="s">{{.Stats.RejectedStatement}} rejeitada(s)</div>{{end}}
-      </div>
-      <div class="stat">
-        <div class="n">{{.Stats.LedgerEntries}}</div>
-        <div class="l">lançamentos no livro</div>
-        {{if .Stats.RejectedLedger}}<div class="s">{{.Stats.RejectedLedger}} rejeitado(s)</div>{{end}}
-      </div>
-      <div class="stat accent">
-        <div class="n">{{.Stats.Matched}}</div>
-        <div class="l">conciliados</div>
-      </div>
-      <div class="stat">
-        <div class="n">{{add .Stats.Review .Stats.Ambiguous}}</div>
-        <div class="l">para revisar / ambíguos</div>
-      </div>
-      <div class="stat{{if .Stats.FindingsHigh}} high{{end}}">
-        <div class="n">{{if .Cases}}{{len .Cases}}{{else}}{{.Stats.Findings}}{{end}}</div>
-        <div class="l">{{if .Cases}}caso(s) para resolver{{else}}divergências{{end}}</div>
-        <div class="s">{{if .Cases}}{{.Stats.Findings}} achado(s): {{end}}{{.Stats.FindingsHigh}} alta(s) · {{.Stats.FindingsMedium}} média(s) · {{.Stats.FindingsLow}} baixa(s)</div>
-      </div>
-    </div>
-    <div class="totals">
-      <span>Total no extrato: <strong>{{money .Statement.Total .Config.Currency}}</strong></span>
-      <span>Total no livro: <strong>{{money .Ledger.Total .Config.Currency}}</strong></span>
-      <span>Sem par no extrato: <strong>{{.Stats.Unmatched}}</strong></span>
-      <span>Sem extrato no livro: <strong>{{.Stats.Orphans}}</strong></span>
-    </div>
-    {{with .Statement.Note}}<div class="why">Extrato: {{.}}</div>{{end}}
-    {{with .Ledger.Note}}<div class="why">Livro: {{.}}</div>{{end}}
-  </div>
-
-  <div class="card">
+  <section class="block">
     <h2>Divergências</h2>
     {{if .Cases}}
-    <div class="hint">{{len .Cases}} caso(s) para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema.</div>
+    <p class="hint">{{count (len .Cases) "caso" "casos"}} para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema.</p>
     {{if .CaseTotals}}
-    <div class="row money">
-      {{range .CaseTotals}}<div class="stat">
-        <div class="n">{{money .Amount .Currency}}</div>
-        <div class="l">{{.Label}}</div>
-        <div class="s">{{.Cases}} caso(s)</div>
-      </div>{{end}}
-    </div>
+    <ul class="sums">
+      {{range .CaseTotals}}<li><b>{{money .Amount .Currency}}</b> {{.Label}} <span>{{count .Cases "caso" "casos"}}</span></li>
+      {{end}}
+    </ul>
     {{end}}
-    <table class="cases">
-      <thead>
-        <tr>
-          <th style="width:42%">O que aconteceu</th>
-          <th>No extrato</th>
-          <th>No livro</th>
-        </tr>
-      </thead>
-      <tbody>{{.CaseRows}}</tbody>
-    </table>
+    <ol class="cases">{{.CaseRows}}</ol>
     {{end}}
     {{if .Findings}}
     <details>
       <summary>Achados linha a linha ({{len .Findings}})</summary>
-    <table>
-      <thead>
-        <tr>
-          <th style="width:90px">Gravidade</th>
-          <th style="width:170px">Tipo</th>
-          <th style="width:130px">Valor</th>
-          <th>O que aconteceu</th>
-        </tr>
-      </thead>
-      <tbody>{{.FindingsRows}}</tbody>
-    </table>
+      <p class="hint">{{count .Stats.FindingsHigh "grave" "graves"}}, {{count .Stats.FindingsMedium "médio" "médios"}} e {{count .Stats.FindingsLow "leve" "leves"}}.</p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:6rem">Gravidade</th>
+            <th style="width:14rem">Tipo</th>
+            <th style="width:9rem">Valor</th>
+            <th>O que aconteceu</th>
+          </tr>
+        </thead>
+        <tbody>{{.FindingsRows}}</tbody>
+      </table>
     </details>
     {{else}}
-    <div class="empty">Nada em aberto — o período conciliou.</div>
+    <p class="empty">Nada em aberto. O período conciliou.</p>
     {{end}}
-  </div>{{with .Contract}}
+  </section>{{with .Contract}}
 
-  <div class="card">
+  <section class="block">
     <h2>Taxas e prazos</h2>
-    <div class="hint">O que o PSP cobrou e quando repassou, comparado com o contrato. Estes itens não entram nas divergências acima.</div>
+    <p class="hint">O que o PSP cobrou e quando repassou, comparado com o contrato. Estes itens não entram nas divergências acima.</p>
     <div class="totals">
       <span>Vendas com taxa conferida: <strong>{{.SalesChecked}}</strong></span>
       <span>Cobrado a mais: <strong>{{money .Overcharged $.Config.Currency}}</strong></span>
@@ -232,18 +205,18 @@
     </div>
 
     <h3>Vendas reconhecidas por meio</h3>
-    <div class="hint">Conferidas ou não. Meio com 0 vendas costuma ser um termo digitado errado em <code>reconhecer</code>.</div>
+    <p class="hint">Conferidas ou não. Meio com 0 vendas costuma ser um termo digitado errado em <code>reconhecer</code>.</p>
     <table>
       <thead><tr><th>Meio</th><th style="width:130px">Vendas</th></tr></thead>
       <tbody>{{range .Methods}}<tr><td data-label="Meio">{{.Name}}</td><td data-label="Vendas" class="amt">{{.Sales}}</td></tr>{{end}}</tbody>
     </table>
 
     <h3>Cobrança a mais ({{len .Over}})</h3>
-    {{if .Over}}{{template "fees" (feeTable .Over $.Config.Currency)}}{{else}}<div class="empty">Nenhuma cobrança a mais nas vendas com taxa conferida.</div>{{end}}
+    {{if .Over}}{{template "fees" (feeTable .Over $.Config.Currency)}}{{else}}<p class="empty">Nenhuma cobrança a mais nas vendas com taxa conferida.</p>{{end}}
 
     <h3>Repasses atrasados ({{len .Late}})</h3>
-    <div class="hint">O prazo é contado da data do lançamento no livro, que deve ser a data da venda. Vencimento em sábado, domingo ou feriado passa para o próximo dia útil; só contam como feriado as datas listadas em <code>feriados</code> no contrato. O atraso é em dias corridos após o vencimento. O total é um mínimo: atraso tão longo que o par não é confirmado fica em não conferidas.</div>
-    <div class="hint">O par entre venda e repasse depende da referência: se ela identifica um cliente, e não um pedido, confirme o par antes de cobrar o PSP.</div>
+    <p class="hint">O prazo é contado da data do lançamento no livro, que deve ser a data da venda. Vencimento em sábado, domingo ou feriado passa para o próximo dia útil; só contam como feriado as datas listadas em <code>feriados</code> no contrato. O atraso é em dias corridos após o vencimento. O total é um mínimo: atraso tão longo que o par não é confirmado fica em não conferidas.</p>
+    <p class="hint">O par entre venda e repasse depende da referência: se ela identifica um cliente, e não um pedido, confirme o par antes de cobrar o PSP.</p>
     {{if .Late}}
     <table>
       <thead><tr><th>Referência</th><th>Meio</th><th>Bruto</th><th>Venda</th><th>Vencimento</th><th>Repasse</th><th>Atraso</th></tr></thead>
@@ -257,16 +230,16 @@
         <td data-label="Atraso" class="amt">{{.DaysLate}} dia(s)</td>
       </tr>{{end}}</tbody>
     </table>
-    {{else}}<div class="empty">Nenhum atraso apontado. Só entram meios com <code>prazo_dias</code> e pares confirmados.</div>{{end}}
+    {{else}}<p class="empty">Nenhum atraso apontado. Só entram meios com <code>prazo_dias</code> e pares confirmados.</p>{{end}}
 
     <h3>Cobrança a menor ({{len .Under}})</h3>
-    <div class="hint">Listada à parte: não abate o total cobrado a mais.</div>
-    {{if .Under}}{{template "fees" (feeTable .Under $.Config.Currency)}}{{else}}<div class="empty">Nenhuma cobrança a menor nas vendas com taxa conferida.</div>{{end}}
+    <p class="hint">Listada à parte: não abate o total cobrado a mais.</p>
+    {{if .Under}}{{template "fees" (feeTable .Under $.Config.Currency)}}{{else}}<p class="empty">Nenhuma cobrança a menor nas vendas com taxa conferida.</p>{{end}}
 
     {{if $.UncheckedCounts}}
     <details>
       <summary>Não conferidas ({{len .Unchecked}}): contagem por motivo e lista completa</summary>
-      <div class="hint">Uma linha pode aparecer em taxa e em prazo.</div>
+      <p class="hint">Uma linha pode aparecer em taxa e em prazo.</p>
       <table>
         <thead><tr><th style="width:110px">Conferência</th><th>Motivo</th><th style="width:130px">Linhas</th></tr></thead>
         <tbody>{{range $.UncheckedCounts}}<tr><td>{{.Check}}</td><td>{{.Reason}}</td><td class="amt">{{.Count}}</td></tr>{{end}}</tbody>
@@ -278,11 +251,11 @@
       </table>
     </details>
     {{end}}
-  </div>{{end}}
+  </section>{{end}}
 
-  <div class="card">
+  <section class="block">
     <h2>Conciliações</h2>
-    <div class="hint">Pares que precisam de revisão trazem todas as evidências; os conciliados automaticamente aparecem em seguida, em formato compacto (o detalhe de cada sinal está no relatório JSON).</div>
+    <p class="hint">O que o Tract casou entre os dois arquivos, e por quê. O detalhe de cada sinal está no relatório JSON.</p>
     {{if .AttentionCount}}
     <h3>Precisam de atenção ({{.AttentionCount}})</h3>
     <table>
@@ -298,7 +271,8 @@
     </table>
     {{end}}
     {{if .MatchedCount}}
-    <h3>Conciliados automaticamente ({{.MatchedCount}})</h3>
+    <details>
+      <summary>Conciliados automaticamente ({{.MatchedCount}})</summary>
     <table class="compact">
       <thead>
         <tr>
@@ -310,55 +284,45 @@
       </thead>
       <tbody>{{.MatchedRows}}</tbody>
     </table>
+    </details>
     {{end}}
     {{if not .Pairs}}
-    <div class="empty">Nenhum par conciliado entre o extrato e o livro.</div>
+    <p class="empty">Nenhum par conciliado entre o extrato e o livro.</p>
     {{end}}
-  </div>
-
-  {{if .Orphans}}
-  <div class="card">
-    <h2>Lançamentos sem extrato</h2>
-    <div class="hint">Entradas do livro dentro do período do extrato que nenhuma linha explica.</div>
-    <table>
-      <thead>
-        <tr>
-          <th style="width:110px">Data</th>
-          <th style="width:180px">Identificação</th>
-          <th>Descrição</th>
-          <th style="width:130px">Valor</th>
-        </tr>
-      </thead>
-      <tbody>{{.OrphanRows}}</tbody>
-    </table>
-  </div>
-  {{end}}
+      {{if .Orphans}}
+    <details>
+      <summary>Lançamentos sem extrato ({{len .Orphans}})</summary>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:7rem">Data</th>
+            <th style="width:14rem">Identificação</th>
+            <th>Descrição</th>
+            <th style="width:9rem">Valor</th>
+          </tr>
+        </thead>
+        <tbody>{{.OrphanRows}}</tbody>
+      </table>
+    </details>
+    {{end}}
+  </section>
 
   {{if .Rejected}}
-  <div class="card">
+  <section class="block">
     <h2>Linhas rejeitadas</h2>
-    <div class="hint">Linhas que não puderam ser lidas e ficaram fora da conciliação. O restante do arquivo foi usado.</div>
+    <p class="hint">Não puderam ser lidas e ficaram fora da conciliação. O restante do arquivo foi usado.</p>
     <table>
-      <thead>
-        <tr>
-          <th style="width:110px">Lado</th>
-          <th>Motivo</th>
-        </tr>
-      </thead>
+      <thead><tr><th style="width:7rem">Arquivo</th><th>Motivo</th></tr></thead>
       <tbody>{{.RejectedRows}}</tbody>
     </table>
-  </div>
+  </section>
   {{end}}
 
   <footer>
-    <div class="params">
-      Moeda {{.Config.Currency}} · precisão {{.Config.Precision}} · janela {{window .Config.Window}} ·
-      tolerância {{money .Config.Tolerance .Config.Currency}}{{if nonZero .Config.TolerancePercent}} + {{.Config.TolerancePercent}}%{{end}} · score mínimo {{.Config.MinScore}} ·
-      automático {{.Config.AutoScore}} · agrupamentos {{if .Config.AllowGroups}}ativos (até {{.Config.MaxGroupSize}}){{else}}desligados{{end}}
-    </div>
-    <div>Relatório estático gerado pelo Tract no modo local. Reexecute o comando para atualizar.</div>
+    <p>Relatório gerado localmente. Nenhum dado foi enviado a servidores ou serviços externos.</p>
+    <p>Regras usadas: moeda {{.Config.Currency}}, precisão {{.Config.Precision}}, janela de {{window .Config.Window}}, tolerância de {{money .Config.Tolerance .Config.Currency}}{{if nonZero .Config.TolerancePercent}} + {{.Config.TolerancePercent}}%{{end}}, score mínimo {{.Config.MinScore}}, automático a partir de {{.Config.AutoScore}}, agrupamentos {{if .Config.AllowGroups}}de até {{.Config.MaxGroupSize}} lançamentos{{else}}desligados{{end}}.</p>
   </footer>
-</div>
+</main>
 </body>
 </html>
 {{define "fees"}}

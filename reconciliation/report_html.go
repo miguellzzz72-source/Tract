@@ -2,23 +2,31 @@ package reconciliation
 
 // The local HTML report.
 //
-// It is one file with no scripts and no external assets: an operator can open
+// It is one file with no scripts and no external assets, font included: an operator can open
 // it offline, attach it to an e-mail, or commit it next to a close. The styling
-// follows the reconciliation panel so the two feel like one product.
+// follows the site (website/DESIGN.md).
 
 import (
 	"bytes"
 	"cmp"
 	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"html/template"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
 //go:embed report_template.html
 var localReportTemplateSource string
+
+// localReportFont is Mona Sans (SIL Open Font License) cut to Latin-1 and to the weights
+// and widths the template uses.
+//
+//go:embed report_font.woff2
+var localReportFont []byte
 
 var localReportTemplate = template.Must(template.New("local-report").Funcs(template.FuncMap{
 	"money":      FormatLocalMoney,
@@ -29,10 +37,11 @@ var localReportTemplate = template.Must(template.New("local-report").Funcs(templ
 	"add":        func(a, b int) int { return a + b },
 	"isNegative": func(amount string) bool { return strings.HasPrefix(strings.TrimSpace(amount), "-") },
 	"nonZero":    nonZeroAmount,
+	"count":      countLabel,
 	"feeTable": func(rows []FeeFinding, currency string) feeTable {
 		return feeTable{Rows: rows, Currency: currency}
 	},
-}).Parse(localReportTemplateSource))
+}).Parse(strings.Replace(localReportTemplateSource, "__REPORT_FONT__", base64.StdEncoding.EncodeToString(localReportFont), 1)))
 
 // feeTable feeds the template shared by the over and undercharge tables.
 type feeTable struct {
@@ -207,6 +216,14 @@ func formatLocalWindow(value string) string {
 		return fmt.Sprintf("%d dias", days)
 	}
 	return d.String()
+}
+
+// countLabel writes "1 caso" and "2 casos".
+func countLabel(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }
 
 func nonZeroAmount(amount string) bool {

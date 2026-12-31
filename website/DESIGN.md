@@ -49,6 +49,7 @@ One family, Mona Sans. Its **width axis sets the role**:
 - `components/architecture`: the service and four journeys through it. `parts.ts` holds the parts, the wires and the words, with the Go files each was checked against. Change the code, then change this file.
 - `components/integrations`: each provider's raw format, the records it becomes and what they meet in the ledger.
 - `components/motion`: `Enter`, the `MotionSwitch` (bar, phone menu, footer) and the hero's `MotionPrompt`.
+- `components/try`: the bench of `/try/`. Two sides, paper and graphite, ruled like a blank form until a file prints its first lines on them. The report below comes from `../reconciliation/report_template.html`: same tokens, same meaning for `--flag`, its own subset of Mona Sans.
 - `components/pricing/TwoPaths.tsx`: self-hosted and commercial, shared by home and pricing.
 - `lib/sample-day.ts`: the main sample data. Reuse it so the whole site tells one day.
 - Links and routes come from `site.config.ts`.

@@ -60,6 +60,8 @@ When a price, a route, a CLI flag or a connector changes in the product, update 
 
 ## The /try/ page
 
+`app/try` and `components/try` are the page; the engine renders the report from `../reconciliation/report_template.html`, which carries the same look.
+
 Its engine is not committed. Build it before `npm run build`, with Go installed:
 
 ```sh

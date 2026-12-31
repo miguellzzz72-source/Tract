@@ -175,7 +175,7 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 	if _, ok := index[FieldAmount]; !ok {
 		credit, debit, ok := creditDebitColumns(choice.header, opts.FieldMap)
 		if !ok {
-			return nil, []error{fmt.Errorf("required column %q not found", FieldAmount)}
+			return nil, []error{&missingColumnError{FieldAmount}}
 		}
 		if opts.ledger && isAccountingCredit(choice.header[credit]) {
 			return nil, []error{ErrLedgerDebitCredit}
@@ -184,7 +184,7 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		opts.creditDebit = true
 	}
 	if _, ok := index[FieldDate]; !ok {
-		return nil, []error{fmt.Errorf("required column %q not found", FieldDate)}
+		return nil, []error{&missingColumnError{FieldDate}}
 	}
 
 	var indicator ledgerIndicator
@@ -675,6 +675,13 @@ func ParseTime(raw string) (time.Time, error) {
 	}
 
 	return time.Time{}, fmt.Errorf("%w: %q is not a recognised date", ErrEmptyValue, raw)
+}
+
+// missingColumnError says a table has no column for a field it cannot do without.
+type missingColumnError struct{ field string }
+
+func (e *missingColumnError) Error() string {
+	return fmt.Sprintf("required column %q not found", e.field)
 }
 
 // mapCSVHeader resolves canonical fields to column positions.

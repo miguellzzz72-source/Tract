@@ -161,7 +161,7 @@ func TestReportLeadsWithCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(body)
-	for _, want := range []string{"1 caso(s) para resolver", "Valor diferente", "R$ 809,10", "Saiu sem explicação no livro", "PED-&lt;1&gt;", "Achados linha a linha (2)"} {
+	for _, want := range []string{"1 caso para resolver", "Valor diferente", "R$ 809,10", "Saiu sem explicação no livro", "PED-&lt;1&gt;", "Achados linha a linha (2)"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("report is missing %q", want)
 		}
