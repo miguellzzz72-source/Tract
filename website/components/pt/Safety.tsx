@@ -3,51 +3,51 @@ import { TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
 import { order } from "@/lib/order";
 import { site } from "@/site.config";
-import styles from "./Pt.module.css";
+import styles from "./Safety.module.css";
 
-const facts = [
-  {
-    term: "O Tract só lê",
-    text: "Ele compara o que o banco diz com o que você vendeu. Não movimenta, não guarda e não pede a senha do banco.",
-  },
-  {
-    term: "Cada empresa vê só o que é dela",
-    text: "A separação é conferida por testes automáticos a cada mudança no programa.",
-  },
-  {
-    term: "Sua conta tem mais de uma tranca",
-    text: "Código no celular para entrar, usuários com permissões diferentes e login pela conta da empresa.",
-  },
-  {
-    term: "Tudo o que muda fica registrado",
-    text: "Quem enviou, quem decidiu e quem fechou o mês, com dia e hora.",
-  },
-  {
-    term: "O código é público",
-    text: "Quem quiser pode ler como o Tract decide, linha por linha. Não há caixa-preta.",
-  },
+const always = [
+  "Lê o que você envia ou conecta, e nada mais.",
+  "Escreve o motivo de cada linha que não bate.",
+  "Anota quem enviou, quem decidiu e quem fechou o mês.",
+  "Pede um código do seu celular para entrar, se você quiser.",
+  "Deixa o programa aberto para qualquer um ler.",
 ];
 
+const never = [
+  "Movimenta ou guarda o seu dinheiro.",
+  "Pede a senha do banco.",
+  "Mostra os dados de uma empresa para outra.",
+  "Escolhe um par na dúvida para parecer certo.",
+  "Cobra alguma coisa sozinho.",
+];
+
+/** Two papers again: what it does on one, what it never does on the other. */
 export function Safety() {
   return (
     <Section id="seguranca" ground="paper" labelledBy="safety-title">
       <Container>
-        <Enter className={styles.split}>
-          <div className={styles.words}>
-            <h2 id="safety-title" data-move="write">Ele olha o dinheiro. Nunca encosta nele.</h2>
-            <p data-move="write" style={order(1, 140)}>
-              Leia o que fica guardado na <TextLink href="/privacidade/">página de privacidade</TextLink>, ou o programa
-              inteiro no <TextLink href={site.repo}>GitHub</TextLink>.
-            </p>
+        <Enter className={styles.grid}>
+          <h2 id="safety-title" data-move="write">Ele olha o dinheiro. Nunca encosta nele.</h2>
+          <div className={styles.does} data-move="left" style={order(0, 200)}>
+            <h3>O Tract sempre</h3>
+            <ul>
+              {always.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
           </div>
-          <dl className={styles.facts}>
-            {facts.map((f, i) => (
-              <div key={f.term} data-move="row" style={order(i, 120)}>
-                <dt>{f.term}</dt>
-                <dd>{f.text}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className={styles.never} data-move="right" style={order(0, 200)}>
+            <h3>O Tract nunca</h3>
+            <ul>
+              {never.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+          <p>
+            Veja o que fica guardado na <TextLink href="/privacidade/">página de privacidade</TextLink>, ou leia o programa
+            inteiro no <TextLink href={site.repo}>GitHub</TextLink>.
+          </p>
         </Enter>
       </Container>
     </Section>

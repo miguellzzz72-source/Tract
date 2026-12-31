@@ -5,58 +5,54 @@ const d14 = "14/04";
 
 const row = (ref: string, text: string, amount: string, date = d14): Row => ({ date, ref, text, amount });
 
-export const steps: { title: string; text: string; statement: (Row | null)[]; ledger: (Row | null)[]; plain: boolean }[] = [
-  {
-    title: "Baixe o extrato no site do banco",
-    text: "Procure por exportar ou salvar. OFX é o melhor. Excel e CSV também servem.",
-    statement: [row("", "Pix pedido 1001", "150,00"), row("", "Pix pedido 1002", "89,90"), row("", "Tarifa", "−29,90")],
-    ledger: [],
-    plain: true,
-  },
-  {
-    title: "Junte a planilha do que você vendeu",
-    text: "Do seu sistema, do ERP ou feita à mão. Precisa de data e valor. O número do pedido ajuda muito.",
-    statement: [],
-    ledger: [row("1001", "Venda no Pix", "150,00"), row("1002", "Venda no Pix", "89,90"), row("1003", "Venda no cartão", "210,00")],
-    plain: true,
-  },
-  {
-    title: "Veja o que não bate",
-    text: "Em amarelo fica só o que precisa da sua atenção, com o motivo escrito em português.",
-    statement: [row("", "Tarifa", "−29,90"), null],
-    ledger: [null, row("1003", "Venda no cartão", "210,00")],
-    plain: false,
-  },
-];
+export type Found = {
+  /** On the list. */
+  name: string;
+  title: string;
+  why: string;
+  next: string;
+  statement: Row[];
+  ledger: Row[];
+};
 
-export const found: { title: string; body: string; statement: Row[]; ledger: Row[] }[] = [
+export const found: Found[] = [
   {
+    name: "Saiu e ninguém anotou",
     title: "Saiu dinheiro e ninguém anotou.",
-    body: "Uma tarifa, um estorno, um repasse que outra pessoa fez.",
+    why: "O banco cobrou 37,80 e não há nada parecido nas suas vendas ou despesas daquele dia.",
+    next: "Lance a tarifa. Se ela não estava no contrato, você já tem a linha para reclamar.",
     statement: [row("TAR-4468", "Tarifa de estorno", "−37,80")],
     ledger: [],
   },
   {
+    name: "Vendeu e não caiu",
     title: "A venda está na planilha, mas não caiu.",
-    body: "O pedido foi para a rua e o dinheiro não chegou na conta.",
+    why: "O pedido 4484 é de dentro do período do extrato, e nenhuma linha do banco fala dele.",
+    next: "Procure o pedido no meio de pagamento. Pode ter sido recusado, estornado ou nunca pago.",
     statement: [],
     ledger: [row("PED-4484", "Venda no Pix", "310,00")],
   },
   {
+    name: "Caiu com outro valor",
     title: "O pedido caiu com outro valor.",
-    body: "Aqui faltam 2,90. Quase sempre é uma taxa que ninguém lançou.",
+    why: "O pedido 4480 aparece dos dois lados, com 2,90 a menos no banco.",
+    next: "Quase sempre é uma taxa que ninguém lançou. Confira com a tabela que você contratou.",
     statement: [row("PED-4480", "Pix recebido", "97,10")],
     ledger: [row("PED-4480", "Venda no Pix", "100,00")],
   },
   {
+    name: "Duas vendas, um Pix",
     title: "Duas vendas servem para o mesmo Pix.",
-    body: "O Tract diz que não dá para saber, em vez de escolher uma e parecer certo.",
+    why: "O Pix veio sem o número do pedido, e duas vendas têm o mesmo valor no mesmo dia.",
+    next: "Você escolhe. O Tract diz que não dá para saber, em vez de escolher uma e parecer certo.",
     statement: [row("", "Pix recebido", "59,90")],
     ledger: [row("PED-4482", "Venda no Pix", "59,90"), row("PED-4483", "Venda no Pix", "59,90")],
   },
   {
+    name: "Caiu dias depois",
     title: "O valor é igual, quatro dias depois.",
-    body: "Pode ser um repasse atrasado ou uma coincidência. Você decide.",
+    why: "Os 240,00 batem, mas a venda é do dia 10 e o crédito é do dia 14.",
+    next: "Confirme se é um repasse atrasado ou só coincidência. O par espera por você.",
     statement: [row("", "Crédito em conta", "240,00")],
     ledger: [row("PED-4481", "Venda no cartão", "240,00", "10/04")],
   },

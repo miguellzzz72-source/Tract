@@ -214,6 +214,8 @@
     height: 100dvh;
     padding: var(--s-6) var(--s-5);
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--iron) transparent;
     border-bottom: 0;
     border-right: 1px solid var(--line);
   }
@@ -286,6 +288,30 @@
   }
 }
 
+.confirm-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-5);
+  max-width: 66rem;
+  padding: var(--s-2) var(--s-4);
+  border-radius: var(--r-s);
+  background: var(--carbon);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.confirm-email p {
+  flex: 1 1 24rem;
+  padding-block: var(--s-2);
+}
+
+.confirm-email b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* Before signing in */
 
 .gate {
@@ -331,48 +357,73 @@
   .bands {
     grid-area: 1 / 2 / 3 / 3;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(19rem, 1fr) minmax(19rem, 1fr);
     align-content: center;
-    padding: var(--s-7) 0;
+    padding-block: var(--s-7);
     overflow: hidden;
+    font-stretch: var(--w-entry);
+    font-variant-numeric: tabular-nums;
   }
 
   .band {
-    display: grid;
-    gap: 1.75rem;
-    padding: 4rem 3rem;
-  }
-
-  .band.paper {
-    background: var(--paper);
-    border-radius: 4rem 0 0 0.5rem;
+    background: #fff;
+    border-radius: 2.25rem 0 0 0.25rem;
+    color: var(--black);
     animation: land-left 900ms var(--e-land);
   }
 
-  .band.carbon {
-    background: var(--iron);
-    border-radius: 0 0 4rem;
-    transform: translateY(3.5rem);
-    animation: land-right 900ms var(--e-land);
+  .band.sales {
+    background: #1b1d1f;
+    border-radius: 0;
+    color: var(--paper);
+    animation-name: land-right;
   }
 
-  .band i {
-    height: 0.75rem;
-    border-radius: 0.375rem 0.125rem;
-    background: var(--silver);
+  .band p {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    height: clamp(2.5rem, 6.4vh, 3.5rem);
+    padding-inline: clamp(1rem, 2.4vw, 2.25rem);
+    white-space: nowrap;
   }
 
-  .band.carbon i {
-    background: var(--edge);
+  .band p > * {
+    opacity: 0.55;
   }
 
-  .band i.odd {
-    background: var(--flag);
+  .band .band-head {
+    height: clamp(4.5rem, 11vh, 6.5rem);
+    border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   }
 
-  .band i.gap {
-    background: none;
-    box-shadow: inset 0 0 0 1px var(--edge);
+  .band .band-head > * {
+    opacity: 1;
+  }
+
+  .band-head b {
+    font-size: clamp(1.375rem, 2.1vw, 2.25rem);
+    font-stretch: var(--w-display);
+    font-weight: 560;
+    letter-spacing: -0.035em;
+  }
+
+  .band .odd {
+    background: linear-gradient(var(--flag) 0 0) 0 0 / 100% 100% no-repeat;
+    color: var(--black);
+    animation: mark 480ms calc(700ms + var(--i) * 60ms) var(--e-land) backwards;
+  }
+
+  .band .odd > * {
+    opacity: 1;
+  }
+
+  @keyframes mark {
+    from {
+      background-size: 0 100%;
+      color: inherit;
+    }
   }
 
   @keyframes land-left {
@@ -384,7 +435,7 @@
 
   @keyframes land-right {
     from {
-      transform: translate(6rem, 3.5rem);
+      transform: translateX(6rem);
       opacity: 0;
     }
   }

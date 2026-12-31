@@ -93,7 +93,7 @@ func TestCasesKeepDirectionsApart(t *testing.T) {
 	if len(report.Cases) != 1 || report.Cases[0].Kind != CaseAmountDiffers || report.Cases[0].Unrecorded != "60.00" {
 		t.Fatalf("cases = %+v", report.Cases)
 	}
-	if len(report.CaseTotals) != 1 || report.CaseTotals[0].Label != "Saiu sem explicação no livro" {
+	if len(report.CaseTotals) != 1 || report.CaseTotals[0].Label != "Saiu sem explicação" {
 		t.Fatalf("totals = %+v", report.CaseTotals)
 	}
 }
@@ -161,7 +161,7 @@ func TestReportLeadsWithCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(body)
-	for _, want := range []string{"1 caso para resolver", "Valor diferente", "R$ 809,10", "Saiu sem explicação no livro", "PED-&lt;1&gt;", "Achados linha a linha (2)"} {
+	for _, want := range []string{"1 caso para resolver", "Valor diferente", "R$ 809,10", "Saiu sem explicação", "PED-&lt;1&gt;", "Achados linha a linha (2)"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("report is missing %q", want)
 		}

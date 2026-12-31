@@ -1,0 +1,329 @@
+/*
+ * Everything here is drawn at the end of the story: papers open, pairs met, errors flagged.
+ * That is the page without motion or JavaScript. The scroll takes it back to the start through
+ * five unitless properties, each set on the element that moves.
+ */
+.track {
+  position: relative;
+}
+
+.frame {
+  --row: clamp(2.125rem, 5.9svh, 3.25rem);
+  --head: clamp(4rem, 10svh, 5.5rem);
+  display: grid;
+  align-content: start;
+  gap: clamp(1rem, 3svh, 2.25rem);
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: clamp(1rem, 3svh, 2rem) var(--gutter) clamp(1.5rem, 4svh, 3rem);
+}
+
+.sheets {
+  --gap: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-stretch: var(--w-entry);
+}
+
+.sheet {
+  --open: 1;
+  height: calc(var(--head) + var(--slots) * var(--row));
+  clip-path: inset(0 0 calc((1 - var(--open)) * var(--slots) * var(--row)) 0 round var(--corner));
+}
+
+.bank {
+  --corner: 1.5rem 0.25rem;
+  --paper-ink: #fff;
+  background: var(--paper-ink);
+  color: var(--black);
+  translate: calc(var(--gap) * -0.375rem);
+}
+
+.sales {
+  --corner: 0.25rem 1.5rem;
+  --paper-ink: #1b1d1f;
+  background: var(--paper-ink);
+  color: var(--paper);
+  translate: calc(var(--gap) * 0.375rem);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  height: var(--head);
+  padding-inline: clamp(0.75rem, 2.2vw, 2rem);
+  font-size: clamp(0.875rem, 0.7rem + 0.6vw, 1.25rem);
+  line-height: 1.15;
+}
+
+.head b {
+  font-size: clamp(1.375rem, 0.9rem + 2.3vw, 3rem);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.rows {
+  position: relative;
+  height: calc(var(--slots) * var(--row));
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.row,
+.none {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  align-items: center;
+  height: var(--row);
+  padding-inline: clamp(0.75rem, 2.2vw, 2rem);
+  transform: translateY(calc(var(--slot) * var(--row)));
+}
+
+.row {
+  --met: 1;
+  --odd: 0;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  gap: var(--s-3);
+  background: var(--paper-ink);
+  font-size: clamp(0.8125rem, 0.72rem + 0.4vw, 1.0625rem);
+}
+
+.row > * {
+  position: relative;
+  white-space: nowrap;
+  opacity: calc(1 - var(--met) * 0.46);
+}
+
+.row b {
+  font-weight: 600;
+}
+
+.long,
+.short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.short {
+  display: none;
+}
+
+.row .date {
+  opacity: calc(0.62 - var(--met) * 0.2);
+}
+
+/* A pair is ticked beside the seam, where the two papers meet. */
+.tick.tick {
+  position: absolute;
+  left: clamp(0.375rem, 1vw, 0.875rem);
+  width: clamp(0.75rem, 1.4vw, 1.125rem);
+  overflow: visible;
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2.75;
+  stroke-linecap: square;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--met));
+  opacity: 1;
+}
+
+.sales .row {
+  padding-left: clamp(1.5rem, 3.2vw, 2.75rem);
+}
+
+/* What has no pair: the highlighter crosses the line, and the line steps out of the paper. */
+.row[data-odd] {
+  --met: 0;
+  --odd: 1;
+  z-index: 1;
+  border-block: 1px solid var(--paper-ink);
+  background: linear-gradient(var(--flag) 0 0) 0 0 / calc(var(--odd) * 100%) 100% no-repeat var(--paper-ink);
+  background-clip: padding-box, border-box;
+  color: color-mix(in srgb, #000 calc(var(--odd) * 100%), currentColor);
+}
+
+.none {
+  --odd: 1;
+  color: color-mix(in srgb, currentColor 52%, transparent);
+  font-size: clamp(0.75rem, 0.68rem + 0.3vw, 0.9375rem);
+  opacity: var(--odd);
+}
+
+.sales .head,
+.sales .none {
+  padding-left: clamp(1.5rem, 3.2vw, 2.75rem);
+}
+
+.none::before {
+  content: "";
+  position: absolute;
+  inset: 4px clamp(0.375rem, 1vw, 1rem);
+  border: 1px dashed currentColor;
+  border-radius: var(--r-s);
+}
+
+.words {
+  display: grid;
+  gap: var(--s-5) var(--s-7);
+}
+
+.beats {
+  display: grid;
+}
+
+.beat {
+  display: none;
+  gap: var(--s-2);
+  max-width: 38rem;
+}
+
+.beat[data-state="on"] {
+  display: grid;
+}
+
+.beat p {
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.4;
+}
+
+.beat .title {
+  color: var(--ink);
+  font-size: var(--t-1);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+/* The three amounts, and why nobody saw them. */
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  font-size: clamp(1.25rem, 1rem + 1.5vw, 2.25rem);
+  font-stretch: var(--w-display);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.sum b {
+  padding: 0.3em 0.42em;
+  background: var(--flag);
+  border-radius: var(--r-s);
+  color: var(--black);
+  font-weight: 560;
+}
+
+.sum > * {
+  --in: 1;
+  clip-path: inset(0 calc((1 - var(--in)) * 100%) 0 0);
+}
+
+.note {
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+@media (min-width: 60rem) {
+  .words {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .frame {
+    --row: clamp(1.75rem, 4.7svh, 2.5rem);
+    --head: 3.75rem;
+  }
+
+  .head b {
+    font-size: clamp(1.0625rem, 5.2vw, 1.5rem);
+  }
+
+  .sales .head {
+    padding-left: 0.75rem;
+  }
+
+  .beat .title {
+    font-size: 2rem;
+  }
+
+  .beat p {
+    font-size: 1rem;
+  }
+
+  .sum {
+    flex-wrap: nowrap;
+    font-size: clamp(1rem, 5vw, 1.375rem);
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-2);
+  }
+
+  .date,
+  .long {
+    display: none;
+  }
+
+  .short {
+    display: block;
+  }
+
+  .head {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    gap: 0.3rem;
+  }
+
+  .none span {
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    letter-spacing: -0.02em;
+  }
+}
+
+:global(html[data-motion="full"]) {
+  & .track {
+    height: 360svh;
+  }
+
+  & .frame {
+    position: sticky;
+    top: var(--nav-h);
+    align-content: space-between;
+    height: calc(100svh - var(--nav-h));
+    overflow: clip;
+  }
+
+  & .beat {
+    display: grid;
+    grid-area: 1 / 1;
+    align-content: end;
+    opacity: 0;
+    clip-path: inset(-0.2em 100% -0.2em 0);
+    transition:
+      clip-path var(--d-4) var(--e-land),
+      opacity 0s var(--d-2);
+  }
+
+  & .beat[data-state="on"] {
+    opacity: 1;
+    clip-path: inset(-0.2em 0);
+    transition-delay: 80ms, 0s;
+  }
+
+  & .beat[data-state="past"] {
+    clip-path: inset(-0.2em 0 -0.2em 100%);
+    transition-duration: var(--d-2), 0s;
+  }
+}

@@ -1,10 +1,70 @@
+---
+version: alpha
+name: Tract
+description: Two papers with the same total, taken apart until the line that does not match stands out.
+colors:
+  black: "#000000"
+  paper: "#F5F4F1"
+  statement: "#FFFFFF"
+  ledger: "#1B1D1F"
+  carbon: "#131415"
+  mist: "#DCDDDD"
+  steel: "#94979C"
+  silver: "#C5C7CA"
+  slate: "#4C4F54"
+  flag: "#F5C342"
+typography:
+  hero:
+    fontFamily: Mona Sans
+    fontSize: clamp(2.875rem, 0.6rem + 9.2vw, 9.25rem)
+    fontWeight: 560
+    lineHeight: 0.92
+    letterSpacing: -0.05em
+  heading:
+    fontFamily: Mona Sans
+    fontSize: clamp(2.25rem, 1.4rem + 3.4vw, 4.5rem)
+    fontWeight: 560
+    lineHeight: 1.02
+    letterSpacing: -0.03em
+  lead:
+    fontFamily: Mona Sans
+    fontSize: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem)
+    fontWeight: 400
+    lineHeight: 1.45
+  body:
+    fontFamily: Mona Sans
+    fontSize: 1.0625rem
+    fontWeight: 400
+    lineHeight: 1.55
+rounded:
+  control: 0.625rem 0.125rem
+  figure: 1.125rem 0.1875rem
+  sheet: 2rem 0.25rem
+spacing:
+  sm: 0.5rem
+  md: 1rem
+  lg: 2rem
+  xl: 4.5rem
+  section: clamp(6rem, 3.5rem + 9vw, 12rem)
+components:
+  button-solid:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.black}"
+    rounded: "{rounded.control}"
+  line-without-pair:
+    backgroundColor: "{colors.flag}"
+    textColor: "{colors.black}"
+---
+
 # Tract website design system
 
-Binding rules on content are in `BRIEF.md`. This file covers how things look and move.
+Binding rules on content are in `BRIEF.md`. This file covers how things look and move. The front matter follows the [DESIGN.md format](https://github.com/google-labs-code/design.md); `styles/tokens.css` is what the code reads, so change both.
 
 ## Idea
 
 The mark is two bands folded toward each other. The site treats them as the two sides of a reconciliation: **paper is the statement, graphite is the ledger, silver is what binds them.** Every visual is built from lines of a statement, not from icons or abstract shapes. Spend new ideas on that material before inventing another.
+
+The app uses the same two papers: a person drops the bank's file on the white one and the sales on the dark one (`console/src/ui/Papers.jsx`). What the site shows is what they find inside.
 
 ## Colour (`styles/tokens.css`)
 
@@ -12,7 +72,7 @@ The mark is two bands folded toward each other. The site treats them as the two 
 - `--flag` marks a line that does not reconcile (or an entry that fails verification), and nothing else. Never a button, link, icon, highlight or decoration. Text on it is black.
 - Silver gradients belong to the strap (the closed state) only.
 - Set `data-ground="black | mist | paper"` on a section (`<Section ground>` does it). Inside, use the roles: `--ink`, `--ink-2`, `--line`, `--action`. Do not hardcode greys.
-- Alternate grounds so neighbouring sections differ. Home runs black, paper, mist, black, mist, paper, black, mist, black. `data-ground="carbon"` is for code and figures inside a section, never for a section.
+- Alternate grounds so neighbouring sections differ. The Portuguese home runs black, paper, mist, black, paper, black, mist. The English one runs black, paper, mist, black, mist, paper, black, mist, black. `data-ground="carbon"` is for code and figures inside a section, never for a section.
 
 ## Type
 
@@ -48,6 +108,8 @@ One family, Mona Sans. Its **width axis sets the role**:
 - `components/diagram/Wire.tsx`: a right-angled wire placed in percent, so diagrams need no measuring. Used by the two below.
 - `components/architecture`: the service and four journeys through it. `parts.ts` holds the parts, the wires and the words, with the Go files each was checked against. Change the code, then change this file.
 - `components/integrations`: each provider's raw format, the records it becomes and what they meet in the ledger.
+- `components/pt/proof`: the scene that opens the Portuguese home. See Motion.
+- `components/pt/Inside.tsx`: photographs of the app in `public/telas`, taken with the two files of the scene. Take them again when those screens change; never redraw them by hand.
 - `components/motion`: `Enter`, the `MotionSwitch` (bar, phone menu, footer) and the hero's `MotionPrompt`.
 - `components/try`: the bench of `/try/`. Two sides, paper and graphite, ruled like a blank form until a file prints its first lines on them. The report below comes from `../reconciliation/report_template.html`: same tokens, same meaning for `--flag`, its own subset of Mona Sans.
 - `components/pricing/TwoPaths.tsx`: self-hosted and commercial, shared by home and pricing.
@@ -56,7 +118,7 @@ One family, Mona Sans. Its **width axis sets the role**:
 
 ### Sample data
 
-The seven lines are invented. Score 97, its signal points (60, 20, 14, 3), the six matches, the single high-severity finding and the totals were produced by running `tract reconcile` on them (default settings). The CLI report is in Portuguese; the English wording comes from the server's strings in `reconciliation/match.go` and `exceptions.go`. The adjustment and close were derived from `adjustment.go` and `close.go`, not from a run. `lib/sample-findings.ts` holds one line for each kind of finding and was checked the same way (that run also reports the unused candidate of the ambiguous pair as an orphan). `lib/chain.ts` hashes its entries at build time with the formula in `model/chain.go`. The five payloads in `components/integrations/providers.ts` are invented; each was run through its connector's own parser and the records through `tract reconcile` (payment matched with 95, fee `missing_in_ledger`, for all five). If you change a line, run it again. Always show the words "Illustrative data" (or say so in the text) near it.
+The seven lines are invented. Score 97, its signal points (60, 20, 14, 3), the six matches, the single high-severity finding and the totals were produced by running `tract reconcile` on them (default settings). The CLI report is in Portuguese; the English wording comes from the server's strings in `reconciliation/match.go` and `exceptions.go`. The adjustment and close were derived from `adjustment.go` and `close.go`, not from a run. `lib/sample-findings.ts` holds one line for each kind of finding and was checked the same way (that run also reports the unused candidate of the ambiguous pair as an orphan). `lib/chain.ts` hashes its entries at build time with the formula in `model/chain.go`. The five payloads in `components/integrations/providers.ts` are invented; each was run through its connector's own parser and the records through `tract reconcile` (payment matched with 95, fee `missing_in_ledger`, for all five). If you change a line, run it again. Always show the words "Illustrative data" or "Dados inventados" (or say so in the text) near it.
 
 ## Motion
 
@@ -64,7 +126,8 @@ The seven lines are invented. Score 97, its signal points (60, 20, 14, 3), the s
 
 - Durations: `--d-1` press, `--d-2` hover and exits, `--d-3` panels and menus, `--d-4` arrivals. Easings: `--e-land` for arrivals, `--e-travel` for moves between two places. GSAP equivalents are in `lib/motion.ts`; import GSAP only from there.
 - A line arrives along its own row. A pair lands and gives slightly. A change of state wipes with `clip-path` from the edge it came from. Closing is the strap.
-- The hero and the story are the two authored moments. After the hero closes the day it makes one quiet pass over the seven rows (about 25 seconds, with the pause control on screen) and rests. From then on it only answers the pointer.
+- **The Portuguese home has one authored moment, and the scroll performs it.** Two papers show the same total. They unroll, each line crosses to its pair, and three yellow lines are left whose sum explains why nobody saw them. Everything after it arrives once and stays quiet. `lib/sample-proof.ts` holds the lines; the sums have to stay equal, so run `tract reconcile` again after any change.
+- On the English pages the hero and the story are the two authored moments. After the hero closes the day it makes one quiet pass over the seven rows (about 25 seconds, with the pause control on screen) and rests. From then on it only answers the pointer.
 - **Every section arrives once**, with the move that fits what it is: text is written along its row, statement strips come from the left and ledger strips from the right, lists travel in as lines, panels unfold downward, bars are drawn from their left end. The moves are named in `styles/enter.css`. Do not invent one per section, and never fade or rise a block.
 - The two diagrams play a journey when they come into view and again only when the visitor asks. An unprompted run stays under five seconds.
 - Hover wipes a fill or draws a line from the left edge. Buttons and plan cards also shift their rounded corner, like the fold of the mark. Nothing lifts, scales up or gains a shadow.

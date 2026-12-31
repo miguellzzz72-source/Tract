@@ -10,8 +10,11 @@ type Props = {
   tabs: Tab[];
   /** A figure that every tab shares, placed between the list and the panels. */
   figure?: ReactNode;
-  /** `beside` puts the panel next to the figure. `names` sets the tabs as a column of large names. */
-  layout?: "beside" | "names";
+  /**
+   * `beside` puts the panel next to the figure. `names` sets the tabs as a column of large names.
+   * `index` is a list down the left with its panel on the right, and on a phone every panel shows.
+   */
+  layout?: "beside" | "names" | "index";
   onChange?: (index: number) => void;
 };
 
@@ -52,7 +55,7 @@ export function Tabs({ label, tabs, figure, layout, onChange }: Props) {
     const next = {
       ArrowRight: forward,
       ArrowLeft: back,
-      ...(layout === "names" ? { ArrowDown: forward, ArrowUp: back } : null),
+      ...(layout === "names" || layout === "index" ? { ArrowDown: forward, ArrowUp: back } : null),
       Home: 0,
       End: last,
     }[e.key];

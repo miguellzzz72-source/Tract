@@ -1,0 +1,71 @@
+.grid {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.grid h2 {
+  max-width: 11em;
+  margin-bottom: var(--s-7);
+  font-size: var(--t-1);
+}
+
+.does,
+.never {
+  padding: clamp(1.5rem, 3.4vw, 3rem);
+}
+
+.does {
+  border-radius: 2rem 0.25rem;
+  background: #fff;
+  color: var(--black);
+}
+
+.never {
+  border-radius: 0.25rem 2rem;
+  background: var(--carbon);
+  color: var(--paper);
+}
+
+.grid h3 {
+  margin-bottom: var(--s-6);
+  font-size: var(--t-2);
+}
+
+.grid li {
+  padding-block: var(--s-4);
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  font-size: var(--t-lead);
+  line-height: 1.35;
+}
+
+.grid li:last-child {
+  padding-bottom: 0;
+}
+
+.grid > p {
+  max-width: 38rem;
+  margin-top: var(--s-6);
+  color: var(--ink-2);
+}
+
+@media (min-width: 56rem) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .grid h2,
+  .grid > p {
+    grid-column: 1 / -1;
+  }
+
+  /* The two lists read across, line against line. */
+  .grid li {
+    display: flex;
+    align-items: center;
+    min-height: 5.25rem;
+  }
+
+  .grid li:last-child {
+    padding-bottom: var(--s-4);
+  }
+}

@@ -116,8 +116,8 @@ func (s caseSums) list(precision int) []LocalCaseTotal {
 			label          string
 		}{
 			{true, false, "Registrado, mas não entrou"},
-			{true, true, "Entrou sem explicação no livro"},
-			{false, true, "Saiu sem explicação no livro"},
+			{true, true, "Entrou sem explicação"},
+			{false, true, "Saiu sem explicação"},
 			{false, false, "Registrado, mas não saiu"},
 		} {
 			if t := s[caseSum{row.in, row.unrecorded, currency}]; t != nil {

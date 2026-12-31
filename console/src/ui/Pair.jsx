@@ -32,7 +32,7 @@ function Alone(props) {
     <li className="pair unmatched">
       <div className="pair-face">
         <Statement {...props} />
-        <span className="side gap"><span className="flagged">Sem lançamento no livro</span></span>
+        <span className="side gap"><span className="flagged">Não está nos seus registros</span></span>
         <span className="pair-status"><a href={href('achados', props.pair.run_id)}>Ver achado</a></span>
       </div>
     </li>

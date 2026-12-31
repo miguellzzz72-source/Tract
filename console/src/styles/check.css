@@ -1,0 +1,249 @@
+/* Conferir: the two papers of the mark, one for each file. */
+
+.check-files {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.papers {
+  position: relative;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.paper {
+  --on: var(--black);
+  --on-2: #54575b;
+  --rule: #d9d8d4;
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  min-width: 0;
+  min-height: 22rem;
+  padding: clamp(1.25rem, 2.4vw, 2rem);
+  border-radius: 1.75rem 0.25rem;
+  background: #fff;
+  color: var(--on);
+  transition: translate var(--d-3) var(--e-land);
+}
+
+.paper.sales {
+  --on: var(--paper);
+  --on-2: #a5a8ac;
+  --rule: #3a3d41;
+  border-radius: 0.25rem 1.75rem;
+  background: #1b1d1f;
+}
+
+.paper header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 2.75rem;
+}
+
+.paper h2 {
+  font-size: clamp(1.375rem, 1.1rem + 0.9vw, 1.875rem);
+}
+
+.paper .hint {
+  color: var(--on-2);
+}
+
+.paper button.text,
+.paper .field {
+  color: var(--on);
+}
+
+.paper > button.text {
+  justify-self: start;
+}
+
+.paper .file {
+  justify-content: center;
+  min-height: 9.5rem;
+  border-color: color-mix(in srgb, var(--on) 46%, transparent);
+  font-weight: 560;
+  text-align: center;
+}
+
+.paper .file:hover,
+.paper .file.over {
+  border-color: var(--on);
+  background: color-mix(in srgb, var(--on) 6%, transparent);
+}
+
+.paper .file.over {
+  border-style: solid;
+}
+
+.paper .file:has(:focus-visible) {
+  outline-color: var(--on);
+}
+
+.paper select {
+  border-color: color-mix(in srgb, var(--on) 40%, transparent);
+  background-color: transparent;
+  background-image: linear-gradient(45deg, transparent 50%, var(--on) 50%), linear-gradient(-45deg, transparent 50%, var(--on) 50%);
+  color: var(--on);
+}
+
+.paper select:focus-visible,
+.paper button:focus-visible {
+  outline-color: var(--on);
+}
+
+.paper .field-error {
+  background: var(--black);
+  color: var(--paper);
+}
+
+.paper.sales .field-error {
+  background: var(--paper);
+  color: var(--black);
+}
+
+.paper-file {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  animation: unroll var(--d-3) var(--e-land);
+}
+
+@keyframes unroll {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.paper-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.paper-file ul {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  list-style: none;
+  font-stretch: var(--w-entry);
+  font-variant-numeric: tabular-nums;
+}
+
+.paper-file li {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 2.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: var(--t-small);
+}
+
+.paper-file li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paper-file li span:first-child {
+  color: var(--on-2);
+}
+
+.paper-format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  color: var(--on-2);
+  font-size: var(--t-small);
+}
+
+.seam {
+  display: none;
+}
+
+.check-go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s-4);
+}
+
+.check-go .field {
+  flex: 1 1 14rem;
+  max-width: 20rem;
+}
+
+.trial-note {
+  max-width: 46rem;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.trial-note b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.other-ways {
+  display: grid;
+  gap: var(--s-6);
+  margin: 0;
+  padding: var(--s-6) 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.other-ways li {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--s-3);
+}
+
+.other-ways h2 {
+  font-size: var(--t-3);
+}
+
+.other-ways p {
+  max-width: 26rem;
+  color: var(--ink-2);
+}
+
+@media (min-width: 48rem) {
+  .papers {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .other-ways {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Comparing: the papers close, and the seam fills one step at a time. */
+  .papers.busy .paper.bank {
+    translate: 0.1875rem;
+  }
+
+  .papers.busy .paper.sales {
+    translate: -0.1875rem;
+  }
+
+  .papers.busy .seam {
+    position: absolute;
+    inset: 0 calc(50% - 2px);
+    display: block;
+    background: linear-gradient(#fff, var(--steel));
+    transform: scaleY(var(--done));
+    transform-origin: 50% 0;
+    transition: transform var(--d-3) var(--e-land);
+  }
+}
+
+.papers.busy .paper-file {
+  opacity: 0.6;
+}

@@ -6,6 +6,7 @@ import './styles/base.css'
 import './styles/shell.css'
 import './styles/screens.css'
 import './styles/matching.css'
+import './styles/check.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

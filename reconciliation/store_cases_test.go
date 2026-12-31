@@ -94,8 +94,8 @@ func testCaseStore(t *testing.T, stores Stores, suffix string) {
 		t.Fatal(err)
 	}
 	if summary.Open != 4 || summary.Decided != 0 || !summary.Offsetting || !reflect.DeepEqual(summary.Totals, []LocalCaseTotal{
-		{"Entrou sem explicação no livro", "90.00", "BRL", 1},
-		{"Saiu sem explicação no livro", "170.91", "BRL", 2},
+		{"Entrou sem explicação", "90.00", "BRL", 1},
+		{"Saiu sem explicação", "170.91", "BRL", 2},
 		{"Registrado, mas não saiu", "80.91", "BRL", 1},
 	}) {
 		t.Fatalf("summary = %+v", summary)

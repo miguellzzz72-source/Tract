@@ -176,3 +176,73 @@
     display: none;
   }
 }
+
+/* An index: names down the side, ruled like the lines of a statement. */
+@media (max-width: 59.99rem) {
+  :global(html[data-js]) .index .list {
+    display: none;
+  }
+
+  :global(html[data-js]) .index .panel:not([data-active]) {
+    display: block;
+  }
+
+  .index .panels {
+    gap: var(--s-8);
+  }
+
+  .index .panel {
+    animation: none;
+  }
+}
+
+@media (min-width: 60rem) {
+  :global(html[data-js]) .index {
+    grid-template-columns: minmax(17rem, 4fr) minmax(0, 8fr);
+    gap: clamp(2.5rem, 6vw, 6rem);
+  }
+
+  :global(html[data-js]) .index .list {
+    display: grid;
+    align-content: start;
+    gap: 0;
+    border: 0;
+  }
+
+  .index .list button {
+    min-height: 4.25rem;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--t-3);
+    font-stretch: var(--w-display);
+    letter-spacing: -0.02em;
+    text-align: left;
+  }
+
+  .index .panel[data-active][data-from="end"] {
+    animation-name: from-below;
+  }
+
+  .index .panel[data-active][data-from="start"] {
+    animation-name: from-above;
+  }
+}
+
+@keyframes from-below {
+  from {
+    clip-path: inset(100% 0 0);
+    transform: translateY(1.5rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes from-above {
+  from {
+    clip-path: inset(0 0 100%);
+    transform: translateY(-1.5rem);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

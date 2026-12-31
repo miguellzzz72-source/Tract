@@ -1,35 +1,9 @@
 /* What the Portuguese pages add to the shared styles. */
 
-/* Two short sentences, one under the other. Doubled to outrank the hero's measure. */
-.title.title {
-  max-width: none;
-}
-
-.title span {
-  display: block;
-}
-
 .small.small {
   margin-top: var(--s-4);
   color: var(--ink-2);
   font-size: var(--t-small);
-}
-
-.aside {
-  display: grid;
-  gap: var(--s-3);
-  margin-top: var(--s-8);
-}
-
-.aside h3 {
-  font-size: var(--t-2);
-}
-
-.aside p {
-  max-width: 38rem;
-  color: var(--ink-2);
-  font-size: var(--t-lead);
-  line-height: 1.45;
 }
 
 .split {
@@ -52,31 +26,6 @@
   color: var(--ink-2);
   font-size: var(--t-lead);
   line-height: 1.45;
-}
-
-.facts {
-  display: grid;
-}
-
-.facts div {
-  padding-block: var(--s-5);
-  border-top: 1px solid var(--line);
-}
-
-.facts div:last-child {
-  border-bottom: 1px solid var(--line);
-}
-
-.facts dt {
-  font-size: var(--t-3);
-  font-weight: 560;
-  letter-spacing: -0.015em;
-}
-
-.facts dd {
-  max-width: 34rem;
-  margin: var(--s-2) 0 0;
-  color: var(--ink-2);
 }
 
 /* A page that is read from top to bottom. */

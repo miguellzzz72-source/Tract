@@ -1,0 +1,70 @@
+.head {
+  display: grid;
+  gap: var(--s-4);
+  margin-bottom: var(--s-8);
+}
+
+.head h2 {
+  max-width: 12em;
+  font-size: var(--t-1);
+}
+
+.head p {
+  max-width: 34rem;
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+.found {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.found h3 {
+  max-width: 14em;
+  font-size: var(--t-2);
+}
+
+.lines {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.found dl {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.found dt {
+  font-weight: 560;
+}
+
+.found dd {
+  max-width: 28rem;
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+}
+
+.note {
+  margin-top: var(--s-7);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+@media (min-width: 60rem) {
+  .lines,
+  .found dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+  }
+
+  .found dl {
+    column-gap: var(--s-6);
+  }
+
+  .lines > * {
+    align-content: center;
+    min-height: 10rem;
+  }
+}

@@ -51,6 +51,8 @@ Upload the contents of `out/` to any static host (Cloudflare Pages, Netlify, S3 
 | `site.config.ts` | domain, app address, links, routes |
 | `lib/shell.ts` | the bar, menu and footer in each language |
 | `components/pt`, `lib/sample-pt.ts` | the Portuguese pages and their sample lines |
+| `lib/sample-proof.ts` | the two files that open the Portuguese home; both sides must add up to the same |
+| `public/telas` | photographs of the app, one for a wide screen and one for a phone |
 | `components/shell` | the document around every page; each language has its own root layout |
 | `public/llms.txt` | what an AI assistant needs to help somebody use Tract, with the spreadsheet model |
 | `lib/plans.ts` | prices and the estimate, a copy of `../billing/plans.go` |
@@ -59,7 +61,7 @@ Upload the contents of `out/` to any static host (Cloudflare Pages, Netlify, S3 
 | `components/hero`, `components/story` | the two animated scenes |
 | `components/architecture/parts.ts`, `components/integrations/providers.ts` | what the two diagrams claim about the code |
 | `lib/motion-script.ts`, `lib/motion-preference.ts` | whether the page moves: system setting, or the visitor's stored choice |
-| `public/og.png` | the share image, a 1200 by 630 capture of the closed hero; `og-pt.png` is the Portuguese one |
+| `public/og.png` | the share image, a 1200 by 630 capture of the closed hero; `og-pt.png` is the end of the Portuguese scene |
 
 When a price, a route, a CLI flag or a connector changes in the product, update `lib/plans.ts`, the two example files and the two diagram files by hand. Nothing checks them automatically.
 

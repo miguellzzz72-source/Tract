@@ -1,0 +1,85 @@
+.head h2 {
+  max-width: 11em;
+  font-size: var(--t-1);
+}
+
+.steps {
+  display: grid;
+  gap: var(--s-8);
+  margin-top: var(--s-8);
+}
+
+.step {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.words h3 {
+  font-size: var(--t-2);
+}
+
+.words p {
+  max-width: 30rem;
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+/* The app is black, so on mist its own edge is frame enough. */
+.step picture {
+  display: block;
+  overflow: hidden;
+  border-radius: 1.75rem 0.25rem;
+  background: var(--black);
+}
+
+.step img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.more {
+  max-width: 44rem;
+  margin-top: var(--s-8);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+@media (max-width: 47.99rem) {
+  .step picture {
+    max-width: 21rem;
+  }
+}
+
+/* Two photographs that overlap in height, the way the two papers face each other. */
+@media (min-width: 60rem) {
+  .steps {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0 var(--s-5);
+  }
+
+  .step {
+    align-content: start;
+    gap: var(--s-6);
+  }
+
+  .step:first-child {
+    grid-column: 1 / 8;
+  }
+
+  .step:last-child {
+    grid-column: 6 / 13;
+    margin-top: calc(var(--s-8) * -1);
+  }
+
+  .step:last-child .words {
+    margin-left: calc((100% + var(--s-5)) * 2 / 7);
+  }
+
+  .step:last-child picture {
+    border-radius: 0.25rem 1.75rem;
+    outline: 0.5rem solid var(--ground);
+  }
+}
