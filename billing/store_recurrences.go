@@ -12,7 +12,7 @@ import (
 
 const (
 	recurrenceColumns = `r.recurrence_id, r.owner_id, r.plan_id, r.interval, r.amount_cents, r.payer_name, r.payer_email, r.first_due, r.created_at, r.ended_at`
-	chargeColumns     = `c.charge_id, c.recurrence_id, c.due, c.status, c.claimed_at, c.settled_at, c.settled_by, c.reminded_at`
+	chargeColumns     = `c.charge_id, c.recurrence_id, c.due, c.status, c.claimed_at, c.settled_at, c.settled_by, c.reminded_at, c.bank_line`
 	receiptQuery      = `SELECT ` + chargeColumns + `, ` + recurrenceColumns + `
 		FROM tract.billing_charges c JOIN tract.billing_recurrences r ON r.recurrence_id = c.recurrence_id `
 )
@@ -23,7 +23,7 @@ func recurrenceFields(r *Recurrence) []any {
 }
 
 func chargeFields(c *Charge) []any {
-	return []any{&c.ID, &c.RecurrenceID, utc{&c.Due}, &c.Status, &c.ClaimedAt, &c.SettledAt, &c.SettledBy, &c.RemindedAt}
+	return []any{&c.ID, &c.RecurrenceID, utc{&c.Due}, &c.Status, &c.ClaimedAt, &c.SettledAt, &c.SettledBy, &c.RemindedAt, &c.BankLine}
 }
 
 type utc struct{ at *time.Time }
@@ -165,16 +165,31 @@ func (s *PostgresStore) ClaimCharge(ctx context.Context, ownerID, chargeID strin
 		WHERE r.recurrence_id = c.recurrence_id AND r.owner_id = $1 AND c.charge_id = $2 AND c.status = 'open'`, ownerID, chargeID, at)
 }
 
-func (s *PostgresStore) SettleCharge(ctx context.Context, chargeID string, status ChargeStatus, by string, at time.Time, due *time.Time) error {
-	return s.changeCharge(ctx, `
+func (s *PostgresStore) SettleCharge(ctx context.Context, found Charge, due *time.Time) error {
+	err := s.changeCharge(ctx, `
 		WITH moved AS (
 			UPDATE tract.billing_recurrences r SET first_due = $5::timestamptz
 			FROM tract.billing_charges c
 			WHERE c.charge_id = $1 AND r.recurrence_id = c.recurrence_id AND $5::timestamptz IS NOT NULL
 		)
 		UPDATE tract.billing_charges SET status = $2, settled_by = $3, settled_at = $4,
-			due = COALESCE($5::timestamptz, due), claimed_at = CASE WHEN $2 = 'open' THEN NULL ELSE claimed_at END
-		WHERE charge_id = $1`, chargeID, string(status), by, at, nullTime(due))
+			due = COALESCE($5::timestamptz, due), claimed_at = CASE WHEN $2 = 'open' THEN NULL ELSE claimed_at END, bank_line = $6
+		WHERE charge_id = $1`, found.ID, string(found.Status), found.SettledBy, found.SettledAt, nullTime(due), found.BankLine)
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Constraint == "billing_charges_bank_line_key" {
+		return ErrLineUsed
+	}
+	return err
+}
+
+func (s *PostgresStore) UsedLines(ctx context.Context) (map[string]bool, error) {
+	lines, err := listRows(ctx, s.db, func(line *string) []any { return []any{line} },
+		`SELECT bank_line FROM tract.billing_charges WHERE bank_line <> ''`)
+	used := make(map[string]bool, len(lines))
+	for _, line := range lines {
+		used[line] = true
+	}
+	return used, err
 }
 
 func (s *PostgresStore) MarkReminded(ctx context.Context, chargeID string, at time.Time) error {

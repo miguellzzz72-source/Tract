@@ -20,6 +20,8 @@ func (a Api) registerPixRoutes(router *gin.Engine) {
 	router.POST("/billing/cancel", a.CancelBillingRenewal)
 	router.GET("/billing/receipts", a.ListBillingReceipts)
 	router.PUT("/billing/receipts/:id", a.SettleBillingReceipt)
+	router.POST("/billing/receipts/statement", a.ReadBillingStatement)
+	router.POST("/billing/receipts/confirm", a.ConfirmBillingReceipts)
 }
 
 // invoice is a charge with what it takes to pay it.
@@ -122,24 +124,35 @@ func (a Api) SettleBillingReceipt(c *gin.Context) {
 		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
 		return
 	}
-	by := "master key"
-	if principal, ok := currentAPIKeyPrincipal(c); ok && principal != nil {
-		by = principal.APIKeyID
-	}
+	by := settledBy(c)
 	receipt, err := a.billing.Settle(c.Request.Context(), c.Param("id"), req.Status, by)
 	if err != nil {
 		a.respondBillingError(c, err)
 		return
 	}
-	logrus.WithFields(logrus.Fields{"by": by, "charge_id": receipt.ID, "owner_id": receipt.Recurrence.OwnerID, "status": receipt.Status}).
-		Info("billing: charge settled")
-	rec := receipt.Recurrence
-	amount := fmt.Sprintf("%d.%02d", rec.AmountCents/100, rec.AmountCents%100)
+	rec, amount := receipt.Recurrence, a.chargeSettled(c, receipt, by)
 	audited(c, receipt.ID, rec.Payer.Name, "status", string(receipt.Status), "amount", amount, "plan", rec.PlanID, "account", rec.OwnerID)
-	// The customer's account sees it too, without who at the operator did it.
+	c.JSON(http.StatusOK, receipt)
+}
+
+// settledBy is who confirms a payment, as it is kept with the charge.
+func settledBy(c *gin.Context) string {
+	if principal, ok := currentAPIKeyPrincipal(c); ok && principal != nil {
+		return principal.APIKeyID
+	}
+	return "master key"
+}
+
+// chargeSettled writes down a settled charge, also in the activity of the account that pays
+// it, which does not see who at the operator did it. It returns the amount as text.
+func (a Api) chargeSettled(c *gin.Context, receipt *billing.Receipt, by string) string {
+	rec := receipt.Recurrence
+	logrus.WithFields(logrus.Fields{"by": by, "charge_id": receipt.ID, "owner_id": rec.OwnerID, "status": receipt.Status}).
+		Info("billing: charge settled")
+	amount := fmt.Sprintf("%d.%02d", rec.AmountCents/100, rec.AmountCents%100)
 	if rec.OwnerID != a.accountOwner(c) {
 		a.recordAudit(c.Request.Context(), audit.Event{OwnerID: rec.OwnerID, Action: "billing.payment_settled", Actor: audit.Actor{Kind: audit.Operator},
 			TargetID: receipt.ID, Details: map[string]string{"status": string(receipt.Status), "amount": amount, "plan": rec.PlanID}})
 	}
-	c.JSON(http.StatusOK, receipt)
+	return amount
 }

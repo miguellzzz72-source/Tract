@@ -198,6 +198,8 @@ const (
 	ErrBillNoRecurrence           ErrorCode = "BILL_NO_RECURRENCE"
 	ErrBillNoCharge               ErrorCode = "BILL_CHARGE_NOT_FOUND"
 	ErrBillClaimWaiting           ErrorCode = "BILL_CLAIM_WAITING"
+	ErrBillLineUsed               ErrorCode = "BILL_LINE_USED"
+	ErrBillStatementUnreadable    ErrorCode = "BILL_STATEMENT_UNREADABLE"
 	ErrBillPlanUnavailable        ErrorCode = "BILL_PLAN_UNAVAILABLE"
 	ErrBillTrialAlreadyUsed       ErrorCode = "BILL_TRIAL_ALREADY_USED"
 	ErrBillEmailTaken             ErrorCode = "BILL_EMAIL_TAKEN"
@@ -389,6 +391,8 @@ var statusByCode = map[ErrorCode]int{
 	ErrBillNoRecurrence:           http.StatusNotFound,
 	ErrBillNoCharge:               http.StatusNotFound,
 	ErrBillClaimWaiting:           http.StatusConflict,
+	ErrBillLineUsed:               http.StatusConflict,
+	ErrBillStatementUnreadable:    http.StatusBadRequest,
 	ErrBillPlanUnavailable:        http.StatusBadRequest,
 	ErrBillTrialAlreadyUsed:       http.StatusConflict,
 	ErrBillEmailTaken:             http.StatusConflict,

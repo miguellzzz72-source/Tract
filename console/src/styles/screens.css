@@ -295,6 +295,30 @@
   max-width: 34rem;
 }
 
+.statement,
+.statement > form:not(.form) {
+  display: grid;
+  gap: var(--s-4);
+  justify-items: start;
+}
+
+.statement > form:not(.form),
+.statement .rows {
+  width: 100%;
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-4);
+  cursor: pointer;
+}
+
+.pick .row-sub {
+  overflow-wrap: anywhere;
+}
+
 .copyable {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -46,6 +46,7 @@ var auditedRoutes = map[string]string{
 	"POST /billing/invoices/:id/claim":                     "billing.payment_claimed",
 	"POST /billing/cancel":                                 "billing.renewal_cancelled",
 	"PUT /billing/receipts/:id":                            "billing.payment_settled",
+	"POST /billing/receipts/confirm":                       "billing.payments_confirmed",
 	"POST /reconciliation/sources":                         "source.created",
 	"PUT /reconciliation/sources/:id":                      "source.changed",
 	"PUT /reconciliation/sources/:id/fees":                 "source.fees_changed",
@@ -104,7 +105,8 @@ var unauditedRoutes = map[string]string{
 	// They only read, or have not changed anything yet.
 	"POST /ledgers/filter": "reads", "POST /balances/filter": "reads", "POST /transactions/filter": "reads", "POST /identities/filter": "reads",
 	"POST /accounts/filter": "reads", "POST /search/:collection": "reads", "POST /multi-search": "reads", "POST /workflows/validate": "reads",
-	"POST /console/auth/sso": "starts", "POST /console/auth/second-factor": "starts", "POST /console/auth/forgot": "starts",
+	"POST /billing/receipts/statement": "reads",
+	"POST /console/auth/sso":           "starts", "POST /console/auth/second-factor": "starts", "POST /console/auth/forgot": "starts",
 	"POST /console/auth/verify": "starts", "POST /console/auth/verify/resend": "starts",
 	// It creates an account with a key and nobody signed in. The key's first use is the news.
 	"POST /signup": "starts",

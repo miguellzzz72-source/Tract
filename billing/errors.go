@@ -11,6 +11,7 @@ var (
 	ErrEmailTaken           = errors.New("billing: email already registered")
 	ErrRecurrenceOpen       = errors.New("billing: the account is already being charged for a plan")
 	ErrNoRecurrence         = errors.New("billing: the account has no renewal to cancel")
+	ErrLineUsed             = errors.New("billing: this bank line already paid another charge")
 	ErrNoCharge             = errors.New("billing: charge not found")
 	ErrClaimWaiting         = errors.New("billing: a payment is being confirmed; change the plan after that")
 	ErrPlanUnavailable      = errors.New("billing: plan is not available for self-serve checkout")
