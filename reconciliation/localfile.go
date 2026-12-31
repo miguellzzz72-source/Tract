@@ -249,13 +249,6 @@ func summarizeLocalErrors(errs []error) string {
 	return strings.Join(parts, "; ")
 }
 
-// missingColumnError says a table has no column for a field it cannot do without.
-type missingColumnError struct{ field string }
-
-func (e *missingColumnError) Error() string {
-	return fmt.Sprintf("required column %q not found", e.field)
-}
-
 // explain is the same news for whoever chose the file.
 func (e *missingColumnError) explain(label, name string, isLedger bool) error {
 	column, flag := "valor", "--statement-map"

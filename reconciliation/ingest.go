@@ -677,6 +677,13 @@ func ParseTime(raw string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%w: %q is not a recognised date", ErrEmptyValue, raw)
 }
 
+// missingColumnError says a table has no column for a field it cannot do without.
+type missingColumnError struct{ field string }
+
+func (e *missingColumnError) Error() string {
+	return fmt.Sprintf("required column %q not found", e.field)
+}
+
 // mapCSVHeader resolves canonical fields to column positions.
 func mapCSVHeader(header []string, fieldMap map[string]string) map[string]int {
 	normalized := make(map[string]int, len(header))
