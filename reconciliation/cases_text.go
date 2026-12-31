@@ -89,16 +89,19 @@ func (s caseSums) add(c LocalCase, unrecorded, unconfirmed *big.Int) {
 		amount         *big.Int
 		in, unrecorded bool
 	}{{unrecorded, c.MoneyIn, true}, {unconfirmed, c.claimedIn, false}} {
-		if side.amount.Sign() == 0 {
-			continue
-		}
-		key := caseSum{side.in, side.unrecorded, c.Currency}
-		if s[key] == nil {
-			s[key] = &caseTally{total: new(big.Int)}
-		}
-		s[key].total.Add(s[key].total, side.amount)
-		s[key].cases++
+		s.count(caseSum{side.in, side.unrecorded, c.Currency}, side.amount, 1)
 	}
+}
+
+func (s caseSums) count(key caseSum, amount *big.Int, cases int) {
+	if amount.Sign() == 0 {
+		return
+	}
+	if s[key] == nil {
+		s[key] = &caseTally{total: new(big.Int)}
+	}
+	s[key].total.Add(s[key].total, amount)
+	s[key].cases += cases
 }
 
 func (s caseSums) list(precision int) []LocalCaseTotal {

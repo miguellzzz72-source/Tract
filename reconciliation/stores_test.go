@@ -81,6 +81,14 @@ func isolationException(run, source, record string) *Exception {
 	return e
 }
 
+func isolationCaseRow(run string, findings ...string) *Case {
+	return &Case{
+		LocalCase: LocalCase{ID: "caso_0001", Kind: CaseNotInLedger, Currency: "BRL", MoneyIn: true, Findings: findings, Unrecorded: "10.00", Unconfirmed: "0.00"},
+		RunID:     run, Position: 1, Precision: 100, CreatedAt: day0,
+		UnrecordedMinor: mustMoney("10.00"), UnconfirmedMinor: mustMoney("0.00"),
+	}
+}
+
 func isolationCandidate(owner string) *StoredCandidate {
 	return &StoredCandidate{
 		// The service derives the row id from the label and the external id, so two
@@ -137,6 +145,7 @@ func seedIsolated(t *testing.T, s Store, owner string) isolationIDs {
 	e2 := isolationException(run.ID, src.ID, rec.ID)
 	must("exceptions", s.SaveExceptions(ctx, run.ID, []*Exception{e1, e2}))
 	ids.exception, ids.exception2 = e1.ID, e2.ID
+	must("cases", s.SaveCases(ctx, run.ID, []*Case{isolationCaseRow(run.ID, e1.ID, e2.ID)}))
 
 	rule := adjRule(ExcMissingInLedger)
 	rule.ID, rule.SourceID = newID("arule_"), src.ID
@@ -191,6 +200,8 @@ func isolationSnapshot(t *testing.T, s Store, ids isolationIDs) string {
 	read("pairs", len(pairs), 1, pairs, err)
 	excs, err := s.Exceptions(ctx, ids.run, "", "", 0, 0)
 	read("exceptions", len(excs), 2, excs, err)
+	kept, err := s.Cases(ctx, ids.run, "", 0, 0)
+	read("cases", len(kept), 1, kept, err)
 	rules, err := s.AdjustmentRules(ctx, "", "", false, 0, 0)
 	read("rules", len(rules), 1, rules, err)
 	drafts, err := s.AdjustmentsByRun(ctx, ids.run, "", 0, 0)

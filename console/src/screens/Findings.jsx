@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { entryLabel } from '../entries.js'
 import { recon } from '../api.js'
+import { hasCases } from '../cases.js'
 import { day, moment, money, plural } from '../format.js'
 import { loadRecords } from '../records.js'
 import { go, href } from '../router.js'
@@ -8,7 +9,9 @@ import { useSession } from '../session.jsx'
 import { outcome, toggle } from '../selection.js'
 import { findingExplanation, findingKinds, severities } from '../texts.js'
 import { Bulk } from '../ui/Bulk.jsx'
-import { useAction, useLoad } from '../ui/hooks.js'
+import { Cases, Money } from '../ui/Cases.jsx'
+import { Decision, Resolve } from '../ui/Resolve.jsx'
+import { useLoad } from '../ui/hooks.js'
 import { Button, Choice, Empty, Failure, Field, LinkButton, Loaded, Loading, Notice, Page, Section } from '../ui/parts.jsx'
 
 const PAGE = 100
@@ -40,7 +43,7 @@ export function Findings({ runId }) {
                   {runs.map((r) => <option key={r.run_id} value={r.run_id}>{name(r)}, {moment(r.created_at)}</option>)}
                 </select>
               </Field></div>
-              <List key={current.run_id} run={current} />
+              <Results key={current.run_id} run={current} />
             </>
           )
         }}
@@ -49,7 +52,33 @@ export function Findings({ runId }) {
   )
 }
 
-function List({ run }) {
+// Results opens on the cases. The findings one by one stay a step away, for deciding many
+// of one kind at once, and are all there is for a run from before cases were kept.
+function Results({ run }) {
+  const [view, setView] = useState('cases')
+  const state = useLoad(() => recon.caseSummary(run.run_id), [run.run_id, view])
+  return (
+    <Loaded state={state}>
+      {(summary) => !hasCases(summary) ? <List run={run} /> : (
+        <>
+          <Money summary={summary} />
+          <Section>
+            <Choice label="Ver por" value={view} onChange={setView} options={[['cases', 'Casos'], ['findings', 'Achado por achado']]} />
+            <p className="note">
+              {view === 'cases'
+                ? 'Um caso junta tudo o que o mesmo erro deixou no extrato e no livro. Uma decisão fecha o caso inteiro.'
+                : 'Cada linha que não bateu, uma a uma. Aqui dá para decidir várias do mesmo tipo de uma vez.'}
+            </p>
+            {view === 'cases' && <Cases run={run} summary={summary} onChange={state.reload} />}
+          </Section>
+          {view === 'findings' && <List run={run} onChange={state.reload} />}
+        </>
+      )}
+    </Loaded>
+  )
+}
+
+function List({ run, onChange }) {
   const runId = run.run_id
   const { canWrite } = useSession()
   const [status, setStatus] = useState('open')
@@ -84,7 +113,7 @@ function List({ run }) {
       {choosing && (
         <Bulk
           key={kind} runId={runId} kind={kind} selected={selected} onSelect={setSelected}
-          onDone={(answer) => { setDecided(outcome(answer)); setPages(1); reload.current() }}
+          onDone={(answer) => { setDecided(outcome(answer)); setPages(1); reload.current(); onChange?.() }}
           available={state.data?.findings.length > 0}
         />
       )}
@@ -108,6 +137,7 @@ function List({ run }) {
                     setDone(done + 1)
                     setSelected((old) => (old.has(f.exception_id) ? toggle(old, f.exception_id) : old))
                     reload.current()
+                    onChange?.()
                   }}
                 />
               ))}
@@ -138,42 +168,11 @@ function Finding({ finding, record, selected, onSelect, onDone }) {
       {isOpen && <p className="note">{kind.next}</p>}
       <p className="finding-meta">{severities[finding.severity] || finding.severity}, de {day(finding.occurred_at)}</p>
       {finding.status !== 'open' && (
-        <p className="finding-decision">
-          {finding.resolution}
-          <span>{finding.status === 'ignored' ? 'Dispensado' : 'Resolvido'} por {finding.resolved_by} em {moment(finding.resolved_at)}</span>
-        </p>
+        <Decision status={finding.status} resolution={finding.resolution} by={finding.resolved_by} at={moment(finding.resolved_at)} />
       )}
       {isOpen && canWrite && (resolving
-        ? <Resolve finding={finding} onDone={onDone} onCancel={() => setResolving(false)} />
+        ? <Resolve onCancel={() => setResolving(false)} onDecide={async (status, note) => { await recon.resolve(finding.exception_id, status, note); onDone() }} />
         : <Button onClick={() => setResolving(true)}>Resolver</Button>)}
     </li>
-  )
-}
-
-function Resolve({ finding, onDone, onCancel }) {
-  const { user } = useSession()
-  const [text, setText] = useState('')
-  const [missing, setMissing] = useState(false)
-  const resolve = useAction(async (status) => {
-    await recon.resolve(finding.exception_id, status, text.trim())
-    onDone()
-  })
-  const decide = (status) => {
-    setMissing(!text.trim())
-    if (text.trim()) resolve.run(status)
-  }
-  return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); decide('resolved') }}>
-      <Field label="O que foi feito?" hint={`Fica registrado com o nome de ${user.name || user.email} e não pode ser editado.`} error={missing && 'Escreva o que foi feito. Só marcar como resolvido não conta a história.'}>
-        <textarea autoFocus rows={2} maxLength={2000} value={text} onChange={(e) => { setText(e.target.value); setMissing(false) }} />
-      </Field>
-      <Failure error={resolve.error} />
-      <div className="actions">
-        <Button type="submit" kind="solid" busy={resolve.busy} busyLabel="Registrando…">Marcar como resolvido</Button>
-        <Button disabled={resolve.busy} onClick={() => decide('ignored')}>Dispensar</Button>
-        <Button kind="quiet" onClick={onCancel}>Cancelar</Button>
-      </div>
-      <p className="note">Dispensar é para o que não pede ação, como uma diferença já conhecida.</p>
-    </form>
   )
 }

@@ -1,4 +1,5 @@
 import { recon } from '../api.js'
+import { hasCases } from '../cases.js'
 import { day, localDate, money, moment, plural } from '../format.js'
 import { go, href } from '../router.js'
 import { SAMPLE_NAME, SAMPLE_PERIOD, loadSample } from '../sample.js'
@@ -24,8 +25,9 @@ async function loadHome() {
   // The steps are about somebody's own data, so the sample does not tick them.
   const samples = sources.filter((s) => s.name === SAMPLE_NAME).map((s) => s.source_id)
   const own = (list) => list.filter((item) => !samples.includes(item.source_id))
-  const [summaries, resolved] = await Promise.all([
+  const [summaries, cases, resolved] = await Promise.all([
     Promise.all(shown.map((run) => recon.findingSummary(run.run_id))),
+    Promise.all(shown.map((run) => recon.caseSummary(run.run_id))),
     own(closes).length
       ? [true]
       : Promise.all(own(shown).map(async (run) => (await recon.findings(run.run_id, { status: 'resolved', limit: 1 })).length > 0)),
@@ -33,7 +35,7 @@ async function loadHome() {
   return {
     sources,
     close: closes[0],
-    latest: shown.map((run, i) => ({ run, summary: summaries[i], source: sources.find((s) => s.source_id === run.source_id) })),
+    latest: shown.map((run, i) => ({ run, summary: summaries[i], cases: cases[i], source: sources.find((s) => s.source_id === run.source_id) })),
     own: { ingests: own(ingests), runs: own(runs), closes: own(closes), resolvedOne: resolved.some(Boolean) },
     hasSample: samples.length > 0,
   }
@@ -62,7 +64,7 @@ function Attention({ latest }) {
   return (
     <Section title="Última conciliação de cada fonte">
       <ul className="rows">
-        {latest.map(({ run, summary, source }) => (
+        {latest.map(({ run, summary, cases, source }) => (
           <li key={run.run_id} className="row-link">
             <a href={href('conciliacoes', run.run_id)}>
               <span className="row-title">{source?.name || 'Fonte'}</span>
@@ -71,7 +73,7 @@ function Attention({ latest }) {
             <Balance run={run} open={summary.open} />
             <p className="row-end">
               {summary.open > 0
-                ? <a className="flagged" href={href('achados', run.run_id)}>{plural(summary.open, 'achado aberto', 'achados abertos')}</a>
+                ? <a className="flagged" href={href('achados', run.run_id)}>{hasCases(cases) ? plural(cases.open, 'caso aberto', 'casos abertos') : plural(summary.open, 'achado aberto', 'achados abertos')}</a>
                 : 'Nada em aberto'}
             </p>
           </li>
