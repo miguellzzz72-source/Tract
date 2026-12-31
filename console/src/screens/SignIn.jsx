@@ -113,7 +113,7 @@ export function FirstAccess() {
     <Gate title="Primeiro acesso">
       <p className="lead">Crie o primeiro usuário. Ele será dono da conta e poderá criar os demais.</p>
       <form className="form" onSubmit={submit}>
-        <Field label="Chave mestra do servidor" hint={<>É o valor de <code>server.secret_key</code> no <code>tract.json</code>. Usada só agora, não fica guardada.</>}>
+        <Field label="Chave mestra do servidor" hint={<>É o valor de <code>TRACT_SERVER_SECRET_KEY</code> na configuração do servidor, ou de <code>server.secret_key</code> no <code>tract.json</code>. Usada só agora, não fica guardada.</>}>
           <PasswordInput autoComplete="off" required autoFocus value={form.masterKey} onChange={set('masterKey')} />
         </Field>
         <Field label="Seu nome" hint="Assina os achados resolvidos e os fechamentos.">

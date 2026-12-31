@@ -49,13 +49,18 @@ export const LinkButton = ({ kind = 'outline', className = '', ...rest }) => (
 // Field ties a label, a hint and an error to one control.
 export function Field({ label, hint, error, children }) {
   const id = useId()
+  const box = useRef(null)
+  // The button that found the error can be far from the field that has it.
+  useEffect(() => {
+    if (error) box.current?.scrollIntoView({ block: 'nearest' })
+  }, [Boolean(error)])
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   return (
-    <div className="field">
+    <div className="field" ref={box}>
       <label htmlFor={id}>{label}</label>
       {cloneElement(children, { id, 'aria-describedby': described || undefined, 'aria-invalid': error ? true : undefined })}
-      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
       {error && <p id={`${id}-error`} className="field-error">{error}</p>}
+      {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
     </div>
   )
 }

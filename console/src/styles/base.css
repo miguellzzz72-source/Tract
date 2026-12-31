@@ -263,6 +263,12 @@ select option {
 }
 
 .field-error {
+  justify-self: start;
+  width: fit-content;
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--r-s);
+  background: var(--paper);
+  color: var(--black);
   font-weight: 600;
   font-size: var(--t-small);
 }
