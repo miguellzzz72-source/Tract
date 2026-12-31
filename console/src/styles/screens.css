@@ -392,8 +392,36 @@
   gap: var(--s-4);
 }
 
+.receipts {
+  display: grid;
+  gap: var(--s-4) var(--s-6);
+  align-items: end;
+}
+
 .receipt {
   max-width: 34rem;
+}
+
+/* Not on the paper: it has not happened yet. */
+.to-come {
+  max-width: 34rem;
+}
+
+.to-come > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-top: 1px dashed var(--edge);
+}
+
+.to-come dt {
+  color: var(--ink-2);
+}
+
+.to-come dd {
+  font-variant-numeric: tabular-nums slashed-zero;
+  white-space: nowrap;
 }
 
 .none {
@@ -449,6 +477,12 @@
 
 .payment-lines .signals > div {
   grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+}
+
+@media (min-width: 64rem) {
+  .receipts {
+    grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  }
 }
 
 @media (min-width: 48rem) {

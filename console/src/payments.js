@@ -1,6 +1,6 @@
 // What a payment says on screen. The names of the server are English; these are not.
 
-import { isZero, money } from './format.js'
+import { day, isZero, money, moment } from './format.js'
 
 export const paymentStatuses = {
   paid: 'Pago',
@@ -8,7 +8,23 @@ export const paymentStatuses = {
   refunded: 'Estornado',
   disputed: 'Contestado',
   charges_only: 'Só tarifas',
+  pending: 'Aguardando pagamento',
+  overdue: 'Vencido',
+  receivable: 'A receber',
+  failed: 'Recusado',
 }
+
+// These moved no money: there is nothing to look for in the book yet.
+export const isOpen = ({ status }) => ['pending', 'overdue', 'receivable', 'failed'].includes(status)
+
+// expected says when an open payment should be paid, or when its money should arrive.
+export function expected({ status, due_at: due }) {
+  if (!due || status === 'failed') return ''
+  return `${{ overdue: 'venceu em', pending: 'vence em' }[status] || 'cai em'} ${day(due)}`
+}
+
+// asked is how fresh the answer about open payments is. The provider was asked then.
+export const asked = ({ as_of: at }) => (at ? `Situação informada em ${moment(at)}.` : '')
 
 export const movements = {
   payment: 'Pagamento', fee: 'Taxa', refund: 'Estorno', dispute: 'Contestação', payout: 'Saque', other: 'Outro',
