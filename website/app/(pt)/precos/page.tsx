@@ -3,6 +3,7 @@ import { QuestionList, type Question } from "@/components/pricing/Faq";
 import { Calculator } from "@/components/pt/Calculator";
 import { Ending } from "@/components/pt/Ending";
 import { PlanList } from "@/components/pt/PlanList";
+import { PlanTable } from "@/components/pt/PlanTable";
 import { providers } from "@/components/pt/text";
 import { TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
@@ -11,7 +12,7 @@ import { mailto, preview, site, startHref } from "@/site.config";
 
 export const metadata = pageMeta({
   title: "Preços",
-  description: "Grátis até 300 linhas de extrato por mês. Planos pagos a partir de R$ 497 por mês, sem fidelidade.",
+  description: "Grátis até 300 linhas de extrato por mês. Planos pagos a partir de R$ 497 por mês, por Pix e sem fidelidade.",
   path: "/precos/",
   locale: "pt",
 });
@@ -36,6 +37,14 @@ const questions: Question[] = [
     a: preview
       ? "Não. Nesta fase de teste ninguém paga nada. Quando os planos abrirem, o pagamento será por Pix, e nada será cobrado sozinho."
       : "Não. O plano pago é pago por Pix, dentro da sua conta. Nada é cobrado sozinho: cada período é um Pix que você decide pagar.",
+  },
+  {
+    q: "O que é uma conexão?",
+    a: `Um meio de pagamento ligado direto ao Tract, como ${providers}. Ele busca os pagamentos sozinho todo dia. Extrato enviado em arquivo não conta.`,
+  },
+  {
+    q: "E se o meu plano acabar?",
+    a: "A conta volta para o Free. Tudo o que você já conferiu continua lá, e ninguém da equipe perde o acesso. Só não dá para acrescentar mais do que o Free permite.",
   },
   {
     q: "O que acontece se eu passar do limite?",
@@ -70,11 +79,16 @@ export default function Prices() {
       <Section ground="black" labelledBy="prices-title">
         <Container>
           <div className={shared.head}>
-            <h1 id="prices-title">Pague pelo tamanho do seu extrato.</h1>
-            <p>Os planos fazem a mesma conferência. O que muda é quantas linhas do banco você confere por mês.</p>
+            <h1 id="prices-title">Pague pelo tamanho da sua operação.</h1>
+            <p>Todos fazem a mesma conferência. Mudam o volume, a equipe e o que se liga ao seu sistema.</p>
           </div>
           <PlanList heading="h2" />
           <Calculator />
+        </Container>
+      </Section>
+      <Section ground="mist" labelledBy="compare-title">
+        <Container>
+          <PlanTable />
         </Container>
       </Section>
       <Section ground="paper" labelledBy="faq-title">

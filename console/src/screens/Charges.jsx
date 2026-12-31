@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { billing } from '../api.js'
-import { cents, day, lastDay, localDate } from '../format.js'
-import { useSession } from '../session.jsx'
+import { phone, taxId } from '../company.js'
+import { cents, day, localDate } from '../format.js'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { Button, Confirm, Empty, Failure, Field, Loaded, Notice, QR, Section } from '../ui/parts.jsx'
+import { Button, Confirm, Empty, Failure, Loaded, Notice, QR, Section } from '../ui/parts.jsx'
 import { Statement } from './Statement.jsx'
 
 function standing({ status, claimed_at: claimed, due }) {
@@ -53,7 +53,8 @@ export function Charges({ billed, plans, canPay, onChange }) {
   )
 }
 
-function Pay({ invoice, amount, plan, onChange }) {
+// Pay is one open charge, ready for the bank's app.
+export function Pay({ invoice, amount, plan, onChange }) {
   const [copied, setCopied] = useState(false)
   const copy = useAction(async () => {
     await navigator.clipboard.writeText(invoice.pix_code)
@@ -79,33 +80,6 @@ function Pay({ invoice, amount, plan, onChange }) {
   )
 }
 
-// Payer asks who the charge is for.
-export function Payer({ plan, interval, price, starts, onDone, onCancel }) {
-  const { user } = useSession()
-  const [form, setForm] = useState({ name: '', email: user.email })
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
-  const buy = useAction(async () => {
-    await billing.checkout(plan.id, interval, form)
-    onDone()
-  })
-  return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); buy.run() }}>
-      <p>{cents(price)} por {interval === 'monthly' ? 'mês' : 'ano'}, por Pix. {starts ? `A primeira cobrança vence em ${lastDay(starts)}, quando termina o que você já tem.` : 'A primeira cobrança vence hoje.'}</p>
-      <Field label="Nome ou empresa de quem paga">
-        <input required autoFocus autoComplete="organization" maxLength={120} value={form.name} onChange={set('name')} />
-      </Field>
-      <Field label="E-mail para as cobranças">
-        <input type="email" required autoComplete="email" value={form.email} onChange={set('email')} />
-      </Field>
-      <Failure error={buy.error} />
-      <div className="row-end">
-        <Button type="submit" kind="solid" busy={buy.busy} busyLabel="Gerando a cobrança…">Gerar cobrança</Button>
-        <Button kind="quiet" onClick={onCancel}>Voltar</Button>
-      </div>
-    </form>
-  )
-}
-
 // Receipts is where whoever sells Tract confirms what arrived in the bank.
 export function Receipts({ plans, canConfirm, onChange }) {
   const state = useLoad(billing.receipts, [])
@@ -123,7 +97,7 @@ export function Receipts({ plans, canConfirm, onChange }) {
 }
 
 function Receipt({ receipt, plans, canConfirm, onChange }) {
-  const { recurrence: rec, status, charge_id: id, claimed_at: claimed, settled_at: settled } = receipt
+  const { recurrence: rec, status, charge_id: id, claimed_at: claimed, settled_at: settled, customer } = receipt
   const settle = useAction(async (next) => {
     await billing.settle(id, next)
     onChange()
@@ -134,6 +108,7 @@ function Receipt({ receipt, plans, canConfirm, onChange }) {
       <div>
         <span className="row-title">{cents(rec.amount_cents)} de {rec.payer.name}</span>
         <span className="row-sub">Plano {plan}, vencimento em {day(receipt.due)}. {rec.payer.email}</span>
+        {customer && <span className="row-sub">{customer.company}, {customer.country === 'BR' ? taxId(customer.tax_id) : customer.tax_id}, {phone(customer.phone, customer.country)}</span>}
         <span className="row-sub">Identificador no Pix: <code>{id}</code></span>
         {status === 'open' && claimed && <span className="row-sub">Avisou que pagou em {localDate(claimed)}</span>}
         {status === 'paid' && <span className="row-sub">Confirmada em {localDate(settled)}</span>}

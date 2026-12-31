@@ -90,6 +90,12 @@ func (s *Service) FinishSSO(ctx context.Context, back SSOReturn) (*Active, error
 	if err != nil {
 		return nil, err
 	}
+	// A full account still lets in who is already there.
+	if err := s.hasRoom(ctx, conn.OwnerID, ""); errors.Is(err, ErrUserLimit) {
+		conn.DefaultRole = ""
+	} else if err != nil {
+		return nil, err
+	}
 	fresh := &User{ID: "usr_" + rand.Text(), Email: who.Email, Name: who.Name, Role: conn.DefaultRole, OwnerID: conn.OwnerID,
 		PasswordHash: noPasswordTag + newToken(), VerifiedAt: &now, CreatedAt: now, UpdatedAt: now}
 	token := newToken()

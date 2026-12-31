@@ -26,7 +26,7 @@ func (w *billingWorld) suggest(lines ...BankLine) (found []Suggestion, unsure []
 
 func (w *billingWorld) buyAs(owner, plan, name string) Charge {
 	w.t.Helper()
-	if _, err := w.CreateCheckout(w.t.Context(), owner, plan, IntervalMonthly, "", Payer{Name: name, Email: "f@loja.com"}); err != nil {
+	if _, err := w.CreateCheckout(w.t.Context(), owner, plan, IntervalMonthly, "", Extras{}, Payer{Name: name, Email: "f@loja.com"}); err != nil {
 		w.t.Fatal(err)
 	}
 	return w.newest(owner, "2027-01-31")

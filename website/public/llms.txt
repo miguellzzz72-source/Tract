@@ -50,7 +50,7 @@ Regras ao montar o arquivo:
 ## Páginas
 
 - [Página inicial](https://tractledger.pages.dev/): o que é e como funciona
-- [Preços](https://tractledger.pages.dev/precos/): grátis até 300 linhas de extrato por mês; planos pagos a partir de R$ 497 por mês, ainda não à venda
+- [Preços](https://tractledger.pages.dev/precos/): grátis até 300 linhas de extrato por mês; planos pagos a partir de R$ 497 por mês (5.000 linhas, 5 pessoas, 3 meios de pagamento conectados) e R$ 1.497 por mês (50.000 linhas, 15 pessoas, conexões sem limite, login da empresa), ainda não à venda
 - [Privacidade](https://tractledger.pages.dev/privacidade/): o que fica guardado
 
 ## For developers

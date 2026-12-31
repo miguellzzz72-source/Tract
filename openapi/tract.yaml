@@ -636,6 +636,12 @@ paths:
                 plan_id: { type: string, enum: [starter, pro] }
                 interval: { type: string, enum: [monthly, yearly] }
                 success_url: { type: string }
+                extras:
+                  type: object
+                  description: Bought on top of the plan, by Pix only. `GET /billing/plans` has the price of each.
+                  properties:
+                    users: { type: integer, minimum: 0, maximum: 100 }
+                    connections: { type: integer, minimum: 0, maximum: 100 }
                 payer:
                   type: object
                   properties:
@@ -652,6 +658,36 @@ paths:
                   provider: { type: string }
                   checkout_url: { type: string }
                   reference: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/profile:
+    get:
+      tags: [Billing]
+      summary: Who the account is
+      operationId: getBillingProfile
+      responses:
+        '200':
+          description: The company, and whether there is enough to sell to it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingProfile' }
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Billing]
+      summary: Say who the account is
+      operationId: saveBillingProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BillingProfileFields' }
+      responses:
+        '200':
+          description: As it was stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingProfile' }
         default:
           $ref: '#/components/responses/Error'
   /billing/invoices:
@@ -4257,6 +4293,21 @@ components:
             email_enabled: { type: boolean, description: Whether links are sent by email. }
             preview: { type: boolean, description: Present and true when the deployment is only for trying Tract. }
 
+    BillingProfileFields:
+      type: object
+      required: [company, country, tax_id, phone]
+      properties:
+        company: { type: string, maxLength: 120 }
+        country: { type: string, example: BR, description: Two letters. }
+        tax_id: { type: string, description: CPF or CNPJ in Brazil. Punctuation is dropped. }
+        phone: { type: string, example: '+5581999990000', description: The country code may be left out in Brazil. }
+        segment: { type: string, enum: ['', shop, marketplace, payments, services, accounting, other] }
+        customers: { type: string, enum: ['', 1-100, 101-1000, 1001-10000, 10001+], description: How many customers the company estimates it has. }
+    BillingProfile:
+      type: object
+      properties:
+        profile: { $ref: '#/components/schemas/BillingProfileFields' }
+        complete: { type: boolean }
     GenericObject:
       type: object
       additionalProperties: true

@@ -29,6 +29,8 @@ func (a Api) registerBillingRoutes(router *gin.Engine) {
 	router.POST("/billing/trial", a.StartBillingTrial)
 	router.POST("/billing/checkout", a.CreateBillingCheckout)
 	a.registerPixRoutes(router)
+	router.GET("/billing/profile", a.GetBillingProfile)
+	router.PUT("/billing/profile", a.SaveBillingProfile)
 	router.GET("/billing/usage", a.GetBillingUsage)
 	router.POST("/billing/license", a.CreateBillingLicense)
 	router.POST("/billing/webhooks/:provider", a.ReceiveBillingWebhook)
@@ -179,6 +181,8 @@ func (a Api) CreateBillingCheckout(c *gin.Context) {
 		PlanID     string `json:"plan_id"`
 		Interval   string `json:"interval"`
 		SuccessURL string `json:"success_url"`
+		// Extras are bought on top of the plan.
+		Extras billing.Extras `json:"extras"`
 		// Payer is needed when sells_by_pix says so.
 		Payer billing.Payer `json:"payer"`
 	}
@@ -187,7 +191,7 @@ func (a Api) CreateBillingCheckout(c *gin.Context) {
 		return
 	}
 	checkout, err := a.billing.CreateCheckout(c.Request.Context(),
-		a.billingAccount(c), req.PlanID, req.Interval, req.SuccessURL, req.Payer)
+		a.billingAccount(c), req.PlanID, req.Interval, req.SuccessURL, req.Extras, req.Payer)
 	if err != nil {
 		a.respondBillingError(c, err)
 		return

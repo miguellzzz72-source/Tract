@@ -128,7 +128,7 @@ func (r consoleRoutes) GetConsoleSSO(c *gin.Context) {
 // SaveConsoleSSO sets up the corporate sign-in of the caller's account.
 func (r consoleRoutes) SaveConsoleSSO(c *gin.Context) {
 	owner, actor, ok := requireUserAdmin(c)
-	if !ok || r.refuseUnverified(c) {
+	if !ok || r.refuseUnverified(c) || !r.mayUseCompanyLogin(c) {
 		return
 	}
 	var req struct {

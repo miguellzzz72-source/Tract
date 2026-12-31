@@ -42,6 +42,7 @@ var auditedRoutes = map[string]string{
 	"DELETE /api-keys/:id":                                 "key.revoked",
 	"POST /billing/trial":                                  "billing.trial_started",
 	"POST /billing/checkout":                               "billing.plan_chosen",
+	"PUT /billing/profile":                                 "billing.company_changed",
 	"POST /billing/license":                                "billing.license_issued",
 	"POST /billing/invoices/:id/claim":                     "billing.payment_claimed",
 	"POST /billing/cancel":                                 "billing.renewal_cancelled",
@@ -70,18 +71,18 @@ var auditedRoutes = map[string]string{
 	"POST /reconciliation/matching-rules":                  "reconciliation.rule_created",
 	"PUT /reconciliation/matching-rules/:id":               "reconciliation.rule_changed",
 	"DELETE /reconciliation/matching-rules/:id":            "reconciliation.rule_removed",
-	"POST /hooks":                     "system.hook_created",
-	"PUT /hooks/:id":                  "system.hook_changed",
-	"DELETE /hooks/:id":               "system.hook_removed",
-	"DELETE /identities/:id":          "system.identity_removed",
-	"POST /identities/:id/detokenize": "system.identity_revealed",
-	"POST /transactions/recover":      "system.transactions_recovered",
-	"POST /search/reindex":            "system.search_rebuilt",
-	"POST /workflows":                 "workflow.created",
-	"PUT /workflows/:id":              "workflow.changed",
-	"POST /workflows/:id/versions":    "workflow.version_created",
-	"POST /workflows/:id/publish":     "workflow.published",
-	"POST /workflows/:id/archive":     "workflow.archived",
+	"POST /hooks":                                          "system.hook_created",
+	"PUT /hooks/:id":                                       "system.hook_changed",
+	"DELETE /hooks/:id":                                    "system.hook_removed",
+	"DELETE /identities/:id":                               "system.identity_removed",
+	"POST /identities/:id/detokenize":                      "system.identity_revealed",
+	"POST /transactions/recover":                           "system.transactions_recovered",
+	"POST /search/reindex":                                 "system.search_rebuilt",
+	"POST /workflows":                                      "workflow.created",
+	"PUT /workflows/:id":                                   "workflow.changed",
+	"POST /workflows/:id/versions":                         "workflow.version_created",
+	"POST /workflows/:id/publish":                          "workflow.published",
+	"POST /workflows/:id/archive":                          "workflow.archived",
 }
 
 // unauditedRoutes write, and say why nobody has to read about it here.
@@ -235,6 +236,14 @@ func (r consoleRoutes) auditQuery(c *gin.Context) (q audit.Query, ok bool) {
 			}
 			*at = day
 		}
+	}
+	since, err := r.activitySince(c.Request.Context(), q.OwnerID)
+	if err != nil {
+		r.respondBillingError(c, err)
+		return q, false
+	}
+	if q.From.Before(since) {
+		q.From = since
 	}
 	if kinds := c.Query("kind"); kinds != "" {
 		for _, kind := range strings.Split(kinds, ",") {

@@ -214,6 +214,9 @@ func (a Api) CreateReconciliationSource(c *gin.Context) {
 		return
 	}
 
+	if !a.mayConnect(c, nil, src) {
+		return
+	}
 	ctx := c.Request.Context()
 	if err := a.recon(c).SaveSource(ctx, src); err != nil {
 		a.respondReconError(c, err)
@@ -318,6 +321,10 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 	}
 	if err := updated.Validate(); err != nil {
 		a.respondReconError(c, err)
+		return
+	}
+
+	if !a.mayConnect(c, existing, updated) {
 		return
 	}
 

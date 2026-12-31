@@ -30,6 +30,7 @@ export default function Privacy() {
               <h2>O que você nos dá</h2>
               <ul>
                 <li>Seu nome, e-mail e o nome da empresa, para criar a conta e falar com você.</li>
+                <li>O CNPJ ou CPF, o telefone e o país da empresa, só se você for assinar um plano. Servem para a cobrança e para falar com você.</li>
                 <li>Sua senha, guardada de um jeito que nem nós conseguimos ler.</li>
                 <li>
                   As linhas dos arquivos que você envia, com tudo o que estiver escrito nelas: data, valor, descrição e

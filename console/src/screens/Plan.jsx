@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { billing } from '../api.js'
 import { cents, lastDay, number, plural } from '../format.js'
+import { BUY, toParams } from '../intent.js'
+import { href } from '../router.js'
+import { included, intervals } from '../plans.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { Button, Choice, Denied, Empty, Failure, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
-import { Charges, Payer, Receipts } from './Charges.jsx'
+import { Button, Choice, Denied, Empty, Failure, LinkButton, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
+import { Charges, Receipts } from './Charges.jsx'
 
 const statuses = { free: 'Gratuito', trialing: 'Teste grátis', active: 'Ativo', grace: 'Em carência', expired: 'Vencido' }
 
@@ -75,7 +78,7 @@ function Details({ data, onChange }) {
       </Section>
       {data.confirms_payments && <Receipts plans={data.plans} canConfirm={manage} onChange={onChange} />}
       {data.sells_by_pix && <Charges billed={billed} plans={data.plans} canPay={manage} onChange={onChange} />}
-      <Plans plans={data.plans} current={ent} canBuy={manage && (data.sells_by_pix || data.providers?.length > 0)} asksPayer={data.sells_by_pix} renews={billed.recurrence} ends={ends} onChange={onChange} />
+      <Plans plans={data.plans} current={ent} canBuy={manage} renews={billed.recurrence} ends={ends} />
       {usage.history.length > 1 && (
         <Section title="Meses anteriores">
           <dl className="facts">
@@ -102,18 +105,11 @@ function save({ license }, owner) {
   URL.revokeObjectURL(link.href)
 }
 
-function Plans({ plans, current, canBuy, asksPayer, renews, ends, onChange }) {
+function Plans({ plans, current, canBuy, renews, ends }) {
   const [interval, setPeriod] = useState('monthly')
-  const [chosen, setChosen] = useState(null)
-  // What was paid, or the trial, is used up first.
-  const starts = ['trialing', 'active'].includes(current.status) ? current.trial_ends_at || current.current_period_end : ''
-  const buy = useAction(async (planId) => {
-    const { checkout_url: url } = await billing.checkout(planId, interval)
-    if (/^https:\/\//.test(url || '')) window.location.assign(url)
-  })
   return (
     <Section title="Planos">
-      <Choice label="Cobrança" value={interval} onChange={setPeriod} options={[['monthly', 'Mensal'], ['yearly', 'Anual']]} />
+      <Choice label="Cobrança" value={interval} onChange={setPeriod} options={intervals} />
       <ul className="rows">
         {plans.map((p) => {
           const price = interval === 'monthly' ? p.monthly_price_cents : p.yearly_price_cents
@@ -121,21 +117,17 @@ function Plans({ plans, current, canBuy, asksPayer, renews, ends, onChange }) {
             <li key={p.id} className="row">
               <div>
                 <span className="row-title">{p.name}{p.id === current.plan_id && ' (atual)'}</span>
-                <span className="row-sub">
-                  {p.unlimited || p.included_lines < 0 ? 'Linhas sem limite' : `${number(p.included_lines)} linhas por mês`}
-                  {p.overage_per_line_cents > 0 && `, ${cents(p.overage_per_line_cents)} por linha a mais`}
-                </span>
+                <span className="row-sub">{included(p).map((group) => group.items[0]).slice(0, 2).join('. ')}.</span>
               </div>
               <div className="row-end">
                 <p>{p.contact_sales ? 'Sob consulta' : price > 0 ? `${cents(price)} por ${interval === 'monthly' ? 'mês' : 'ano'}` : 'Grátis'}</p>
-                {canBuy && p.self_serve && price > 0 && (renews ? p.id !== renews.plan_id || interval !== renews.interval : p.id !== current.plan_id || current.status !== 'active' || ends) && <Button busy={buy.busy} onClick={() => (asksPayer ? setChosen(p.id) : buy.run(p.id))}>Assinar</Button>}
+                {canBuy && p.self_serve && price > 0 && (renews ? p.id !== renews.plan_id || interval !== renews.interval : p.id !== current.plan_id || current.status !== 'active' || ends)
+                  && <LinkButton href={href(BUY, null, toParams({ plan: p.id, interval }))}>Ver e assinar</LinkButton>}
               </div>
-              {chosen === p.id && <Payer plan={p} interval={interval} price={price} starts={starts} onDone={() => { setChosen(null); onChange() }} onCancel={() => setChosen(null)} />}
             </li>
           )
         })}
       </ul>
-      <Failure error={buy.error} />
     </Section>
   )
 }

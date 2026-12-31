@@ -96,6 +96,7 @@ func respondConsoleError(c *gin.Context, err error) {
 		{consoleauth.ErrInvalidUser, apierror.ErrGenValidation},
 		{consoleauth.ErrEmailTaken, apierror.ErrConEmailTaken},
 		{consoleauth.ErrNoUser, apierror.ErrConUserNotFound},
+		{consoleauth.ErrUserLimit, apierror.ErrBillPlanLimit},
 		{consoleauth.ErrLastOwner, apierror.ErrConLastOwner},
 		{consoleauth.ErrAlreadySetUp, apierror.ErrConAlreadySetUp},
 		{consoleauth.ErrBusy, apierror.ErrConBusy},

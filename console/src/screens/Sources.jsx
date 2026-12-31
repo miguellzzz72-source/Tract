@@ -13,7 +13,7 @@ const load = async () => {
   return { sources, ingests }
 }
 
-export function Sources({ adding }) {
+export function Sources({ adding, connecting }) {
   const { canWrite } = useSession()
   const state = useLoad(load, [])
   return (
@@ -22,7 +22,7 @@ export function Sources({ adding }) {
       lead="De onde vêm os extratos: uma conta bancária ou um provedor de pagamento."
       action={canWrite && !adding && <LinkButton kind="solid" href={href('fontes', null, { nova: '1' })}>Nova fonte</LinkButton>}
     >
-      {adding && canWrite && <NewSource />}
+      {adding && canWrite && <NewSource key={String(connecting)} connecting={connecting} />}
       <Loaded state={state}>
         {({ sources, ingests }) => sources.length === 0 ? !adding && (
           <Empty
@@ -68,8 +68,8 @@ const credentials = {
   abacatepay: 'Chave de API do AbacatePay',
 }
 
-function NewSource() {
-  const [way, setWay] = useState('file')
+function NewSource({ connecting }) {
+  const [way, setWay] = useState(connecting ? 'provider' : 'file')
   return (
     <Section title="Nova fonte">
       <Choice label="Como o extrato chega" value={way} onChange={setWay} options={[['file', 'Subir arquivo'], ['provider', 'Conectar provedor']]} />

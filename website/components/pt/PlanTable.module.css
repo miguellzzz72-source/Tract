@@ -1,0 +1,75 @@
+.title {
+  margin-bottom: var(--s-6);
+  font-size: var(--t-1);
+}
+
+.scroll {
+  margin-inline: calc(var(--gutter, 1.25rem) * -1);
+  padding-inline: var(--gutter, 1.25rem);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.table {
+  width: 100%;
+  min-width: 46rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--s-3) var(--s-4) var(--s-3) 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.table thead th {
+  border-bottom: 2px solid var(--ink);
+  font-size: var(--t-2);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+
+.table thead td {
+  border-bottom: 2px solid var(--ink);
+}
+
+.table [scope="rowgroup"] {
+  padding-top: var(--s-6);
+  font-size: var(--t-3);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+}
+
+.table [scope="row"] {
+  width: 34%;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.table tbody td {
+  font-weight: 560;
+}
+
+.table tbody td[data-none] {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+@media (max-width: 59.99rem) {
+  .table [scope="rowgroup"] span {
+    position: sticky;
+    left: 0;
+  }
+
+  .table :is([scope="row"], thead td) {
+    position: sticky;
+    left: calc(var(--gutter, 1.25rem) * -1);
+    width: 11rem;
+    min-width: 11rem;
+    padding-left: var(--gutter, 1.25rem);
+    background: var(--mist);
+  }
+}

@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { auth } from '../api.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { auth, recon } from '../api.js'
 import { roles } from '../texts.js'
 import { href } from '../router.js'
 import { useSession } from '../session.jsx'
 import { CHECK } from '../screens/Check.jsx'
+import { COMPANY } from '../screens/Company.jsx'
 import { SSO } from '../screens/Sso.jsx'
+import { things } from '../search.js'
+import { Palette } from './Palette.jsx'
 import { Brand } from './Mark.jsx'
 import { Button, Failure, Notice } from './parts.jsx'
 import { useAction } from './hooks.js'
@@ -28,6 +31,7 @@ function settings({ can, isOwner, deployment }) {
     isOwner && [SSO, 'Login da empresa'],
     isOwner && ['atividade', 'Atividade'],
     deployment.billing_enabled && can('billing:read') && ['plano', 'Plano e uso'],
+    deployment.billing_enabled && can('billing:write') && [COMPANY, 'Sua empresa'],
     ['conta', 'Minha conta'],
   ].filter(Boolean)
 }
@@ -47,6 +51,7 @@ function Links({ items, current }) {
 export function Shell({ screen, children }) {
   const session = useSession()
   const [open, setOpen] = useState(false)
+  const [searching, setSearching] = useState(false)
   const main = useRef(null)
   const first = useRef(true)
   const logout = useAction(async () => {
@@ -72,12 +77,28 @@ export function Shell({ screen, children }) {
     return () => window.removeEventListener('keydown', close)
   }, [open])
 
+  useEffect(() => {
+    const search = (e) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      e.preventDefault()
+      setSearching((was) => !was)
+    }
+    window.addEventListener('keydown', search)
+    window.addEventListener(SEARCH, show)
+    return () => {
+      window.removeEventListener('keydown', search)
+      window.removeEventListener(SEARCH, show)
+    }
+    function show() { setSearching(true) }
+  }, [])
+
   const { user } = session
   return (
     <div className="shell">
       <a className="skip" href="#conteudo" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Ir para o conteúdo</a>
       <header className="rail">
         <a className="rail-brand" href="#/"><Brand /></a>
+        <button type="button" className="rail-search" aria-keyshortcuts="Control+K Meta+K" onClick={search}><span>Buscar ou criar</span><kbd>{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd></button>
         <nav className="daily" aria-label="Conciliação"><Links items={daily} current={screen} /></nav>
         <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
           {open ? 'Fechar' : 'Menu'}
@@ -92,6 +113,7 @@ export function Shell({ screen, children }) {
           </div>
         </div>
       </header>
+      {searching && <Search onClose={() => setSearching(false)} />}
       <main id="conteudo" ref={main} tabIndex={-1}>
         {session.deployment.auth_disabled && (
           <Notice title="A autenticação da API está desligada">
@@ -106,6 +128,19 @@ export function Shell({ screen, children }) {
       </main>
     </div>
   )
+}
+
+const SEARCH = 'tract:buscar'
+export const search = () => window.dispatchEvent(new Event(SEARCH))
+
+function Search({ onClose }) {
+  const session = useSession()
+  const [sources, setSources] = useState([])
+  useEffect(() => {
+    recon.sources().then(setSources).catch(() => {}) // The screens are found without them.
+  }, [])
+  const items = useMemo(() => things(session, sources), [session, sources])
+  return <Palette items={items} onClose={onClose} />
 }
 
 // Unconfirmed asks a customer to open the link that was sent at sign-up.

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { auth } from '../api.js'
-import { go } from '../router.js'
+import { remembered, BUY, fromParams } from '../intent.js'
+import { go, useRoute } from '../router.js'
 import { useSession } from '../session.jsx'
 import { useAction } from '../ui/hooks.js'
 import { Button, Failure, Field, PasswordInput } from '../ui/parts.jsx'
@@ -14,13 +15,15 @@ export const SIGN_UP = 'criar-conta'
 
 export function SignUp() {
   const { enter, preview, emailEnabled } = useSession()
+  const { screen, params } = useRoute()
+  const wanted = screen === BUY ? fromParams(params) : remembered()
   const [form, setForm] = useState({ name: '', company: '', email: '', password: '' })
   const [checked, setChecked] = useState(false)
   const set = (field) => (e) => setForm({ ...form, [field]: e.target.value })
   const problem = passwordProblem(form.password)
   const create = useAction(async () => {
     const session = await auth.signup(form)
-    go(CHECK)
+    if (!wanted) go(CHECK)
     enter(session)
   })
 
@@ -32,7 +35,8 @@ export function SignUp() {
 
   return (
     <Gate title="Criar conta">
-      <p className="lead">14 dias com tudo do plano Pro, sem cartão. Depois, a conta continua no plano grátis.</p>
+      {wanted && <p className="lead">Falta pouco para o plano {wanted.plan === 'pro' ? 'Pro' : 'Starter'}: crie a conta, e a tela de pagamento abre em seguida.</p>}
+      <p className={wanted ? 'note' : 'lead'}>14 dias com tudo do plano Pro, sem cartão. Depois, a conta continua no plano grátis.</p>
       <form className="form" onSubmit={submit}>
         <Field label="Seu nome" hint="Assina os achados resolvidos e os fechamentos.">
           <input name="name" autoComplete="name" required autoFocus maxLength={120} value={form.name} onChange={set('name')} />

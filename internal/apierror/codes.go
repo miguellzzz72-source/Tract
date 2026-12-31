@@ -206,6 +206,7 @@ const (
 	ErrBillTrialAlreadyUsed       ErrorCode = "BILL_TRIAL_ALREADY_USED"
 	ErrBillEmailTaken             ErrorCode = "BILL_EMAIL_TAKEN"
 	ErrBillQuotaExceeded          ErrorCode = "BILL_QUOTA_EXCEEDED"
+	ErrBillPlanLimit              ErrorCode = "BILL_PLAN_LIMIT"
 	ErrBillProviderUnavailable    ErrorCode = "BILL_PROVIDER_UNAVAILABLE"
 	ErrBillProviderRejected       ErrorCode = "BILL_PROVIDER_REJECTED"
 	ErrBillWebhookUnauthorized    ErrorCode = "BILL_WEBHOOK_UNAUTHORIZED"
@@ -390,6 +391,7 @@ var statusByCode = map[ErrorCode]int{
 	// 402: the account hit its plan quota. Distinct from a 403 - credentials are
 	// fine, the plan is the limit - so clients can send the user to upgrade.
 	ErrBillQuotaExceeded:          http.StatusPaymentRequired,
+	ErrBillPlanLimit:              http.StatusPaymentRequired,
 	ErrBillUnavailable:            http.StatusServiceUnavailable,
 	ErrBillInvalidRequest:         http.StatusBadRequest,
 	ErrBillNoRecurrence:           http.StatusNotFound,

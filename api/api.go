@@ -94,6 +94,7 @@ type Api struct {
 func (a *Api) WithConsole(service *consoleauth.Service) *Api {
 	a.console = service
 	a.auth.UseSessions(service)
+	a.linkUserLimit()
 	return a
 }
 
@@ -108,6 +109,7 @@ func (a *Api) WithBilling(service *billing.Service) *Api {
 	if service != nil {
 		a.billingOwner = service.DefaultOwner()
 	}
+	a.linkUserLimit()
 	return a
 }
 

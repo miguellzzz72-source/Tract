@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	recurrenceColumns = `r.recurrence_id, r.owner_id, r.plan_id, r.interval, r.amount_cents, r.payer_name, r.payer_email, r.first_due, r.created_at, r.ended_at`
+	recurrenceColumns = `r.recurrence_id, r.owner_id, r.plan_id, r.interval, r.amount_cents, r.payer_name, r.payer_email, r.first_due, r.created_at, r.ended_at, r.extra_users, r.extra_connections`
 	chargeColumns     = `c.charge_id, c.recurrence_id, c.due, c.status, c.claimed_at, c.settled_at, c.settled_by, c.reminded_at, c.bank_line`
 	receiptQuery      = `SELECT ` + chargeColumns + `, ` + recurrenceColumns + `
 		FROM tract.billing_charges c JOIN tract.billing_recurrences r ON r.recurrence_id = c.recurrence_id `
@@ -19,7 +19,8 @@ const (
 
 // Days come back in the session's time zone, and are compared as days in UTC.
 func recurrenceFields(r *Recurrence) []any {
-	return []any{&r.ID, &r.OwnerID, &r.PlanID, &r.Interval, &r.AmountCents, &r.Payer.Name, &r.Payer.Email, utc{&r.FirstDue}, &r.CreatedAt, &r.EndedAt}
+	return []any{&r.ID, &r.OwnerID, &r.PlanID, &r.Interval, &r.AmountCents, &r.Payer.Name, &r.Payer.Email, utc{&r.FirstDue}, &r.CreatedAt, &r.EndedAt,
+		&r.Extras.Users, &r.Extras.Connections}
 }
 
 func chargeFields(c *Charge) []any {
@@ -45,9 +46,9 @@ func (s *PostgresStore) StartRecurrence(ctx context.Context, r *Recurrence, firs
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO tract.billing_recurrences
-			(recurrence_id, owner_id, plan_id, interval, amount_cents, payer_name, payer_email, first_due, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		r.ID, r.OwnerID, r.PlanID, r.Interval, r.AmountCents, r.Payer.Name, r.Payer.Email, r.FirstDue, r.CreatedAt)
+			(recurrence_id, owner_id, plan_id, interval, amount_cents, payer_name, payer_email, first_due, created_at, extra_users, extra_connections)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		r.ID, r.OwnerID, r.PlanID, r.Interval, r.AmountCents, r.Payer.Name, r.Payer.Email, r.FirstDue, r.CreatedAt, r.Extras.Users, r.Extras.Connections)
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Constraint == "billing_recurrences_open_key" {
 		return ErrRecurrenceOpen

@@ -1,9 +1,12 @@
-import { recon } from '../api.js'
+import { billing, recon } from '../api.js'
 import { hasCases } from '../cases.js'
-import { day, localDate, money, moment, plural } from '../format.js'
+import { day, localDate, money, moment, number, plural } from '../format.js'
+import { BUY } from '../intent.js'
+import { daysLeft } from '../plans.js'
 import { go, href } from '../router.js'
 import { SAMPLE_NAME, SAMPLE_PERIOD, loadSample } from '../sample.js'
 import { useSession } from '../session.jsx'
+import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { BookWarning } from '../ui/Shell.jsx'
 import { Button, Failure, LinkButton, Loaded, Page, Section } from '../ui/parts.jsx'
@@ -42,21 +45,29 @@ async function loadHome() {
   }
 }
 
+const greeting = (hour) => (hour < 5 || hour >= 18 ? 'Boa noite' : hour < 12 ? 'Bom dia' : 'Boa tarde')
+const today = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+
 export function Home() {
   const session = useSession()
   const state = useLoad(loadHome, [])
+  const now = new Date()
   const first = (session.user.name || '').split(' ')[0]
+  const usesLedger = session.deployment.candidate_source === 'ledger'
   return (
     <Page
-      title={first ? `Olá, ${first}` : 'Início'} lead="O que precisa de atenção na conciliação."
-      action={state.data?.latest.length > 0 && session.canWrite && session.deployment.candidate_source !== 'ledger' && <LinkButton kind="solid" href={href(CHECK)}>Conferir um período</LinkButton>}
+      title={`${greeting(now.getHours())}${first ? `, ${first}` : ''}`}
+      lead={today.format(now).replace(/^./, (c) => c.toUpperCase())}
     >
+      {session.deployment.billing_enabled && session.can('billing:read') && session.user.owner_id !== 'default' && <PlanLine />}
       <Loaded state={state} rows={5}>
         {(data) => (
           <>
-            {data.latest.length > 0 && <Attention latest={data.latest} />}
+            {session.canWrite && !usesLedger && <Doors quiet={data.latest.length > 0} />}
+            {data.sources.length > 0 && <Accounts data={data} />}
             <FirstSteps own={data.own} hasSample={data.hasSample} />
             {data.close && <LastClose close={data.close} sources={data.sources} />}
+            <Explore />
           </>
         )}
       </Loaded>
@@ -64,24 +75,91 @@ export function Home() {
   )
 }
 
-function Attention({ latest }) {
+// PlanLine says how much of the plan is used and, during the trial, how long it lasts.
+function PlanLine() {
+  const { can } = useSession()
+  const state = useLoad(async () => ({ ...(await billing.subscription()), billed: await billing.invoices().catch(() => null) }), [])
+  const ent = state.data?.entitlement
+  if (!ent) return null // Not worth an error on the first screen. "Plano e uso" shows it.
+  const trial = ent.status === 'trialing'
+  const days = trial ? daysLeft(ent.trial_ends_at) : 0
+  const unlimited = ent.included_lines < 0
+  const pix = state.data.billed?.invoices.find((i) => i.status === 'open')
   return (
-    <Section title="Última conciliação de cada fonte">
+    <div className="plan-line">
+      <p>
+        <b>{trial ? `Teste do ${ent.plan_name}: ${days === 1 ? 'último dia' : `faltam ${days} dias`}` : `Plano ${ent.plan_name}`}</b>
+        <span>{unlimited ? plural(ent.used_lines, 'linha neste mês', 'linhas neste mês') : `${number(ent.used_lines)} de ${number(ent.included_lines)} linhas neste mês`}</span>
+      </p>
+      {pix?.claimed_at
+        ? <p>Pix em conferência</p>
+        : can('billing:write') && (pix
+          ? <LinkButton href={href(BUY, 'pagamento')}>Pagar por Pix</LinkButton>
+          : ['trialing', 'free', 'expired'].includes(ent.status) && <LinkButton href={href(BUY)}>Ver planos</LinkButton>)}
+    </div>
+  )
+}
+
+// Doors are the two ways in, on the two papers: files on one, a provider on the other.
+function Doors({ quiet }) {
+  return (
+    <div className={`papers doors${quiet ? ' quiet' : ''}`}>
+      <a className="paper bank" href={href(CHECK)}>
+        <h2>Conferir dois arquivos</h2>
+        <p>O extrato do banco e a planilha de vendas. O resultado sai na hora.</p>
+      </a>
+      <a className="paper sales" href={href('fontes', null, { nova: 'conexao' })}>
+        <h2>Conectar meio de pagamento</h2>
+        <p>Asaas, Mercado Pago, Stripe, Pagar.me ou AbacatePay. O Tract busca todo dia.</p>
+      </a>
+    </div>
+  )
+}
+
+// Accounts are the sources, each with how its last reconciliation stands.
+function Accounts({ data: { sources, latest } }) {
+  const { canWrite } = useSession()
+  return (
+    <Section title="Suas contas" action={canWrite && <LinkButton href={href('fontes', null, { nova: '1' })}>Nova conta</LinkButton>}>
       <ul className="rows">
-        {latest.map(({ run, summary, cases, source }) => (
-          <li key={run.run_id} className="row-link">
-            <a href={href('conciliacoes', run.run_id)}>
-              <span className="row-title">{source?.name || 'Fonte'}</span>
-              <span className="row-sub">{moment(run.finished_at || run.created_at)}</span>
-            </a>
-            <Balance run={run} open={summary.open} />
-            <p className="row-end">
-              {summary.open > 0
-                ? <a className="flagged" href={href('achados', run.run_id)}>{hasCases(cases) ? plural(cases.open, 'caso aberto', 'casos abertos') : plural(summary.open, 'achado aberto', 'achados abertos')}</a>
-                : 'Nada em aberto'}
-            </p>
-          </li>
-        ))}
+        {sources.slice(0, SOURCES_SHOWN).map((source) => {
+          const last = latest.find(({ run }) => run.source_id === source.source_id)
+          return (
+            <li key={source.source_id} className="row-link">
+              <a href={last ? href('conciliacoes', last.run.run_id) : href('fontes', source.source_id)}>
+                <span className="row-title">{source.name}</span>
+                <span className="row-sub">{last ? `Conferida em ${moment(last.run.finished_at || last.run.created_at)}` : kinds[source.kind] || source.kind}</span>
+              </a>
+              {last ? <Balance run={last.run} open={last.summary.open} /> : <span />}
+              <p className="row-end">{last ? <Standing {...last} /> : 'Ainda não conferida'}</p>
+            </li>
+          )
+        })}
+      </ul>
+      {sources.length > SOURCES_SHOWN && <p><a href={href('fontes')}>Ver as {sources.length} contas</a></p>}
+    </Section>
+  )
+}
+
+function Standing({ run, summary, cases }) {
+  if (summary.open === 0) return 'Nada em aberto'
+  return <a className="flagged" href={href('achados', run.run_id)}>{hasCases(cases) ? plural(cases.open, 'caso aberto', 'casos abertos') : plural(summary.open, 'achado aberto', 'achados abertos')}</a>
+}
+
+// Explore is what else there is, for who can use it.
+function Explore() {
+  const { can, isOwner, canWrite } = useSession()
+  const more = [
+    canWrite && ['Conferir as tarifas do contrato', 'Diga quanto foi combinado com o meio de pagamento, e o Tract mostra cada cobrança acima disso.', href('fontes')],
+    isOwner && ['Trazer a equipe', 'O financeiro confere e assina. O contador só consulta.', href('usuarios')],
+    can('api-keys:write') && ['Ligar ao seu sistema', 'Uma chave de API envia as vendas sozinha e lê os resultados.', href('chaves')],
+    isOwner && ['Ver quem fez o quê', 'Cada decisão fica registrada com nome, dia e hora.', href('atividade')],
+  ].filter(Boolean)
+  if (!more.length) return null
+  return (
+    <Section title="O que mais dá para fazer">
+      <ul className="explore">
+        {more.map(([name, text, to]) => <li key={name}><a href={to}><h3>{name}</h3><p>{text}</p></a></li>)}
       </ul>
     </Section>
   )

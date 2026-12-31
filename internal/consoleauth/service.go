@@ -46,6 +46,9 @@ type Service struct {
 	seal    func(string) (string, error)
 	open    func(string) (string, error)
 	sso     SSOConfig
+	// maxUsers says how many active people an account may have. Nil, or a negative answer,
+	// is no limit.
+	maxUsers func(ctx context.Context, ownerID string) (int, error)
 	// work has one place for each password hashed at the same time. Anybody can ask for
 	// that without being signed in, so all of them together get half the processors.
 	work     chan struct{}
@@ -216,8 +219,45 @@ func (s *Service) Users(ctx context.Context, ownerID string) ([]*User, error) {
 	return s.store.Users(ctx, ownerID)
 }
 
+// LimitUsers sets how many active people an account may have. Whoever is there stays.
+func (s *Service) LimitUsers(most func(ctx context.Context, ownerID string) (int, error)) {
+	s.maxUsers = most
+}
+
+// hasRoom answers ErrUserLimit when the account has all the active people it may have.
+// returning is who is being let in again, if anybody.
+func (s *Service) hasRoom(ctx context.Context, ownerID, returning string) error {
+	if s.maxUsers == nil {
+		return nil
+	}
+	most, err := s.maxUsers(ctx, ownerID)
+	if err != nil || most < 0 {
+		return err
+	}
+	people, err := s.store.Users(ctx, ownerID)
+	if err != nil {
+		return err
+	}
+	active := 0
+	for _, person := range people {
+		if person.DisabledAt == nil {
+			if person.ID == returning {
+				return nil
+			}
+			active++
+		}
+	}
+	if active >= most {
+		return fmt.Errorf("%w: users: %d", ErrUserLimit, most)
+	}
+	return nil
+}
+
 // CreateUser adds a person to an account.
 func (s *Service) CreateUser(ctx context.Context, ownerID string, req NewUser) (*User, error) {
+	if err := s.hasRoom(ctx, ownerID, ""); err != nil {
+		return nil, err
+	}
 	user, err := s.newUser(ctx, ownerID, req)
 	if err != nil {
 		return nil, err
@@ -245,6 +285,11 @@ func (s *Service) UpdateUser(ctx context.Context, ownerID, userID string, change
 	update := Update{Role: change.Role, Disabled: change.Disabled, At: s.now().UTC()}
 	if change.Role != nil && !change.Role.valid() {
 		return nil, errUnknownRole
+	}
+	if change.Disabled != nil && !*change.Disabled {
+		if err := s.hasRoom(ctx, ownerID, userID); err != nil {
+			return nil, err
+		}
 	}
 	if change.Name != nil {
 		name, err := validateName(*change.Name)

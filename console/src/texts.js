@@ -160,6 +160,8 @@ const errors = {
   RECON_ACCOUNT_LIMIT: 'Esta conta chegou ao limite de dados. Fale com quem opera o servidor.',
   RECON_SELECTION_TOO_LARGE: 'São linhas demais para uma conciliação só. Escolha um extrato específico.',
   BILL_QUOTA_EXCEEDED: 'As linhas do plano deste mês acabaram. Mude de plano ou espere o próximo mês.',
+  BILL_PLAN_LIMIT: 'O seu plano não inclui mais do que isso.',
+  BILL_INVALID_REQUEST: 'O servidor recusou os dados. Confira os campos e tente de novo.',
   BILL_TRIAL_ALREADY_USED: 'O teste grátis desta conta já foi usado.',
   BILL_CHARGE_NOT_FOUND: 'Esta cobrança não está mais aberta. Recarregue a página.',
   BILL_CLAIM_WAITING: 'Há um pagamento em conferência. Mude de plano depois que ele for confirmado.',
@@ -171,7 +173,17 @@ const errors = {
   BILL_LICENSE_UNAVAILABLE: 'Este servidor não emite licenças.',
 }
 
+// What a plan holds back, by the name the server gives it.
+const planLimits = {
+  users: (n) => `O seu plano vai até ${n === '1' ? 'uma pessoa' : `${n} pessoas`}. Desative alguém, ou assine um plano com mais.`,
+  connections: (n) => `O seu plano vai até ${n === '1' ? 'um meio de pagamento conectado' : `${n} meios de pagamento conectados`}. Desative um, ou assine um plano com mais.`,
+  company_login: () => 'O login da empresa vem no plano Pro.',
+  transactions: (n) => `O livro desta conta chegou às ${decimal(n)} transações do plano. Assine um plano maior para continuar.`,
+}
+
 export function errorText(error) {
+  const limit = error?.code === 'BILL_PLAN_LIMIT' && /: (\w+): (\d+)$/.exec(error.detail)
+  if (limit && planLimits[limit[1]]) return planLimits[limit[1]](limit[2])
   const residual = error?.code === 'RECON_CLOSE_NEEDS_NOTE' && /: (-?[\d.]+) is still unexplained/.exec(error.detail)
   if (residual) return `Sobram ${decimal(residual[1])} entre o extrato e o livro. Escreva uma observação que explique a diferença.`
   if (error?.code === 'RECON_UPLOAD_FAILED' && /the ledger file has debit and credit columns/.test(error.detail)) {

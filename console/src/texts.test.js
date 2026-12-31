@@ -75,6 +75,15 @@ test('the server still says what the translation expects', () => {
   ]) assert.ok(source.includes(`"${format}"`), format)
 })
 
+test('a plan limit says what it is', () => {
+  const said = (detail) => errorText({ code: 'BILL_PLAN_LIMIT', detail })
+  assert.match(said('the plan of this account includes no more people: users: 2'), /até 2 pessoas/)
+  assert.match(said('the plan of this account includes no more: connections: 1'), /um meio de pagamento conectado/)
+  assert.match(said('the plan of this account includes no more: company_login: 0'), /plano Pro/)
+  assert.match(said('the plan of this account includes no more: transactions: 20000'), /20\.000 transações/)
+  assert.ok(said('something new'))
+})
+
 test('money is never a float', () => {
   assert.equal(money('-1234567890123456789.10'), '−R$ 1.234.567.890.123.456.789,10')
   assert.equal(money('0.00', 'USD'), 'US$ 0,00')

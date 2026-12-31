@@ -230,8 +230,9 @@ func (o *ownerCache) put(id, owner string) {
 	o.owners[id] = owner
 }
 
-// transactionLimit is how many transactions an account may keep. Counting them all each time
-// would cost more than the transaction, so a count serves for a minute.
+// transactionLimit is how many transactions an account may keep in a deployment without
+// plans. Counting them all each time would cost more than the transaction, so a count, and
+// what the plan allows, serve for a minute.
 var transactionLimit int64 = 100_000
 
 const countLasts = time.Minute
@@ -242,45 +243,52 @@ type countCache struct {
 }
 
 type countedAt struct {
-	n  int64
-	at time.Time
+	n, most int64
+	at      time.Time
 }
 
 func (a Api) withinTransactionLimit(c *gin.Context) bool {
 	owner := a.accountOwner(c)
-	n, ok := a.counts.next(owner)
+	n, most, ok := a.counts.next(owner)
 	if !ok {
+		limits, known := a.limits(c)
+		if !known {
+			return false
+		}
+		if most = transactionLimit; limits != nil {
+			most = limits.Transactions
+		}
 		var err error
 		if n, err = a.tract.CountOwned(c.Request.Context(), model.OwnedTransaction, owner); err != nil {
 			respondError(c, err)
 			return false
 		}
-		a.counts.start(owner, n+1)
+		a.counts.start(owner, n+1, most)
 	}
-	if n >= transactionLimit {
-		respondCode(c, apierror.ErrLgrAccountLimit, fmt.Sprintf("this account already has %d transactions, the most it may have", transactionLimit), nil)
+	if most >= 0 && n >= most {
+		respondPlanLimit(c, "transactions", most)
 		return false
 	}
 	return true
 }
 
-// next counts one more, and says how many there were. It does not know an account that was
+// next counts one more, and says how many there were and how many may be. It does not know an account that was
 // not counted in the last minute.
-func (k *countCache) next(owner string) (int64, bool) {
+func (k *countCache) next(owner string) (n, most int64, ok bool) {
 	if k == nil {
-		return 0, false
+		return 0, 0, false
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	last, ok := k.counts[owner]
 	if !ok || time.Since(last.at) > countLasts {
-		return 0, false
+		return 0, 0, false
 	}
-	k.counts[owner] = countedAt{n: last.n + 1, at: last.at}
-	return last.n, true
+	k.counts[owner] = countedAt{n: last.n + 1, most: last.most, at: last.at}
+	return last.n, last.most, true
 }
 
-func (k *countCache) start(owner string, n int64) {
+func (k *countCache) start(owner string, n, most int64) {
 	if k == nil {
 		return
 	}
@@ -289,7 +297,7 @@ func (k *countCache) start(owner string, n int64) {
 	if k.counts == nil || len(k.counts) > 10_000 {
 		k.counts = map[string]countedAt{}
 	}
-	k.counts[owner] = countedAt{n: n, at: time.Now()}
+	k.counts[owner] = countedAt{n: n, most: most, at: time.Now()}
 }
 
 // inGeneralLedger puts a balance with a name in the ledger where the account's names live.

@@ -32,7 +32,8 @@ func (a Api) connectProvider(c *gin.Context, connect func(context.Context, *reco
 		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
 		return
 	}
-	if !a.requireBillableAction(c) {
+	if !a.requireBillableAction(c) ||
+		!a.mayConnect(c, nil, &reconciliation.Source{Kind: reconciliation.KindHTTP, Active: true}) {
 		return
 	}
 

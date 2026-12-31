@@ -11,13 +11,26 @@ export type Plan = {
   lines: number | null;
   /** Price of one line above the included amount. null means the plan stops there. */
   extra: number | null;
+  /** What the server holds back besides lines. null means no limit. */
+  people: number | null;
+  connections: number | null;
+  transactions: number | null;
+  historyDays: number | null;
+  companyLogin: boolean;
+  /** Monthly price of one more. null means the plan does not sell it. */
+  extraPerson: number | null;
+  extraConnection: number | null;
 };
 
 export const plans: Plan[] = [
-  { id: "free", name: "Free", monthly: 0, yearly: null, lines: 300, extra: null },
-  { id: "starter", name: "Starter", monthly: 49700, yearly: 497000, lines: 5000, extra: 5 },
-  { id: "pro", name: "Pro", monthly: 149700, yearly: 1497000, lines: 50000, extra: 3 },
-  { id: "enterprise", name: "Enterprise", monthly: null, yearly: null, lines: null, extra: null },
+  { id: "free", name: "Free", monthly: 0, yearly: null, lines: 300, extra: null,
+    people: 2, connections: 1, transactions: 1000, historyDays: 30, companyLogin: false, extraPerson: null, extraConnection: null },
+  { id: "starter", name: "Starter", monthly: 49700, yearly: 497000, lines: 5000, extra: 5,
+    people: 5, connections: 3, transactions: 20000, historyDays: 365, companyLogin: false, extraPerson: 2900, extraConnection: 4900 },
+  { id: "pro", name: "Pro", monthly: 149700, yearly: 1497000, lines: 50000, extra: 3,
+    people: 15, connections: null, transactions: 100000, historyDays: 1825, companyLogin: true, extraPerson: 2900, extraConnection: null },
+  { id: "enterprise", name: "Enterprise", monthly: null, yearly: null, lines: null, extra: null,
+    people: null, connections: null, transactions: null, historyDays: null, companyLogin: true, extraPerson: null, extraConnection: null },
 ];
 
 const whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
