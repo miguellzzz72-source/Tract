@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	tracthooks "github.com/miguellzzz72-source/tract/internal/hooks"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/model"
@@ -94,7 +95,7 @@ func (l *Tract) RejectTransaction(ctx context.Context, transaction *model.Transa
 
 	// Queue registered POST_TRANSACTION hooks with the rejected transaction.
 	// A hook enqueue error is recorded and does not undo the rejection.
-	if l.Hooks != nil {
+	if l.hookable(ctx, tracthooks.PostTransaction, transaction) {
 		if err := l.Hooks.ExecutePostHooks(ctx, transaction.TransactionID, transaction); err != nil {
 			span.RecordError(err)
 			logrus.WithError(err).Error("post-transaction hooks failed")

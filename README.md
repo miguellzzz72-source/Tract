@@ -1095,18 +1095,23 @@ to that account, including the ones it creates for itself. The master key and
 every other key work on the operator's own account, `default`, which is the only
 one a self-hosted deployment has.
 
-An account also has ledgers, balances and identities of its own, at `/ledgers`,
-`/balances` and `/identities`, up to 100, 10,000 and 10,000 of each
-(`LGR_ACCOUNT_LIMIT`). They are the account's alone: the operator's keys do not see
-them either, and what happens in them goes to neither the search index nor the
-operator's webhooks. In PostgreSQL, a transaction between two accounts is refused
-whatever the code above asks for.
+An account also has a ledger of its own: `/ledgers`, `/balances`, `/identities` and
+`/transactions`, up to 100, 10,000, 10,000 and 100,000 of each (`LGR_ACCOUNT_LIMIT`).
+It is the account's alone. The operator's keys neither read it nor move money in it, and
+what happens in it goes to neither the search index, the webhooks nor the hooks of the
+operator. In PostgreSQL, a transaction between two accounts is refused whatever the code
+above asks for.
+
+Two accounts may both have an order `1001` and a balance `@caixa`. They are stored as
+`acct_a:1001` and `@acct_a:caixa`, and the API puts the name on and takes it off, so an
+account never sees it. Whoever reads the database does. Balances named with `@` live in
+the account's own general ledger, created on first use; `general_ledger_id` stands for it.
 
 An account does not reach:
 
-- **Transactions**, balance indicators (`@name`), fund lineage and identity
-  tokenization, for now. A new account's ledger can be set up, and money does not move
-  in it yet.
+- **Batches** (`/transactions/bulk` and `/transactions/inflight/bulk`), `atomic`, fund
+  lineage, balance monitors and identity tokenization, for now. Nor does it get webhooks
+  of its own yet: it asks for the state of a transaction.
 - **The operator's ledger.** Reconciliation matches only against the entries the
   account imported (`/reconciliation/ledger/import` and `/entries`), whatever
   `TRACT_RECONCILIATION_CANDIDATE_SOURCE` says, and `config.ledger_id` is refused.

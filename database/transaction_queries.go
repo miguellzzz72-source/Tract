@@ -260,6 +260,7 @@ func (d Datasource) GetAllTransactions(ctx context.Context, limit, offset int) (
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, parent_transaction
 		FROM tract.transactions
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`, limit, offset)

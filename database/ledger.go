@@ -30,7 +30,7 @@ func (d Datasource) CreateLedger(ledger model.Ledger) (model.Ledger, error) {
 	}
 
 	// Assign a unique ledger ID and record the creation time
-	ledger.LedgerID = model.GenerateUUIDWithSuffix("ldg")
+	ledger.LedgerID = model.NewLedgerID(ledger.OwnerID)
 	ledger.CreatedAt = time.Now()
 
 	// Insert the ledger into the database

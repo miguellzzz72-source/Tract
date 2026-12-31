@@ -25,7 +25,8 @@ type tenant struct {
 	rule, draft             string
 	closedRun, close        string
 	ledger, balance         string
-	identity                string
+	identity, transaction   string
+	reference, named        string
 
 	// markers must never appear in an answer to anybody else.
 	markers []string
@@ -423,7 +424,7 @@ func reconciliationRouteCases() map[string]routeCase {
 			}
 			return []attempt{
 				{path: "/api-keys", body: body(v.owner, "reconciliation:read"), want: http.StatusForbidden},
-				{path: "/api-keys", body: body(b.owner, "transactions:read"), want: http.StatusForbidden},
+				{path: "/api-keys", body: body(b.owner, "workflows:read"), want: http.StatusForbidden},
 				{path: "/api-keys", body: body(b.owner, "reconciliation:*"), want: http.StatusForbidden},
 				{path: "/api-keys", body: body(b.owner, "reconciliation:read"), want: http.StatusCreated, contains: []string{`"owner_id":"` + b.owner + `"`}},
 			}

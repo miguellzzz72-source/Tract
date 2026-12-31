@@ -190,6 +190,14 @@ func (l *Tract) getOrCreateBalanceByIndicator(ctx context.Context, indicator, cu
 			LedgerID:  GeneralLedgerID,
 			Currency:  currency,
 		}
+		// An account's name is kept in the account's own general ledger.
+		if owner := model.IndicatorOwner(indicator); owner != "" {
+			if err := l.datasource.EnsureGeneralLedger(ctx, owner); err != nil {
+				span.RecordError(err)
+				return nil, err
+			}
+			balance.LedgerID, balance.OwnerID = model.GeneralLedgerOf(owner), owner
+		}
 		_, err := l.CreateBalance(ctx, *balance)
 		if err != nil && !isAlreadyExists(err) {
 			span.RecordError(err)
@@ -234,7 +242,7 @@ func (l *Tract) getOrCreateBalanceByIndicator(ctx context.Context, indicator, cu
 // - ctx context.Context: The context for the operation.
 // - balance *model.Balance: A pointer to the newly created Balance model.
 func (l *Tract) postBalanceActions(ctx context.Context, balance *model.Balance) {
-	if model.IsAccountOwner(balance.OwnerID) {
+	if model.IsAccountOwner(balance.OwnerID) || model.LedgerOwner(balance.LedgerID) != "" {
 		return // The search index and the webhooks are the operator's.
 	}
 	go func() {

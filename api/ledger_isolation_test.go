@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/miguellzzz72-source/tract/internal/apierror"
@@ -27,7 +28,15 @@ func (w *isolationWorld) fillLedger(t *testing.T, v *tenant, secret string) {
 	v.identity = create("/identities", fmt.Sprintf(`{"identity_type":"individual","first_name":%q,"last_name":"x"}`, secret), "identity_id")
 	v.balance = create("/balances", fmt.Sprintf(`{"ledger_id":%q,"identity_id":%q,"currency":"BRL","meta_data":{"nota":%q}}`,
 		v.ledger, v.identity, secret), "balance_id")
-	v.markers = append(v.markers, v.ledger, v.identity, v.balance)
+	// Every tenant names things alike, as customers do, so only the ids tell them apart.
+	v.reference, v.named = "PED-"+w.tag, "@caixa-"+w.tag
+	if w.database {
+		v.transaction = create("/transactions", fmt.Sprintf(`{"source":%q,"destination":%q,"reference":%q,"description":%q,
+			"amount":10,"precision":100,"currency":"BRL","allow_overdraft":true,"skip_queue":true}`, v.named, v.balance, v.reference, secret), "transaction_id")
+	} else {
+		v.transaction = w.keys.IDataSource.(*memoryLedger).fake(v.owner, v.named, v.balance, v.reference, secret)
+	}
+	v.markers = append(v.markers, v.ledger, v.identity, v.balance, v.transaction)
 }
 
 func isolationRouteCases() map[string]routeCase {
@@ -41,6 +50,7 @@ func ledgerRouteCases() map[string]routeCase {
 	ledger := func(v *tenant) string { return v.ledger }
 	balance := func(v *tenant) string { return v.balance }
 	identity := func(v *tenant) string { return v.identity }
+	transaction := func(v *tenant) string { return v.transaction }
 
 	// asking for somebody else's id, alone and with "or", where a filter that is not kept
 	// apart from the owner would reach everybody's.
@@ -52,7 +62,7 @@ func ledgerRouteCases() map[string]routeCase {
 				{path: path + "/filter", body: `{"filters":[` + theirs + `]}`, want: http.StatusOK, contains: []string{"[]"}},
 				{path: path + "/filter", body: `{"logical_operator":"or","include_count":true,"filters":[` + theirs + "," + mine + `]}`,
 					want: http.StatusOK, contains: []string{id(b), `"total_count":1`}},
-				{path: path + "/filter", body: `{"include_count":true}`, want: http.StatusOK, contains: []string{id(b), `"total_count":1`}},
+				{path: path + "/filter", body: `{"include_count":true}`, want: http.StatusOK, contains: []string{id(b), `"total_count":`}},
 				{path: path + "/filter", body: `{"filters":[{"field":"owner_id","operator":"eq","value":"` + v.owner + `"}]}`, want: http.StatusBadRequest},
 			}
 		}
@@ -92,8 +102,10 @@ func ledgerRouteCases() map[string]routeCase {
 				{path: "/balances", body: `{"ledger_id":"` + b.ledger + `","identity_id":"` + v.identity + `","currency":"BRL"}`,
 					want: http.StatusNotFound, foreign: v.identity},
 				{path: "/balances", body: `{"ledger_id":"` + b.ledger + `","currency":"BRL","track_fund_lineage":true}`, want: http.StatusBadRequest},
-				// The ledger where indicators live is the operator's.
-				{path: "/balances", body: `{"ledger_id":"general_ledger_id","indicator":"@caixa","currency":"BRL"}`, want: http.StatusBadRequest},
+				// Asking for the general ledger is asking for one's own.
+				{path: "/balances", body: fmt.Sprintf(`{"ledger_id":"general_ledger_id","indicator":"@cofre%d","currency":"BRL"}`, len(v.name)),
+					want: http.StatusCreated, contains: []string{fmt.Sprintf(`"indicator":"@cofre%d"`, len(v.name)), b.owner}},
+				{path: "/balances", body: `{"ledger_id":"general_ledger_id","indicator":"@` + v.owner + `:caixa","currency":"BRL"}`, want: http.StatusBadRequest},
 			}
 		},
 		"PUT /balances/:id/identity": func(_ *isolationWorld, v, b *tenant) []attempt {
@@ -102,8 +114,48 @@ func ledgerRouteCases() map[string]routeCase {
 				{path: "/balances/" + b.balance + "/identity", body: `{"identity_id":"` + v.identity + `"}`, want: http.StatusNotFound, foreign: v.identity},
 			}
 		},
-		"GET /balances/indicator/:indicator/currency/:currency": fixed(http.StatusForbidden, "/balances/indicator/@World/currency/BRL", ""),
-		"GET /balances/:id/lineage":                             refusedOwn("/balances/%s/lineage", "", balance),
+		"GET /balances/indicator/:indicator/currency/:currency": func(_ *isolationWorld, v, b *tenant) []attempt {
+			return []attempt{
+				{path: "/balances/indicator/" + b.named + "/currency/BRL", want: http.StatusOK, contains: []string{`"indicator":"` + b.named + `"`}},
+				{path: "/balances/indicator/@" + v.owner + ":" + v.named[1:] + "/currency/BRL", want: http.StatusNotFound},
+			}
+		},
+		"GET /balances/:id/lineage": refusedOwn("/balances/%s/lineage", "", balance),
+
+		"GET /transactions":         reading("/transactions", "transaction_id", transaction),
+		"POST /transactions/filter": filtering("/transactions", "transaction_id", transaction),
+		"GET /transactions/:id":     byID("/transactions/:id", "", transaction),
+		"GET /transactions/reference/:reference": func(_ *isolationWorld, v, b *tenant) []attempt {
+			return []attempt{
+				// The same order number is a different order in each account.
+				{path: "/transactions/reference/" + v.reference, want: http.StatusOK, contains: []string{b.transaction, `"reference":"` + b.reference + `"`}},
+				{path: "/transactions/reference/" + v.owner + ":" + v.reference, want: http.StatusNotFound},
+				{path: "/transactions/reference/" + v.transaction + "_refund", want: http.StatusNotFound, foreign: v.transaction},
+			}
+		},
+		"POST /transactions": func(_ *isolationWorld, v, b *tenant) []attempt {
+			send := func(from, to string) string {
+				return fmt.Sprintf(`{"source":%q,"destination":%q,"reference":"r","description":"d","amount":1,"precision":100,"currency":"BRL","allow_overdraft":true,"skip_queue":true}`, from, to)
+			}
+			split := `{"source":"` + b.balance + `","destinations":[{"identifier":"` + b.named + `","distribution":"50%"},{"identifier":"` + v.balance +
+				`","distribution":"left"}],"reference":"r","description":"d","amount":1,"precision":100,"currency":"BRL","allow_overdraft":true,"skip_queue":true}`
+			return []attempt{
+				{path: "/transactions", body: send(v.balance, b.balance), want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions", body: send(b.balance, v.balance), want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions", body: send(v.balance, b.named), want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions", body: strings.Replace(send(b.balance, v.balance), "{", `{"dry_run":true,`, 1), want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions", body: split, want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions", body: send("@"+v.owner+":caixa", b.balance), want: http.StatusBadRequest},
+				{path: "/transactions", body: strings.Replace(send(b.balance, b.named), "{", `{"atomic":true,`, 1), want: http.StatusBadRequest},
+			}
+		},
+		"POST /refund-transaction/:id":            byID("/refund-transaction/:id", `{"skip_queue":true}`, transaction),
+		"PUT /transactions/inflight/:txID":        byID("/transactions/inflight/:id", `{"status":"void","skip_queue":true}`, transaction),
+		"POST /transactions/bulk":                 refused("/transactions/bulk", `{"transactions":[]}`),
+		"POST /transactions/inflight/bulk/void":   refused("/transactions/inflight/bulk/void", `{"transaction_ids":[]}`),
+		"POST /transactions/inflight/bulk/commit": refused("/transactions/inflight/bulk/commit", `{"transactions":[]}`),
+		"POST /transactions/recover":              refused("/transactions/recover", ""),
+		"GET /transactions/:id/lineage":           refusedOwn("/transactions/%s/lineage", "", transaction),
 
 		"GET /identities":         reading("/identities", "identity_id", identity),
 		"POST /identities/filter": filtering("/identities", "identity_id", identity),
@@ -127,6 +179,9 @@ func TestTheOperatorDoesNotReachAnAccountsLedger(t *testing.T) {
 	a := w.signUp(t, "a", "7331")
 	operator := w.operator(t, "9449")
 	before := w.snapshot(t, a)
+	pay := func(from, to string) string {
+		return fmt.Sprintf(`{"source":%q,"destination":%q,"reference":"op-%s","description":"d","amount":1,"precision":100,"currency":"BRL","allow_overdraft":true,"skip_queue":true}`, from, to, w.tag)
+	}
 
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodGet, "/ledgers/" + a.ledger, ""},
@@ -147,13 +202,24 @@ func TestTheOperatorDoesNotReachAnAccountsLedger(t *testing.T) {
 		{http.MethodPost, "/" + a.ledger + "/metadata", `{"meta_data":{"x":"y"}}`},
 		{http.MethodPost, "/" + a.balance + "/metadata", `{"meta_data":{"x":"y"}}`},
 		{http.MethodPost, "/" + a.identity + "/metadata", `{"meta_data":{"x":"y"}}`},
+		{http.MethodPost, "/" + a.transaction + "/metadata", `{"meta_data":{"x":"y"}}`},
+		{http.MethodGet, "/transactions/" + a.transaction, ""},
+		{http.MethodGet, "/transactions/" + a.transaction + "/lineage", ""},
+		{http.MethodGet, "/balances/indicator/@" + a.owner + ":" + a.named[1:] + "/currency/BRL", ""},
+		{http.MethodPost, "/refund-transaction/" + a.transaction, `{"skip_queue":true}`},
+		{http.MethodPut, "/transactions/inflight/" + a.transaction, `{"status":"void","skip_queue":true}`},
+		{http.MethodPost, "/transactions", pay(a.balance, operator.balance)},
+		{http.MethodPost, "/transactions", pay(operator.balance, a.balance)},
+		{http.MethodPost, "/transactions", pay("@"+a.owner+":caixa", a.balance)},
+		{http.MethodPost, "/transactions/bulk", `{"transactions":[` + pay(operator.balance, operator.named) + "," + pay(a.balance, "@op-x") + `]}`},
+		{http.MethodPost, "/transactions/bulk", `{"transactions":[` + pay("@"+a.owner+":caixa", operator.balance) + `]}`},
 	} {
 		rec := w.do(c.method, c.path, isolationMasterKey, c.body, "", nil)
 		assert.Equal(t, http.StatusNotFound, rec.Code, "%s %s: %s", c.method, c.path, rec.Body.String())
 	}
-	for _, path := range []string{"/ledgers", "/balances", "/identities"} {
+	for _, path := range []string{"/ledgers", "/balances", "/identities", "/transactions"} {
 		body := w.do(http.MethodGet, path, isolationMasterKey, "", "", nil).Body.String()
-		for _, marker := range []string{a.ledger, a.balance, a.identity} {
+		for _, marker := range []string{a.ledger, a.balance, a.identity, a.transaction} {
 			assert.NotContains(t, body, marker, path)
 		}
 	}

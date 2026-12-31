@@ -279,7 +279,7 @@ func (l *Tract) prepareQueuedBatchTransaction(ctx context.Context, span trace.Sp
 		return queuedBatchPostCommitWork{}, err
 	}
 
-	if l.Hooks != nil {
+	if l.hookable(ctx, tracthooks.PreTransaction, txn, sourceBalance, destinationBalance) {
 		if err := l.Hooks.ExecuteHooks(ctx, preHooks, tracthooks.PreTransaction, txn.TransactionID, txn); err != nil {
 			span.RecordError(err)
 			return queuedBatchPostCommitWork{}, fmt.Errorf("batch pre-transaction hook failed: %w", err)

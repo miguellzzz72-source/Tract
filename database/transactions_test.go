@@ -1138,6 +1138,7 @@ func TestGetAllTransactions_Success(t *testing.T) {
 	query := `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, parent_transaction
 		FROM tract.transactions
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`
@@ -1189,6 +1190,7 @@ func TestGetAllTransactions_NullParentDoesNotFailScan(t *testing.T) {
 	query := `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, parent_transaction
 		FROM tract.transactions
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`
@@ -1224,6 +1226,7 @@ func TestGetAllTransactions_Empty(t *testing.T) {
 	query := `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, parent_transaction
 		FROM tract.transactions
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`
@@ -1254,6 +1257,7 @@ func TestGetAllTransactions_QueryError(t *testing.T) {
 	query := `
 		SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, parent_transaction
 		FROM tract.transactions
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`
@@ -1715,8 +1719,8 @@ func TestGetAllTransactionsWithFilterAndOptions_ReturnsPrecision(t *testing.T) {
 	metaDataJSON, err := json.Marshal(map[string]interface{}{"key": "value"})
 	assert.NoError(t, err)
 
-	mock.ExpectQuery(`(?s)SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, COALESCE\(parent_transaction, ''\) AS parent_transaction\s+FROM tract\.transactions\s+ORDER BY created_at DESC\s+LIMIT \$1 OFFSET \$2`).
-		WithArgs(10, 0).
+	mock.ExpectQuery(`(?s)SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, COALESCE\(parent_transaction, ''\) AS parent_transaction\s+FROM tract\.transactions\s+WHERE owner_id = \$1\s+ORDER BY created_at DESC\s+LIMIT \$2 OFFSET \$3`).
+		WithArgs(model.DefaultOwner, 10, 0).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"transaction_id", "source", "reference", "amount", "precise_amount", "precision",
 			"currency", "destination", "description", "status", "hash", "created_at", "effective_date", "meta_data", "parent_transaction",
@@ -1749,8 +1753,8 @@ func TestGetAllTransactionsWithFilterAndOptions_IncludeCountReturnsPrecision(t *
 	metaDataJSON, err := json.Marshal(map[string]interface{}{"key": "value"})
 	assert.NoError(t, err)
 
-	mock.ExpectQuery(`(?s)SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, COALESCE\(parent_transaction, ''\) AS parent_transaction, COUNT\(\*\) OVER\(\) AS total_count\s+FROM tract\.transactions\s+ORDER BY created_at DESC\s+LIMIT \$1 OFFSET \$2`).
-		WithArgs(10, 0).
+	mock.ExpectQuery(`(?s)SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, COALESCE\(parent_transaction, ''\) AS parent_transaction, COUNT\(\*\) OVER\(\) AS total_count\s+FROM tract\.transactions\s+WHERE owner_id = \$1\s+ORDER BY created_at DESC\s+LIMIT \$2 OFFSET \$3`).
+		WithArgs(model.DefaultOwner, 10, 0).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"transaction_id", "source", "reference", "amount", "precise_amount", "precision",
 			"currency", "destination", "description", "status", "hash", "created_at", "effective_date", "meta_data", "parent_transaction", "total_count",
@@ -1790,8 +1794,8 @@ func TestGetAllTransactionsWithFilterAndOptions_ReturnsParentTransaction(t *test
 		},
 	}
 
-	mock.ExpectQuery(`(?s)SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, COALESCE\(parent_transaction, ''\) AS parent_transaction\s+FROM tract\.transactions\s+WHERE parent_transaction = \$1\s+ORDER BY created_at DESC\s+LIMIT \$2 OFFSET \$3`).
-		WithArgs(parentID, 10, 0).
+	mock.ExpectQuery(`(?s)SELECT transaction_id, source, reference, amount, precise_amount, precision, currency, destination, description, status, hash, created_at, effective_date, meta_data, COALESCE\(parent_transaction, ''\) AS parent_transaction\s+FROM tract\.transactions\s+WHERE owner_id = \$2 AND \(parent_transaction = \$1\)\s+ORDER BY created_at DESC\s+LIMIT \$3 OFFSET \$4`).
+		WithArgs(parentID, model.DefaultOwner, 10, 0).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"transaction_id", "source", "reference", "amount", "precise_amount", "precision",
 			"currency", "destination", "description", "status", "hash", "created_at", "effective_date", "meta_data", "parent_transaction",
@@ -1911,6 +1915,7 @@ func TestGetTransactionsPaginated_Success(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
+        WHERE owner_id = 'default'
         ORDER BY created_at ASC
         LIMIT $1 OFFSET $2`)).
 		WithArgs(10, int64(0)).
@@ -1939,6 +1944,7 @@ func TestGetTransactionsPaginated_QueryError(t *testing.T) {
 
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
+        WHERE owner_id = 'default'
         ORDER BY created_at ASC
         LIMIT $1 OFFSET $2`)).
 		WithArgs(10, int64(0)).
@@ -2696,7 +2702,7 @@ func TestGetStuckQueuedTransactions_PreservesEffectiveDate(t *testing.T) {
 		AddRow("txn_backdated", "txn_parent_1", "bln_src", "ref_backdated", 10.0, "1000", 100.0, "USD", "bln_dest", "", "QUEUED", now, []byte(`{}`), time.Time{}, "hash_1", threeDaysAgo).
 		AddRow("txn_default", "txn_parent_2", "bln_src", "ref_default", 20.0, "2000", 100.0, "USD", "bln_dest", "", "QUEUED", now, []byte(`{}`), time.Time{}, "hash_2", nil)
 
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT transaction_id, parent_transaction, source, reference, amount, COALESCE(precise_amount::text, '0'), precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date")).
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT transaction_id, COALESCE(parent_transaction, ''), source, reference, amount, COALESCE(precise_amount::text, '0'), precision, currency, destination, COALESCE(description, ''), status, created_at, meta_data, scheduled_for, COALESCE(hash, ''), effective_date")).
 		WillReturnRows(rows)
 
 	transactions, err := ds.GetStuckQueuedTransactions(context.Background(), 2*time.Hour, 100)

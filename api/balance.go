@@ -38,6 +38,9 @@ func (a Api) CreateBalance(c *gin.Context) {
 
 	balance := newBalance.ToBalance()
 	balance.OwnerID = a.accountOwner(c)
+	if balance.Indicator != "" && !a.isOperator(c) && !a.inGeneralLedger(c, &balance) {
+		return
+	}
 	if !a.mayCreateBalance(c, balance) {
 		return
 	}
@@ -122,6 +125,7 @@ func (a Api) GetBalances(c *gin.Context) {
 		}
 
 		// Use the new filter method
+		a.nameFilters(c, filters)
 		resp, _, err := a.tract.GetAllBalancesWithFilterAndOptions(c.Request.Context(), filters, a.ownList(c), limit, offset)
 		if err != nil {
 			respondError(c, err)
@@ -170,6 +174,7 @@ func (a Api) FilterBalances(c *gin.Context) {
 	}
 
 	opts.Owner = a.accountOwner(c)
+	a.nameFilters(c, filters)
 	resp, count, err := a.tract.GetAllBalancesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
@@ -475,8 +480,16 @@ func (a Api) GetBalanceByIndicator(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.GetBalanceByIndicator(c.Request.Context(), indicator, currency)
+	if a.isOperator(c) && model.IndicatorOwner(indicator) != "" {
+		respondCode(c, apierror.ErrBalNotFound, "Balance not found", nil)
+		return
+	}
+	resp, err := a.tract.GetBalanceByIndicator(c.Request.Context(), model.OwnIndicator(a.accountOwner(c), indicator), currency)
 	if err != nil {
+		if !a.isOperator(c) {
+			respondCode(c, apierror.ErrBalNotFound, ledgerNotFound[model.OwnedBalance].message, nil)
+			return
+		}
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return
 	}

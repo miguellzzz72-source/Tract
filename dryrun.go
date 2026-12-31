@@ -439,12 +439,16 @@ func (l *Tract) resolveBalanceForPreview(ctx context.Context, identifier, curren
 			// The indicator has no balance yet. A real post would create one
 			// and start it at zero, so project against that rather than
 			// creating it here.
+			ledgerID := GeneralLedgerID
+			if owner := model.IndicatorOwner(identifier); owner != "" {
+				ledgerID = model.GeneralLedgerOf(owner)
+			}
 			return &previewBalance{
 				balance: &model.Balance{
 					BalanceID: identifier,
 					Indicator: identifier,
 					Currency:  currency,
-					LedgerID:  GeneralLedgerID,
+					LedgerID:  ledgerID,
 				},
 				virtual: true,
 				role:    role,

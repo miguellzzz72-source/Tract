@@ -134,9 +134,9 @@ jobs:
       - name: Account isolation against PostgreSQL
         run: |
           set -o pipefail
-          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresAccountLimits|TestPostgresBulkResolve|TestPostgresCases|TestPostgresPayments|TestPostgresEveryRouteIsolatesAccounts)$' \
+          go test -count=1 -p 1 -v -run '^(TestPostgresStoresIsolation|TestPostgresAccountLimits|TestPostgresBulkResolve|TestPostgresCases|TestPostgresPayments|TestPostgresEveryRouteIsolatesAccounts|TestPostgresAccountsMoveTheirOwnMoney)$' \
             ./reconciliation/ ./api/ | tee "$RUNNER_TEMP/isolation.log"
-          for name in TestPostgresStoresIsolation TestPostgresAccountLimits TestPostgresBulkResolve TestPostgresCases TestPostgresPayments TestPostgresEveryRouteIsolatesAccounts; do
+          for name in TestPostgresStoresIsolation TestPostgresAccountLimits TestPostgresBulkResolve TestPostgresCases TestPostgresPayments TestPostgresEveryRouteIsolatesAccounts TestPostgresAccountsMoveTheirOwnMoney; do
             grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/isolation.log"
           done
         env:
@@ -146,8 +146,8 @@ jobs:
       - name: Ledger ownership against PostgreSQL
         run: |
           set -o pipefail
-          go test -count=1 -v -run '^(TestPostgresMoneyStaysInItsAccount|TestPostgresNothingChangesOwner|TestPostgresListsAreOfOneOwner)$' ./database/ | tee "$RUNNER_TEMP/owners.log"
-          for name in TestPostgresMoneyStaysInItsAccount TestPostgresNothingChangesOwner TestPostgresListsAreOfOneOwner; do
+          go test -count=1 -v -run '^(TestPostgresMoneyStaysInItsAccount|TestPostgresNothingChangesOwner|TestPostgresListsAreOfOneOwner|TestPostgresNamesSayWhoseItIs)$' ./database/ | tee "$RUNNER_TEMP/owners.log"
+          for name in TestPostgresMoneyStaysInItsAccount TestPostgresNothingChangesOwner TestPostgresListsAreOfOneOwner TestPostgresNamesSayWhoseItIs; do
             grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/owners.log"
           done
         env:

@@ -40,7 +40,7 @@ func (a Api) UpdateMetadata(c *gin.Context) {
 		return
 	}
 
-	for prefix, kind := range map[string]model.Owned{"ldg_": model.OwnedLedger, "bln_": model.OwnedBalance, "idt_": model.OwnedIdentity} {
+	for prefix, kind := range map[string]model.Owned{"ldg_": model.OwnedLedger, "bln_": model.OwnedBalance, "idt_": model.OwnedIdentity, "txn_": model.OwnedTransaction} {
 		if strings.HasPrefix(entityID, prefix) && !a.mustOwn(c, kind, entityID) {
 			return
 		}

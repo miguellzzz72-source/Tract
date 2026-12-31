@@ -162,6 +162,10 @@ func (a Api) QueueTransaction(c *gin.Context) {
 
 	// A dry run answers what the transaction would do and stops there, so it
 	// never reaches the queue.
+	if !a.ownTransaction(c, &newTransaction) {
+		return
+	}
+
 	if newTransaction.DryRun {
 		preview, err := a.tract.PreviewTransaction(c.Request.Context(), newTransaction.ToTransaction())
 		a.respondPreview(c, preview, err)
@@ -313,9 +317,16 @@ func (a Api) GetTransactionByRef(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.GetTransactionByRef(c.Request.Context(), reference)
+	resp, err := a.transactionByRef(c, reference)
 	if err != nil {
+		if !a.isOperator(c) {
+			respondCode(c, apierror.ErrTxnNotFound, ledgerNotFound[model.OwnedTransaction].message, nil)
+			return
+		}
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrTxnNotFound))
+		return
+	}
+	if !a.mustOwn(c, model.OwnedTransaction, resp.TransactionID) {
 		return
 	}
 
@@ -363,7 +374,8 @@ func (a Api) GetAllTransactions(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		transactions, err := a.tract.GetAllTransactionsWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		a.nameFilters(c, filters)
+		transactions, _, err := a.tract.GetAllTransactionsWithFilterAndOptions(c.Request.Context(), filters, a.ownList(c), limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -380,7 +392,7 @@ func (a Api) GetAllTransactions(c *gin.Context) {
 	}
 
 	// Fall back to legacy method when no filters are present
-	transactions, err := a.tract.GetAllTransactions(limitInt, offsetInt)
+	transactions, err := a.listTransactions(c, limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -424,6 +436,8 @@ func (a Api) FilterTransactions(c *gin.Context) {
 		return
 	}
 
+	opts.Owner = a.accountOwner(c)
+	a.nameFilters(c, filters)
 	transactions, count, err := a.tract.GetAllTransactionsWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
@@ -466,6 +480,7 @@ func (a Api) UpdateInflightStatus(c *gin.Context) {
 		return
 	}
 
+	req.Reference = model.OwnReference(a.accountOwner(c), req.Reference)
 	status := req.Status
 	if status != tract.InflightActionCommit && status != tract.InflightActionVoid {
 		respondCode(c, apierror.ErrTxnInvalidStatusAction, "status not supported. use either commit or void", nil)
@@ -588,6 +603,10 @@ func (a Api) CreateBulkTransactions(c *gin.Context) {
 				gin.H{"index": i}, withLegacyKey("errors"))
 			return
 		}
+	}
+
+	if !a.ownBulk(c, req.Transactions) {
+		return
 	}
 
 	bulkReq := req.ToBulkTransactionRequest()

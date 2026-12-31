@@ -362,7 +362,8 @@ func TestConsoleRoles(t *testing.T) {
 			"api-keys GET": true, "api-keys POST": true, "api-keys DELETE": true,
 			"ledgers GET": true, "ledgers POST": true, "ledgers PUT": true,
 			"balances GET": true, "balances POST": true, "balances PUT": true,
-			"identities GET": true, "identities POST": true, "identities PUT": true, "identities DELETE": true},
+			"identities GET": true, "identities POST": true, "identities PUT": true, "identities DELETE": true,
+			"transactions GET": true, "transactions POST": true, "transactions PUT": true, "refund-transaction POST": true},
 		consoleauth.RoleFinance: {
 			"reconciliation GET": true, "reconciliation POST": true, "reconciliation PUT": true,
 			"billing GET": true},
@@ -474,7 +475,7 @@ func TestConsoleKeysLastAtMostAYear(t *testing.T) {
 	key := stringField(t, rec.Body.Bytes(), "key")
 	assert.Equal(t, http.StatusOK, w.do(http.MethodGet, "/reconciliation/sources", key, "", "", nil).Code)
 	assertErrorCode(t, create("reconciliation:read", 400*24*time.Hour), http.StatusForbidden, apierror.ErrAuthScopeEscalation)
-	assertErrorCode(t, create("transactions:read", time.Hour), http.StatusForbidden, apierror.ErrAuthScopeEscalation)
+	assertErrorCode(t, create("workflows:read", time.Hour), http.StatusForbidden, apierror.ErrAuthScopeEscalation)
 }
 
 func TestConsoleUnavailable(t *testing.T) {

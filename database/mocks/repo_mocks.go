@@ -750,3 +750,12 @@ func (m *MockDataSource) CountOwned(ctx context.Context, kind model.Owned, owner
 	args := m.Called(ctx, kind, owner)
 	return args.Get(0).(int64), args.Error(1)
 }
+
+func (m *MockDataSource) OwnersOfBalances(ctx context.Context, ids []string) (map[string]string, error) {
+	args := m.Called(ctx, ids)
+	return args.Get(0).(map[string]string), args.Error(1)
+}
+
+func (m *MockDataSource) EnsureGeneralLedger(ctx context.Context, owner string) error {
+	return m.Called(ctx, owner).Error(0)
+}

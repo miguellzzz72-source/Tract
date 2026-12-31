@@ -35,6 +35,7 @@ func (d Datasource) GetTransactionsPaginated(ctx context.Context, _ string, batc
 	rows, err := d.Conn.QueryContext(ctx, `
         SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
+        WHERE owner_id = 'default'
         ORDER BY created_at ASC
         LIMIT $1 OFFSET $2
     `, batchSize, offset)
@@ -229,7 +230,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE transaction_id::text IS NOT NULL AND transaction_id::text != ''
+        WHERE transaction_id::text IS NOT NULL AND transaction_id::text != '' AND owner_id = 'default'
         ORDER BY transaction_id::text
         LIMIT $1 OFFSET $2
     `, true
@@ -239,7 +240,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE parent_transaction::text IS NOT NULL AND parent_transaction::text != ''
+        WHERE parent_transaction::text IS NOT NULL AND parent_transaction::text != '' AND owner_id = 'default'
         ORDER BY parent_transaction::text
         LIMIT $1 OFFSET $2
     `, true
@@ -249,7 +250,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE source::text IS NOT NULL AND source::text != ''
+        WHERE source::text IS NOT NULL AND source::text != '' AND owner_id = 'default'
         ORDER BY source::text
         LIMIT $1 OFFSET $2
     `, true
@@ -259,7 +260,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE reference::text IS NOT NULL AND reference::text != ''
+        WHERE reference::text IS NOT NULL AND reference::text != '' AND owner_id = 'default'
         ORDER BY reference::text
         LIMIT $1 OFFSET $2
     `, true
@@ -269,7 +270,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE currency::text IS NOT NULL AND currency::text != ''
+        WHERE currency::text IS NOT NULL AND currency::text != '' AND owner_id = 'default'
         ORDER BY currency::text
         LIMIT $1 OFFSET $2
     `, true
@@ -279,7 +280,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE destination::text IS NOT NULL AND destination::text != ''
+        WHERE destination::text IS NOT NULL AND destination::text != '' AND owner_id = 'default'
         ORDER BY destination::text
         LIMIT $1 OFFSET $2
     `, true
@@ -289,7 +290,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE status::text IS NOT NULL AND status::text != ''
+        WHERE status::text IS NOT NULL AND status::text != '' AND owner_id = 'default'
         ORDER BY status::text
         LIMIT $1 OFFSET $2
     `, true
@@ -299,7 +300,7 @@ func groupedTransactionsQuery(groupCriteria string) (string, bool) {
                amount, precise_amount, precision, currency, destination,
                description, status, created_at, meta_data, scheduled_for, hash, effective_date
         FROM tract.transactions
-        WHERE created_at::text IS NOT NULL AND created_at::text != ''
+        WHERE created_at::text IS NOT NULL AND created_at::text != '' AND owner_id = 'default'
         ORDER BY created_at::text
         LIMIT $1 OFFSET $2
     `, true

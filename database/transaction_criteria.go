@@ -25,7 +25,7 @@ func (d Datasource) GetTransactionLabels(ctx context.Context, ids []string) ([]*
 	rows, err := d.Conn.QueryContext(ctx, `
 		SELECT transaction_id, COALESCE(reference, ''), COALESCE(description, ''), created_at
 		FROM tract.transactions
-		WHERE transaction_id = ANY($1)
+		WHERE transaction_id = ANY($1) AND owner_id = 'default'
 	`, pq.Array(ids))
 	if err != nil {
 		return nil, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to retrieve transactions", err)
@@ -54,7 +54,7 @@ func (d Datasource) GetTransactionsByCriteria(ctx context.Context, minAmount, ma
 		SELECT transaction_id, parent_transaction, source, reference, amount, precise_amount, precision, 
 			   currency, destination, description, status, created_at, meta_data, scheduled_for, hash, effective_date
 		FROM tract.transactions
-		WHERE 1=1
+		WHERE owner_id = 'default'
 	`
 	var args []interface{}
 	argCount := 1
