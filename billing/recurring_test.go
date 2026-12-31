@@ -46,7 +46,7 @@ func (w *billingWorld) at(day string) {
 
 func (w *billingWorld) buy(owner, plan string) {
 	w.t.Helper()
-	if _, err := w.CreateCheckout(w.t.Context(), owner, plan, IntervalMonthly, "", payer); err != nil {
+	if _, err := w.CreateCheckout(w.t.Context(), owner, plan, IntervalMonthly, "", Extras{}, payer); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -142,7 +142,7 @@ func TestPixNeverChargesTwice(t *testing.T) {
 		if err := w.ClaimPaid(t.Context(), "acct_a", first.ID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.CreateCheckout(t.Context(), "acct_a", PlanPro, "", "", payer); !errors.Is(err, ErrClaimWaiting) {
+		if _, err := w.CreateCheckout(t.Context(), "acct_a", PlanPro, "", "", Extras{}, payer); !errors.Is(err, ErrClaimWaiting) {
 			t.Fatalf("err = %v", err)
 		}
 		w.settle(first, ChargePaid)
@@ -173,7 +173,7 @@ func TestPixOpenRecurrenceIsOne(t *testing.T) {
 		results := make(chan error, 8)
 		for range cap(results) {
 			go func() {
-				_, err := w.CreateCheckout(context.Background(), "acct_a", PlanStarter, "", "", payer)
+				_, err := w.CreateCheckout(context.Background(), "acct_a", PlanStarter, "", "", Extras{}, payer)
 				results <- err
 			}()
 		}
@@ -298,7 +298,7 @@ func TestPixClaims(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 		for _, who := range []Payer{{}, {Name: "x"}, {Name: "x", Email: "y"}, {Name: strings.Repeat("x", 121), Email: "a@b.co"}} {
-			if _, err := w.CreateCheckout(t.Context(), "acct_never", PlanPro, "", "", who); !errors.Is(err, ErrInvalidRequest) {
+			if _, err := w.CreateCheckout(t.Context(), "acct_never", PlanPro, "", "", Extras{}, who); !errors.Is(err, ErrInvalidRequest) {
 				t.Fatalf("%+v: %v", who, err)
 			}
 		}

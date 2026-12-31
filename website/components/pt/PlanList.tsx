@@ -3,7 +3,7 @@ import list from "@/components/pricing/Plans.module.css";
 import { TextLink } from "@/components/ui/Button";
 import { order } from "@/lib/order";
 import { linesPt, moneyPt, type Plan, type PlanId, plans } from "@/lib/plans";
-import { mailto, preview, signUpHref } from "@/site.config";
+import { buyHref, mailto, preview, signUpHref } from "@/site.config";
 
 const who: Record<PlanId, string> = {
   free: "Para conferir o seu próprio extrato",
@@ -11,6 +11,11 @@ const who: Record<PlanId, string> = {
   pro: "Para quem recebe muitos pagamentos por dia",
   enterprise: "Para volume grande ou regras próprias",
 };
+
+function team({ people, connections }: Plan) {
+  if (people === null) return "Pessoas e conexões sem limite";
+  return `${people} pessoas e ${connections === null ? "conexões sem limite" : connections === 1 ? "1 conexão" : `${connections} conexões`}`;
+}
 
 function Price({ plan }: { plan: Plan }) {
   if (plan.monthly === null) return <b>Sob consulta</b>;
@@ -40,17 +45,15 @@ export function PlanList({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
                 <dd>{p.lines === null ? "Linhas sem limite" : `${linesPt(p.lines)} linhas de extrato por mês`}</dd>
               </div>
               <div>
-                <dt>Se passar disso</dt>
-                <dd>{p.extra !== null ? `${moneyPt(p.extra)} por linha` : p.lines === null ? "Não muda nada" : "Para e avisa"}</dd>
+                <dt>{p.extra !== null ? `Linha a mais, ${moneyPt(p.extra)}` : p.lines === null ? "Com o que a sua operação pedir" : "No limite, para e avisa"}</dt>
+                <dd>{team(p)}</dd>
               </div>
             </dl>
             <p className={list.ask}>
-              {preview && p.id !== "free" ? (
-                <TextLink href={mailto(`Quero o plano ${p.name}`)}>{p.monthly === null ? "Conversar" : "Quero este"}</TextLink>
-              ) : p.monthly === null ? (
+              {p.monthly === null ? (
                 <TextLink href={mailto("Tract Enterprise")}>Conversar</TextLink>
               ) : (
-                <TextLink href={signUpHref}>{p.monthly === 0 ? "Criar conta grátis" : `Começar no ${p.name}`}</TextLink>
+                <TextLink href={p.monthly === 0 ? signUpHref : buyHref(p.id)}>{p.monthly === 0 ? "Criar conta grátis" : `Assinar o ${p.name}`}</TextLink>
               )}
             </p>
           </li>
@@ -59,7 +62,7 @@ export function PlanList({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
       <p className={list.terms}>
         Toda conta começa com 14 dias do plano Pro, sem cartão. Depois continua no Free.{" "}
         {preview
-          ? "O Tract está em fase de teste, e os planos pagos ainda não estão à venda. Se quiser um, escreva e avisamos quando abrir."
+          ? "O Tract está em fase de teste: dá para montar o plano e ver a conta, e o pagamento ainda não abriu."
           : "Você só paga se escolher outro plano."}
       </p>
     </>

@@ -38,18 +38,23 @@ const (
 // statement lines; when Unlimited is true it is reported as -1. Overage is
 // only billed on self-serve paid plans with a positive per-line price.
 type Plan struct {
-	ID                  string   `json:"id"`
-	Name                string   `json:"name"`
-	Description         string   `json:"description"`
-	Currency            string   `json:"currency"`
-	MonthlyPriceCents   int64    `json:"monthly_price_cents"`
-	YearlyPriceCents    int64    `json:"yearly_price_cents"`
-	IncludedLines       int64    `json:"included_lines"`
-	Unlimited           bool     `json:"unlimited,omitempty"`
-	OveragePerLineCents int64    `json:"overage_per_line_cents"`
-	SelfServe           bool     `json:"self_serve"`
-	ContactSales        bool     `json:"contact_sales,omitempty"`
-	Features            []string `json:"features"`
+	ID                  string `json:"id"`
+	Name                string `json:"name"`
+	Description         string `json:"description"`
+	Currency            string `json:"currency"`
+	MonthlyPriceCents   int64  `json:"monthly_price_cents"`
+	YearlyPriceCents    int64  `json:"yearly_price_cents"`
+	IncludedLines       int64  `json:"included_lines"`
+	Unlimited           bool   `json:"unlimited,omitempty"`
+	OveragePerLineCents int64  `json:"overage_per_line_cents"`
+	// ExtraUserCents and ExtraConnectionCents are the monthly price of one more. Zero means
+	// that the plan does not sell it.
+	ExtraUserCents       int64    `json:"extra_user_cents"`
+	ExtraConnectionCents int64    `json:"extra_connection_cents"`
+	Limits               Limits   `json:"limits"`
+	SelfServe            bool     `json:"self_serve"`
+	ContactSales         bool     `json:"contact_sales,omitempty"`
+	Features             []string `json:"features"`
 }
 
 // YearlyMonthlyCents is the effective monthly price when paying yearly. It is
@@ -75,65 +80,81 @@ var catalog = []Plan{
 		YearlyPriceCents:    0,
 		IncludedLines:       300,
 		OveragePerLineCents: 0,
+		Limits:              Limits{Users: 2, Connections: 1, Transactions: 1_000, ActivityDays: 30},
 		SelfServe:           true,
 		Features: []string{
-			"300 linhas de extrato únicas por mês",
-			"Conciliação completa: matching, exceções e fechamento",
-			"CLI e conciliador no navegador ilimitados",
-			"Relatório explicável em HTML e JSON",
+			"300 linhas de extrato por mês",
+			"Conferência completa, com a explicação de cada diferença",
+			"2 pessoas na conta",
+			"1 meio de pagamento conectado",
+			"Fechamento assinado",
+			"Atividade dos últimos 30 dias",
 		},
 	},
 	{
-		ID:                  PlanStarter,
-		Name:                "Starter",
-		Description:         "Para times financeiros que fecham o mês na mão.",
-		Currency:            CurrencyBRL,
-		MonthlyPriceCents:   49700,
-		YearlyPriceCents:    497000,
-		IncludedLines:       5000,
-		OveragePerLineCents: 5,
-		SelfServe:           true,
+		ID:                   PlanStarter,
+		Name:                 "Starter",
+		Description:          "Para quem fecha o mês na mão.",
+		Currency:             CurrencyBRL,
+		MonthlyPriceCents:    49700,
+		YearlyPriceCents:     497000,
+		IncludedLines:        5000,
+		OveragePerLineCents:  5,
+		ExtraUserCents:       2900,
+		ExtraConnectionCents: 4900,
+		Limits:               Limits{Users: 5, Connections: 3, Transactions: 20_000, ActivityDays: 365},
+		SelfServe:            true,
 		Features: []string{
 			"5.000 linhas de extrato por mês",
-			"Excedente a R$ 0,05 por linha",
-			"Conectores de PSP e bancos",
-			"Fechamento assinado e trilha de auditoria",
+			"Não para no limite: R$ 0,05 por linha a mais",
+			"5 pessoas na conta",
+			"3 meios de pagamento conectados, com busca todo dia",
+			"Livro próprio pela API, com até 20 mil transações",
+			"Atividade do último ano, para auditoria",
 			"Suporte por e-mail em até 1 dia útil",
 		},
 	},
 	{
 		ID:                  PlanPro,
 		Name:                "Pro",
-		Description:         "Para marketplaces e PSPs com volume recorrente.",
+		Description:         "Para quem recebe muitos pagamentos por dia.",
 		Currency:            CurrencyBRL,
 		MonthlyPriceCents:   149700,
 		YearlyPriceCents:    1497000,
 		IncludedLines:       50000,
 		OveragePerLineCents: 3,
+		ExtraUserCents:      2900,
+		Limits:              Limits{Users: 15, Connections: Unlimited, Transactions: 100_000, ActivityDays: 5 * 365, CompanyLogin: true},
 		SelfServe:           true,
 		Features: []string{
 			"50.000 linhas de extrato por mês",
-			"Excedente a R$ 0,03 por linha",
-			"Tudo do Starter",
+			"Não para no limite: R$ 0,03 por linha a mais",
+			"15 pessoas na conta",
+			"Meios de pagamento conectados sem limite",
+			"Login da empresa (Google, Microsoft, Okta)",
+			"Livro próprio pela API, com até 100 mil transações",
+			"Atividade dos últimos 5 anos, para auditoria",
+			"Licença para rodar nos seus servidores",
 			"Suporte prioritário em até 4 horas úteis",
-			"Licença self-hosted incluída",
 		},
 	},
 	{
 		ID:                  PlanEnterprise,
 		Name:                "Enterprise",
-		Description:         "Para operações reguladas, auditoria e volume ilimitado.",
+		Description:         "Para volume grande ou regras próprias.",
 		Currency:            CurrencyBRL,
 		MonthlyPriceCents:   0,
 		YearlyPriceCents:    0,
 		IncludedLines:       0,
 		Unlimited:           true,
 		OveragePerLineCents: 0,
+		Limits:              Limits{Users: Unlimited, Connections: Unlimited, Transactions: Unlimited, ActivityDays: Unlimited, CompanyLogin: true},
 		SelfServe:           false,
 		ContactSales:        true,
 		Features: []string{
 			"Volume ilimitado de linhas",
-			"SSO, RBAC e retenção estendida",
+			"Pessoas, conexões e transações sem limite",
+			"Atividade guardada sem prazo",
 			"SLA de 99,9% com plantão",
 			"Deploy dedicado ou self-hosted licenciado",
 			"Onboarding e migração assistidos",

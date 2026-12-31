@@ -210,7 +210,7 @@
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: var(--s-6);
+    gap: var(--s-5);
     height: 100dvh;
     padding: var(--s-6) var(--s-5);
     overflow-y: auto;
@@ -248,7 +248,7 @@
     align-items: center;
     justify-content: flex-start;
     height: auto;
-    min-height: 2.5rem;
+    min-height: 2.25rem;
     padding: 0;
     border: 0;
     color: var(--ink-2);

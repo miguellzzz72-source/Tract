@@ -1,0 +1,416 @@
+/* Buying a plan: the steps, what is on offer, and the bill on the white paper. */
+
+.checkout {
+  display: grid;
+  align-content: start;
+  gap: var(--s-6);
+  min-height: 100dvh;
+  padding: 0 1.25rem var(--s-8);
+}
+
+.checkout > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 4.5rem;
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.checkout > header a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.checkout main,
+.checkout main > section {
+  display: grid;
+  align-content: start;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+/* The band of each step fills when it is done, like the seam between the two papers. */
+.stages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.375rem;
+}
+
+.stages li > * {
+  position: relative;
+  display: grid;
+  gap: 0.125rem;
+  padding: var(--s-3) 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  text-decoration: none;
+}
+
+.stages li > *::before,
+.stages li > *::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.375rem;
+  background: var(--iron);
+}
+
+.stages li > *::after {
+  background: var(--paper);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--d-3) var(--e-land);
+}
+
+.stages li:first-child > *::before,
+.stages li:first-child > *::after {
+  border-top-left-radius: 0.375rem;
+}
+
+.stages li:last-child > *::before,
+.stages li:last-child > *::after {
+  border-bottom-right-radius: 0.375rem;
+}
+
+.stages .done > *::after {
+  transform: none;
+}
+
+.stages [aria-current] > *::after {
+  transform: scaleX(0.5);
+}
+
+.stages b {
+  font-weight: 560;
+}
+
+.stages [aria-current] b,
+.stages .done b {
+  color: var(--ink);
+}
+
+.stages a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.stages span {
+  display: none;
+}
+
+.pair-fields {
+  display: grid;
+  gap: var(--s-5);
+}
+
+/* Offers: a line each. The one that is picked is on carbon, joined to what it includes. */
+
+.offer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+  align-items: baseline;
+  padding: var(--s-5) var(--s-4);
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  transition: background-color var(--d-2);
+}
+
+.offer:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.offer:has(:checked) {
+  background: var(--carbon);
+}
+
+.offer:has(:focus-visible) {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+.offer input {
+  width: 1.125rem;
+  min-height: 0;
+  height: 1.125rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--paper);
+}
+
+.offer-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s-3);
+  font-size: var(--t-2);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  line-height: 1.2;
+}
+
+.offer-name small {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-stretch: var(--w-text);
+  font-weight: 400;
+}
+
+.offer-text,
+.offer-price {
+  grid-column: 2;
+  color: var(--ink-2);
+}
+
+.offer-price b {
+  color: var(--ink);
+  font-size: var(--t-2);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+}
+
+.offer:hover .offer-name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.offer:has(:checked):hover .offer-name {
+  text-decoration: none;
+}
+
+.offer-includes {
+  display: grid;
+  gap: var(--s-5) var(--s-6);
+  animation: unroll var(--d-3) var(--e-land);
+}
+
+.offer-includes h2 {
+  grid-column: 1 / -1;
+}
+
+.offer-includes h3 {
+  margin-bottom: var(--s-2);
+}
+
+.offer-includes li {
+  padding: 0.375rem 0;
+  color: var(--ink-2);
+}
+
+/* The bill */
+
+.bill {
+  --ink: var(--black);
+  --ink-2: #54575b;
+  --line: #d9d8d4;
+  --edge: #7c7f84;
+  display: grid;
+  align-content: start;
+  gap: var(--s-5);
+  min-width: 0;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 1.75rem 0.25rem;
+  background: #fff;
+  color: var(--black);
+}
+
+.bill h2 {
+  overflow-wrap: anywhere;
+}
+
+.bill > p {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.bill dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--line);
+  font-stretch: var(--w-entry);
+}
+
+.bill dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bill .bill-total {
+  align-items: center;
+  border-top: 2px solid var(--black);
+  font-stretch: var(--w-text);
+  font-weight: 560;
+}
+
+.bill-total dd {
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.125rem);
+  font-stretch: var(--w-display);
+  letter-spacing: -0.03em;
+}
+
+.bill form {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.bill input {
+  background: #fff;
+  color: var(--black);
+}
+
+.bill .button.solid {
+  background: var(--black);
+  border-color: var(--black);
+  color: var(--paper);
+}
+
+.bill .button.solid:hover {
+  background: var(--iron);
+  border-color: var(--iron);
+}
+
+.bill .button.solid:disabled {
+  background: var(--slate);
+}
+
+.bill :focus-visible {
+  outline-color: var(--black);
+}
+
+.bill .notice {
+  color: var(--paper);
+  --ink: var(--paper);
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.75rem 2.25rem 2.75rem;
+  align-items: center;
+  padding: var(--s-2) 0;
+}
+
+.stepper small {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.stepper button {
+  height: 2.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-s);
+  background: none;
+  color: var(--black);
+  font: 500 1.25rem / 1 var(--font);
+  cursor: pointer;
+}
+
+.stepper button:hover:not(:disabled) {
+  border-color: var(--black);
+  background: var(--paper);
+}
+
+.stepper button:disabled {
+  border-color: var(--line);
+  color: #8d9095;
+  cursor: not-allowed;
+}
+
+.stepper output {
+  text-align: center;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 40rem) {
+  .pair-fields {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .stages span {
+    display: block;
+  }
+
+  .offer {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .offer-price {
+    grid-area: 1 / 3 / 3 / 4;
+    text-align: right;
+  }
+
+  .offer-price b {
+    display: block;
+  }
+
+  .offer-includes {
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  }
+}
+
+@media (min-width: 72rem) {
+  .checkout {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0 clamp(2rem, 5vw, 5rem);
+    padding-inline: var(--s-6);
+  }
+
+  .checkout > header {
+    grid-column: 1 / -1;
+    margin-inline: calc(var(--s-6) * -1);
+    padding-inline: var(--s-6);
+  }
+
+  .checkout > nav,
+  .checkout > main {
+    padding-top: var(--s-7);
+  }
+
+  .stages {
+    position: sticky;
+    top: var(--s-6);
+    grid-template-columns: 1fr;
+  }
+
+  .stages li > * {
+    padding: var(--s-3) 0 var(--s-5) var(--s-5);
+  }
+
+  .stages li > *::before,
+  .stages li > *::after {
+    inset: 0 auto 0 0;
+    width: 0.375rem;
+    height: auto;
+    transform-origin: 50% 0;
+  }
+
+  .stages li > *::after {
+    transform: scaleY(0);
+  }
+
+  .stages [aria-current] > *::after {
+    transform: scaleY(0.5);
+  }
+
+  .checkout main:is(.plano, .empresa) {
+    grid-template-columns: minmax(0, 1fr) 23rem;
+    gap: clamp(2rem, 4vw, 4.5rem);
+  }
+
+  .bill {
+    position: sticky;
+    top: var(--s-6);
+    align-self: start;
+  }
+}

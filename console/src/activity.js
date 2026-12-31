@@ -24,6 +24,7 @@ export const actions = {
   'key.revoked': 'Revogou a chave de API',
   'billing.trial_started': 'Começou o teste grátis',
   'billing.plan_chosen': 'Escolheu um plano',
+  'billing.company_changed': 'Mudou os dados da empresa',
   'billing.license_issued': 'Baixou a licença',
   'billing.payment_claimed': 'Avisou que pagou a cobrança',
   'billing.renewal_cancelled': 'Cancelou a renovação do plano',

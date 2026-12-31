@@ -51,8 +51,10 @@ type Subscription struct {
 	CurrentPeriodEnd   *time.Time         `json:"current_period_end,omitempty"`
 	CancelAtPeriodEnd  bool               `json:"cancel_at_period_end"`
 	ManageURL          string             `json:"manage_url,omitempty"`
-	CreatedAt          time.Time          `json:"created_at"`
-	UpdatedAt          time.Time          `json:"updated_at"`
+	// Extras was bought with the plan, and ends with it.
+	Extras    Extras    `json:"extras"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Entitlement is what an account is allowed to do right now, computed from its
@@ -76,6 +78,8 @@ type Entitlement struct {
 	TrialDays             int        `json:"trial_days"`
 	TrialEndsAt           *time.Time `json:"trial_ends_at,omitempty"`
 	CurrentPeriodEnd      *time.Time `json:"current_period_end,omitempty"`
+	// Limits is what the plan includes, with the extras of the account.
+	Limits Limits `json:"limits"`
 }
 
 // PeriodOf is the usage period key for an instant: UTC calendar month. UTC is
@@ -138,7 +142,9 @@ func resolveEntitlement(ownerID string, sub *Subscription, period string, used i
 			if plan.ID == PlanFree {
 				status = EffectiveFree
 			}
-			return finishEntitlement(ent, plan, status)
+			ent = finishEntitlement(ent, plan, status)
+			ent.Limits = plan.Limits.with(sub.Extras)
+			return ent
 		}
 		// The renewal webhook never arrived and the grace window is over. The
 		// account falls back to free rather than staying unlimited forever.
@@ -156,6 +162,7 @@ func finishEntitlement(ent Entitlement, plan Plan, status string) Entitlement {
 	ent.PlanID = plan.ID
 	ent.PlanName = plan.Name
 	ent.Status = status
+	ent.Limits = plan.Limits
 
 	if plan.Unlimited {
 		ent.IncludedLines = -1

@@ -176,7 +176,7 @@ func (s *Service) StartTrial(ctx context.Context, ownerID string) (*Subscription
 
 // CreateCheckout asks the configured provider for a hosted checkout for a
 // self-serve paid plan, or starts charging for it by Pix. payer is only for the latter.
-func (s *Service) CreateCheckout(ctx context.Context, ownerID, planID, interval, successURL string, payer Payer) (Checkout, error) {
+func (s *Service) CreateCheckout(ctx context.Context, ownerID, planID, interval, successURL string, extras Extras, payer Payer) (Checkout, error) {
 	ownerID = strings.TrimSpace(ownerID)
 	if ownerID == "" {
 		return Checkout{}, ErrOwnerRequired
@@ -190,8 +190,14 @@ func (s *Service) CreateCheckout(ctx context.Context, ownerID, planID, interval,
 	if err != nil {
 		return Checkout{}, err
 	}
+	if err := extras.check(plan); err != nil {
+		return Checkout{}, err
+	}
 	if s.cfg.Pix != nil {
-		return s.subscribe(ctx, ownerID, plan, interval, payer)
+		return s.subscribe(ctx, ownerID, plan, interval, extras, payer)
+	}
+	if extras != (Extras{}) {
+		return Checkout{}, fmt.Errorf("%w: extras are sold by Pix only", ErrInvalidRequest)
 	}
 	provider := s.checkoutProvider()
 	if provider == nil {

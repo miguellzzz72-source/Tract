@@ -23,6 +23,9 @@ export const preview: boolean = true;
 export const signInHref = `${appUrl}#/`;
 export const signUpHref = `${appUrl}#/criar-conta`;
 
+/** The way to pay. Without an account it asks for one first, and then goes on. */
+export const buyHref = (plan: string) => `${appUrl}#/assinar?plano=${plan}`;
+
 export const startHref = "/start/";
 export const pricingHref = "/pricing/";
 export const tryHref = "/try/";

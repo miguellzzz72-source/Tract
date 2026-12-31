@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"context"
 
@@ -60,8 +61,10 @@ func activityOf(t *testing.T, b *browser, query string) activity {
 func auditedWorld(t *testing.T, store audit.Store) *isolationWorld {
 	t.Helper()
 	w := newIsolationWorld(t, nil, false)
-	w.router = NewAPI(w.core).WithConsole(w.console).WithReconciliation(w.stores).WithAudit(store).WithBilling(
-		billing.NewService(billing.NewMemoryStore(), billing.Config{Pix: &billing.PixReceiver{Key: "k@x.com", Name: "Joao", City: "Recife"}})).Router()
+	plans := billing.NewService(billing.NewMemoryStore(), billing.Config{Pix: &billing.PixReceiver{Key: "k@x.com", Name: "Joao", City: "Recife"}})
+	_, _, err := plans.StartTrial(t.Context(), "acct_a") // For more people than the free plan has.
+	require.NoError(t, err)
+	w.router = NewAPI(w.core).WithConsole(w.console).WithReconciliation(w.stores).WithAudit(store).WithBilling(plans).Router()
 	return w
 }
 
@@ -135,7 +138,7 @@ func TestActivityLogPages(t *testing.T) {
 	w := auditedWorld(t, store)
 	ana := w.signIn(t, "acct_a", "ana@loja.com", consoleauth.RoleOwner)
 	for range auditPage {
-		require.NoError(t, store.Record(t.Context(), audit.Event{OwnerID: "acct_a", Action: "key.created", TargetName: "=HYPERLINK(1)"}))
+		require.NoError(t, store.Record(t.Context(), audit.Event{OwnerID: "acct_a", At: time.Now(), Action: "key.created", TargetName: "=HYPERLINK(1)"}))
 	}
 	first := activityOf(t, ana, "")
 	assert.True(t, first.More)

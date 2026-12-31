@@ -34,6 +34,7 @@ type WebhookEvent struct {
 // Store is the persistence boundary of billing.
 type Store interface {
 	RecurrenceStore
+	ProfileStore
 
 	// Subscription returns the owner's subscription or (nil, nil) when none
 	// exists. A missing subscription is not an error; it means "free plan".

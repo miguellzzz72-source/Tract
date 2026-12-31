@@ -7,6 +7,8 @@ import './styles/shell.css'
 import './styles/screens.css'
 import './styles/matching.css'
 import './styles/check.css'
+import './styles/buy.css'
+import './styles/home.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -92,7 +92,7 @@ func TestServiceCreateCheckout(t *testing.T) {
 	svc, _, _ := newTestService(t, &now, fake)
 	ctx := context.Background()
 
-	got, err := svc.CreateCheckout(ctx, "acct_1", "starter", "monthly", "https://tract.example/ok", Payer{})
+	got, err := svc.CreateCheckout(ctx, "acct_1", "starter", "monthly", "https://tract.example/ok", Extras{}, Payer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,16 +104,16 @@ func TestServiceCreateCheckout(t *testing.T) {
 	}
 
 	for _, plan := range []string{"free", "enterprise", "nope"} {
-		if _, err := svc.CreateCheckout(ctx, "acct_1", plan, "monthly", "", Payer{}); !errors.Is(err, ErrPlanUnavailable) {
+		if _, err := svc.CreateCheckout(ctx, "acct_1", plan, "monthly", "", Extras{}, Payer{}); !errors.Is(err, ErrPlanUnavailable) {
 			t.Errorf("plan %s err = %v, want ErrPlanUnavailable", plan, err)
 		}
 	}
-	if _, err := svc.CreateCheckout(ctx, "acct_1", "pro", "weekly", "", Payer{}); !errors.Is(err, ErrInvalidRequest) {
+	if _, err := svc.CreateCheckout(ctx, "acct_1", "pro", "weekly", "", Extras{}, Payer{}); !errors.Is(err, ErrInvalidRequest) {
 		t.Errorf("weekly err = %v, want ErrInvalidRequest", err)
 	}
 
 	noProvider, _, _ := newTestService(t, &now)
-	if _, err := noProvider.CreateCheckout(ctx, "acct_1", "pro", "monthly", "", Payer{}); !errors.Is(err, ErrProviderUnavailable) {
+	if _, err := noProvider.CreateCheckout(ctx, "acct_1", "pro", "monthly", "", Extras{}, Payer{}); !errors.Is(err, ErrProviderUnavailable) {
 		t.Errorf("no provider err = %v", err)
 	}
 }

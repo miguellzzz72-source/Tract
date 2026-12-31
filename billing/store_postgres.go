@@ -88,7 +88,7 @@ func (s *PostgresStore) Subscription(ctx context.Context, ownerID string) (*Subs
 	row := s.db.QueryRowContext(ctx, `
 		SELECT owner_id, subscription_id, plan_id, interval, status, provider, provider_ref,
 		       trial_ends_at, current_period_start, current_period_end,
-		       cancel_at_period_end, manage_url, created_at, updated_at
+		       cancel_at_period_end, manage_url, created_at, updated_at, extra_users, extra_connections
 		FROM tract.billing_subscriptions
 		WHERE owner_id = $1`, ownerID)
 	sub, err := scanSubscription(row)
@@ -117,7 +117,7 @@ func scanSubscription(row rowScanner) (*Subscription, error) {
 	err := row.Scan(
 		&sub.OwnerID, &sub.SubscriptionID, &sub.PlanID, &sub.Interval, &status,
 		&provider, &providerRef, &trialEndsAt, &periodStart, &periodEnd,
-		&cancelAtPeriodEnd, &manageURL, &sub.CreatedAt, &sub.UpdatedAt,
+		&cancelAtPeriodEnd, &manageURL, &sub.CreatedAt, &sub.UpdatedAt, &sub.Extras.Users, &sub.Extras.Connections,
 	)
 	if err != nil {
 		return nil, err
@@ -156,8 +156,8 @@ func (s *PostgresStore) SaveSubscription(ctx context.Context, sub *Subscription)
 		INSERT INTO tract.billing_subscriptions
 			(owner_id, subscription_id, plan_id, interval, status, provider, provider_ref,
 			 trial_ends_at, current_period_start, current_period_end,
-			 cancel_at_period_end, manage_url, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+			 cancel_at_period_end, manage_url, created_at, updated_at, extra_users, extra_connections)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		ON CONFLICT (owner_id) DO UPDATE SET
 			subscription_id = EXCLUDED.subscription_id,
 			plan_id = EXCLUDED.plan_id,
@@ -170,11 +170,14 @@ func (s *PostgresStore) SaveSubscription(ctx context.Context, sub *Subscription)
 			current_period_end = EXCLUDED.current_period_end,
 			cancel_at_period_end = EXCLUDED.cancel_at_period_end,
 			manage_url = EXCLUDED.manage_url,
-			updated_at = EXCLUDED.updated_at`,
+			updated_at = EXCLUDED.updated_at,
+			extra_users = EXCLUDED.extra_users,
+			extra_connections = EXCLUDED.extra_connections`,
 		sub.OwnerID, sub.SubscriptionID, sub.PlanID, sub.Interval, string(sub.Status),
 		sub.Provider, sub.ProviderRef, nullTime(sub.TrialEndsAt),
 		nullTime(sub.CurrentPeriodStart), nullTime(sub.CurrentPeriodEnd),
-		sub.CancelAtPeriodEnd, sub.ManageURL, sub.CreatedAt.UTC(), sub.UpdatedAt.UTC())
+		sub.CancelAtPeriodEnd, sub.ManageURL, sub.CreatedAt.UTC(), sub.UpdatedAt.UTC(),
+		sub.Extras.Users, sub.Extras.Connections)
 	if err != nil {
 		return fmt.Errorf("save subscription: %w", err)
 	}

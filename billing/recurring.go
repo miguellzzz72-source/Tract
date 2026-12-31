@@ -56,6 +56,7 @@ type Recurrence struct {
 	PlanID      string     `json:"plan_id"`
 	Interval    string     `json:"interval"`
 	AmountCents int64      `json:"amount_cents"`
+	Extras      Extras     `json:"extras"`
 	Payer       Payer      `json:"payer"`
 	FirstDue    time.Time  `json:"first_due"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -82,6 +83,9 @@ func (c Charge) waiting() bool { return c.Status == ChargeOpen && c.ClaimedAt !=
 type Receipt struct {
 	Charge
 	Recurrence Recurrence `json:"recurrence"`
+	// Customer is what the operator needs to issue an invoice or to call them. It is nil
+	// until they fill it in.
+	Customer *Profile `json:"customer,omitempty"`
 }
 
 // RecurrenceStore keeps the recurrences and their charges.
@@ -128,13 +132,13 @@ func (s *Service) PixCode(rec *Recurrence, charge Charge) string {
 
 // subscribe starts charging for a plan. The first charge is due when what the account
 // already has ends: a trial, or the period paid under another plan.
-func (s *Service) subscribe(ctx context.Context, ownerID string, plan Plan, interval string, payer Payer) (Checkout, error) {
+func (s *Service) subscribe(ctx context.Context, ownerID string, plan Plan, interval string, extras Extras, payer Payer) (Checkout, error) {
 	open, err := s.store.OpenRecurrence(ctx, ownerID)
 	if err != nil {
 		return Checkout{}, err
 	}
 	if open != nil {
-		if open.PlanID == plan.ID && open.Interval == interval {
+		if open.PlanID == plan.ID && open.Interval == interval && open.Extras == extras {
 			return Checkout{Provider: pixProvider, Reference: open.ID}, nil
 		}
 		charges, err := s.sync(ctx, open)
@@ -164,10 +168,7 @@ func (s *Service) subscribe(ctx context.Context, ownerID string, plan Plan, inte
 		due = sub.CurrentPeriodEnd.Add(-time.Second)
 	}
 	rec := &Recurrence{ID: "rec_" + rand.Text(), OwnerID: ownerID, PlanID: plan.ID, Interval: interval,
-		AmountCents: plan.MonthlyPriceCents, Payer: payer, FirstDue: dayOf(due), CreatedAt: now}
-	if interval == IntervalYearly {
-		rec.AmountCents = plan.YearlyPriceCents
-	}
+		AmountCents: plan.PriceCents(interval, extras), Extras: extras, Payer: payer, FirstDue: dayOf(due), CreatedAt: now}
 	err = s.store.StartRecurrence(ctx, rec, newCharge(rec, rec.FirstDue))
 	if errors.Is(err, ErrRecurrenceOpen) {
 		// Two clicks at once. The other one won, and it is the same person.
@@ -205,7 +206,22 @@ func (s *Service) ClaimPaid(ctx context.Context, ownerID, chargeID string) error
 
 // Receipts lists the charges of every account, for the operator.
 func (s *Service) Receipts(ctx context.Context) ([]Receipt, error) {
-	return s.store.Receipts(ctx, maxReceipts)
+	receipts, err := s.store.Receipts(ctx, maxReceipts)
+	if err != nil {
+		return nil, err
+	}
+	owners := make([]string, len(receipts))
+	for i, r := range receipts {
+		owners[i] = r.Recurrence.OwnerID
+	}
+	customers, err := s.store.Profiles(ctx, owners)
+	if err != nil {
+		return nil, err
+	}
+	for i, owner := range owners {
+		receipts[i].Customer = customers[owner]
+	}
+	return receipts, nil
 }
 
 // Settle records what the operator found in the bank: paid, returned, or open again when
@@ -331,7 +347,7 @@ func (s *Service) apply(ctx context.Context, rec *Recurrence, through *time.Time
 	mine := existing != nil && existing.Provider == pixProvider && existing.ProviderRef == rec.ID
 	next := Subscription{OwnerID: rec.OwnerID, SubscriptionID: newSubscriptionID(), PlanID: rec.PlanID, Interval: rec.Interval,
 		Status: StatusActive, Provider: pixProvider, ProviderRef: rec.ID, CurrentPeriodStart: &now, CurrentPeriodEnd: through,
-		CancelAtPeriodEnd: rec.EndedAt != nil, CreatedAt: now, UpdatedAt: now}
+		CancelAtPeriodEnd: rec.EndedAt != nil, Extras: rec.Extras, CreatedAt: now, UpdatedAt: now}
 	if existing != nil {
 		next.SubscriptionID, next.CreatedAt = existing.SubscriptionID, existing.CreatedAt
 	}

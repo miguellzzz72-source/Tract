@@ -373,6 +373,13 @@ func reconciliationRouteCases() map[string]routeCase {
 		"GET /billing/subscription": func(_ *isolationWorld, v, b *tenant) []attempt {
 			return []attempt{{path: "/billing/subscription?owner=" + v.owner, want: http.StatusOK, contains: []string{`"account_id":"` + b.owner + `"`}}}
 		},
+		"GET /billing/profile": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			return []attempt{{path: "/billing/profile?owner=" + v.owner, want: http.StatusOK, contains: []string{`"tax_id":""`}}}
+		},
+		"PUT /billing/profile": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			return []attempt{{path: "/billing/profile", want: http.StatusOK, contains: []string{`"company":"Outra"`},
+				body: `{"owner_id":"` + v.owner + `","company":"Outra","country":"BR","tax_id":"11.222.333/0001-81","phone":"81 99999-0000"}`}}
+		},
 		"GET /billing/usage": func(_ *isolationWorld, v, b *tenant) []attempt {
 			return []attempt{{path: "/billing/usage?owner=" + v.owner, want: http.StatusOK, contains: []string{`"account_id":"` + b.owner + `"`}}}
 		},

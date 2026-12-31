@@ -46,6 +46,7 @@ var (
 	ErrNoUser             = errors.New("user not found")
 	ErrEmailTaken         = errors.New("a user with this email already exists")
 	ErrAlreadySetUp       = errors.New("the first user already exists; sign in instead")
+	ErrUserLimit          = errors.New("the plan of this account includes no more people")
 	ErrLastOwner          = errors.New("the last active owner cannot be deactivated or change role")
 	ErrInvalidUser        = errors.New("invalid user")
 	ErrBusy               = errors.New("too many people are signing in right now; try again in a moment")

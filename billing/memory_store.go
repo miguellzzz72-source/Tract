@@ -19,6 +19,7 @@ type MemoryStore struct {
 	accountsByEmail map[string]string
 	recurrences     []*Recurrence
 	charges         []*Charge
+	profiles        map[string]Profile
 }
 
 // NewMemoryStore creates an empty in-memory billing store.
@@ -29,6 +30,7 @@ func NewMemoryStore() *MemoryStore {
 		events:          map[string]bool{},
 		accounts:        map[string]*Account{},
 		accountsByEmail: map[string]string{},
+		profiles:        map[string]Profile{},
 	}
 }
 

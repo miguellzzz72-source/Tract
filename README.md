@@ -1096,7 +1096,9 @@ every other key work on the operator's own account, `default`, which is the only
 one a self-hosted deployment has.
 
 An account also has a ledger of its own: `/ledgers`, `/balances`, `/identities` and
-`/transactions`, up to 100, 10,000, 10,000 and 100,000 of each (`LGR_ACCOUNT_LIMIT`).
+`/transactions`, up to 100, 10,000 and 10,000 of the first three (`LGR_ACCOUNT_LIMIT`).
+How many transactions, people and connected providers it may have depends on its plan
+(`BILL_PLAN_LIMIT`, and `limits` at `/billing/plans`). A plan that ends takes nothing away.
 It is the account's alone. The operator's keys neither read it nor move money in it, and
 what happens in it goes to neither the search index, the webhooks nor the hooks of the
 operator. In PostgreSQL, a transaction between two accounts is refused whatever the code

@@ -93,7 +93,8 @@ export function Failure({ error, onRetry }) {
     box.current?.scrollIntoView({ block: 'nearest' })
   }, [error])
   if (!error) return null
-  const detail = errorDetail(error)
+  // A plan's limit is not a fault to look into.
+  const detail = error.code === 'BILL_PLAN_LIMIT' ? '' : errorDetail(error)
   return (
     <div ref={box}>
       <Notice tone="error">
@@ -105,6 +106,7 @@ export function Failure({ error, onRetry }) {
           </details>
         )}
         {onRetry && <Button onClick={onRetry}>Tentar de novo</Button>}
+        {['BILL_PLAN_LIMIT', 'BILL_QUOTA_EXCEEDED'].includes(error.code) && <LinkButton kind="solid" href="#/assinar">Ver planos</LinkButton>}
       </Notice>
     </div>
   )
