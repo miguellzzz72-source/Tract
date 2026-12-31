@@ -159,6 +159,10 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 		return
 	}
 
+	if a.refuseUnverified(c) {
+		return
+	}
+
 	isMaster := isMasterKeyRequest(c)
 	principal, _ := currentAPIKeyPrincipal(c)
 	session, signedIn := authz.ConsoleSession(c)

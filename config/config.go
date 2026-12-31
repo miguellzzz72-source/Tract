@@ -372,6 +372,7 @@ type Configuration struct {
 	Reconciliation          ReconciliationConfig          `json:"reconciliation"`
 	Payments                PaymentsConfig                `json:"payments"`
 	Billing                 BillingConfig                 `json:"billing"`
+	Email                   EmailConfig                   `json:"email"`
 	Queue                   QueueConfig                   `json:"queue"`
 }
 
@@ -406,6 +407,20 @@ type BillingConfig struct {
 	// deployment that enables billing only for plans should not also accept
 	// anonymous account creation until the operator opts in.
 	SignupEnabled bool `json:"signup_enabled" envconfig:"TRACT_BILLING_SIGNUP_ENABLED"`
+}
+
+// EmailConfig lets the console confirm addresses and recover passwords by email. It is off
+// until SMTPAddress, From and ConsoleURL are all set.
+type EmailConfig struct {
+	// SMTPAddress is host:port. Port 465 is TLS from the start; any other needs STARTTLS.
+	SMTPAddress  string `json:"smtp_address"  envconfig:"TRACT_EMAIL_SMTP_ADDRESS"`
+	SMTPUsername string `json:"smtp_username" envconfig:"TRACT_EMAIL_SMTP_USERNAME"`
+	SMTPPassword string `json:"smtp_password" envconfig:"TRACT_EMAIL_SMTP_PASSWORD"`
+	// From is the sender, as in "Tract <no-reply@example.com>".
+	From string `json:"from" envconfig:"TRACT_EMAIL_FROM"`
+	// ConsoleURL is where people open the console, as in "https://app.example.com/app/".
+	// The links in the messages start with it.
+	ConsoleURL string `json:"console_url" envconfig:"TRACT_EMAIL_CONSOLE_URL"`
 }
 
 // HashChainConfig controls the background hash-chainer that seals transaction

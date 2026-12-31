@@ -93,9 +93,32 @@ export function Shell({ screen, children }) {
             </p>
           </Notice>
         )}
+        <Unconfirmed />
         {children}
       </main>
     </div>
+  )
+}
+
+// Unconfirmed asks a customer to open the link that was sent at sign-up.
+function Unconfirmed() {
+  const { user, deployment } = useSession()
+  const [sent, setSent] = useState(false)
+  const resend = useAction(async () => {
+    await auth.resendVerification()
+    setSent(true)
+  })
+  if (!deployment.email_enabled || user.verified_at || user.owner_id === 'default') return null
+  return (
+    <Notice title="Confirme seu e-mail">
+      <p>
+        Enviamos um link para {user.email}. Até abrir esse link, você usa a conta normalmente, mas não cria usuários nem chaves de API.
+      </p>
+      {sent
+        ? <p>Outro link está a caminho. Veja também o lixo eletrônico.</p>
+        : <Button kind="quiet" busy={resend.busy} busyLabel="Enviando…" onClick={resend.run}>Enviar outro link</Button>}
+      <Failure error={resend.error} />
+    </Notice>
   )
 }
 

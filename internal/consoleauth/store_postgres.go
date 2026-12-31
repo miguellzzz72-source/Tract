@@ -19,11 +19,11 @@ type PostgresStore struct {
 func NewPostgresStore(db *sql.DB) *PostgresStore { return &PostgresStore{db: db} }
 
 const userColumns = `u.user_id, u.email, u.name, u.password_hash, u.role, u.owner_id,
-	u.disabled_at, u.created_at, u.updated_at`
+	u.disabled_at, u.verified_at, u.created_at, u.updated_at`
 
 func userFields(u *User) []any {
 	return []any{&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.OwnerID,
-		&u.DisabledAt, &u.CreatedAt, &u.UpdatedAt}
+		&u.DisabledAt, &u.VerifiedAt, &u.CreatedAt, &u.UpdatedAt}
 }
 
 const insertUser = `
@@ -155,39 +155,109 @@ func (s *PostgresStore) UpdateUser(ctx context.Context, ownerID, userID string, 
 		if err != nil {
 			return fmt.Errorf("console: load user: %w", err)
 		}
-		if change.ExpectHash != "" && change.ExpectHash != user.PasswordHash {
-			return ErrWrongPassword
+		return updateLocked(ctx, tx, updated, change)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// updateLocked changes a user whose row this transaction already holds.
+func updateLocked(ctx context.Context, tx *sql.Tx, updated *Updated, change Update) (err error) {
+	user := updated.User
+	if change.ExpectHash != "" && change.ExpectHash != user.PasswordHash {
+		return ErrWrongPassword
+	}
+	if change.removesOwner(user) {
+		var owners int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM tract.console_users
+			WHERE owner_id = $1 AND role = 'owner' AND disabled_at IS NULL`, user.OwnerID).Scan(&owners); err != nil {
+			return fmt.Errorf("console: count owners: %w", err)
 		}
-		if change.removesOwner(&user) {
-			var owners int
-			if err := tx.QueryRowContext(ctx, `
-				SELECT COUNT(*) FROM tract.console_users
-				WHERE owner_id = $1 AND role = 'owner' AND disabled_at IS NULL`, ownerID).Scan(&owners); err != nil {
-				return fmt.Errorf("console: count owners: %w", err)
-			}
-			if owners < 2 {
-				return ErrLastOwner
-			}
+		if owners < 2 {
+			return ErrLastOwner
 		}
-		change.apply(&user)
+	}
+	change.apply(user)
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE tract.console_users
+		SET name = $2, role = $3, password_hash = $4, disabled_at = $5, verified_at = $6, updated_at = $7
+		WHERE user_id = $1`,
+		user.ID, user.Name, string(user.Role), user.PasswordHash, user.DisabledAt, user.VerifiedAt, user.UpdatedAt); err != nil {
+		return fmt.Errorf("console: update user: %w", err)
+	}
+	if change.endsSessions() {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tract.console_sessions WHERE user_id = $1`, user.ID); err != nil {
+			return fmt.Errorf("console: end sessions: %w", err)
+		}
+		// A link still in the mailbox would undo the new password.
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM tract.console_links WHERE user_id = $1 AND purpose = 'reset'`, user.ID); err != nil {
+			return fmt.Errorf("console: end links: %w", err)
+		}
+	}
+	if change.revokesKeys() {
+		if updated.RevokedKeys, err = revokeKeys(ctx, tx, user.ID, change.At); err != nil {
+			return fmt.Errorf("console: revoke keys: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *PostgresStore) SaveLink(ctx context.Context, link *Link, now time.Time) error {
+	return s.serialized(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE tract.console_users
-			SET name = $3, role = $4, password_hash = $5, disabled_at = $6, updated_at = $7
-			WHERE owner_id = $1 AND user_id = $2`,
-			ownerID, userID, user.Name, string(user.Role), user.PasswordHash, user.DisabledAt, user.UpdatedAt); err != nil {
-			return fmt.Errorf("console: update user: %w", err)
+			DELETE FROM tract.console_links WHERE expires_at <= $1 OR (user_id = $2 AND purpose = $3)`,
+			now, link.UserID, string(link.Purpose)); err != nil {
+			return fmt.Errorf("console: replace link: %w", err)
 		}
-		if change.endsSessions() {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM tract.console_sessions WHERE user_id = $1`, userID); err != nil {
-				return fmt.Errorf("console: end sessions: %w", err)
-			}
-		}
-		if change.revokesKeys() {
-			if updated.RevokedKeys, err = revokeKeys(ctx, tx, userID, change.At); err != nil {
-				return fmt.Errorf("console: revoke keys: %w", err)
-			}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO tract.console_links (token_hash, user_id, purpose, expires_at)
+			VALUES ($1, $2, $3, $4)`, link.TokenHash, link.UserID, string(link.Purpose), link.ExpiresAt); err != nil {
+			return fmt.Errorf("console: save link: %w", err)
 		}
 		return nil
+	})
+}
+
+func (s *PostgresStore) LinkExists(ctx context.Context, tokenHash string, purpose Purpose, now time.Time) error {
+	var exists bool
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM tract.console_links WHERE token_hash = $1 AND purpose = $2 AND expires_at > $3)`,
+		tokenHash, string(purpose), now).Scan(&exists); err != nil {
+		return fmt.Errorf("console: look for link: %w", err)
+	}
+	if !exists {
+		return ErrLinkInvalid
+	}
+	return nil
+}
+
+func (s *PostgresStore) UseLink(ctx context.Context, tokenHash string, purpose Purpose, change Update) (*Updated, error) {
+	var user User
+	updated := &Updated{User: &user}
+	err := s.serialized(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `
+			WITH spent AS (
+				DELETE FROM tract.console_links
+				WHERE token_hash = $1 AND purpose = $2 AND expires_at > $3
+				RETURNING user_id
+			)
+			SELECT `+userColumns+`
+			FROM tract.console_users u
+			JOIN spent ON spent.user_id = u.user_id
+			WHERE u.disabled_at IS NULL
+			FOR UPDATE OF u`, tokenHash, string(purpose), change.At).Scan(userFields(&user)...)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrLinkInvalid
+		}
+		if err != nil {
+			return fmt.Errorf("console: use link: %w", err)
+		}
+		change.provenOwner = user.VerifiedAt != nil
+		return updateLocked(ctx, tx, updated, change)
 	})
 	if err != nil {
 		return nil, err

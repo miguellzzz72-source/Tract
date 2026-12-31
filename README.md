@@ -1061,7 +1061,6 @@ configured price rather than guessing.
 trial, and signs the owner in without issuing an API key; it stays closed until the
 operator has created the first user, so that a visitor cannot take that place.
 `POST /signup` creates an account and its API key, for integrations.
-The email address is not verified yet, and there is no password recovery by email.
 Each account has its own reconciliation data: sources, statements, imported
 ledger entries, runs, findings, adjustments and closes. An identifier of another
 account answers `404`, exactly like one that does not exist.
@@ -1087,6 +1086,31 @@ An account does not reach:
 The server does not start with `signup_enabled` on and `server.secure` off:
 without authentication every account would share the operator's data.
 
+#### Email
+
+The console confirms addresses and recovers passwords by email once these are set. All
+three are needed; with only some of them the server does not start.
+
+| Setting | Environment | Example |
+|---|---|---|
+| `email.smtp_address` | `TRACT_EMAIL_SMTP_ADDRESS` | `smtp.example.com:587` |
+| `email.from` | `TRACT_EMAIL_FROM` | `Tract <no-reply@example.com>` |
+| `email.console_url` | `TRACT_EMAIL_CONSOLE_URL` | `https://app.example.com/app/` |
+
+`TRACT_EMAIL_SMTP_USERNAME` and `TRACT_EMAIL_SMTP_PASSWORD` sign in to the server. Port
+465 is TLS from the start; any other must offer STARTTLS, except on this machine.
+
+- The link to choose a new password works once and lasts one hour. Asking for it answers
+  the same whether or not the email has an account.
+- A customer who has not confirmed their email uses the account, but cannot create users or
+  API keys. The operator's own people are not asked.
+- A reset ends the person's sessions. It also revokes their API keys if the email had never
+  been confirmed, because somebody else may have opened the account with it.
+- Links are stored as a hash. How many each address and mailbox may ask for is counted per
+  process.
+
+#### Offline licenses
+
 Offline licenses for self-hosted contracts (no database, no config file):
 
 ```bash
@@ -1102,7 +1126,7 @@ tract license verify --token "$TOKEN" --public-key "$PUB"
 Stated plainly, because they matter when evaluating this for production:
 
 - **The ledger is single-tenant.** Ledgers, balances, transactions, identities, workflows and hooks belong to one organization per deployment. Only reconciliation, billing and API keys are split [by account](#accounts), in the application's queries: PostgreSQL row-level security is not used. The plan quota is not applied to an account's scheduled pulls yet.
-- **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The console has no password recovery by email, no SSO and no second factor. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The console has no SSO and no second factor. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
 - **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.

@@ -34,6 +34,10 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.POST("/auth/bootstrap", r.BootstrapConsole)
 	group.POST("/auth/login", r.LoginConsole)
 	group.POST("/auth/signup", r.limitSignups(), r.SignupConsole)
+	group.POST("/auth/forgot", r.ForgotConsolePassword)
+	group.POST("/auth/reset", r.ResetConsolePassword)
+	group.POST("/auth/verify", r.VerifyConsoleEmail)
+	group.POST("/auth/verify/resend", r.ResendConsoleVerification)
 	group.POST("/auth/logout", r.LogoutConsole)
 	group.GET("/auth/me", r.GetConsoleMe)
 	group.POST("/auth/password", r.ChangeConsolePassword)
@@ -79,6 +83,7 @@ func respondConsoleError(c *gin.Context, err error) {
 		{consoleauth.ErrLastOwner, apierror.ErrConLastOwner},
 		{consoleauth.ErrAlreadySetUp, apierror.ErrConAlreadySetUp},
 		{consoleauth.ErrBusy, apierror.ErrConBusy},
+		{consoleauth.ErrLinkInvalid, apierror.ErrConLinkInvalid},
 	} {
 		if errors.Is(err, known.err) {
 			respondCode(c, known.code, err.Error(), nil)
@@ -107,7 +112,8 @@ func (r consoleRoutes) GetConsoleStatus(c *gin.Context) {
 		respondConsoleError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled()})
+	c.JSON(http.StatusOK, gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled(),
+		"email_enabled": r.consoleMail != nil})
 }
 
 type consoleCredentials struct {
@@ -251,6 +257,7 @@ func (r consoleRoutes) sessionResponse(active *consoleauth.Active) gin.H {
 		"candidate_source": "ledger",
 		"billing_enabled":  r.billing != nil,
 		"auth_disabled":    false,
+		"email_enabled":    r.consoleMail != nil,
 	}
 	if conf, err := config.Fetch(); err == nil && conf != nil {
 		// Accounts always match against the book they imported; see reconCandidates.
