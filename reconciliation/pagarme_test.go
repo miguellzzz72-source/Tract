@@ -294,7 +294,10 @@ func TestConnectPagarMeUsesBasicAuthAndProbes(t *testing.T) {
 	expected := "Basic " + base64.StdEncoding.EncodeToString([]byte("sk_test_123:"))
 	seenPaths := map[string]int{}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenPaths[r.URL.Path]++
+		// What is still open is asked for too, and is not the statement.
+		if r.URL.Query().Get("status") != "waiting_funds" {
+			seenPaths[r.URL.Path]++
+		}
 		if got := r.Header.Get("Authorization"); got != expected {
 			t.Errorf("authorization = %q, want %q", got, expected)
 		}
@@ -303,6 +306,8 @@ func TestConnectPagarMeUsesBasicAuthAndProbes(t *testing.T) {
 			_, _ = w.Write([]byte(`{"data":[],"paging":{}}`))
 		case pagarMeTransfersPath:
 			_, _ = w.Write([]byte(`[]`))
+		case pagarMeChargesPath:
+			_, _ = w.Write([]byte(`{"data":[]}`))
 		default:
 			t.Errorf("path = %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)

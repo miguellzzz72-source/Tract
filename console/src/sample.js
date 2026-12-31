@@ -38,6 +38,13 @@ const book = [
   entry('EX-LV-07', '159.90', '2020-01-15', 'PED-4474', 'Venda pedido 4474'),
 ]
 
+// What has not been paid, or has not arrived.
+const open = [
+  { payment_id: 'EX-PG-4478', status: 'receivable', amount: '890.00', reference: 'PED-4478', description: 'Cartão pedido 4478, 2 parcelas', method: 'credit_card', created_at: '2020-01-16', due_at: '2020-02-17' },
+  { payment_id: 'EX-PG-4479', status: 'pending', amount: '249.90', reference: 'PED-4479', description: 'Boleto pedido 4479', method: 'boleto', created_at: '2020-01-16', due_at: '2020-01-20' },
+  { payment_id: 'EX-PG-4470', status: 'overdue', amount: '132.50', reference: 'PED-4470', description: 'Boleto pedido 4470', method: 'boleto', created_at: '2020-01-06', due_at: '2020-01-10' },
+]
+
 // The fee is 21.98, so this pass accepts differences up to 25 reais and asks for a look.
 const TOLERANCE = '25.00'
 
@@ -51,5 +58,6 @@ export async function loadSample() {
   const source = existing || await recon.createSource({ name: SAMPLE_NAME, kind: 'file', currency: 'BRL', precision: 100 })
   await recon.pushEntries({ currency: 'BRL', precision: 100, label: 'exemplo', entries: book })
   await recon.pushRecords(source.source_id, statement)
+  await recon.setOpenPayments(source.source_id, open)
   return recon.match(source.source_id, { tolerance: TOLERANCE })
 }

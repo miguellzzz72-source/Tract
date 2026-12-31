@@ -261,6 +261,10 @@ func TestConnectAsaasRouteOnboardsWithAccessToken(t *testing.T) {
 		if r.Header.Get("Authorization") != "" {
 			t.Errorf("Asaas request carried Authorization: %q", r.Header.Get("Authorization"))
 		}
+		if r.URL.Path == "/v3/payments" { // What is still open, after the statement.
+			_, _ = fmt.Fprint(w, `{"hasMore":false,"data":[]}`)
+			return
+		}
 		if r.URL.Path != "/v3/financialTransactions" {
 			t.Errorf("path = %q", r.URL.Path)
 		}

@@ -228,6 +228,10 @@ func isolationCases() map[string]isolationCase {
 				t.Errorf("adds up the payments of A: %+v, %v", totals, err)
 			}
 		},
+		"ReplaceOpenPayments": func(t *testing.T, s Store, a, _ isolationIDs) {
+			wantErr(t, "source of A", s.ReplaceOpenPayments(ctx, a.source, nil, day0), ErrNoSource)
+			wantErr(t, "source of A", s.ReplaceOpenPayments(ctx, a.source, []*OpenPayment{isolationOpen()}, day0), ErrNoSource)
+		},
 		"SaveCases": func(t *testing.T, s Store, a, b isolationIDs) {
 			wantErr(t, "run of A", s.SaveCases(ctx, a.run, []*Case{isolationCaseRow(a.run, a.exception)}), ErrNoRun)
 			wantErr(t, "finding of A", s.SaveCases(ctx, b.run, []*Case{isolationCaseRow(b.run, a.exception)}), ErrNoException)

@@ -280,6 +280,10 @@ func TestFetchStripeRejectsCredentialsAndPlainHTTP(t *testing.T) {
 func TestConnectStripeProbesAndUsesCurrencyPrecision(t *testing.T) {
 	requests := 0
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == stripeIntentsPath {
+			_, _ = w.Write([]byte(`{"data":[],"has_more":false}`))
+			return
+		}
 		requests++
 		if got := r.URL.Query().Get("currency"); got != "jpy" {
 			t.Errorf("currency = %q, want jpy", got)

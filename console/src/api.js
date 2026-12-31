@@ -109,6 +109,7 @@ export const recon = {
     form.append('file', file)
     return request('POST', `/reconciliation/sources/${id(sourceId)}/upload`, { form })
   },
+  setOpenPayments: (sourceId, open) => put(`/reconciliation/sources/${id(sourceId)}/open-payments`, open),
   pushRecords: (sourceId, records) => post(`/reconciliation/sources/${id(sourceId)}/records`, records),
   ingests: (params = {}) => get(`/reconciliation/ingests${query({ limit: 100, ...params })}`),
   records: (ingestId, offset = 0) => get(`/reconciliation/ingests/${id(ingestId)}/records${query({ limit: 500, offset })}`),

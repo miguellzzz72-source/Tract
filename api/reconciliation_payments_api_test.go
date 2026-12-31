@@ -70,8 +70,27 @@ func TestPushedPaymentsAreListed(t *testing.T) {
 	assert.Len(t, readJSON[[]paymentAnswer](t, do(http.MethodGet, "/reconciliation/payments?search=ped-77", "", http.StatusOK)), 1)
 	assert.Len(t, readJSON[[]paymentAnswer](t, do(http.MethodGet, "/reconciliation/payments?search=150,00", "", http.StatusOK)), 1)
 	assert.Len(t, readJSON[[]paymentAnswer](t, do(http.MethodGet, "/reconciliation/payments?from=2026-01-05&to=2026-01-05&source_id="+src, "", http.StatusOK)), 1)
-	assert.JSONEq(t, `[{"currency":"BRL","count":2,"gross":"150.00","fee":"1.50","refunded":"20.00","disputed":"0.00","other":"0.00","net":"128.50"}]`,
+	assert.JSONEq(t, `[{"currency":"BRL","count":2,"gross":"150.00","fee":"1.50","refunded":"20.00","disputed":"0.00","other":"0.00","net":"128.50",
+		"pending":"0.00","overdue":"0.00","receivable":"0.00"}]`,
 		string(do(http.MethodGet, "/reconciliation/payments/summary?source_id="+src, "", http.StatusOK)))
+
+	open := "/reconciliation/sources/" + src + "/open-payments"
+	do(http.MethodPut, open, `[
+		{"payment_id":"pg_1","status":"receivable","amount":"300.00","created_at":"2026-01-05","due_at":"2026-02-05"},
+		{"payment_id":"pg_9","status":"overdue","amount":"40.00","reference":"PED-99","method":"boleto","created_at":"2026-01-02","due_at":"2026-01-04"}]`, http.StatusOK)
+	late := readJSON[[]map[string]any](t, do(http.MethodGet, "/reconciliation/payments?status=overdue", "", http.StatusOK))
+	require.Len(t, late, 1)
+	assert.Equal(t, [4]any{"PED-99", "40.00", "0.00", "2026-01-04T00:00:00Z"}, [4]any{late[0]["reference"], late[0]["open"], late[0]["net"], late[0]["due_at"]})
+	assert.Contains(t, string(do(http.MethodGet, "/reconciliation/payments/summary?source_id="+src, "", http.StatusOK)),
+		`"net":"128.50","pending":"0.00","overdue":"40.00","receivable":"300.00"`)
+	for _, bad := range []string{
+		`[{"payment_id":"x","status":"paid","amount":"1.00","created_at":"2026-01-01"}]`, `[{"payment_id":"","status":"failed","amount":"1.00","created_at":"2026-01-01"}]`,
+		`[{"payment_id":"x","status":"failed","amount":"-1.00","created_at":"2026-01-01"}]`, `[{"payment_id":"x","status":"failed","amount":"1.00"}]`,
+	} {
+		assertErrorCode(t, w.do(http.MethodPut, open, v.key, bad, "", nil), http.StatusBadRequest, apierror.ErrGenValidation)
+	}
+	do(http.MethodPut, open, `[]`, http.StatusOK)
+	assert.JSONEq(t, `[]`, string(do(http.MethodGet, "/reconciliation/payments?status=overdue", "", http.StatusOK)), "a new picture replaces the last")
 
 	for _, bad := range []string{"status=open", "from=05/01/2026", "to=x", "limit=0"} {
 		assertErrorCode(t, w.do(http.MethodGet, "/reconciliation/payments?"+bad, v.key, "", "", nil), http.StatusBadRequest, apierror.ErrGenValidation)

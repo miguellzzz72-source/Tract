@@ -28,7 +28,7 @@ func (a Api) paymentFilter(c *gin.Context) (f reconciliation.PaymentFilter, ok b
 		Search:   strings.TrimSpace(c.Query("search")),
 	}
 	if !reconciliation.KnownPaymentStatus(f.Status) {
-		return refuse("status must be paid, partially_refunded, refunded, disputed or charges_only")
+		return refuse("status must be paid, partially_refunded, refunded, disputed, charges_only, pending, overdue, receivable or failed")
 	}
 	if len(f.Search) > maxPaymentSearch {
 		return refuse("search is too long")

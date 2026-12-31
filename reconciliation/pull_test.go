@@ -31,7 +31,9 @@ func newPullStub(t *testing.T) *pullStub {
 	}
 	stub.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		stub.calls[token]++
+		if r.URL.Path == abacatePayStatementPath { // Not what is still open.
+			stub.calls[token]++
+		}
 		if code, ok := stub.status[token]; ok && code != http.StatusOK {
 			w.WriteHeader(code)
 			_, _ = fmt.Fprint(w, `{"error":"Token de autenticação inválido ou ausente."}`)

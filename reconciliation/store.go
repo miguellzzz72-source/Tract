@@ -65,6 +65,9 @@ type Store interface {
 	// adds them up by currency. Both are read from the records.
 	Payments(ctx context.Context, f PaymentFilter) ([]*Payment, error)
 	SummarizePayments(ctx context.Context, f PaymentFilter) ([]*PaymentTotal, error)
+	// ReplaceOpenPayments stores the charges of a source that moved no money yet, in
+	// place of the ones stored before.
+	ReplaceOpenPayments(ctx context.Context, sourceID string, list []*OpenPayment, asOf time.Time) error
 
 	// Matching. A run records one pass of the matcher; a pair records one
 	// proposal with the evidence behind it.
@@ -157,6 +160,7 @@ type MemoryStore struct {
 	exceptions      map[string]*Exception
 	exceptionsByRun map[string][]string
 	casesByRun      map[string][]*Case
+	open            map[string]openPicture // by source
 	adjRules        map[string]*AdjustmentRule
 	adjRuleOrder    []string
 	adjustments     map[string]*AdjustmentDraft
@@ -197,6 +201,7 @@ func NewMemoryStore() *MemoryStore {
 		exceptions:      make(map[string]*Exception),
 		exceptionsByRun: make(map[string][]string),
 		casesByRun:      make(map[string][]*Case),
+		open:            make(map[string]openPicture),
 		adjRules:        make(map[string]*AdjustmentRule),
 		adjustments:     make(map[string]*AdjustmentDraft),
 		adjByRun:        make(map[string][]string),

@@ -268,7 +268,7 @@ func stripeSourceOf(raw json.RawMessage) stripeSource {
 func (s stripeSource) payment(movement string) (id, method string) {
 	switch movement {
 	case MovementPayment:
-		return s.ID, paymentMethod(s.Method.Type)
+		return s.ID, PaymentMethod(s.Method.Type)
 	case MovementRefund, MovementDispute:
 		return s.Charge.String(), ""
 	}

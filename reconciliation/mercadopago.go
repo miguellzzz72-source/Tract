@@ -210,7 +210,7 @@ func ParseMercadoPagoPayments(body io.Reader, opts ParseOptions) (MercadoPagoPag
 			reference = paymentID
 		}
 		description := mercadoPagoDescription(payment)
-		method := paymentMethod(payment.PaymentMethodID, payment.PaymentTypeID)
+		method := PaymentMethod(payment.PaymentMethodID, payment.PaymentTypeID)
 		// What came back of a payment that ended in a chargeback was taken, not refunded.
 		returned := MovementRefund
 		if strings.EqualFold(strings.TrimSpace(payment.Status), "charged_back") {

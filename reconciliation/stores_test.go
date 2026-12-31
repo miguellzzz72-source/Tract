@@ -82,6 +82,10 @@ func isolationException(run, source, record string) *Exception {
 	return e
 }
 
+func isolationOpen() *OpenPayment {
+	return &OpenPayment{PaymentID: "pay_open", Status: PaymentPending, Amount: mustMoney("5.00"), Precision: 100, Currency: "BRL", CreatedAt: day0}
+}
+
 func isolationCaseRow(run string, findings ...string) *Case {
 	return &Case{
 		LocalCase: LocalCase{ID: "caso_0001", Kind: CaseNotInLedger, Currency: "BRL", MoneyIn: true, Findings: findings, Unrecorded: "10.00", Unconfirmed: "0.00"},
@@ -146,6 +150,7 @@ func seedIsolated(t *testing.T, s Store, owner string) isolationIDs {
 	e2 := isolationException(run.ID, src.ID, rec.ID)
 	must("exceptions", s.SaveExceptions(ctx, run.ID, []*Exception{e1, e2}))
 	ids.exception, ids.exception2 = e1.ID, e2.ID
+	must("open payments", s.ReplaceOpenPayments(ctx, src.ID, []*OpenPayment{isolationOpen()}, day0))
 	must("cases", s.SaveCases(ctx, run.ID, []*Case{isolationCaseRow(run.ID, e1.ID, e2.ID)}))
 
 	rule := adjRule(ExcMissingInLedger)
@@ -201,6 +206,8 @@ func isolationSnapshot(t *testing.T, s Store, ids isolationIDs) string {
 	read("pairs", len(pairs), 1, pairs, err)
 	excs, err := s.Exceptions(ctx, ids.run, "", "", 0, 0)
 	read("exceptions", len(excs), 2, excs, err)
+	open, err := s.Payments(ctx, PaymentFilter{Status: PaymentPending})
+	read("open payments", len(open), 1, len(open), err)
 	kept, err := s.Cases(ctx, ids.run, "", 0, 0)
 	read("cases", len(kept), 1, kept, err)
 	rules, err := s.AdjustmentRules(ctx, "", "", false, 0, 0)

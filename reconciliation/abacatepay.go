@@ -233,7 +233,7 @@ func abacatePayMethod(method string) string {
 	if strings.EqualFold(strings.TrimSpace(method), "internal") {
 		return ""
 	}
-	return paymentMethod(method)
+	return PaymentMethod(method)
 }
 
 // abacatePaySignedAmount converts one movement into signed minor units.

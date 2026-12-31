@@ -518,7 +518,7 @@ func readPayment(obj map[string]any, rec *Record) error {
 		return fmt.Errorf("movement %q must be payment, fee, refund, dispute, payout or other", movement)
 	}
 	method, _ := lookupJSON(obj, "method")
-	rec.Movement, rec.PaymentID, rec.Method = movement, strings.TrimSpace(payment), paymentMethod(method)
+	rec.Movement, rec.PaymentID, rec.Method = movement, strings.TrimSpace(payment), PaymentMethod(method)
 	return nil
 }
 

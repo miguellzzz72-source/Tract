@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { recon } from '../api.js'
 import { entryLabel } from '../entries.js'
 import { day, isZero, money, plural } from '../format.js'
-import { bookStates, firstDay, inOrder, kept, methodName, movements, paymentStatuses, share } from '../payments.js'
+import { asked as askedAt, bookStates, expected, firstDay, inOrder, isOpen, kept, methodName, movements, paymentStatuses, share } from '../payments.js'
 import { href } from '../router.js'
 import { useLoad } from '../ui/hooks.js'
 import { Button, Empty, Failure, Field, LinkButton, Loaded, Loading, Page, Section } from '../ui/parts.jsx'
@@ -13,7 +13,7 @@ const none = { search: '', status: '', source_id: '', days: 0 }
 export function Payments() {
   const sources = useLoad(() => recon.sources(), [])
   return (
-    <Page title="Pagamentos" lead="Todos os provedores em um lugar só: quanto entrou, quanto custou e se já está no livro.">
+    <Page title="Pagamentos" lead="Todos os provedores em um lugar só: o que entrou, o que custou e o que ainda falta receber.">
       <Loaded state={sources}>{(list) => <Search sources={list} />}</Loaded>
     </Page>
   )
@@ -103,42 +103,53 @@ function Totals({ state }) {
   return state.data.map((t) => {
     const less = (value) => money(value.startsWith('-') ? value.slice(1) : `-${value}`, t.currency)
     return (
-      <dl key={t.currency} className="sums receipt">
-        <div><dt>{plural(t.count, 'pagamento', 'pagamentos')}</dt><dd>{money(t.gross, t.currency)}</dd></div>
-        {!isZero(t.fee) && <div><dt>Taxas {share(t.fee, t.gross) && `(${share(t.fee, t.gross)})`}</dt><dd>{less(t.fee)}</dd></div>}
-        {!isZero(t.refunded) && <div><dt>Estornos</dt><dd>{less(t.refunded)}</dd></div>}
-        {!isZero(t.disputed) && <div><dt>Contestações</dt><dd>{less(t.disputed)}</dd></div>}
-        {!isZero(t.other) && <div><dt>Outros ajustes</dt><dd>{money(t.other, t.currency)}</dd></div>}
-        <div className="sum"><dt>Fica com você</dt><dd>{money(t.net, t.currency)}</dd></div>
-      </dl>
+      <div key={t.currency} className="receipts">
+        <dl className="sums receipt">
+          <div><dt>{plural(t.count, 'pagamento', 'pagamentos')}</dt><dd>{money(t.gross, t.currency)}</dd></div>
+          {!isZero(t.fee) && <div><dt>Taxas {share(t.fee, t.gross) && `(${share(t.fee, t.gross)})`}</dt><dd>{less(t.fee)}</dd></div>}
+          {!isZero(t.refunded) && <div><dt>Estornos</dt><dd>{less(t.refunded)}</dd></div>}
+          {!isZero(t.disputed) && <div><dt>Contestações</dt><dd>{less(t.disputed)}</dd></div>}
+          {!isZero(t.other) && <div><dt>Outros ajustes</dt><dd>{money(t.other, t.currency)}</dd></div>}
+          <div className="sum"><dt>Fica com você</dt><dd>{money(t.net, t.currency)}</dd></div>
+        </dl>
+        {[t.receivable, t.pending, t.overdue].some((v) => !isZero(v)) && (
+          <dl className="to-come">
+            {!isZero(t.receivable) && <div><dt>A receber do provedor</dt><dd>{money(t.receivable, t.currency)}</dd></div>}
+            {!isZero(t.pending) && <div><dt>Aguardando pagamento</dt><dd>{money(t.pending, t.currency)}</dd></div>}
+            {!isZero(t.overdue) && <div><dt>Vencido</dt><dd>{money(t.overdue, t.currency)}</dd></div>}
+          </dl>
+        )}
+      </div>
     )
   })
 }
 
 function Payment({ payment: p, source }) {
-  const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState(false)
   const id = useId()
   const title = p.reference || p.description || p.payment_id
+  const open = isOpen(p)
   const about = [source, methodName(p.method), day(p.occurred_at)].filter(Boolean).join(', ')
   return (
     <li>
-      <button type="button" className="payment" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      <button type="button" className="payment" aria-expanded={shown} aria-controls={id} onClick={() => setShown(!shown)}>
         <span>
           <span className="row-title">{title}</span>
           <span className="row-sub">{about}</span>
         </span>
         <span className="payment-state">
           <span>{paymentStatuses[p.status] || p.status}</span>
-          <span className={p.book === 'missing' ? 'flagged' : 'row-sub'}>{bookStates[p.book] || p.book}</span>
+          {open ? <span className="row-sub">{expected(p)}</span>
+            : <span className={p.book === 'missing' ? 'flagged' : 'row-sub'}>{bookStates[p.book] || p.book}</span>}
         </span>
         <span className="payment-money">
-          <span className="row-title">{money(p.gross, p.currency)}</span>
-          <span className="row-sub">{kept(p)}</span>
+          <span className="row-title">{money(open ? p.open : p.gross, p.currency)}</span>
+          <span className="row-sub">{open ? (p.status === 'failed' ? 'não entrou' : 'ainda não entrou') : isZero(p.open) ? kept(p) : `faltam ${money(p.open, p.currency)}`}</span>
         </span>
       </button>
-      {open && (
+      {shown && (
         <div id={id} className="payment-lines">
-          <dl className="signals">
+          {p.movements.length > 0 && <dl className="signals">
             {inOrder(p.movements).map((m) => (
               <div key={m.record_id}>
                 <dt>{movements[m.movement] || m.movement}</dt>
@@ -149,8 +160,9 @@ function Payment({ payment: p, source }) {
                 <dd className="points">{money(m.amount, p.currency)}</dd>
               </div>
             ))}
-          </dl>
-          <p className="note">Código no provedor: <span className="code">{p.payment_id}</span></p>
+          </dl>}
+          {!open && !isZero(p.open) && <p>Ainda faltam {money(p.open, p.currency)} em parcelas. A próxima {expected(p) || 'não tem data'}.</p>}
+          <p className="note">Código no provedor: <span className="code">{p.payment_id}</span>. {askedAt(p)}</p>
         </div>
       )}
     </li>

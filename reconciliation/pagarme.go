@@ -184,7 +184,7 @@ func ParsePagarMePayables(body io.Reader, opts ParseOptions) (PagarMePage, error
 		externalID := "payable:" + id
 		movement := pagarMeMovement(p.Type, p.OriginatorModel)
 		paymentID := pagarMePaymentID(p, movement, id)
-		method := paymentMethod(p.PaymentMethod)
+		method := PaymentMethod(p.PaymentMethod)
 
 		page.Records = append(page.Records, &Record{
 			IngestID:    opts.IngestID,
