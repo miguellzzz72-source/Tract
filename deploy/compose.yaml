@@ -143,7 +143,8 @@ services:
 networks:
   interna:
     ipam:
-      config: [{ subnet: 172.30.77.0/24 }]
+      # The others are numbered from the upper half, so that none takes the address of Caddy.
+      config: [{ subnet: 172.30.77.0/24, ip_range: 172.30.77.128/25 }]
 
 volumes:
   pg_data:
