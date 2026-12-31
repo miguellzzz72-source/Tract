@@ -88,10 +88,20 @@ entrar cliente 401
 sudo ./restaurar.sh "copias/$copia" --sim
 entrar cliente 200
 
-passo "atualizar"
-sudo env TRACT_SEM_BAIXAR=1 ./atualizar.sh > /dev/null
+passo "atualizar, em um servidor de 1 GB"
+sudo swapoff -a
+sudo env TRACT_SEM_BAIXAR=1 TRACT_MEMORIA_KB=1000000 ./atualizar.sh > /dev/null
+swapon --noheadings --show=NAME | grep -qx /swap-tract || falha "não criou a memória de reserva"
+[ "$(grep -c '^/swap-tract ' /etc/fstab)" = 1 ] || falha "a memória de reserva não volta depois de reiniciar"
 entrar cliente 200
 [ "$(sudo ls copias | grep -c '^tract-.*dump$')" -ge 2 ] || falha "atualizar não copiou antes"
 docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
 docker compose ps --format '{{.State}}' | grep -vq running && falha "algo parou"
+
+passo "cabe nas máquinas gratuitas"
+docker stats --no-stream --format '{{.MemUsage}} {{.Name}}'
+usado=$(docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | awk '
+  /^tract-/ { v=$2; if (v ~ /GiB/) m=1024; else if (v ~ /MiB/) m=1; else m=0; s+=v*m } END { print int(s) }')
+echo "o Tract inteiro usa $usado MB"
+[ "$usado" -gt 50 ] && [ "$usado" -lt 700 ] || falha "não cabe em 1 GB"
 echo; echo "TUDO CERTO"

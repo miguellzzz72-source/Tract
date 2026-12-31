@@ -17,9 +17,23 @@ if [ -z "${TRACT_PULAR_PORTAS:-}" ] && [ -z "$(docker compose ps -q caddy 2> /de
 $ocupadas"
 fi
 
+# The free machines have 1 GB. Tract fits, but an update or a system upgrade may not, and
+# then Linux kills the database. Undo with: swapoff /swap-tract; rm /swap-tract; and the
+# line of /etc/fstab.
+memoria=${TRACT_MEMORIA_KB:-$(awk '/^MemTotal/ {print $2}' /proc/meminfo)}
+if [ "$(id -u)" = 0 ] && [ "$memoria" -lt 1900000 ] && [ -z "$(swapon --noheadings)" ]; then
+  echo "Servidor com pouca memória: criando 2 GB de reserva em /swap-tract."
+  if fallocate -l 2G /swap-tract && chmod 600 /swap-tract && mkswap /swap-tract > /dev/null && swapon /swap-tract; then
+    grep -q '^/swap-tract ' /etc/fstab || echo '/swap-tract none swap sw 0 0' >> /etc/fstab
+  else
+    rm -f /swap-tract
+    echo "Não consegui criar a reserva; sigo sem ela." >&2
+  fi
+fi
+
 if [ ! -f .env ]; then
   dominio="${TRACT_DOMAIN:-}"
-  [ -n "$dominio" ] || read -rp "Endereço do Tract, sem https (ex.: app.usetract.com.br): " dominio
+  [ -n "$dominio" ] || read -rp "Endereço do Tract, sem https (ex.: tract.duckdns.org): " dominio
   [[ "$dominio" =~ ^[A-Za-z0-9.-]+$ ]] || falha "endereço inválido: $dominio"
   segredo() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
   # Written whole or not at all: a half .env would be kept by the next run.
