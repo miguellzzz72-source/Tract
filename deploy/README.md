@@ -16,7 +16,7 @@ Preços e regras conferidos em 31/12/2026.
 
 Leva uns 20 minutos. Entre no Neon e no Render com a sua conta do GitHub.
 
-**1. Banco, no Neon.** Em `neon.com`, crie um projeto na região **AWS US East 1 (N. Virginia)**. Em **Connect**, desligue **Connection pooling** e copie o endereço que começa com `postgresql://`.
+**1. Banco, no Neon.** Em `neon.com`, crie um projeto com **Postgres 16**, na região **AWS US East 1 (N. Virginia)**. A versão importa: o servidor do outro caminho também usa a 16, e não leria os dados de uma mais nova. Em **Connect**, desligue **Connection pooling** e copie o endereço que começa com `postgresql://`.
 
 **2. Fila, no Render.** Em `render.com`, clique em **New → Key Value**. Nome `tract-fila`, região **Virginia**, política **noeviction**, plano **Free**. Depois de criar, copie o **Internal Key Value URL**, que começa com `redis://`.
 
@@ -50,7 +50,19 @@ Bom saber:
 - **Antes de uma demonstração**, abra o endereço dois minutos antes, para ele acordar.
 - **Versão nova:** no Render, **Manual Deploy → Deploy latest reference**.
 - **E-mail:** o Render grátis bloqueia a porta 587. Com o Resend, use `smtp.resend.com:2587`.
-- **Cópias:** o Neon grátis só volta até 6 horas atrás. Para guardar uma cópia, rode `pg_dump -Fc -f tract.dump "ENDEREÇO DO NEON"`. O `restaurar.sh` aceita esse arquivo quando você mudar para um servidor. Leve junto a mesma `TRACT_RECON_SECRET_KEY`.
+- **Cópias:** o Neon grátis só volta até 6 horas atrás. É mais um motivo para não pôr clientes aqui.
+
+## Levar os dados para um servidor
+
+Instale o servidor pelos passos abaixo. Depois, ponha no `.env` dele a mesma `TRACT_RECON_SECRET_KEY` do Render e rode, em `tract/deploy`:
+
+```sh
+sudo ./instalar.sh
+sudo sh -c 'docker compose exec -T copia pg_dump -Fc --no-owner --no-privileges "ENDEREÇO DO NEON" > copias/do-neon.dump'
+sudo ./restaurar.sh copias/do-neon.dump
+```
+
+Confira se os dados chegaram antes de apagar os serviços do Render e do Neon.
 
 # Instalar em um servidor
 

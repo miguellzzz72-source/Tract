@@ -32,7 +32,7 @@ docker run --rm "$TRACT_IMAGE" tract-tudo && falha "começou sem configuração"
 
 passo "subir"
 docker network create tudo > /dev/null
-docker run -d --name banco --network tudo -e POSTGRES_USER=tract -e POSTGRES_PASSWORD=senha -e POSTGRES_DB=tract postgres:17 > /dev/null
+docker run -d --name banco --network tudo -e POSTGRES_USER=tract -e POSTGRES_PASSWORD=senha -e POSTGRES_DB=tract postgres:16 > /dev/null
 docker run -d --name fila --network tudo redis:7.2 > /dev/null
 for _ in $(seq 1 30); do docker exec banco pg_isready -U tract -d tract -h 127.0.0.1 > /dev/null && break; sleep 1; done
 subir
@@ -60,5 +60,16 @@ passo "metade parada não finge que está tudo bem"
 docker exec tudo bash -c 'for p in /proc/[0-9]*; do tr "\0" " " < "$p/cmdline" 2> /dev/null | grep -q "^tract workers" && kill -9 "${p#/proc/}"; done; true'
 parado "o servidor continuou sozinho depois que o trabalhador caiu"
 [ "$(docker inspect -f '{{.State.ExitCode}}' tudo)" != 0 ] || falha "a plataforma não saberia que caiu"
+
+passo "levar os dados para o servidor instalado"
+cd "$(dirname "$0")"
+entrar_no_servidor() { curl -ks -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"email\":\"mudou@teste.com\",\"password\":\"$senha\"}" https://localhost/console/auth/login; }
+subir
+chamar POST /console/auth/signup 201 -d "{\"email\":\"mudou@teste.com\",\"password\":\"$senha\"}"
+[ "$(entrar_no_servidor)" != 200 ] || falha "o servidor já conhecia a conta"
+docker network connect tract_interna banco
+sudo sh -c 'docker compose exec -T copia pg_dump -Fc --no-owner --no-privileges "postgresql://tract:senha@banco:5432/tract?sslmode=disable&channel_binding=disable" > copias/do-neon.dump'
+sudo ./restaurar.sh copias/do-neon.dump --sim
+[ "$(entrar_no_servidor)" = 200 ] || falha "a conta não chegou ao servidor"
 
 echo; echo "TUDO CERTO"
