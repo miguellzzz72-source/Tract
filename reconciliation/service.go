@@ -27,6 +27,10 @@ type Service struct {
 	// Notifier delivers the result of a scheduled run. Nil means the deployment
 	// does not notify, which is a valid configuration: the API is still there.
 	Notifier Notifier
+	// Balances is the account's own ledger, for the sources compared with one of its balances.
+	Balances BalanceCandidateSource
+	// ConnectTo is the balance that a source is compared with from its first pull on.
+	ConnectTo string
 	// HideErrorDetail is set for accounts: what they read about a failure must not
 	// describe the network of the deployment. See ErrorDetail.
 	HideErrorDetail bool

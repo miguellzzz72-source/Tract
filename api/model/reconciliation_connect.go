@@ -15,6 +15,8 @@ type ConnectProviderRequest struct {
 	// (Stripe, Mercado Pago). Connectors with a fixed currency (AbacatePay,
 	// Pagar.me) ignore it.
 	Currency string `json:"currency"`
+	// BalanceID is the balance of the ledger to compare with, by its id or its name.
+	BalanceID string `json:"balance_id"`
 }
 
 // ConnectProviderResponse is what onboarding answers.

@@ -513,6 +513,8 @@ class SourceConfig(TypedDict, total=False):
     window_days: int
     allowed_hosts: List[str]
     """Required for kind http; every hop is checked."""
+    balance_id: str
+    """The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported."""
 
 
 class Source(TypedDict, total=False):
@@ -542,6 +544,8 @@ class ConnectProviderRequest(TypedDict, total=False):
     name: str
     currency: str
     """Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider's own currency."""
+    balance_id: str
+    """The balance of your ledger to compare with, by its id or a name like @banco."""
 
 
 class ConnectProviderResponse(TypedDict, total=False):

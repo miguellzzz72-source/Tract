@@ -18,15 +18,15 @@ import (
 // GetTransactionLabels reads what a person recognises several transactions by: the
 // reference, the description and the date. Only those fields and the id are filled, and
 // ids that do not exist are left out.
-func (d Datasource) GetTransactionLabels(ctx context.Context, ids []string) ([]*model.Transaction, error) {
+func (d Datasource) GetTransactionLabels(ctx context.Context, owner string, ids []string) ([]*model.Transaction, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	rows, err := d.Conn.QueryContext(ctx, `
-		SELECT transaction_id, COALESCE(reference, ''), COALESCE(description, ''), created_at
+		SELECT transaction_id, COALESCE(reference, ''), COALESCE(description, ''), COALESCE(effective_date, created_at)
 		FROM tract.transactions
-		WHERE transaction_id = ANY($1) AND owner_id = 'default'
-	`, pq.Array(ids))
+		WHERE transaction_id = ANY($1) AND owner_id = $2
+	`, pq.Array(ids), owner)
 	if err != nil {
 		return nil, apierror.NewAPIError(apierror.ErrInternalServer, "Failed to retrieve transactions", err)
 	}

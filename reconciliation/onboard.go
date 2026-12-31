@@ -203,6 +203,7 @@ func normalizeProviderToken(token string) string {
 // then ingest and match so the caller gets an answer to the only question that
 // matters — did it work, and is there anything wrong?
 func (s *Service) connectProvider(ctx context.Context, src *Source, cands CandidateSource) (*Source, *Notice, error) {
+	src.Config.BalanceID = s.ConnectTo
 	if err := src.Validate(); err != nil {
 		return nil, nil, err
 	}

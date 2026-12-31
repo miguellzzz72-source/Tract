@@ -435,6 +435,8 @@ type SourceConfig struct {
 	WindowDays   int64  `json:"window_days,omitempty"`
 	// Required for kind http; every hop is checked.
 	AllowedHosts []string `json:"allowed_hosts,omitempty"`
+	// The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported.
+	BalanceID string `json:"balance_id,omitempty"`
 }
 
 type Source struct {
@@ -466,6 +468,8 @@ type ConnectProviderRequest struct {
 	Name  string `json:"name,omitempty"`
 	// Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider's own currency.
 	Currency string `json:"currency,omitempty"`
+	// The balance of your ledger to compare with, by its id or a name like @banco.
+	BalanceID string `json:"balance_id,omitempty"`
 }
 
 type ConnectProviderResponse struct {

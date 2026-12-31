@@ -40,7 +40,7 @@ async function loadHome() {
     sources,
     close: closes[0],
     latest: shown.map((run, i) => ({ run, summary: summaries[i], cases: cases[i], source: sources.find((s) => s.source_id === run.source_id) })),
-    own: { ingests: own(ingests), runs: own(runs), closes: own(closes), resolvedOne: resolved.some(Boolean) },
+    own: { ingests: own(ingests), runs: own(runs), closes: own(closes), usesLedger: sources.some((s) => s.config?.balance_id), resolvedOne: resolved.some(Boolean) },
     hasSample: samples.length > 0,
   }
 }
@@ -182,8 +182,8 @@ function FirstSteps({ own, hasSample }) {
     usesLedger
       ? { done: true, name: 'O livro é o ledger do Tract', text: 'Os extratos são comparados com as transações registradas neste servidor.' }
       : {
-        done: bookWasImported() || own.runs.some((r) => r.candidate_count > 0),
-        name: 'Traga as suas vendas', text: 'O que você registrou no seu sistema, para comparar com o extrato.',
+        done: bookWasImported() || own.usesLedger || own.runs.some((r) => r.candidate_count > 0),
+        name: 'Traga as suas vendas', text: 'A planilha do seu sistema, ou o que você já registra no livro próprio.',
         link: href(CHECK), action: 'Enviar vendas',
       },
     {

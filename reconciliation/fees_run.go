@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"time"
 )
 
 // SetFeeContract stores what was agreed with the provider of a source. An empty
@@ -91,7 +90,7 @@ func (s *Service) CheckRunFees(ctx context.Context, src *Source, run *Run, cands
 	}
 
 	from, to := recordSpan(records, run.Config.Window)
-	pool, err := ledgerPool(ctx, src, cands, precision, from, to)
+	pool, err := s.ledgerPool(ctx, src, cands, records, precision, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("load ledger candidates: %w", err)
 	}
@@ -116,15 +115,6 @@ func (s *Service) CheckRunFees(ctx context.Context, src *Source, run *Run, cands
 		statementTimed:    carriesTimes(records),
 		ledgerTimed:       carriesTimes(entries),
 	}), nil
-}
-
-// ledgerPool reads the ledger side of a source, scoped to its ledger when the
-// provider can.
-func ledgerPool(ctx context.Context, src *Source, cands CandidateSource, precision int, from, to time.Time) ([]*Candidate, error) {
-	if scoped, ok := cands.(LedgerCandidateSource); ok {
-		return scoped.CandidatesForLedger(ctx, src.ScopedLedgerID(), src.Currency, precision, from, to)
-	}
-	return cands.Candidates(ctx, src.Currency, precision, from, to)
 }
 
 // hasRejected reports whether rows of the statement could not be read.

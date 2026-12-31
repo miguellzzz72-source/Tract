@@ -51,7 +51,7 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	if src == nil {
 		return nil, ErrNoSource
 	}
-	if cands == nil {
+	if cands == nil && src.Config.BalanceID == "" {
 		return nil, fmt.Errorf("%w: no ledger candidate source", ErrInvalidSource)
 	}
 
@@ -122,22 +122,8 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 		return fail(err)
 	}
 
-	// A provider that can scope by ledger is preferred. Without this, the pool
-	// would contain transactions from every ledger in the database with the
-	// same currency, and the matcher's ledger key would silently discard them
-	// as unstamped — a pass that looks clean but has no candidates at all.
 	ledgerID := src.ScopedLedgerID()
-	var pool []*Candidate
-	if scoped, ok := cands.(LedgerCandidateSource); ok {
-		pool, err = scoped.CandidatesForLedger(ctx, ledgerID, src.Currency, precision, from, to)
-	} else {
-		pool, err = cands.Candidates(ctx, src.Currency, precision, from, to)
-		for _, c := range pool {
-			if c != nil && c.LedgerID == "" {
-				c.LedgerID = ledgerID
-			}
-		}
-	}
+	pool, err := s.ledgerPool(ctx, src, cands, records, precision, from, to)
 	if err != nil {
 		return fail(fmt.Errorf("load ledger candidates: %w", err))
 	}

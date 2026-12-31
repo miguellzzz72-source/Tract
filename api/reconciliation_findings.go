@@ -20,13 +20,13 @@ func (l LedgerCandidates) LedgerEntries(ctx context.Context, ids []string) ([]*r
 	if l.Ledger == nil {
 		return nil, errString("no ledger attached")
 	}
-	return l.Ledger.ReconciliationLedgerEntries(ctx, ids)
+	return l.Ledger.ReconciliationLedgerEntries(ctx, reconciliation.DefaultOwner, ids)
 }
 
 // ledgerEntries names the entries behind a set of internal ids, for whoever is asking.
 //
-// The account's own import comes first. What it does not hold can only be a transaction
-// of the internal ledger, which belongs to the operator: for an account it stays unnamed.
+// The account's own import comes first. What it does not hold can only be a transaction of
+// the ledger, and each account is told about its own.
 // A failure is logged and hides no pair or finding, for the reason sourcePrecision gives.
 func (a Api) ledgerEntries(c *gin.Context, ids []string) map[string]*reconciliation.LedgerEntry {
 	named := make(map[string]*reconciliation.LedgerEntry, len(ids))
@@ -61,6 +61,8 @@ func (a Api) ledgerEntries(c *gin.Context, ids []string) map[string]*reconciliat
 	ask(a.recon(c))
 	if internal, ok := a.reconLedger.(reconciliation.LedgerEntrySource); ok && a.isOperator(c) {
 		ask(internal)
+	} else if a.tract != nil {
+		ask(BalanceCandidates{Ledger: a.tract, Owner: a.accountOwner(c)})
 	}
 	return named
 }
