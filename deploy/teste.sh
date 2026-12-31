@@ -19,6 +19,14 @@ chamar() {
 entrar() { chamar POST /console/auth/login "$2" -c "/tmp/$1" -d "{\"email\":\"$1@teste.com\",\"password\":\"$senha\"}"; }
 
 passo "instalar"
+# Some of GitHub's machines run a proxy of theirs on 127.0.0.2:443, so Caddy takes only
+# 127.0.0.1 here instead of every address.
+cat > compose.teste.yaml <<'FIM'
+services:
+  caddy:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+FIM
+export COMPOSE_FILE=compose.yaml:compose.teste.yaml TRACT_PULAR_PORTAS=1
 export TRACT_DOMAIN=localhost TRACT_SEM_BAIXAR=1
 ./instalar.sh
 [ "$(stat -c %a .env)" = 600 ] || falha "o .env pode ser lido por outros"
@@ -28,7 +36,7 @@ antes=$(sha256sum .env)
 [ "$antes" = "$(sha256sum .env)" ] || falha "instalar de novo trocou as chaves"
 
 # From here on in the file, because sudo does not carry the environment.
-echo "TRACT_IMAGE=$TRACT_IMAGE" >> .env
+printf 'TRACT_IMAGE=%s\nCOMPOSE_FILE=%s\n' "$TRACT_IMAGE" "$COMPOSE_FILE" >> .env
 
 passo "só o Caddy atende de fora"
 for porta in 5432 6379 5004 5001; do
