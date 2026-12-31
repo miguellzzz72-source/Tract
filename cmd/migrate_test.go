@@ -18,7 +18,7 @@ func TestRunMigrations_UpAndDown(t *testing.T) {
 	})
 
 	// Up: a fresh database must receive every embedded migration.
-	applied, err := runMigrations(migrate.Up)
+	applied, err := runMigrations(migrate.Up, 0)
 	require.NoError(t, err)
 	assert.Greater(t, applied, 0, "a fresh database must apply at least one migration")
 
@@ -34,14 +34,81 @@ func TestRunMigrations_UpAndDown(t *testing.T) {
 	assert.Greater(t, tableCount, 5, "migrate up must create the tract schema tables")
 
 	// Up again: idempotent, nothing new to apply.
-	applied, err = runMigrations(migrate.Up)
+	applied, err = runMigrations(migrate.Up, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 0, applied, "re-running migrate up must apply nothing")
 
 	// Down: rollbacks must execute against the same schema.
-	rolledBack, err := runMigrations(migrate.Down)
+	rolledBack, err := runMigrations(migrate.Down, 0)
 	require.NoError(t, err)
 	assert.Greater(t, rolledBack, 0, "migrate down must roll back at least one migration")
+}
+
+// TestMigrateDown_KeepsTheRest: a plain `migrate down` used to erase the whole database.
+func TestMigrateDown_KeepsTheRest(t *testing.T) {
+	dsn := createScratchDatabase(t)
+	config.MockConfig(&config.Configuration{
+		DataSource: config.DataSourceConfig{Dns: dsn},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
+	})
+	total, err := runMigrations(migrate.Up, 0)
+	require.NoError(t, err)
+	db, err := sql.Open("postgres", dsn)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	applied := func() (n int) {
+		t.Helper()
+		require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM tract.gorp_migrations`).Scan(&n))
+		return n
+	}
+	down := func(args ...string) error {
+		cmd := migrateDownCommands()
+		cmd.SetArgs(args)
+		return cmd.Execute()
+	}
+
+	require.NoError(t, down())
+	assert.Equal(t, total-1, applied())
+	require.NoError(t, down("--steps", "2"))
+	assert.Equal(t, total-3, applied())
+	require.ErrorIs(t, down("--steps", "0"), errNothingToRollBack)
+	require.Error(t, down("--steps", "2", "--all"))
+	assert.Equal(t, total-3, applied())
+
+	// What was rolled back comes again.
+	n, err := runMigrations(migrate.Up, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
+
+	require.NoError(t, down("--all"))
+	assert.Equal(t, 0, applied())
+}
+
+// TestMigrateUp_OlderVersionStarts: going back to an older version must work, and must
+// not be able to roll back what lies under the newer migrations.
+func TestMigrateUp_OlderVersionStarts(t *testing.T) {
+	dsn := createScratchDatabase(t)
+	config.MockConfig(&config.Configuration{
+		DataSource: config.DataSourceConfig{Dns: dsn},
+		Redis:      config.RedisConfig{Dns: testRedisAddr()},
+	})
+	total, err := runMigrations(migrate.Up, 0)
+	require.NoError(t, err)
+	db, err := sql.Open("postgres", dsn)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.Exec(`INSERT INTO tract.gorp_migrations (id, applied_at) VALUES ('9999999999.sql', now())`)
+	require.NoError(t, err)
+
+	n, err := runMigrations(migrate.Up, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 0, n)
+
+	_, err = runMigrations(migrate.Down, 1)
+	require.Error(t, err)
+	var left int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM tract.gorp_migrations`).Scan(&left))
+	assert.Equal(t, total+1, left)
 }
 
 func TestRunMigrations_BadDSNFailsFast(t *testing.T) {
@@ -50,7 +117,7 @@ func TestRunMigrations_BadDSNFailsFast(t *testing.T) {
 		Redis:      config.RedisConfig{Dns: testRedisAddr()},
 	})
 
-	_, err := runMigrations(migrate.Up)
+	_, err := runMigrations(migrate.Up, 0)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "error connecting to database")
 }
