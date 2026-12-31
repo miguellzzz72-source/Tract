@@ -35,9 +35,9 @@ func (d Datasource) CreateLedger(ledger model.Ledger) (model.Ledger, error) {
 
 	// Insert the ledger into the database
 	_, err = d.Conn.ExecContext(context.Background(), `
-		INSERT INTO tract.ledgers (meta_data, name, ledger_id)
-		VALUES ($1, $2, $3)
-	`, metaDataJSON, ledger.Name, ledger.LedgerID)
+		INSERT INTO tract.ledgers (meta_data, name, ledger_id, owner_id)
+		VALUES ($1, $2, $3, COALESCE(NULLIF($4, ''), 'default'))
+	`, metaDataJSON, ledger.Name, ledger.LedgerID, ledger.OwnerID)
 	// Handle database errors, specifically unique constraint violations
 	if err != nil {
 		pqErr, ok := err.(*pq.Error)

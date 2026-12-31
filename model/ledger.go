@@ -3,8 +3,10 @@ package model
 import "time"
 
 type Ledger struct {
-	ID        int64                  `json:"-"`
-	LedgerID  string                 `json:"ledger_id"`
+	ID       int64  `json:"-"`
+	LedgerID string `json:"ledger_id"`
+	// OwnerID is the account the ledger belongs to. Empty is the operator's.
+	OwnerID   string                 `json:"-"`
 	Name      string                 `json:"name"`
 	CreatedAt time.Time              `json:"created_at"`
 	MetaData  map[string]interface{} `json:"meta_data"`
