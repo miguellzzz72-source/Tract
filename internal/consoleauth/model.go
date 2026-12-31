@@ -90,8 +90,13 @@ type User struct {
 	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
 	// VerifiedAt is when a link sent to the address was first opened.
 	VerifiedAt *time.Time `json:"verified_at,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	// SecondFactorAt is when the person turned the second factor on. Nil means the
+	// password alone signs them in.
+	SecondFactorAt              *time.Time `json:"second_factor_at,omitempty"`
+	factorSecret, factorPending string
+	factorStep                  int64
+	CreatedAt                   time.Time `json:"created_at"`
+	UpdatedAt                   time.Time `json:"updated_at"`
 }
 
 // Updated is a user after a change, with the API keys the change revoked.
@@ -217,6 +222,16 @@ type Store interface {
 	// UseLink spends a link and changes its user, all or nothing. It answers
 	// ErrLinkInvalid when the link cannot be used, or its user was deactivated.
 	UseLink(ctx context.Context, tokenHash string, purpose Purpose, change Update) (*Updated, error)
+	// SavePendingFactor keeps a sealed secret until a code proves that the person has it.
+	SavePendingFactor(ctx context.Context, userID, sealed string) error
+	// EnableFactor turns the pending secret of user, as it was read, into the factor. It
+	// stores the recovery codes and ends every session but one, or answers ErrCodeInvalid.
+	EnableFactor(ctx context.Context, user *User, step int64, codeHashes []string, keepSession string, at time.Time) error
+	// RemoveFactor turns the factor off and forgets its codes, or answers ErrNoUser.
+	RemoveFactor(ctx context.Context, ownerID, userID string, at time.Time) error
+	// SpendStep and SpendRecoveryCode accept a code once, and answer ErrCodeInvalid after.
+	SpendStep(ctx context.Context, userID string, step int64) error
+	SpendRecoveryCode(ctx context.Context, userID, codeHash string) error
 	// OwnKey records who created an API key, or answers ErrNoSession if the person is no
 	// longer active with this role and this password.
 	OwnKey(ctx context.Context, user *User, keyID string) error

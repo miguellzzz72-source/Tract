@@ -38,6 +38,9 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.POST("/auth/reset", r.ResetConsolePassword)
 	group.POST("/auth/verify", r.VerifyConsoleEmail)
 	group.POST("/auth/verify/resend", r.ResendConsoleVerification)
+	group.POST("/auth/second-factor", r.BeginConsoleFactor)
+	group.POST("/auth/second-factor/enable", r.EnableConsoleFactor)
+	group.POST("/auth/second-factor/disable", r.DisableConsoleFactor)
 	group.POST("/auth/logout", r.LogoutConsole)
 	group.GET("/auth/me", r.GetConsoleMe)
 	group.POST("/auth/password", r.ChangeConsolePassword)
@@ -84,6 +87,9 @@ func respondConsoleError(c *gin.Context, err error) {
 		{consoleauth.ErrAlreadySetUp, apierror.ErrConAlreadySetUp},
 		{consoleauth.ErrBusy, apierror.ErrConBusy},
 		{consoleauth.ErrLinkInvalid, apierror.ErrConLinkInvalid},
+		{consoleauth.ErrCodeRequired, apierror.ErrConCodeRequired},
+		{consoleauth.ErrCodeInvalid, apierror.ErrConCodeInvalid},
+		{consoleauth.ErrFactorOn, apierror.ErrConFactorOn},
 	} {
 		if errors.Is(err, known.err) {
 			respondCode(c, known.code, err.Error(), nil)
@@ -120,6 +126,8 @@ type consoleCredentials struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
+	// Code is the second factor, from the app or a recovery code.
+	Code string `json:"code"`
 }
 
 // BootstrapConsole creates the first user and signs them in.
@@ -145,7 +153,7 @@ func (r consoleRoutes) BootstrapConsole(c *gin.Context) {
 		return
 	}
 	logrus.WithField("user_id", user.ID).Info("console: first user created")
-	_ = r.openSession(c, http.StatusCreated, user.Email, req.Password)
+	_ = r.openSession(c, http.StatusCreated, consoleCredentials{Email: user.Email, Password: req.Password})
 }
 
 // LoginConsole signs somebody in.
@@ -158,9 +166,16 @@ func (r consoleRoutes) LoginConsole(c *gin.Context) {
 	if !ok {
 		return
 	}
-	switch err := r.openSession(c, http.StatusOK, req.Email, req.Password); {
+	if req.Code != "" && !r.limits.codeLeft(req.Email) {
+		attempt.excuse()
+		respondCode(c, apierror.ErrGenRateLimited, "too many wrong codes; wait an hour and try again", nil)
+		return
+	}
+	switch err := r.openSession(c, http.StatusOK, req); {
 	case err == nil:
 		attempt.succeed()
+	case errors.Is(err, consoleauth.ErrCodeInvalid):
+		r.limits.wrongCode(req.Email)
 	case !errors.Is(err, consoleauth.ErrInvalidCredentials):
 		attempt.excuse()
 	}
@@ -168,9 +183,9 @@ func (r consoleRoutes) LoginConsole(c *gin.Context) {
 
 // openSession signs somebody in. It answers the request either way, and returns why it
 // failed.
-func (r consoleRoutes) openSession(c *gin.Context, status int, email, password string) error {
+func (r consoleRoutes) openSession(c *gin.Context, status int, who consoleCredentials) error {
 	ctx := c.Request.Context()
-	active, err := r.console.Login(ctx, email, password)
+	active, err := r.console.LoginWithCode(ctx, who.Email, who.Password, who.Code)
 	if err != nil {
 		if errors.Is(err, consoleauth.ErrInvalidCredentials) {
 			logrus.WithField("client_ip", r.clientIP(c)).Warn("console: sign-in refused")

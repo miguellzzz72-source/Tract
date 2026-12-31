@@ -5,6 +5,7 @@ import { roles } from '../texts.js'
 import { useAction } from '../ui/hooks.js'
 import { Button, Failure, Field, Page, PasswordInput, Section } from '../ui/parts.jsx'
 import { passwordProblem } from './password.js'
+import { SecondFactor } from './SecondFactor.jsx'
 
 export function Account() {
   const { user, leave } = useSession()
@@ -37,6 +38,7 @@ export function Account() {
           <Button type="submit" kind="solid" busy={change.busy} busyLabel="Trocando…">Trocar senha</Button>
         </form>
       </Section>
+      <SecondFactor />
     </Page>
   )
 }

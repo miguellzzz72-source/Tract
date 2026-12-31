@@ -14,11 +14,13 @@ type MemoryStore struct {
 	sessions map[string]Session
 	keys     map[string]string // API key to the user who created it
 	links    map[string]Link
+	codes    map[string]map[string]bool // user to the hashes of their recovery codes
 }
 
 // NewMemoryStore returns an empty store.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}, links: map[string]Link{}}
+	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}, links: map[string]Link{},
+		codes: map[string]map[string]bool{}}
 }
 
 func (m *MemoryStore) HasUsers(context.Context) (bool, error) {
