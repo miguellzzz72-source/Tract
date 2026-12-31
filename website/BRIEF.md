@@ -50,8 +50,8 @@ Present two paths side by side: **Self-hosted (source-available)** — read, run
 Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j4633705@gmail.com. Keep both in one `site.config.ts`. Install path: `git clone` + `go build -buildvcs=false -o tract ./cmd` (do not point to Releases).
 
 ## Pages
-- `/` (Portuguese): the opening, two files in three steps, the five things it finds, a request to paste into an AI assistant, safety, plans, the last call.
-- `/precos/`: the plans with a way in, and plain questions.
+- `/` (Portuguese): the claim and the scroll scene that proves it, the five things it finds, photographs of the app in two steps, a request to paste into an AI assistant, what it always and never does, plans, the last call.
+- `/precos/`: the plans with a way in, a calculator by lines of statement, and plain questions.
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
 - `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
 - `/pricing/`, `/start/`, `/try/` (English).

@@ -1,5 +1,6 @@
 import shared from "@/components/home/Shared.module.css";
 import { QuestionList, type Question } from "@/components/pricing/Faq";
+import { Calculator } from "@/components/pt/Calculator";
 import { Ending } from "@/components/pt/Ending";
 import { PlanList } from "@/components/pt/PlanList";
 import { providers } from "@/components/pt/text";
@@ -73,6 +74,7 @@ export default function Prices() {
             <p>Os planos fazem a mesma conferência. O que muda é quantas linhas do banco você confere por mês.</p>
           </div>
           <PlanList heading="h2" />
+          <Calculator />
         </Container>
       </Section>
       <Section ground="paper" labelledBy="faq-title">

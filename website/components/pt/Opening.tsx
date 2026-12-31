@@ -1,28 +1,28 @@
-import hero from "@/components/hero/Hero.module.css";
-import { HeroScene } from "@/components/hero/HeroScene";
 import { MotionPrompt } from "@/components/motion/MotionPrompt";
-import { Button } from "@/components/ui/Button";
-import { heroPt } from "@/lib/hero-text";
-import { preview, signUpHref } from "@/site.config";
-import styles from "./Pt.module.css";
+import { Button, TextLink } from "@/components/ui/Button";
+import { Container } from "@/components/ui/Section";
+import { preview, signInHref, signUpHref } from "@/site.config";
+import styles from "./Opening.module.css";
+import { Proof } from "./proof/Proof";
 
+/** The claim, and right under it the proof. */
 export function Opening() {
   return (
-    <section className={hero.hero} data-ground="black" aria-labelledby="hero-title">
-      <div className={hero.inner}>
-        <h1 id="hero-title" className={`${hero.title} ${styles.title}`}>
+    <section data-ground="black" aria-labelledby="hero-title" id="como-funciona">
+      <Container className={styles.top}>
+        <h1 id="hero-title">
           <span>O saldo bate.</span> <span>O dinheiro não.</span>
         </h1>
-        <div className={hero.copy}>
+        <div className={styles.copy}>
           <p>
-            Envie o extrato do banco e a planilha de vendas. O Tract compara linha por linha e mostra a venda que não
-            caiu, a tarifa que ninguém anotou e o valor que veio diferente.
+            O total do mês pode estar certo e esconder um erro para mais e outro para menos. O Tract compara o extrato do
+            banco com as suas vendas, linha por linha, e mostra onde está cada um.
           </p>
-          <div className={hero.actions}>
+          <div className={styles.actions}>
             <Button href={signUpHref}>Criar conta grátis</Button>
-            <Button href="/#como-funciona" variant="outline">
-              Ver como funciona
-            </Button>
+            <p>
+              Já tem conta? <TextLink href={signInHref}>Entrar</TextLink>
+            </p>
           </div>
           <p className={styles.small}>
             Sem cartão, sem instalar nada e sem programar.
@@ -30,10 +30,8 @@ export function Opening() {
           </p>
           <MotionPrompt locale="pt" />
         </div>
-        <div className={hero.scene}>
-          <HeroScene text={heroPt} />
-        </div>
-      </div>
+      </Container>
+      <Proof />
     </section>
   );
 }
