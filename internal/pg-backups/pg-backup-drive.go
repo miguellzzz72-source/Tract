@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/s3"
 	"github.com/miguellzzz72-source/tract/config"
+	pgconn "github.com/miguellzzz72-source/tract/internal/pg-conn"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )
@@ -81,7 +82,7 @@ func (bm *BackupManager) BackupToDisk(ctx context.Context) (string, error) {
 	log.Info("Starting database backup to disk")
 
 	// Open a connection to the database using the provided DSN (Data Source Name).
-	db, err := sql.Open("postgres", bm.Config.DataSource.Dns)
+	db, err := sql.Open("postgres", pgconn.WithoutChannelBinding(bm.Config.DataSource.Dns))
 	if err != nil {
 		return "", errors.Wrap(err, "failed to open database connection")
 	}

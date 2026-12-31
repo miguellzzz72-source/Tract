@@ -68,6 +68,37 @@ func TestSignupLimitBehindATrustedProxy(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, signupFrom(w, "c", "203.0.113.7:4000", "198.51.100.1").Code, "only the proxy may say who called")
 }
 
+// A platform like Render has no fixed proxy address, but its edge writes a header that
+// the visitor cannot.
+func TestSignupLimitByThePlatformsHeader(t *testing.T) {
+	w := newIsolationWorld(t, nil, true, func(conf *config.Configuration) {
+		conf.Server.ClientIPHeader = "CF-Connecting-IP"
+	})
+	from := func(email, visitor, forwarded string) int {
+		req := httptest.NewRequest(http.MethodPost, "/signup", strings.NewReader(fmt.Sprintf(`{"email":%q}`, email+"-"+w.tag+"@cliente.com")))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", forwarded)
+		if visitor != "" {
+			req.Header.Set("CF-Connecting-IP", visitor)
+		}
+		req.RemoteAddr = "10.1.2.3:4000"
+		rec := httptest.NewRecorder()
+		w.router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := range 5 {
+		require.Equal(t, http.StatusCreated, from(fmt.Sprint("a", i), "203.0.113.7", fmt.Sprint("1.1.1.", i)))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, from("a5", "203.0.113.7", "1.1.1.9"))
+	assert.Equal(t, http.StatusCreated, from("b", "203.0.113.8", "1.1.1.1"), "another visitor is not limited")
+
+	// Without a readable header it is the connection that counts, never X-Forwarded-For.
+	for i, visitor := range []string{"", "x", "", "x", ""} {
+		require.Equal(t, http.StatusCreated, from(fmt.Sprint("c", i), visitor, fmt.Sprint("2.2.2.", i)))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, from("c5", "", "2.2.2.9"))
+}
+
 func TestSignupKeyCanRevokeALeakedKey(t *testing.T) {
 	w := newIsolationWorld(t, nil, true)
 	a := w.signUp(t, "a", "7331")

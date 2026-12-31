@@ -60,6 +60,11 @@ func trustProxies(router *gin.Engine, list string) bool {
 // deployment said which proxies write it: the router trusts everybody by default, and
 // a caller could then be a new address on every request.
 func (a Api) clientIP(c *gin.Context) string {
+	if a.clientIPHeader != "" {
+		if ip := net.ParseIP(strings.TrimSpace(c.GetHeader(a.clientIPHeader))); ip != nil {
+			return ip.String()
+		}
+	}
 	if a.trustsProxies {
 		return c.ClientIP()
 	}

@@ -1,31 +1,72 @@
 # Colocar o Tract no ar
 
-Do servidor vazio ao painel aberto em cerca de uma hora, quase toda de espera. Você precisa de:
+Há três lugares para ele. Os dois primeiros não pedem cartão.
+
+| Onde | Custo | Cartão | Serve para |
+|---|---|---|---|
+| **Render + Neon** | grátis | não | mostrar o Tract e testar |
+| **Servidor brasileiro**, como a HypeHost | a partir de R$ 39 por mês | não, aceita Pix | clientes |
+| **Oracle Cloud** | grátis | sim, e ela recusa muitos | clientes, com as cópias ligadas |
+
+Preços e regras conferidos em 31/12/2026.
+
+**Não ponha clientes no Render grátis.** Ele dorme depois de 15 minutos sem visita e leva cerca de um minuto para acordar. Enquanto dorme, a busca automática de extratos não roda. O próprio Render diz que o plano não é para produção. Quando aparecer o primeiro cliente, passe para um servidor e leve os dados junto.
+
+# Mostrar de graça, sem cartão
+
+Leva uns 20 minutos. Entre no Neon e no Render com a sua conta do GitHub.
+
+**1. Banco, no Neon.** Em `neon.com`, crie um projeto na região **AWS US East 1 (N. Virginia)**. Em **Connect**, desligue **Connection pooling** e copie o endereço que começa com `postgresql://`.
+
+**2. Fila, no Render.** Em `render.com`, clique em **New → Key Value**. Nome `tract-fila`, região **Virginia**, política **noeviction**, plano **Free**. Depois de criar, copie o **Internal Key Value URL**, que começa com `redis://`.
+
+**3. Tract, no Render.** Clique em **New → Web Service → Existing Image** e preencha:
+
+| Campo | Valor |
+|---|---|
+| Image URL | `ghcr.io/miguellzzz72-source/tract:latest` |
+| Region | **Virginia** |
+| Instance Type | **Free** |
+| Docker Command, em Advanced | `tract-tudo` |
+| Health Check Path, em Advanced | `/health` |
+
+Em **Environment Variables**, crie quatro:
+
+| Nome | Valor |
+|---|---|
+| `TRACT_DATA_SOURCE_DNS` | o endereço do Neon |
+| `TRACT_REDIS_DNS` | o endereço da fila |
+| `TRACT_SERVER_SECRET_KEY` | clique em **Generate** |
+| `TRACT_RECON_SECRET_KEY` | clique em **Generate** |
+
+Use esse caminho, e não o **Blueprint** do Render, que pode pedir cartão. Se aparecer um pedido de cartão, confira se o plano está em **Free**.
+
+**4. Primeiro usuário.** Abra `https://SEU-NOME.onrender.com/app/`. A tela "Primeiro acesso" pede a chave mestra, que é o valor de `TRACT_SERVER_SECRET_KEY`.
+
+**Guarde as duas chaves em um cofre de senhas.** Sem a `TRACT_RECON_SECRET_KEY`, as credenciais dos clientes não abrem mais.
+
+Bom saber:
+
+- **Antes de uma demonstração**, abra o endereço dois minutos antes, para ele acordar.
+- **Versão nova:** no Render, **Manual Deploy → Deploy latest reference**.
+- **E-mail:** o Render grátis bloqueia a porta 587. Com o Resend, use `smtp.resend.com:2587`.
+- **Cópias:** o Neon grátis só volta até 6 horas atrás. Para guardar uma cópia, rode `pg_dump -Fc -f tract.dump "ENDEREÇO DO NEON"`. O `restaurar.sh` aceita esse arquivo quando você mudar para um servidor. Leve junto a mesma `TRACT_RECON_SECRET_KEY`.
+
+# Instalar em um servidor
+
+Leva cerca de uma hora, quase toda de espera. Você precisa de:
 
 - um servidor com Ubuntu 24.04, 1 GB de memória e 20 GB de disco;
-- um endereço na internet;
-- uma conta em um serviço de e-mail. Os exemplos usam o Resend.
+- um endereço na internet: um domínio, cerca de R$ 40 por ano no Registro.br, ou um grátis do DuckDNS, como `tract.duckdns.org`;
+- uma conta em um serviço de e-mail. Os exemplos usam o Resend, grátis até 3.000 por mês. Ele exige um domínio seu.
 
-Dá para fazer tudo isso sem pagar nada:
-
-| Parte | De graça | Limite |
-|---|---|---|
-| Servidor em São Paulo | Oracle Cloud, "Always Free" | 2 processadores ARM, 12 GB de memória, 200 GB de disco |
-| Endereço com HTTPS | DuckDNS, como `tract.duckdns.org` | não serve para enviar e-mail |
-| Cópias fora do servidor | Cloudflare R2 | 10 GB |
-| E-mail | Resend | 3.000 por mês, e exige um domínio seu |
-
-O único gasto que vale fazer é o domínio, cerca de R$ 40 por ano no Registro.br: sem ele não há e-mail de confirmação nem de senha. Dá para começar com o DuckDNS e trocar depois.
-
-Limites conferidos em 31/12/2026. O plano gratuito não tem garantia: a Oracle pode mudar as regras ou encerrar a conta. Por isso, **faça o passo 6 antes de receber o primeiro cliente**.
-
-Os comandos rodam no servidor, por SSH.
+Os comandos rodam no servidor, por SSH. **Faça o passo 6 antes de receber o primeiro cliente.**
 
 ## 1. Criar o servidor
 
 No painel do provedor, crie a máquina com Ubuntu 24.04 e acesso por **chave SSH**, não por senha. Libere só as portas **22, 80 e 443**. Anote o endereço IP.
 
-### Na Oracle, sem pagar
+### Na Oracle, com cartão e sem pagar
 
 1. Crie a conta em `oracle.com/cloud/free`. Ela pede um cartão para conferir a identidade. Em **Home Region**, escolha **Brazil East (São Paulo)**: essa escolha não muda depois, e a máquina grátis só existe nela.
 2. Em **Compute → Instances → Create instance**, escolha a imagem **Ubuntu 24.04** e o formato **Ampere, VM.Standard.A1.Flex**, com **1 OCPU e 2 GB de memória**.
