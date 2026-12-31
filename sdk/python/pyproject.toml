@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tract-ledger"
+version = "0.1.0"
+description = "Client for the Tract API: a ledger, reconciliation of statements, and Pix plans"
+requires-python = ">=3.10"
+license = "BUSL-1.1"
+dependencies = []
+
+[project.urls]
+Source = "https://github.com/miguellzzz72-source/Tract"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tract"]

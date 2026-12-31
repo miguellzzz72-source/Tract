@@ -1,0 +1,107 @@
+# The client libraries against the server they are for. They are written from the API's
+# description, and only a real server says whether the description is true.
+name: Client libraries
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["sdk-v*"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  libraries:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_DB: tract
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:latest
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TRACT_DATA_SOURCE_DNS: postgres://postgres@localhost:5432/tract?sslmode=disable
+      TRACT_REDIS_DNS: localhost:6379
+      TRACT_SERVER_PORT: "5004"
+      TRACT_SERVER_SECURE: "true"
+      TRACT_SERVER_SECRET_KEY: ci_secret_key_for_the_sdk_run_only
+      TRACT_RECON_SECRET_KEY: ci_sealing_key_for_the_sdk_run_only
+      TRACT_RECONCILIATION_CANDIDATE_SOURCE: erp
+      TRACT_BILLING_ENABLED: "true"
+      TRACT_BILLING_SIGNUP_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: The libraries are what the API's description says
+        run: |
+          go run ./sdk/gen
+          git diff --exit-code -- sdk || { echo "::error::run go run ./sdk/gen and commit what it writes"; exit 1; }
+
+      - name: Start a server, with an account of its own
+        run: |
+          go build -o tract ./cmd
+          echo '{}' > tract.json
+          ./tract migrate up
+          ./tract start > server.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf localhost:5004/health; do sleep 1; done' || { cat server.log; exit 1; }
+          KEY=$(curl -sf localhost:5004/signup -H 'Content-Type: application/json' -d '{"name":"ci","email":"ci@example.com"}' | jq -r .api_key)
+          echo "::add-mask::$KEY"
+          echo "TRACT_API_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "TRACT_URL=http://localhost:5004" >> "$GITHUB_ENV"
+
+      - name: TypeScript
+        working-directory: sdk/typescript
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm pack
+
+      - name: Python
+        working-directory: sdk/python
+        run: |
+          python3 -m pip install --quiet --break-system-packages mypy build
+          PYTHONPATH=src python3 -m mypy --strict src tests
+          PYTHONPATH=src python3 -m unittest discover -s tests -v
+          python3 -m build --outdir dist .
+
+      - name: Go
+        working-directory: sdk/go
+        run: go vet ./... && go test -count=1 -v ./...
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libraries
+          path: |
+            sdk/typescript/*.tgz
+            sdk/python/dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/sdk-v')
+    needs: libraries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: libraries
+          path: out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/**/*
+          make_latest: false

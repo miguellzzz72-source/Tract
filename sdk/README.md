@@ -1,0 +1,122 @@
+# Bibliotecas do Tract
+
+Para o seu sistema registrar dinheiro e conferir extratos em TypeScript, Python ou Go. As três fazem o mesmo, não dependem de nenhum outro pacote e são testadas a cada mudança contra um servidor de verdade.
+
+Crie uma chave em **Chaves de API** no aplicativo e guarde em `TRACT_API_KEY`. Sem outro endereço em `TRACT_URL`, as bibliotecas falam com https://tractledger.onrender.com.
+
+## Instalar
+
+```sh
+# TypeScript ou JavaScript: Node 20.3 ou mais novo, Deno, Bun
+npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.1.0/tract-ledger-0.1.0.tgz
+
+# Python 3.10 ou mais novo
+pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.1.0#subdirectory=sdk/python"
+
+# Go 1.24 ou mais novo
+go get github.com/miguellzzz72-source/tract/sdk/go@v0.1.0
+```
+
+## Registrar uma venda
+
+```ts
+import { Tract, money } from 'tract-ledger'
+
+const tract = new Tract()
+await tract.transactions.create({
+  ...money('150.00', 'BRL'),
+  source: '@clientes',
+  destination: '@caixa',
+  reference: 'pedido-1001',
+  description: 'Venda 1001',
+  allow_overdraft: true, // o dinheiro vem de fora
+})
+```
+
+```python
+from tract import Tract, money
+
+tract = Tract()
+tract.transactions.create({
+    **money("150.00", "BRL"),
+    "source": "@clientes", "destination": "@caixa",
+    "reference": "pedido-1001", "description": "Venda 1001",
+    "allow_overdraft": True,
+})
+```
+
+```go
+client, err := tract.New(tract.Config{})
+sale, err := client.Transactions.Create(ctx, tract.RecordTransaction{
+	PreciseAmount: tract.Cents(15000), Precision: 100, Currency: "BRL",
+	Source: "@clientes", Destination: "@caixa",
+	Reference: "pedido-1001", Description: "Venda 1001",
+	AllowOverdraft: true,
+})
+```
+
+**A mesma referência só entra uma vez.** Se a internet cair no meio, a biblioteca envia de novo; se a primeira já tinha chegado, ela devolve a primeira. O dinheiro não anda duas vezes.
+
+**Use texto para valores**, como `"150.00"`. Um número quebrado erra centavos: `0.1 + 0.2` não dá `0.3`.
+
+## Conferir um extrato
+
+```ts
+const { balanced, findings } = await tract.check({
+  account: 'Itaú conta movimento',
+  statement: { name: 'extrato.ofx', data: await readFile('extrato.ofx') },
+  sales: { name: 'vendas.csv', data: await readFile('vendas.csv') },
+  amountFormat: 'br', // 1.234,56
+})
+for (const f of findings) console.log(f.severity, f.amount, f.explanation)
+```
+
+Em Python, `tract.check("extrato.ofx", "vendas.csv", "Itaú conta movimento", amount_format="br")`. Em Go, `client.Check(ctx, tract.CheckInput{...})`. Enviar os mesmos arquivos de novo não duplica nada.
+
+## Percorrer uma lista
+
+```ts
+for await (const t of tract.transactions.listAll({ status_eq: 'APPLIED', created_at_gte: '2027-01-01' })) { }
+```
+
+```python
+for t in tract.transactions.list_all(status_eq="APPLIED"): ...
+```
+
+```go
+for t, err := range client.Transactions.ListAll(ctx, tract.TransactionsListQuery{Filters: map[string]string{"status_eq": "APPLIED"}}) { }
+```
+
+As páginas são pedidas conforme você avança.
+
+## Quando algo dá errado
+
+O erro tem um `code` que não muda entre versões, como `TXN_INSUFFICIENT_FUNDS`. Decida por ele, e não pela mensagem.
+
+```ts
+try { … } catch (e) {
+  if (e instanceof TractError && e.code === 'TXN_INSUFFICIENT_FUNDS') avisarCliente()
+  else throw e
+}
+```
+
+As bibliotecas tentam de novo, com espera, só o que pode ser repetido: consultas, transações com referência, e qualquer pedido que o servidor avisou não ter feito. Um estorno que ficou sem resposta não é repetido: consulte antes.
+
+## Receber avisos
+
+Quem roda o próprio servidor recebe avisos assinados. Confira a assinatura antes de agir:
+
+```ts
+const ok = await verifyWebhook({
+  payload: corpoComoChegou,
+  signature: req.headers['x-tract-signature'],
+  timestamp: req.headers['x-tract-timestamp'],
+  secret: process.env.TRACT_WEBHOOK_SECRET,
+})
+```
+
+`verify_webhook(...)` em Python e `VerifyWebhook(...)` em Go fazem o mesmo.
+
+## Mudar as bibliotecas
+
+`openapi/tract.yaml` descreve a API, e `sdk/gen/operations.txt` diz o nome de cada operação. Depois de mudar um deles, rode `go run ./sdk/gen`. O que está em `generated.*` não é editado à mão. Uma rota nova sem nome em `operations.txt` faz a verificação falhar.
