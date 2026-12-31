@@ -489,12 +489,37 @@ func ParseJSON(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			errs = append(errs, fmt.Errorf("item %d: %w", i, err))
 			continue
 		}
+		if !opts.file && !opts.ledger {
+			if err := readPayment(obj, rec); err != nil {
+				errs = append(errs, fmt.Errorf("item %d: %w", i, err))
+				continue
+			}
+		}
 		records = append(records, rec)
 	}
 	if opts.file {
 		numberRepeats(records)
 	}
 	return records, errs
+}
+
+// readPayment reads which payment a pushed line is part of. Only a line that says what
+// it is of the payment has one: payment_id alone has always been an identifier.
+func readPayment(obj map[string]any, rec *Record) error {
+	movement, _ := lookupJSON(obj, "movement")
+	if movement = strings.ToLower(strings.TrimSpace(movement)); movement == "" {
+		return nil
+	}
+	payment, _ := lookupJSON(obj, "payment_id")
+	if !movementKinds[movement] {
+		if strings.TrimSpace(payment) == "" {
+			return nil // A field of the sender's own, with another meaning.
+		}
+		return fmt.Errorf("movement %q must be payment, fee, refund, dispute, payout or other", movement)
+	}
+	method, _ := lookupJSON(obj, "method")
+	rec.Movement, rec.PaymentID, rec.Method = movement, strings.TrimSpace(payment), paymentMethod(method)
+	return nil
 }
 
 // buildRecord turns field access into a normalized record.

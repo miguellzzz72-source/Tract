@@ -11,6 +11,7 @@ import { SourceDetail } from './screens/SourceDetail.jsx'
 import { Runs } from './screens/Runs.jsx'
 import { RunDetail } from './screens/RunDetail.jsx'
 import { Findings } from './screens/Findings.jsx'
+import { Payments } from './screens/Payments.jsx'
 import { Closes } from './screens/Closes.jsx'
 import { Keys } from './screens/Keys.jsx'
 import { Users } from './screens/Users.jsx'
@@ -23,6 +24,7 @@ const screens = {
   [SIGN_UP]: Home,
   [FORGOT]: Home,
   fontes: ({ id, params }) => (id ? <SourceDetail key={id} id={id} /> : <Sources adding={params.has('nova')} />),
+  pagamentos: Payments,
   conciliacoes: ({ id }) => (id ? <RunDetail key={id} id={id} /> : <Runs />),
   achados: ({ id }) => <Findings runId={id} />,
   fechamentos: Closes,

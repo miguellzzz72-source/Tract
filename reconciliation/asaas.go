@@ -182,6 +182,8 @@ func ParseAsaasTransactions(body io.Reader, opts ParseOptions) (AsaasPage, error
 			Currency:    currency,
 			Description: asaasDescription(txn.Description, txn.Type),
 			OccurredAt:  occurredAt.UTC(),
+			PaymentID:   asaasPaymentID(txn, id),
+			Movement:    asaasMovement(txn.Type),
 		})
 	}
 	return page, nil
@@ -206,6 +208,18 @@ func asaasReference(txn asaasFinancialTransaction, id string) string {
 		}
 	}
 	return id
+}
+
+// asaasPaymentID is the charge an entry belongs to. A Pix sent straight to the account
+// has no charge, and is a payment of its own.
+func asaasPaymentID(txn asaasFinancialTransaction, id string) string {
+	if payment := txn.PaymentID.String(); payment != "" {
+		return payment
+	}
+	if strings.EqualFold(strings.TrimSpace(txn.Type), "PIX_TRANSACTION_CREDIT") {
+		return id
+	}
+	return ""
 }
 
 func asaasDescription(description, kind string) string {

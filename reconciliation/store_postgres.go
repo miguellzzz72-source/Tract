@@ -279,7 +279,7 @@ func (s *PostgresStore) AppendRecords(ctx context.Context, records []*Record) (i
 }
 
 func (s *PostgresStore) appendChunk(ctx context.Context, chunk []*Record) (int, error) {
-	const columns = 12
+	const columns = 15
 	var (
 		placeholders = make([]string, 0, len(chunk))
 		args         = make([]any, 0, len(chunk)*columns)
@@ -306,19 +306,19 @@ func (s *PostgresStore) appendChunk(ctx context.Context, chunk []*Record) (int, 
 		}
 		base := i * columns
 		placeholders = append(placeholders, fmt.Sprintf(
-			"($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
-			base+1, base+2, base+3, base+4, base+5, base+6,
-			base+7, base+8, base+9, base+10, base+11, base+12))
+			"($%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d,$%d)",
+			base+1, base+2, base+3, base+4, base+5, base+6, base+7, base+8,
+			base+9, base+10, base+11, base+12, base+13, base+14, base+15))
 		args = append(args,
 			r.ID, r.IngestID, r.SourceID, r.ExternalID, r.Reference,
 			minorToInt64(r.Amount), r.Precision, r.Currency, r.Description,
-			r.OccurredAt, rawOrNil(r.Raw), s.owner)
+			r.OccurredAt, rawOrNil(r.Raw), s.owner, r.PaymentID, r.Movement, r.Method)
 	}
 
 	query := `
 		INSERT INTO tract.reconciliation_records
 			(id, ingest_id, source_id, external_id, reference, amount_minor,
-			 precision, currency, description, occurred_at, raw, owner_id)
+			 precision, currency, description, occurred_at, raw, owner_id, payment_id, movement, method)
 		VALUES ` + strings.Join(placeholders, ",") + `
 		ON CONFLICT (source_id, external_id) DO NOTHING`
 
@@ -327,13 +327,19 @@ func (s *PostgresStore) appendChunk(ctx context.Context, chunk []*Record) (int, 
 		return 0, fmt.Errorf("append records: %w", err)
 	}
 	n, _ := res.RowsAffected()
+	if int(n) < len(chunk) {
+		if err := s.fillPayments(ctx, chunk); err != nil {
+			return int(n), err
+		}
+	}
 	return int(n), nil
 }
 
 func (s *PostgresStore) Records(ctx context.Context, ingestID string, limit, offset int) ([]*Record, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, ingest_id, source_id, external_id, reference, amount_minor,
-		       precision, currency, description, occurred_at, raw
+		       precision, currency, description, occurred_at, raw,
+		       payment_id, movement, method
 		FROM tract.reconciliation_records
 		WHERE ingest_id = $1 AND owner_id = $4
 		ORDER BY occurred_at, id
@@ -484,7 +490,8 @@ func scanRecord(row scanner) (*Record, error) {
 		raw   []byte
 	)
 	err := row.Scan(&rec.ID, &rec.IngestID, &rec.SourceID, &rec.ExternalID, &rec.Reference,
-		&minor, &rec.Precision, &rec.Currency, &rec.Description, &rec.OccurredAt, &raw)
+		&minor, &rec.Precision, &rec.Currency, &rec.Description, &rec.OccurredAt, &raw,
+		&rec.PaymentID, &rec.Movement, &rec.Method)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoRecord
 	}
@@ -524,7 +531,8 @@ func rawOrNil(raw json.RawMessage) any {
 func (s *PostgresStore) RecordsBySource(ctx context.Context, sourceID string, limit, offset int) ([]*Record, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, ingest_id, source_id, external_id, reference, amount_minor,
-		       precision, currency, description, occurred_at, raw
+		       precision, currency, description, occurred_at, raw,
+		       payment_id, movement, method
 		FROM tract.reconciliation_records
 		WHERE source_id = $1 AND owner_id = $4
 		ORDER BY occurred_at, id

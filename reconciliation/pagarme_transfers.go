@@ -94,6 +94,7 @@ func ParsePagarMeTransfers(body io.Reader, opts ParseOptions) (PagarMePage, erro
 			Currency:    currency,
 			Description: description,
 			OccurredAt:  occurredAt.UTC(),
+			Movement:    MovementPayout,
 		})
 
 		feeRaw := t.Fee.String()
@@ -118,6 +119,7 @@ func ParsePagarMeTransfers(body io.Reader, opts ParseOptions) (PagarMePage, erro
 			Currency:    currency,
 			Description: description + " · fee",
 			OccurredAt:  occurredAt.UTC(),
+			Movement:    MovementFee,
 		})
 	}
 	return page, nil

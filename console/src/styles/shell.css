@@ -187,7 +187,19 @@
   gap: var(--s-4);
 }
 
+.wide-only {
+  display: none;
+}
+
 @media (min-width: 60rem) {
+  .wide-only {
+    display: block;
+  }
+
+  .narrow-only {
+    display: none;
+  }
+
   .shell {
     display: grid;
     grid-template-columns: 15rem minmax(0, 1fr);

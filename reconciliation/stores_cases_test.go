@@ -214,6 +214,20 @@ func isolationCases() map[string]isolationCase {
 				}
 			}
 		},
+		"Payments": func(t *testing.T, s Store, a, _ isolationIDs) {
+			list, err := s.Payments(ctx, PaymentFilter{SourceID: a.source})
+			wantNone(t, "by source", list, err)
+			list, err = s.Payments(ctx, PaymentFilter{})
+			wantWithout(t, "all", list, err, func(p *Payment) string { return p.SourceID }, a.source)
+		},
+		"SummarizePayments": func(t *testing.T, s Store, a, _ isolationIDs) {
+			totals, err := s.SummarizePayments(ctx, PaymentFilter{SourceID: a.source})
+			wantNone(t, "by source", totals, err)
+			totals, err = s.SummarizePayments(ctx, PaymentFilter{})
+			if err != nil || len(totals) != 1 || totals[0].Count != 1 {
+				t.Errorf("adds up the payments of A: %+v, %v", totals, err)
+			}
+		},
 		"SaveCases": func(t *testing.T, s Store, a, b isolationIDs) {
 			wantErr(t, "run of A", s.SaveCases(ctx, a.run, []*Case{isolationCaseRow(a.run, a.exception)}), ErrNoRun)
 			wantErr(t, "finding of A", s.SaveCases(ctx, b.run, []*Case{isolationCaseRow(b.run, a.exception)}), ErrNoException)

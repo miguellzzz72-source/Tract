@@ -117,8 +117,9 @@ func (w *isolationWorld) fill(t *testing.T, v *tenant, name, amount string) {
 	post("/reconciliation/ledger/entries", `{"currency":"BRL","precision":100,"entries":[`+
 		entry("PED-1", "01", "2026-01-05", "DOC-1")+","+
 		entry("PED-4", "04", "2026-03-10", "DOC-4")+`]}`)
+	paid := strings.Replace(entry("TX-1", "01", "2026-01-05", "DOC-1"), "{", `{"payment_id":"pay-1","movement":"payment",`, 1)
 	v.ingest = stringField(t, post("/reconciliation/sources/"+v.source+"/records", "["+
-		entry("TX-1", "01", "2026-01-05", "DOC-1")+","+
+		paid+","+
 		entry("TX-2", "02", "2026-01-05", "DOC-2")+","+
 		entry("TX-3", "03", "2026-01-05", "DOC-3")+"]"), "ingest_id")
 	v.record = list("/reconciliation/ingests/" + v.ingest + "/records")[0]["record_id"].(string)
@@ -254,7 +255,14 @@ func isolationRouteCases() map[string]routeCase {
 					want: http.StatusCreated, contains: []string{`"candidate_count":2`}},
 			}
 		},
-		"GET /reconciliation/runs":                        listing(r+"/runs", run),
+		"GET /reconciliation/runs":     listing(r+"/runs", run),
+		"GET /reconciliation/payments": listing(r+"/payments", source),
+		"GET /reconciliation/payments/summary": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			return []attempt{
+				{path: r + "/payments/summary", want: http.StatusOK, contains: []string{`"count":1`}},
+				{path: r + "/payments/summary?source_id=" + v.source, want: http.StatusOK, contains: []string{"[]"}},
+			}
+		},
 		"GET /reconciliation/runs/:id":                    byID(r+"/runs/:id", "", run),
 		"GET /reconciliation/runs/:id/pairs":              byID(r+"/runs/:id/pairs", "", run),
 		"GET /reconciliation/runs/:id/exceptions":         byID(r+"/runs/:id/exceptions", "", run),

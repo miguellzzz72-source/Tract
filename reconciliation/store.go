@@ -61,6 +61,11 @@ type Store interface {
 	RecordsBySource(ctx context.Context, sourceID string, limit, offset int) ([]*Record, error)
 	CountRecords(ctx context.Context, ingestID string) (int, error)
 
+	// Payments lists the payments a filter chooses, newest first, and SummarizePayments
+	// adds them up by currency. Both are read from the records.
+	Payments(ctx context.Context, f PaymentFilter) ([]*Payment, error)
+	SummarizePayments(ctx context.Context, f PaymentFilter) ([]*PaymentTotal, error)
+
 	// Matching. A run records one pass of the matcher; a pair records one
 	// proposal with the evidence behind it.
 	CreateRun(ctx context.Context, r *Run) error
@@ -386,6 +391,7 @@ func (m *MemoryStore) AppendRecords(_ context.Context, records []*Record) (int, 
 	for _, r := range records {
 		key := seenKey(r.SourceID, r.ExternalID)
 		if m.seen[key] {
+			m.fillPayment(r)
 			skipped++
 			continue
 		}
@@ -398,6 +404,20 @@ func (m *MemoryStore) AppendRecords(_ context.Context, records []*Record) (int, 
 		stored++
 	}
 	return stored, skipped, nil
+}
+
+// fillPayment is PostgresStore.fillPayments for one line. The caller holds m.mu.
+func (m *MemoryStore) fillPayment(r *Record) {
+	if r.Movement == "" {
+		return
+	}
+	for _, list := range m.records {
+		for _, old := range list {
+			if old.SourceID == r.SourceID && old.ExternalID == r.ExternalID && old.Movement == "" {
+				old.PaymentID, old.Movement, old.Method = r.PaymentID, r.Movement, r.Method
+			}
+		}
+	}
 }
 
 func (m *MemoryStore) Records(_ context.Context, ingestID string, limit, offset int) ([]*Record, error) {
