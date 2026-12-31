@@ -97,6 +97,12 @@ export const users = {
   update: (userId, change) => put(`/console/users/${id(userId)}`, change),
 }
 
+export const activity = {
+  list: (params = {}) => get(`/console/activity${query(params)}`),
+  // A plain link: the browser saves the file, and the session goes with it.
+  csv: (params = {}) => `/console/activity.csv${query(params)}`,
+}
+
 export const sso = {
   get: () => get('/console/sso'),
   save: ({ issuer, client_id, client_secret, domain, default_role, required }) =>

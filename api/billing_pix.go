@@ -1,11 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/internal/audit"
 	"github.com/sirupsen/logrus"
 )
 
@@ -131,5 +133,13 @@ func (a Api) SettleBillingReceipt(c *gin.Context) {
 	}
 	logrus.WithFields(logrus.Fields{"by": by, "charge_id": receipt.ID, "owner_id": receipt.Recurrence.OwnerID, "status": receipt.Status}).
 		Info("billing: charge settled")
+	rec := receipt.Recurrence
+	amount := fmt.Sprintf("%d.%02d", rec.AmountCents/100, rec.AmountCents%100)
+	audited(c, receipt.ID, rec.Payer.Name, "status", string(receipt.Status), "amount", amount, "plan", rec.PlanID, "account", rec.OwnerID)
+	// The customer's account sees it too, without who at the operator did it.
+	if rec.OwnerID != a.accountOwner(c) {
+		a.recordAudit(c.Request.Context(), audit.Event{OwnerID: rec.OwnerID, Action: "billing.payment_settled", Actor: audit.Actor{Kind: audit.Operator},
+			TargetID: receipt.ID, Details: map[string]string{"status": string(receipt.Status), "amount": amount, "plan": rec.PlanID}})
+	}
 	c.JSON(http.StatusOK, receipt)
 }

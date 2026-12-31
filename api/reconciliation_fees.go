@@ -39,6 +39,7 @@ func (a Api) SetReconciliationSourceFees(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, src.ID, src.Name)
 	c.JSON(http.StatusOK, model2.NewSourceResponse(src))
 }
 

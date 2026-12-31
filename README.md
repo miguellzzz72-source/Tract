@@ -1130,6 +1130,23 @@ three are needed; with only some of them the server does not start.
 - Links are stored as a hash. How many each address and mailbox may ask for is counted per
   process.
 
+#### Activity
+
+**Atividade** in the console, for owners, shows who did what in the account and when, and
+exports it as CSV. It is also at `GET /console/activity`.
+
+- It covers sign-ins, users, the company sign-in, API keys, the plan and its payments,
+  sources, runs, findings, adjustments, closes, workflows and hooks. Names are kept as
+  they were on that day.
+- The ledger's own transactions, and what integrations send all day, are not in it: they
+  have records of their own. `api/audit.go` lists every route and why, and a test refuses
+  a new one that is in neither list.
+- Refused attempts, such as a wrong password, are not recorded.
+- PostgreSQL refuses to change or remove an event. Whoever owns the database can still
+  undo that.
+- The event is written right after the action. If that fails, the action stands and the
+  server logs an error.
+
 #### Company sign-in
 
 An owner lets the people of the account come in through the company's own provider, under

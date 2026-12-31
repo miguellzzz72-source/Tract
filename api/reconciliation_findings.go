@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,6 +141,7 @@ func (a Api) ResolveReconciliationExceptions(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, runID, "", "status", status, "findings", strconv.Itoa(changed), "signed_as", actor.Name)
 	c.JSON(http.StatusOK, model2.ResolveExceptionsResponse{
 		RunID: runID, Status: status, Requested: len(ids), Changed: changed, Skipped: len(ids) - changed,
 		ResolvedBy: actor.Name, ResolvedByKey: actor.Key, ResolvedAt: at,

@@ -75,6 +75,7 @@ func (a Api) CloseReconciliationRun(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	audited(c, id, src.Name, "signed_as", actor.Name)
 	c.JSON(http.StatusCreated, model2.NewCloseResponse(close))
 }
 

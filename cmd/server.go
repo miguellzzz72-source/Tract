@@ -21,6 +21,7 @@ import (
 	"github.com/miguellzzz72-source/tract/api/middleware"
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
+	"github.com/miguellzzz72-source/tract/internal/audit"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -283,7 +284,7 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			if cerr != nil {
 				logrus.WithError(cerr).Error("console: sign-in is unavailable")
 			} else {
-				apiInstance = apiInstance.WithConsole(consoleSvc)
+				apiInstance = apiInstance.WithConsole(consoleSvc).WithAudit(audit.NewPostgresStore(ds.Conn))
 				if mail, url, merr := consoleMailFromConfig(cfg); merr != nil {
 					panic(merr)
 				} else if mail != nil {

@@ -91,6 +91,7 @@ func (r consoleRoutes) FinishConsoleSSO(c *gin.Context) {
 		} else {
 			entry.Warn("console: corporate sign-in refused")
 		}
+		notAudited(c)
 		c.Redirect(http.StatusSeeOther, console+"#/login-da-empresa/"+failure)
 		return
 	}
@@ -164,6 +165,7 @@ func (r consoleRoutes) answerSSO(c *gin.Context, owner, actor string, conn *cons
 	}
 	logrus.WithFields(logrus.Fields{"by": actorName(actor), "owner_id": owner, "domain": conn.Domain,
 		"issuer": conn.Issuer, "required": conn.Required, "default_role": conn.DefaultRole}).Info(message)
+	audited(c, "", conn.Domain, "issuer", conn.Issuer, "default_role", string(conn.DefaultRole), "password_off", yes(conn.Required))
 	c.JSON(http.StatusOK, r.ssoResponse(owner, conn))
 }
 
@@ -192,5 +194,6 @@ func (r consoleRoutes) unlinkSSO(c *gin.Context, owner, actor, id string, on, mi
 		return
 	}
 	logrus.WithFields(logrus.Fields{"by": actorName(actor), "user_id": id}).Info("console: unlinked from the company's provider")
+	audited(c, id, r.personName(c, owner, id), "company_login", "unlinked")
 	c.Status(http.StatusNoContent)
 }

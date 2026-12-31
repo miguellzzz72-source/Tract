@@ -48,6 +48,7 @@ func (a Api) connectProvider(c *gin.Context, connect func(context.Context, *reco
 		return
 	}
 
+	audited(c, src.ID, src.Name, "provider", string(src.Kind))
 	c.JSON(http.StatusCreated, model2.NewConnectProviderResponse(src, notice))
 }
 

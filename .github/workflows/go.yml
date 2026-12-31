@@ -142,12 +142,14 @@ jobs:
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
-      # Same reason: these prove that nobody is charged twice and that a plan follows what
-      # was paid.
-      - name: Billing against PostgreSQL
+      # Same reason: these prove that nobody is charged twice, that a plan follows what was
+      # paid, and that an audit event cannot be changed.
+      - name: Billing and audit against PostgreSQL
         run: |
           set -o pipefail
           go test -count=1 -v ./billing/ | tee "$RUNNER_TEMP/billing.log"
+          go test -count=1 -v ./internal/audit/ | tee "$RUNNER_TEMP/audit.log"
+          grep -q -- "--- PASS: TestStores/postgres " "$RUNNER_TEMP/audit.log"
           for name in TestPixRenewsMonthAfterMonth TestPixNeverChargesTwice TestPixOpenRecurrenceIsOne TestPixCancel TestPixDailyCheck; do
             grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/billing.log"
           done

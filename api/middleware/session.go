@@ -69,6 +69,8 @@ var sessionConsoleRoutes = map[string]bool{
 	"PUT /console/sso":                         true,
 	"DELETE /console/sso":                      true,
 	"POST /console/sso/verify":                 true,
+	"GET /console/activity":                    true,
+	"GET /console/activity.csv":                true,
 }
 
 // isConsoleAsset reports whether path is the console's static build. Like the studio's,

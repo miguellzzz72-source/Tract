@@ -190,6 +190,7 @@ func (a Api) CreateBillingCheckout(c *gin.Context) {
 		a.respondBillingError(c, err)
 		return
 	}
+	audited(c, checkout.Reference, "", "plan", req.PlanID, "interval", req.Interval)
 	c.JSON(http.StatusCreated, checkout)
 }
 

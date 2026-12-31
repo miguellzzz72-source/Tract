@@ -196,6 +196,7 @@ func (a Api) CreateAPIKey(c *gin.Context) {
 		return
 	}
 
+	audited(c, apiKey.APIKeyID, apiKey.Name, "scopes", strings.Join(apiKey.Scopes, ", "), "expires", apiKey.ExpiresAt.UTC().Format(time.DateOnly))
 	c.JSON(http.StatusCreated, apiKey)
 }
 

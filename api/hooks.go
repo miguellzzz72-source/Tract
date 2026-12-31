@@ -56,6 +56,7 @@ func (a *Api) RegisterHook(c *gin.Context) {
 		return
 	}
 
+	audited(c, hook.ID, hook.Name)
 	c.JSON(http.StatusCreated, hook)
 }
 

@@ -1266,6 +1266,71 @@ paths:
         '200': { $ref: '#/components/responses/ConsoleSSO' }
         default:
           $ref: '#/components/responses/Error'
+  /console/activity:
+    get:
+      tags: [Console]
+      summary: Who did what in the account, the newest first
+      description: |
+        For a signed-in `owner`, or the master key. Events are never changed or removed. A
+        password, a key or a secret is never in one.
+      operationId: listConsoleActivity
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, key, billing, source, reconciliation, adjustment, workflow, system.' }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time }, description: Not included. }
+        - { name: before, in: query, schema: { type: integer }, description: The last event_id already seen. }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  more: { type: boolean }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        event_id: { type: integer }
+                        at: { type: string, format: date-time }
+                        action: { type: string, example: user.changed }
+                        actor:
+                          type: object
+                          properties:
+                            kind: { type: string, enum: [person, api_key, master_key, operator, nobody] }
+                            id: { type: string }
+                            name: { type: string, description: As it was then. }
+                        target_id: { type: string }
+                        target_name: { type: string }
+                        details: { type: object, additionalProperties: { type: string } }
+                        client_ip: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/activity.csv:
+    get:
+      tags: [Console]
+      summary: The same list as a spreadsheet, up to 50,000 events
+      operationId: exportConsoleActivity
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, key, billing, source, reconciliation, adjustment, workflow, system.' }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time }, description: Not included. }
+      responses:
+        '200':
+          description: OK
+          content:
+            text/csv:
+              schema: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
   /console/users:
     get:
       tags: [Console]
