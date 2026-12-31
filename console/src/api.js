@@ -130,6 +130,8 @@ export const recon = {
   pairs: (runId, params = {}) => get(`/reconciliation/runs/${id(runId)}/pairs${query({ limit: 100, ...params })}`),
   reviewPair: (pairId, decision) => post(`/reconciliation/pairs/${id(pairId)}/review`, { decision }),
 
+  cases: (runId, params = {}) => get(`/reconciliation/runs/${id(runId)}/cases${query({ limit: 50, ...params })}`),
+  caseSummary: (runId) => get(`/reconciliation/runs/${id(runId)}/cases/summary`),
   findings: (runId, params = {}) => get(`/reconciliation/runs/${id(runId)}/exceptions${query({ limit: 100, ...params })}`),
   findingSummary: (runId) => get(`/reconciliation/runs/${id(runId)}/exceptions/summary`),
   resolve: (findingId, status, resolution) =>

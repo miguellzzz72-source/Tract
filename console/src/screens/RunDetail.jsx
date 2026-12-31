@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { recon } from '../api.js'
+import { hasCases } from '../cases.js'
 import { moment, plural } from '../format.js'
 import { loadRecords } from '../records.js'
 import { go, href } from '../router.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Balance } from '../ui/Balance.jsx'
+import { Money } from '../ui/Cases.jsx'
 import { FeeCheck } from '../ui/FeeCheck.jsx'
 import { Pair } from '../ui/Pair.jsx'
 import { Button, Choice, Confirm, Failure, Field, LinkButton, Loaded, Loading, Notice, Page, Section } from '../ui/parts.jsx'
@@ -15,17 +17,18 @@ const PAGE = 100
 export function RunDetail({ id }) {
   const state = useLoad(async () => {
     const run = await recon.run(id)
-    const [source, summary, closes, records] = await Promise.all([
+    const [source, summary, cases, closes, records] = await Promise.all([
       recon.source(run.source_id),
       recon.findingSummary(id),
+      recon.caseSummary(id),
       recon.closes({ source_id: run.source_id }),
       loadRecords(run),
     ])
-    return { run, source, summary, records, close: closes.find((c) => c.run_id === id) }
+    return { run, source, summary, cases, records, close: closes.find((c) => c.run_id === id) }
   }, [id])
 
   if (state.loading || state.error) return <Page title="Conciliação"><Loaded state={state} rows={6}>{() => null}</Loaded></Page>
-  const { run, source, summary, records, close } = state.data
+  const { run, source, summary, cases, records, close } = state.data
 
   if (run.status !== 'completed') {
     return (
@@ -43,7 +46,8 @@ export function RunDetail({ id }) {
   return (
     <Page title={source.name} lead={`Conciliação de ${moment(run.finished_at || run.created_at)}`}>
       <Balance run={run} legend />
-      {summary.open > 0 && (
+      <Money summary={cases} action={<LinkButton kind="solid" href={href('achados', id)}>Ver os casos</LinkButton>} />
+      {!hasCases(cases) && summary.open > 0 && (
         <Notice tone="flag" title={plural(summary.open, 'achado aberto', 'achados abertos')}>
           <p>{severityLine(summary.by_severity)}</p>
           <LinkButton kind="solid" href={href('achados', id)}>Resolver achados</LinkButton>
@@ -51,7 +55,7 @@ export function RunDetail({ id }) {
       )}
       <FeeCheck run={run} />
       <Pairs run={run} source={source} records={records} locked={Boolean(close)} onReview={state.reload} />
-      <Close run={run} source={source} summary={summary} close={close} />
+      <Close run={run} source={source} summary={summary} cases={cases} close={close} />
     </Page>
   )
 }
@@ -98,7 +102,7 @@ function Pairs({ run, source, records, locked, onReview }) {
   )
 }
 
-function Close({ run, source, summary, close }) {
+function Close({ run, source, summary, cases, close }) {
   const { user, canWrite } = useSession()
   const [note, setNote] = useState('')
   const pending = useLoad(async () => {
@@ -120,7 +124,7 @@ function Close({ run, source, summary, close }) {
   }
   const { high } = summary.by_severity
   const blocked = [
-    high > 0 && plural(high, 'achado grave aberto', 'achados graves abertos'),
+    high > 0 && (hasCases(cases) ? 'os casos graves abertos' : plural(high, 'achado grave aberto', 'achados graves abertos')),
     pending.data > 0 && plural(pending.data, 'par a revisar', 'pares a revisar'),
   ].filter(Boolean)
 
