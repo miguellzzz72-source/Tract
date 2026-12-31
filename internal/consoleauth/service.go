@@ -198,6 +198,11 @@ func (s *Service) CreateUser(ctx context.Context, ownerID string, req NewUser) (
 	return user, nil
 }
 
+// UndoCreate removes a user that was just created, when the rest of a signup failed.
+func (s *Service) UndoCreate(ctx context.Context, user *User) error {
+	return s.store.DeleteUser(ctx, user.OwnerID, user.ID)
+}
+
 // OwnKey records that a signed-in person created an API key, so that the key is revoked
 // when they lose their access. On any error the key must not be handed out: ErrNoSession
 // means the access was lost while the key was being created.

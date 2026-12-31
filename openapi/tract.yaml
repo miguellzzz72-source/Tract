@@ -788,10 +788,37 @@ paths:
         '204': { description: Changed. Sign in again. }
         default:
           $ref: '#/components/responses/Error'
+  /console/auth/signup:
+    post:
+      tags: [Console]
+      summary: Create a customer's account and sign in
+      description: |
+        Requires `billing.signup_enabled`, and answers `BILL_UNAVAILABLE` until the
+        operator has created the first user. Creates the account, its `owner` and the
+        trial, and signs the owner in. No API key is issued: an owner creates them in
+        the console. An address may sign up a few times per hour.
+      operationId: signupConsole
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string, maxLength: 120 }
+                company: { type: string, maxLength: 120 }
+                password: { $ref: '#/components/schemas/ConsolePassword' }
+      responses:
+        '201': { $ref: '#/components/responses/ConsoleSignedIn' }
+        default:
+          $ref: '#/components/responses/Error'
   /console/auth/status:
     get:
       tags: [Console]
-      summary: Whether the first user is still to be created
+      summary: Whether the first user is still to be created, and whether anybody may sign up
       operationId: getConsoleStatus
       security: []
       responses:
@@ -803,6 +830,7 @@ paths:
                 type: object
                 properties:
                   setup_required: { type: boolean }
+                  signup_enabled: { type: boolean }
         default:
           $ref: '#/components/responses/Error'
   /console/users:

@@ -5,6 +5,7 @@ import { Brand } from '../ui/Mark.jsx'
 import { Button, Failure, Field, Notice, PasswordInput } from '../ui/parts.jsx'
 import { useAction } from '../ui/hooks.js'
 import { passwordProblem } from './password.js'
+import { SIGN_UP } from './SignUp.jsx'
 
 // Gate is everything before somebody is signed in.
 export function Gate({ title, children }) {
@@ -36,7 +37,7 @@ function Bands() {
 }
 
 export function SignIn() {
-  const { enter, message, canSetUp, setStatus } = useSession()
+  const { enter, message, canSetUp, signupEnabled, setStatus } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const login = useAction(async () => enter(await auth.login(email, password)))
@@ -53,6 +54,7 @@ export function SignIn() {
         <Failure error={login.error} />
         <Button type="submit" kind="solid" busy={login.busy} busyLabel="Entrando…">Entrar</Button>
       </form>
+      {signupEnabled && <p className="note">Ainda não tem conta? <a href={`#/${SIGN_UP}`}>Criar conta</a></p>}
       <p className="note">
         Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, quem opera o servidor redefine com a chave mestra.
       </p>

@@ -104,19 +104,7 @@ func (a Api) Signup(c *gin.Context) {
 		return
 	}
 
-	// The trial is part of the managed signup. If it cannot start, the account
-	// and key are still valid on Free; the console offers the trial button.
-	var (
-		sub *billing.Subscription
-		ent *billing.Entitlement
-	)
-	if s, e, trialErr := a.billing.StartTrial(ctx, account.AccountID); trialErr != nil {
-		if !errors.Is(trialErr, billing.ErrTrialAlreadyUsed) {
-			logrus.WithError(trialErr).Warn("billing: signup could not start the trial")
-		}
-	} else {
-		sub, ent = s, &e
-	}
+	sub, ent := a.startSignupTrial(ctx, account.AccountID)
 
 	c.JSON(http.StatusCreated, gin.H{
 		"account_id":   account.AccountID,
@@ -130,4 +118,17 @@ func (a Api) Signup(c *gin.Context) {
 		"subscription": sub,
 		"entitlement":  ent,
 	})
+}
+
+// startSignupTrial starts the trial that comes with a signup. If it cannot start, the
+// account is still valid on Free, and the console offers the trial button.
+func (a Api) startSignupTrial(ctx context.Context, accountID string) (*billing.Subscription, *billing.Entitlement) {
+	sub, ent, err := a.billing.StartTrial(ctx, accountID)
+	if err != nil {
+		if !errors.Is(err, billing.ErrTrialAlreadyUsed) {
+			logrus.WithError(err).Warn("billing: signup could not start the trial")
+		}
+		return nil, nil
+	}
+	return sub, &ent
 }

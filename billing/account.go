@@ -61,6 +61,19 @@ func ValidEmail(value string) bool {
 // touch API keys or subscriptions; those are orchestration owned by the API
 // layer, which has the key store and the trial rules.
 func (s *Service) RegisterAccount(ctx context.Context, req SignupRequest) (*Account, error) {
+	account, err := s.PrepareAccount(req)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.SaveAccount(ctx, account); err != nil {
+		return nil, err
+	}
+	return account, nil
+}
+
+// PrepareAccount validates a signup and gives the account its id, without storing it.
+// The console creates the account's first user in between, under that id.
+func (s *Service) PrepareAccount(req SignupRequest) (*Account, error) {
 	email := NormalizeEmail(req.Email)
 	if !ValidEmail(email) {
 		return nil, fmt.Errorf("%w: enter a valid email address, like name@company.com", ErrInvalidRequest)
@@ -70,17 +83,18 @@ func (s *Service) RegisterAccount(ctx context.Context, req SignupRequest) (*Acco
 	if len(name) > MaxSignupTextLen || len(company) > MaxSignupTextLen {
 		return nil, fmt.Errorf("%w: name and company must be at most %d characters", ErrInvalidRequest, MaxSignupTextLen)
 	}
-	account := &Account{
+	return &Account{
 		AccountID: newAccountID(),
 		Email:     email,
 		Name:      name,
 		Company:   company,
 		CreatedAt: s.now(),
-	}
-	if err := s.store.CreateAccount(ctx, account); err != nil {
-		return nil, err
-	}
-	return account, nil
+	}, nil
+}
+
+// SaveAccount stores a prepared account, or answers ErrEmailTaken.
+func (s *Service) SaveAccount(ctx context.Context, account *Account) error {
+	return s.store.CreateAccount(ctx, account)
 }
 
 // SignupEnabled reports whether this deployment accepts public signups.

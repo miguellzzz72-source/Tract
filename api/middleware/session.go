@@ -37,8 +37,9 @@ const (
 
 // publicConsoleRoutes answer before anybody is signed in.
 var publicConsoleRoutes = map[string]bool{
-	"GET /console/auth/status": true,
-	"POST /console/auth/login": true,
+	"GET /console/auth/status":  true,
+	"POST /console/auth/login":  true,
+	"POST /console/auth/signup": true,
 }
 
 // sessionConsoleRoutes are the console's own routes, as the router knows them. No scope
