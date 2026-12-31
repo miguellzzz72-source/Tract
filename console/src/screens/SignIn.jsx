@@ -5,6 +5,7 @@ import { Brand } from '../ui/Mark.jsx'
 import { Button, Failure, Field, Notice, PasswordInput } from '../ui/parts.jsx'
 import { useAction } from '../ui/hooks.js'
 import { passwordProblem } from './password.js'
+import { FORGOT } from './Links.jsx'
 import { SIGN_UP } from './SignUp.jsx'
 
 // Gate is everything before somebody is signed in.
@@ -37,7 +38,7 @@ function Bands() {
 }
 
 export function SignIn() {
-  const { enter, message, canSetUp, signupEnabled, setStatus } = useSession()
+  const { enter, message, canSetUp, signupEnabled, emailEnabled, setStatus } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const login = useAction(async () => enter(await auth.login(email, password)))
@@ -56,7 +57,9 @@ export function SignIn() {
       </form>
       {signupEnabled && <p className="note">Ainda não tem conta? <a href={`#/${SIGN_UP}`}>Criar conta</a></p>}
       <p className="note">
-        Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, quem opera o servidor redefine com a chave mestra.
+        {emailEnabled
+          ? <a href={`#/${FORGOT}`}>Esqueci a senha</a>
+          : 'Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, quem opera o servidor redefine com a chave mestra.'}
       </p>
       {canSetUp && <p className="note"><button type="button" className="text" onClick={() => setStatus('setup')}>Primeiro acesso ao servidor</button></p>}
     </Gate>

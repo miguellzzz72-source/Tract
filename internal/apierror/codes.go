@@ -40,14 +40,17 @@ const (
 	ErrAuthInvalidCredentials      ErrorCode = "AUTH_INVALID_CREDENTIALS"
 
 	// CONSOLE — people who sign in with an email and a password
-	ErrConUnavailable     ErrorCode = "CONSOLE_UNAVAILABLE"
-	ErrConAlreadySetUp    ErrorCode = "CONSOLE_ALREADY_SET_UP"
-	ErrConUserNotFound    ErrorCode = "CONSOLE_USER_NOT_FOUND"
-	ErrConEmailTaken      ErrorCode = "CONSOLE_EMAIL_TAKEN"
-	ErrConLastOwner       ErrorCode = "CONSOLE_LAST_OWNER"
-	ErrConPasswordInvalid ErrorCode = "CONSOLE_PASSWORD_INVALID"
-	ErrConWrongPassword   ErrorCode = "CONSOLE_WRONG_PASSWORD"
-	ErrConBusy            ErrorCode = "CONSOLE_BUSY"
+	ErrConUnavailable      ErrorCode = "CONSOLE_UNAVAILABLE"
+	ErrConAlreadySetUp     ErrorCode = "CONSOLE_ALREADY_SET_UP"
+	ErrConUserNotFound     ErrorCode = "CONSOLE_USER_NOT_FOUND"
+	ErrConEmailTaken       ErrorCode = "CONSOLE_EMAIL_TAKEN"
+	ErrConLastOwner        ErrorCode = "CONSOLE_LAST_OWNER"
+	ErrConPasswordInvalid  ErrorCode = "CONSOLE_PASSWORD_INVALID"
+	ErrConWrongPassword    ErrorCode = "CONSOLE_WRONG_PASSWORD"
+	ErrConBusy             ErrorCode = "CONSOLE_BUSY"
+	ErrConLinkInvalid      ErrorCode = "CONSOLE_LINK_INVALID"
+	ErrConEmailUnavailable ErrorCode = "CONSOLE_EMAIL_UNAVAILABLE"
+	ErrConEmailUnverified  ErrorCode = "CONSOLE_EMAIL_UNVERIFIED"
 
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
@@ -226,14 +229,17 @@ var statusByCode = map[ErrorCode]int{
 	ErrAuthCSRFInvalid:             http.StatusForbidden,
 	ErrAuthInvalidCredentials:      http.StatusUnauthorized,
 
-	ErrConUnavailable:     http.StatusServiceUnavailable,
-	ErrConAlreadySetUp:    http.StatusConflict,
-	ErrConUserNotFound:    http.StatusNotFound,
-	ErrConEmailTaken:      http.StatusConflict,
-	ErrConLastOwner:       http.StatusConflict,
-	ErrConPasswordInvalid: http.StatusBadRequest,
-	ErrConWrongPassword:   http.StatusForbidden,
-	ErrConBusy:            http.StatusServiceUnavailable,
+	ErrConUnavailable:      http.StatusServiceUnavailable,
+	ErrConAlreadySetUp:     http.StatusConflict,
+	ErrConUserNotFound:     http.StatusNotFound,
+	ErrConEmailTaken:       http.StatusConflict,
+	ErrConLastOwner:        http.StatusConflict,
+	ErrConPasswordInvalid:  http.StatusBadRequest,
+	ErrConWrongPassword:    http.StatusForbidden,
+	ErrConBusy:             http.StatusServiceUnavailable,
+	ErrConLinkInvalid:      http.StatusBadRequest,
+	ErrConEmailUnavailable: http.StatusServiceUnavailable,
+	ErrConEmailUnverified:  http.StatusForbidden,
 
 	ErrAPIKeyNotFound:      http.StatusNotFound,
 	ErrAPIKeyOwnerRequired: http.StatusBadRequest,

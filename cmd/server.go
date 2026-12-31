@@ -280,6 +280,11 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 				logrus.WithError(cerr).Error("console: sign-in is unavailable")
 			} else {
 				apiInstance = apiInstance.WithConsole(consoleSvc)
+				if mail, url, merr := consoleMailFromConfig(cfg); merr != nil {
+					panic(merr)
+				} else if mail != nil {
+					apiInstance = apiInstance.WithConsoleMail(mail, url)
+				}
 			}
 			// Billing is opt-in: disabled deployments behave exactly as before,
 			// while an enabled one enforces the plan quota on ingest and match.

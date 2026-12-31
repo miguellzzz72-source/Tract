@@ -75,6 +75,10 @@ export const auth = {
   me: () => request('GET', '/console/auth/me', { signedIn: false }),
   login: (email, password) => request('POST', '/console/auth/login', { json: { email, password }, signedIn: false }),
   signup: (account) => request('POST', '/console/auth/signup', { json: account, signedIn: false }),
+  forgot: (email) => request('POST', '/console/auth/forgot', { json: { email }, signedIn: false }),
+  reset: (token, password) => request('POST', '/console/auth/reset', { json: { token, password }, signedIn: false }),
+  verify: (token) => request('POST', '/console/auth/verify', { json: { token }, signedIn: false }),
+  resendVerification: () => post('/console/auth/verify/resend'),
   // The master key goes in this one request and is kept nowhere.
   bootstrap: (masterKey, user) =>
     request('POST', '/console/auth/bootstrap', { json: user, headers: { 'X-Tract-Key': masterKey }, signedIn: false }),

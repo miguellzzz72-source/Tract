@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -67,6 +68,9 @@ func (r consoleRoutes) SignupConsole(c *gin.Context) {
 		return
 	}
 	r.startSignupTrial(ctx, account.AccountID)
+	if mail := r.consoleMail; mail != nil && mail.limits.take(mail.limits.email, user.Email) {
+		mail.inBackground(func(ctx context.Context) error { return mail.sendVerify(ctx, r.console, user) })
+	}
 	logrus.WithField("account_id", account.AccountID).Info("console: account created")
 	_ = r.openSession(c, http.StatusCreated, user.Email, req.Password)
 }

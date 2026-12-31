@@ -323,6 +323,7 @@ func testEveryRouteIsolatesAccounts(t *testing.T, w *isolationWorld, prepare ...
 var publicRoutes = map[string]bool{
 	"GET /": true, "GET /signup": true, "POST /signup": true, "POST /payments/webhooks/:provider": true,
 	"GET /console/auth/status": true, "POST /console/auth/login": true, "POST /console/auth/signup": true,
+	"POST /console/auth/forgot": true, "POST /console/auth/reset": true, "POST /console/auth/verify": true,
 }
 
 func assertOutOfReach(t *testing.T, w *isolationWorld, b *tenant, method, path string) {

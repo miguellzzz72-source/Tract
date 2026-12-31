@@ -76,6 +76,9 @@ type Api struct {
 	// console signs people in with an email and a password. Nil means the process has
 	// no database for them: its routes answer 503 and its cookie means nothing.
 	console *consoleauth.Service
+	// consoleMail sends the links that confirm an address or recover a password. Nil
+	// means the deployment sends no email.
+	consoleMail *consoleMail
 }
 
 // WithConsole attaches the console's users and sessions, and lets a session

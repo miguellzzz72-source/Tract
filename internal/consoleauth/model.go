@@ -88,8 +88,10 @@ type User struct {
 	OwnerID      string     `json:"owner_id"`
 	PasswordHash string     `json:"-"`
 	DisabledAt   *time.Time `json:"disabled_at,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	// VerifiedAt is when a link sent to the address was first opened.
+	VerifiedAt *time.Time `json:"verified_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 // Updated is a user after a change, with the API keys the change revoked.
@@ -131,7 +133,12 @@ type Update struct {
 	PasswordHash *string
 	// ExpectHash makes the update apply only while this is still the password.
 	ExpectHash string
-	At         time.Time
+	// Verified confirms the address, if it was not confirmed yet.
+	Verified bool
+	// provenOwner says the change was made by the person, through a mailbox they had
+	// already confirmed before it.
+	provenOwner bool
+	At          time.Time
 }
 
 func (u Update) endsSessions() bool {
@@ -141,9 +148,11 @@ func (u Update) endsSessions() bool {
 // revokesKeys reports whether the API keys the person created go too. A key outlives the
 // session that created it, so whoever loses the access that let them create keys must not
 // keep it through one. A person changing their own password proves who they are with the
-// current one, and their keys stay.
+// current one, and their keys stay. So does one who resets it through an address that was
+// already confirmed. When it was not, somebody else may have opened the account with that
+// address and left a key behind.
 func (u Update) revokesKeys() bool {
-	reset := u.PasswordHash != nil && u.ExpectHash == ""
+	reset := u.PasswordHash != nil && u.ExpectHash == "" && !u.provenOwner
 	return reset || (u.Disabled != nil && *u.Disabled) || (u.Role != nil && *u.Role != RoleOwner)
 }
 
@@ -164,6 +173,10 @@ func (u Update) apply(user *User) {
 	}
 	if u.PasswordHash != nil {
 		user.PasswordHash = *u.PasswordHash
+	}
+	if u.Verified && user.VerifiedAt == nil {
+		at := u.At
+		user.VerifiedAt = &at
 	}
 	if u.Disabled != nil {
 		switch {
@@ -196,6 +209,14 @@ type Store interface {
 	// It answers ErrNoUser, ErrLastOwner, or ErrWrongPassword when ExpectHash is no longer
 	// the password.
 	UpdateUser(ctx context.Context, ownerID, userID string, change Update) (*Updated, error)
+	// SaveLink stores a link in place of the user's previous one for the same purpose,
+	// and forgets the expired ones.
+	SaveLink(ctx context.Context, link *Link, now time.Time) error
+	// LinkExists answers ErrLinkInvalid unless the link could be used now.
+	LinkExists(ctx context.Context, tokenHash string, purpose Purpose, now time.Time) error
+	// UseLink spends a link and changes its user, all or nothing. It answers
+	// ErrLinkInvalid when the link cannot be used, or its user was deactivated.
+	UseLink(ctx context.Context, tokenHash string, purpose Purpose, change Update) (*Updated, error)
 	// OwnKey records who created an API key, or answers ErrNoSession if the person is no
 	// longer active with this role and this password.
 	OwnKey(ctx context.Context, user *User, keyID string) error

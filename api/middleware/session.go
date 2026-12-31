@@ -40,6 +40,9 @@ var publicConsoleRoutes = map[string]bool{
 	"GET /console/auth/status":  true,
 	"POST /console/auth/login":  true,
 	"POST /console/auth/signup": true,
+	"POST /console/auth/forgot": true,
+	"POST /console/auth/reset":  true,
+	"POST /console/auth/verify": true,
 }
 
 // sessionConsoleRoutes are the console's own routes, as the router knows them. No scope
@@ -47,13 +50,14 @@ var publicConsoleRoutes = map[string]bool{
 // its role because their handlers ask who is signed in. A route that is not listed here is
 // refused.
 var sessionConsoleRoutes = map[string]bool{
-	"POST /console/auth/bootstrap": true,
-	"POST /console/auth/logout":    true,
-	"GET /console/auth/me":         true,
-	"POST /console/auth/password":  true,
-	"GET /console/users":           true,
-	"POST /console/users":          true,
-	"PUT /console/users/:id":       true,
+	"POST /console/auth/bootstrap":     true,
+	"POST /console/auth/logout":        true,
+	"GET /console/auth/me":             true,
+	"POST /console/auth/password":      true,
+	"POST /console/auth/verify/resend": true,
+	"GET /console/users":               true,
+	"POST /console/users":              true,
+	"PUT /console/users/:id":           true,
 }
 
 // isConsoleAsset reports whether path is the console's static build. Like the studio's,

@@ -13,11 +13,12 @@ type MemoryStore struct {
 	users    map[string]User
 	sessions map[string]Session
 	keys     map[string]string // API key to the user who created it
+	links    map[string]Link
 }
 
 // NewMemoryStore returns an empty store.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}}
+	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}, links: map[string]Link{}}
 }
 
 func (m *MemoryStore) HasUsers(context.Context) (bool, error) {
@@ -93,6 +94,12 @@ func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, chan
 	if !ok || user.OwnerID != ownerID {
 		return nil, ErrNoUser
 	}
+	return m.update(user, change)
+}
+
+// update needs the lock.
+func (m *MemoryStore) update(user User, change Update) (*Updated, error) {
+	userID, ownerID := user.ID, user.OwnerID
 	if change.ExpectHash != "" && change.ExpectHash != user.PasswordHash {
 		return nil, ErrWrongPassword
 	}
@@ -115,6 +122,11 @@ func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, chan
 				delete(m.sessions, hash)
 			}
 		}
+		for hash, l := range m.links {
+			if l.UserID == userID && l.Purpose == PurposeReset {
+				delete(m.links, hash)
+			}
+		}
 	}
 	updated := &Updated{User: &user}
 	if change.revokesKeys() {
@@ -126,6 +138,43 @@ func (m *MemoryStore) UpdateUser(_ context.Context, ownerID, userID string, chan
 		}
 	}
 	return updated, nil
+}
+
+func (m *MemoryStore) SaveLink(_ context.Context, link *Link, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for hash, l := range m.links {
+		if !l.ExpiresAt.After(now) || (l.UserID == link.UserID && l.Purpose == link.Purpose) {
+			delete(m.links, hash)
+		}
+	}
+	m.links[link.TokenHash] = *link
+	return nil
+}
+
+func (m *MemoryStore) LinkExists(_ context.Context, tokenHash string, purpose Purpose, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if link, ok := m.links[tokenHash]; !ok || link.Purpose != purpose || !link.ExpiresAt.After(now) {
+		return ErrLinkInvalid
+	}
+	return nil
+}
+
+func (m *MemoryStore) UseLink(_ context.Context, tokenHash string, purpose Purpose, change Update) (*Updated, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	link, ok := m.links[tokenHash]
+	if !ok || link.Purpose != purpose || !link.ExpiresAt.After(change.At) {
+		return nil, ErrLinkInvalid
+	}
+	user, ok := m.users[link.UserID]
+	if !ok || user.DisabledAt != nil {
+		return nil, ErrLinkInvalid
+	}
+	delete(m.links, tokenHash)
+	change.provenOwner = user.VerifiedAt != nil
+	return m.update(user, change)
 }
 
 func (m *MemoryStore) OwnKey(_ context.Context, user *User, keyID string) error {

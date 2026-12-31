@@ -788,6 +788,89 @@ paths:
         '204': { description: Changed. Sign in again. }
         default:
           $ref: '#/components/responses/Error'
+  /console/auth/forgot:
+    post:
+      tags: [Console]
+      summary: Ask for a link to choose a new password
+      description: |
+        The answer is the same whether or not anybody has the email. The link goes to the
+        mailbox, works once and lasts one hour. Needs `email` configured; otherwise
+        `CONSOLE_EMAIL_UNAVAILABLE`.
+      operationId: forgotConsolePassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202': { description: Asked. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/reset:
+    post:
+      tags: [Console]
+      summary: Choose a new password with a link
+      description: |
+        Ends every session of the person and confirms their email. If the email had never
+        been confirmed, the API keys they created are revoked too. Nobody is signed in by
+        this. A link that expired or was used answers `CONSOLE_LINK_INVALID`.
+      operationId: resetConsolePassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { $ref: '#/components/schemas/ConsolePassword' }
+      responses:
+        '204': { description: Changed. Sign in with the new password. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/verify:
+    post:
+      tags: [Console]
+      summary: Confirm an email with a link
+      description: |
+        The link is sent at signup and lasts 48 hours.
+      operationId: verifyConsoleEmail
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        '204': { description: Confirmed. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/verify/resend:
+    post:
+      tags: [Console]
+      summary: Send the confirmation link again
+      description: |
+        Does nothing when the email is already confirmed.
+      operationId: resendConsoleVerification
+      security:
+        - ConsoleSession: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '202': { description: Asked. }
+        default:
+          $ref: '#/components/responses/Error'
   /console/auth/signup:
     post:
       tags: [Console]
@@ -831,6 +914,7 @@ paths:
                 properties:
                   setup_required: { type: boolean }
                   signup_enabled: { type: boolean }
+                  email_enabled: { type: boolean }
         default:
           $ref: '#/components/responses/Error'
   /console/users:
@@ -3441,6 +3525,7 @@ components:
         role: { $ref: '#/components/schemas/ConsoleRole' }
         owner_id: { type: string, description: The account the user belongs to; `default` is the operator's. }
         disabled_at: { type: string, format: date-time, description: Set when the user was deactivated. }
+        verified_at: { type: string, format: date-time, description: Set when a link sent to the email was first opened. }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ConsoleSession:
@@ -3459,6 +3544,7 @@ components:
               description: What matching compares statements with; `erp` is the imported book.
             billing_enabled: { type: boolean }
             auth_disabled: { type: boolean, description: True when `server.secure` is off. }
+            email_enabled: { type: boolean, description: Whether links are sent by email. }
 
     GenericObject:
       type: object

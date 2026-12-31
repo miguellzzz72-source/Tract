@@ -46,7 +46,7 @@ func (r consoleRoutes) ListConsoleUsers(c *gin.Context) {
 // CreateConsoleUser adds a person to the caller's account.
 func (r consoleRoutes) CreateConsoleUser(c *gin.Context) {
 	owner, actor, ok := requireUserAdmin(c)
-	if !ok {
+	if !ok || r.refuseUnverified(c) {
 		return
 	}
 	var req struct {

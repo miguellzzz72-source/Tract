@@ -33,7 +33,7 @@ func signupWorld(t *testing.T) *isolationWorld {
 func TestConsoleSignupOpensAnAccountOfItsOwn(t *testing.T) {
 	w := signupWorld(t)
 	b := &browser{w: w, address: "10.7.0.1"}
-	assert.JSONEq(t, `{"setup_required":false,"signup_enabled":true}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
+	assert.JSONEq(t, `{"setup_required":false,"signup_enabled":true,"email_enabled":false}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
 
 	rec := b.do(http.MethodPost, consoleSignup, signupBody(" Bia@Loja.com", consolePassword))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -93,7 +93,7 @@ func TestConsoleSignupRefusals(t *testing.T) {
 func TestConsoleSignupWaitsForTheOperator(t *testing.T) {
 	w := newIsolationWorld(t, nil, true)
 	b := &browser{w: w, address: "10.7.2.1"}
-	assert.JSONEq(t, `{"setup_required":true,"signup_enabled":false}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
+	assert.JSONEq(t, `{"setup_required":true,"signup_enabled":false,"email_enabled":false}`, b.do(http.MethodGet, "/console/auth/status", "").Body.String())
 	assertErrorCode(t, b.do(http.MethodPost, consoleSignup, signupBody("bia@loja.com", consolePassword)),
 		http.StatusServiceUnavailable, apierror.ErrBillUnavailable)
 	first := b.request(http.MethodPost, "/console/auth/bootstrap", credentials("dono@tract.com", consolePassword), master())
