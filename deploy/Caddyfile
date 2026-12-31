@@ -1,0 +1,12 @@
+# HTTPS for the console and the API. Caddy asks for the certificate and renews it.
+{$TRACT_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# The operator reaches these from inside the server, never from the internet.
+	@internas path /backup /backup-s3 /metrics /mocked-account
+	respond @internas 404
+
+	redir / /app/ 302
+	reverse_proxy server:5004
+}

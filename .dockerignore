@@ -3,4 +3,4 @@ tract
 .idea
 **/node_modules
 console/dist
-
+deploy
