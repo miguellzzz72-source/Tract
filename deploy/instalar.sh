@@ -10,6 +10,13 @@ command -v docker > /dev/null || falha "o Docker não está instalado; veja o pa
 docker compose version > /dev/null 2>&1 || falha "falta o Docker Compose; veja o passo 3 do README"
 docker info > /dev/null 2>&1 || falha "sem permissão para usar o Docker; rode com sudo"
 
+# Apache or nginx on the same machine would only show up later, as an error of Docker's.
+if [ -z "$(docker compose ps -q caddy 2> /dev/null)" ]; then
+  ocupadas=$(ss -ltnpH '( sport = :80 or sport = :443 )' 2> /dev/null || true)
+  [ -z "$ocupadas" ] || falha "outro programa usa a porta 80 ou 443; pare-o antes:
+$ocupadas"
+fi
+
 if [ ! -f .env ]; then
   dominio="${TRACT_DOMAIN:-}"
   [ -n "$dominio" ] || read -rp "Endereço do Tract, sem https (ex.: app.usetract.com.br): " dominio

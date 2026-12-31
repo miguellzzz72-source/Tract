@@ -43,6 +43,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max,scope=deploy-kit
 
+      - name: Who listens on this machine
+        run: sudo ss -ltnp
+
       - name: Install, use, lose and restore
         run: deploy/teste.sh
         env:
