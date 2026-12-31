@@ -3,6 +3,7 @@ package pgconn
 import (
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -16,6 +17,20 @@ const (
 	initialRetryDelay = 1 * time.Second
 )
 
+var (
+	channelBindingInURL  = regexp.MustCompile(`([?&])channel_binding=[^&]*(&|$)`)
+	channelBindingInPair = regexp.MustCompile(`(^|\s)channel_binding=\S*`)
+)
+
+// WithoutChannelBinding drops a libpq setting that this driver does not know and would
+// send to the server, which refuses it. Neon writes it in the address it hands out.
+func WithoutChannelBinding(dsn string) string {
+	if strings.Contains(dsn, "://") {
+		return strings.TrimRight(channelBindingInURL.ReplaceAllString(dsn, "$1"), "?&")
+	}
+	return strings.TrimSpace(channelBindingInPair.ReplaceAllString(dsn, ""))
+}
+
 // ConnectDB establishes a database connection with pooling.
 // It retries the initial ping up to maxConnRetries times with exponential backoff
 // to handle transient network issues during startup.
@@ -28,7 +43,7 @@ func ConnectDB(dsConfig config.DataSourceConfig) (*sql.DB, error) {
 		return nil, fmt.Errorf("database DSN is empty: set data_source.dns or TRACT_DATA_SOURCE_DNS")
 	}
 
-	db, err := sql.Open("postgres", dsConfig.Dns)
+	db, err := sql.Open("postgres", WithoutChannelBinding(dsConfig.Dns))
 	if err != nil {
 		return nil, err
 	}

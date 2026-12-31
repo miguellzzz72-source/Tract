@@ -27,7 +27,10 @@ RUN apt-get update && apt-get install -y wget gnupg2 lsb-release && \
 
 COPY --from=build-env /tract /usr/local/bin/tract
 
-RUN chmod +x /usr/local/bin/tract
+# For platforms that run a single container: the server and the worker together.
+COPY scripts/tract-tudo.sh /usr/local/bin/tract-tudo
+
+RUN chmod +x /usr/local/bin/tract /usr/local/bin/tract-tudo
 
 # Served at /app.
 COPY --from=console-env /console/dist /usr/local/share/tract/console

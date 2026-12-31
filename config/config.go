@@ -118,6 +118,11 @@ type ServerConfig struct {
 	// connection is the client, so behind a proxy every visitor counts as one for the
 	// signup and sign-in limits until this is set.
 	TrustedProxies string `json:"trusted_proxies"          envconfig:"TRACT_SERVER_TRUSTED_PROXIES"`
+	// ClientIPHeader names a header that the platform in front of the API always
+	// overwrites with the address of the visitor, like CF-Connecting-IP behind
+	// Cloudflare (TRACT_SERVER_CLIENT_IP_HEADER). Set it only when every request comes
+	// through that platform: anywhere else the visitor writes it.
+	ClientIPHeader string `json:"client_ip_header"         envconfig:"TRACT_SERVER_CLIENT_IP_HEADER"`
 	// SecureCookies says that people reach the console over HTTPS even if the requests
 	// do not show it (TRACT_SERVER_SECURE_COOKIES). Needed behind a proxy that ends TLS
 	// and sends no X-Forwarded-Proto. Over plain HTTP nobody could stay signed in.

@@ -8,6 +8,7 @@ on:
     paths:
       - "deploy/**"
       - "Dockerfile"
+      - "scripts/tract-tudo.sh"
       - "sql/**"
       - "config/**"
       - "cmd/**"
@@ -17,6 +18,7 @@ on:
     paths:
       - "deploy/**"
       - "Dockerfile"
+      - "scripts/tract-tudo.sh"
       - "sql/**"
       - "config/**"
       - "cmd/**"
@@ -53,5 +55,10 @@ jobs:
 
       - name: Install, use, lose and restore
         run: deploy/teste.sh
+        env:
+          TRACT_IMAGE: tract:teste
+
+      - name: Everything in one container, like Render's free plan
+        run: deploy/teste-tudo.sh
         env:
           TRACT_IMAGE: tract:teste

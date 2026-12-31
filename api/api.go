@@ -67,7 +67,8 @@ type Api struct {
 	billingOwner string
 	// trustsProxies is set when server.trusted_proxies names the proxies whose
 	// X-Forwarded-For can be believed; see clientIP.
-	trustsProxies bool
+	trustsProxies  bool
+	clientIPHeader string
 	// proxyWarning says once that a proxy seems to be missing from that list.
 	proxyWarning *sync.Once
 	// signupKeyCreate overrides API key creation for signup. Nil uses the
@@ -323,7 +324,8 @@ func NewAPI(b *tract.Tract) *Api {
 	})
 
 	return &Api{tract: b, router: r, auth: auth,
-		trustsProxies: trustProxies(r, conf.Server.TrustedProxies), proxyWarning: &sync.Once{}}
+		trustsProxies: trustProxies(r, conf.Server.TrustedProxies), clientIPHeader: conf.Server.ClientIPHeader,
+		proxyWarning: &sync.Once{}}
 }
 
 func logrusAccessLogger() gin.HandlerFunc {
