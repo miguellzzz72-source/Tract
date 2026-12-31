@@ -1,6 +1,7 @@
 import { MotionPrompt } from "@/components/motion/MotionPrompt";
 import { Button } from "@/components/ui/Button";
 import { site, startHref } from "@/site.config";
+import { heroEn } from "@/lib/hero-text";
 import styles from "./Hero.module.css";
 import { HeroScene } from "./HeroScene";
 
@@ -22,10 +23,10 @@ export function Hero() {
               Read the source
             </Button>
           </div>
-          <MotionPrompt />
+          <MotionPrompt locale="en" />
         </div>
         <div className={styles.scene}>
-          <HeroScene />
+          <HeroScene text={heroEn} />
         </div>
       </div>
     </section>

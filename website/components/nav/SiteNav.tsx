@@ -2,22 +2,23 @@ import Link from "next/link";
 import { Mark, Wordmark } from "@/components/brand/Mark";
 import { MotionSwitch } from "@/components/motion/MotionSwitch";
 import { Button } from "@/components/ui/Button";
-import { navLinks, site, startHref } from "@/site.config";
+import { type Locale, shell } from "@/lib/shell";
 import { MobileMenu } from "./MobileMenu";
 import { NavLink } from "./NavLink";
 import styles from "./SiteNav.module.css";
 
-export function SiteNav() {
+export function SiteNav({ locale }: { locale: Locale }) {
+  const text = shell[locale];
   return (
     <header className={styles.bar} data-ground="black">
       <div className={styles.inner}>
-        <Link href="/" className={styles.brand} aria-label="Tract home">
+        <Link href={text.home} className={styles.brand} aria-label={text.homeLabel}>
           <Mark className={styles.mark} />
           <Wordmark className={styles.word} />
         </Link>
-        <nav className={styles.links} aria-label="Main">
+        <nav className={styles.links} aria-label={text.navLabel}>
           <ul>
-            {navLinks.map((l) => (
+            {text.nav.map((l) => (
               <li key={l.href}>
                 <NavLink href={l.href}>{l.label}</NavLink>
               </li>
@@ -26,16 +27,16 @@ export function SiteNav() {
         </nav>
         <div className={styles.actions}>
           <div className={styles.motion}>
-            <MotionSwitch />
+            <MotionSwitch label={text.motion} />
           </div>
-          <a href={site.repo} className={styles.repo}>
-            GitHub
+          <a href={text.signIn.href} className={styles.signIn}>
+            {text.signIn.label}
           </a>
-          <Button href={startHref} size="s">
-            Get started
+          <Button href={text.action.href} size="s">
+            {text.action.label}
           </Button>
         </div>
-        <MobileMenu />
+        <MobileMenu locale={locale} />
       </div>
     </header>
   );

@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/brand/Mark";
 import { MotionSwitch } from "@/components/motion/MotionSwitch";
 import { Button } from "@/components/ui/Button";
-import { navLinks, site, startHref } from "@/site.config";
+import { type Locale, shell } from "@/lib/shell";
 import { NavLink } from "./NavLink";
 import styles from "./MobileMenu.module.css";
 
 /** A native modal dialog: focus trap, Escape and inert background come from the platform. */
-export function MobileMenu() {
+export function MobileMenu({ locale }: { locale: Locale }) {
+  const text = shell[locale];
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -47,7 +48,7 @@ export function MobileMenu() {
         className={styles.toggle}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Open menu"
+        aria-label={text.menu.open}
         onClick={show}
       >
         <span className={styles.icon} />
@@ -56,18 +57,18 @@ export function MobileMenu() {
         ref={dialog}
         className={styles.menu}
         data-ground="black"
-        aria-label="Menu"
+        aria-label={text.menu.name}
         onClose={() => setOpen(false)}
       >
         <div className={styles.top}>
           <Mark className={styles.mark} />
-          <button type="button" className={styles.toggle} aria-label="Close menu" onClick={hide}>
+          <button type="button" className={styles.toggle} aria-label={text.menu.close} onClick={hide}>
             <span className={styles.icon} />
           </button>
         </div>
-        <nav aria-label="Main">
+        <nav aria-label={text.navLabel}>
           <ul>
-            {navLinks.map((l) => (
+            {text.nav.map((l) => (
               <li key={l.href}>
                 <NavLink href={l.href} onClick={hide}>
                   {l.label}
@@ -75,14 +76,14 @@ export function MobileMenu() {
               </li>
             ))}
             <li>
-              <a href={site.repo}>GitHub</a>
+              <a href={text.signIn.href}>{text.signIn.label}</a>
             </li>
           </ul>
         </nav>
         <div className={styles.foot}>
-          <MotionSwitch />
-          <p>Free for development, testing and evaluation. Production use needs a commercial licence.</p>
-          <Button href={startHref}>Get started</Button>
+          <MotionSwitch label={text.motion} />
+          <p>{text.menu.note}</p>
+          <Button href={text.action.href}>{text.action.label}</Button>
         </div>
       </dialog>
     </>

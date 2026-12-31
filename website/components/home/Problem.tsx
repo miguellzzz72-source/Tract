@@ -1,9 +1,10 @@
 import { Enter } from "@/components/motion/Enter";
 import { Container, Section } from "@/components/ui/Section";
 import { order } from "@/lib/order";
-import { kinds, type Row } from "@/lib/sample-findings";
+import { kinds } from "@/lib/sample-findings";
 import styles from "./Problem.module.css";
 import shared from "./Shared.module.css";
+import { Side } from "./Side";
 
 const limits = [
   {
@@ -19,30 +20,6 @@ const limits = [
     text: "Every pair carries its evidence and every finding its reason. The code that decides is there to read.",
   },
 ];
-
-function Side({ rows, side }: { rows: Row[]; side: "statement" | "ledger" }) {
-  const label = side === "statement" ? "Statement" : "Ledger";
-  /* Each side comes from its own edge, so the two records meet in the middle. */
-  const move = side === "statement" ? "left" : "right";
-  return (
-    <div className={`${styles.side} ${styles[side]} num`}>
-      <span className="sr">{label}: </span>
-      {rows.length === 0 && (
-        <p className={styles.none} data-move={move} style={order(0, 420)}>
-          Nothing in the {side}
-        </p>
-      )}
-      {rows.map((r, i) => (
-        <p key={r.ref + r.amount} className={styles.strip} data-move={move} style={order(i, 180)}>
-          <span>{r.date}</span>
-          <b>{r.ref || r.text}</b>
-          <span className={styles.text}>{r.ref ? r.text : ""}</span>
-          <b className={styles.amount}>{r.amount}</b>
-        </p>
-      ))}
-    </div>
-  );
-}
 
 export function Problem() {
   return (
@@ -76,8 +53,8 @@ export function Problem() {
                   <span>{k.severity} severity</span>
                 </p>
               </div>
-              <Side rows={k.statement} side="statement" />
-              <Side rows={k.ledger} side="ledger" />
+              <Side rows={k.statement} side="statement" label="Statement" none="Nothing in the statement" />
+              <Side rows={k.ledger} side="ledger" label="Ledger" none="Nothing in the ledger" />
             </Enter>
           ))}
         </ul>

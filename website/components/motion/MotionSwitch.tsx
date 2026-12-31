@@ -4,7 +4,7 @@ import { setMotion, useMotion } from "@/lib/motion-preference";
 import styles from "./MotionSwitch.module.css";
 
 /** Turns the animations on or off, whatever the system says, and remembers it. */
-export function MotionSwitch() {
+export function MotionSwitch({ label }: { label: string }) {
   const on = useMotion();
   return (
     <button
@@ -14,7 +14,7 @@ export function MotionSwitch() {
       className={styles.switch}
       onClick={() => setMotion(on ? "reduced" : "full")}
     >
-      <span>Animations</span>
+      <span>{label}</span>
       <span className={styles.track} aria-hidden="true">
         <span className={styles.thumb} />
       </span>
