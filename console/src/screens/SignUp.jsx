@@ -5,6 +5,7 @@ import { useSession } from '../session.jsx'
 import { useAction } from '../ui/hooks.js'
 import { Button, Failure, Field, PasswordInput } from '../ui/parts.jsx'
 import { passwordProblem } from './password.js'
+import { CHECK } from './Check.jsx'
 import { Gate } from './SignIn.jsx'
 
 // The screen's address, so that the site can link to it.
@@ -18,7 +19,7 @@ export function SignUp() {
   const problem = passwordProblem(form.password)
   const create = useAction(async () => {
     const session = await auth.signup(form)
-    go('inicio')
+    go(CHECK)
     enter(session)
   })
 

@@ -20,7 +20,7 @@ export const bookWasImported = () => {
   }
 }
 
-function rememberImport() {
+export function rememberImport() {
   try {
     localStorage.setItem(FLAG, '1')
   } catch {

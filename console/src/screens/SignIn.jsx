@@ -60,6 +60,8 @@ export function SignIn() {
   const company = useAction(async () => window.location.assign((await auth.sso(email)).url))
   // Somebody the company's provider did not let in comes back to this address.
   const refused = screen === SSO && ssoReason(id)
+  // The site links to the sign-up screen, and this server may not be taking new accounts.
+  const closed = screen === SIGN_UP && !signupEnabled
   const failed = company.error || login.error
   if (asksCode) {
     return (
@@ -80,6 +82,7 @@ export function SignIn() {
   return (
     <Gate title="Entrar">
       {message && !failed && <Notice><p>{message}</p></Notice>}
+      {closed && !message && !failed && <Notice><p>O cadastro de contas novas ainda não está aberto. Se você já tem uma conta, entre abaixo.</p></Notice>}
       {refused && !failed && <Notice tone="error"><p>{refused}</p></Notice>}
       <form className="form" onSubmit={(e) => { e.preventDefault(); company.clear(); login.run() }}>
         <Field label="E-mail">
