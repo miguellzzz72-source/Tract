@@ -28,6 +28,7 @@ func (a Api) registerBillingRoutes(router *gin.Engine) {
 	router.GET("/billing/subscription", a.GetBillingSubscription)
 	router.POST("/billing/trial", a.StartBillingTrial)
 	router.POST("/billing/checkout", a.CreateBillingCheckout)
+	a.registerPixRoutes(router)
 	router.GET("/billing/usage", a.GetBillingUsage)
 	router.POST("/billing/license", a.CreateBillingLicense)
 	router.POST("/billing/webhooks/:provider", a.ReceiveBillingWebhook)
@@ -70,6 +71,12 @@ func (a Api) respondBillingError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, billing.ErrOwnerRequired), errors.Is(err, billing.ErrInvalidRequest):
 		respondCode(c, apierror.ErrBillInvalidRequest, err.Error(), nil)
+	case errors.Is(err, billing.ErrNoRecurrence):
+		respondCode(c, apierror.ErrBillNoRecurrence, err.Error(), nil)
+	case errors.Is(err, billing.ErrNoCharge):
+		respondCode(c, apierror.ErrBillNoCharge, err.Error(), nil)
+	case errors.Is(err, billing.ErrClaimWaiting), errors.Is(err, billing.ErrRecurrenceOpen):
+		respondCode(c, apierror.ErrBillClaimWaiting, err.Error(), nil)
 	case errors.Is(err, billing.ErrPlanUnavailable):
 		respondCode(c, apierror.ErrBillPlanUnavailable, err.Error(), nil)
 	case errors.Is(err, billing.ErrTrialAlreadyUsed):
@@ -140,6 +147,8 @@ func (a Api) GetBillingSubscription(c *gin.Context) {
 		"usage":              gin.H{"current": current, "history": history},
 		"plans":              a.billing.Plans(),
 		"providers":          a.billing.ProviderNames(),
+		"sells_by_pix":       a.billing.SellsByPix(),
+		"confirms_payments":  a.billing.SellsByPix() && a.isOperator(c),
 		"trial_days":         billing.TrialDays,
 		"license_public_key": a.billing.LicensePublicKeyHex(),
 	})
@@ -158,7 +167,8 @@ func (a Api) StartBillingTrial(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"subscription": sub, "entitlement": ent})
 }
 
-// CreateBillingCheckout creates a hosted checkout for a self-serve paid plan.
+// CreateBillingCheckout creates a hosted checkout for a self-serve paid plan, or starts its
+// charges by Pix, which are then at /billing/invoices.
 func (a Api) CreateBillingCheckout(c *gin.Context) {
 	if !a.requireBilling(c) {
 		return
@@ -167,13 +177,15 @@ func (a Api) CreateBillingCheckout(c *gin.Context) {
 		PlanID     string `json:"plan_id"`
 		Interval   string `json:"interval"`
 		SuccessURL string `json:"success_url"`
+		// Payer is needed when sells_by_pix says so.
+		Payer billing.Payer `json:"payer"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
 		return
 	}
 	checkout, err := a.billing.CreateCheckout(c.Request.Context(),
-		a.billingAccount(c), req.PlanID, req.Interval, req.SuccessURL)
+		a.billingAccount(c), req.PlanID, req.Interval, req.SuccessURL, req.Payer)
 	if err != nil {
 		a.respondBillingError(c, err)
 		return

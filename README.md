@@ -1030,7 +1030,9 @@ Endpoints:
 - `GET /billing/plans` — public catalog (no key required).
 - `GET /billing/subscription` — subscription, entitlement, usage, plans, providers.
 - `POST /billing/trial` — start the one-time trial.
-- `POST /billing/checkout` — `{plan_id, interval}`; returns the provider's hosted checkout URL.
+- `POST /billing/checkout` — `{plan_id, interval, payer}`; returns the provider's hosted checkout URL, or starts the charges by Pix.
+- `GET /billing/invoices`, `POST /billing/invoices/:id/claim`, `POST /billing/cancel` — the account's Pix charges.
+- `GET /billing/receipts`, `PUT /billing/receipts/:id` — the operator confirms payments.
 - `GET /billing/usage` — current period and recent history.
 - `POST /billing/license` — signed offline license token for a trial or active plan.
 - `POST /billing/webhooks/:provider` — provider webhook; `paddle` verifies the
@@ -1047,6 +1049,7 @@ Configuration (`tract.json` → `billing` or `TRACT_BILLING_*` env vars):
 - `paddle_api_key`, `paddle_webhook_secret`, `paddle_base_url`.
 - `paddle_price_starter_monthly`, `paddle_price_starter_yearly`,
   `paddle_price_pro_monthly`, `paddle_price_pro_yearly` — Paddle price ids.
+- `pix_key`, `pix_name`, `pix_city` — sell by Pix, straight to a key of yours.
 - `license_private_key`, `license_public_key` — hex Ed25519 keys. The private
   key stays on the issuing deployment; self-hosted installs verify with the
   public key.
@@ -1056,6 +1059,21 @@ pointing at `https://<your-api>/billing/webhooks/paddle` subscribed to
 `subscription.*`, then fill the four `paddle_price_*` ids plus the API key and
 notification secret. `GET /billing/plans` and checkout refuse a plan with no
 configured price rather than guessing.
+
+Selling by Pix needs no payment company, contract or API key: set the three `pix_*` with
+your own Pix key and the name and city of its holder. The console shows each customer a QR
+code with the exact amount. With it set, plans are not sold through Paddle.
+
+- **You confirm each payment** under **Plano e uso**, signed in to the operator's account:
+  no bank tells the server that the money came. The customer can say they paid, which puts
+  the charge first in your list and gives nothing by itself.
+- The next charge appears 10 days before it is due, and goes by email 7 days before when
+  the deployment sends email. The workers check it every morning.
+- The first charge is due when the trial, or the period paid under another plan, ends. One
+  confirmed late counts from the day it was confirmed.
+- A renewal has 3 days of grace. After 10 days late, or 3 for a first charge, the
+  charges stop. One the customer says they paid waits for you.
+- Lines above the plan are shown as an estimate and are not charged.
 
 ### Accounts
 
@@ -1163,7 +1181,7 @@ Stated plainly, because they matter when evaluating this for production:
 - **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The company sign-in speaks OpenID Connect only, for one email domain per account, and an account cannot require the second factor of its people. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
-- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.
+- **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. Plans are sold by Pix with the operator confirming each payment, or by card through Paddle; there is no boleto and no automatic Pix confirmation.
 - **Reconciliation and search are optional paths** and are not exercised by the default quick start.
 - **`server.ssl` is off by default.** Do not expose the API port directly to the internet without a reverse proxy.
 

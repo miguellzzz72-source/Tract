@@ -166,6 +166,11 @@ export const keys = {
 export const billing = {
   subscription: () => get('/billing/subscription'),
   trial: () => post('/billing/trial'),
-  checkout: (planId, interval) => post('/billing/checkout', { plan_id: planId, interval }),
+  checkout: (planId, interval, payer) => post('/billing/checkout', { plan_id: planId, interval, payer }),
+  invoices: () => get('/billing/invoices'),
+  claim: (chargeId) => post(`/billing/invoices/${id(chargeId)}/claim`),
+  cancel: () => post('/billing/cancel'),
+  receipts: () => get('/billing/receipts'),
+  settle: (chargeId, status) => put(`/billing/receipts/${id(chargeId)}`, { status }),
   license: () => post('/billing/license'),
 }

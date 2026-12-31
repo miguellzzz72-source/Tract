@@ -1,0 +1,135 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/miguellzzz72-source/tract/billing"
+	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/sirupsen/logrus"
+)
+
+// Plans sold by Pix straight to the operator's key: the customer's charges, and the
+// operator's list of what to confirm.
+
+func (a Api) registerPixRoutes(router *gin.Engine) {
+	router.GET("/billing/invoices", a.GetBillingInvoices)
+	router.POST("/billing/invoices/:id/claim", a.ClaimBillingInvoice)
+	router.POST("/billing/cancel", a.CancelBillingRenewal)
+	router.GET("/billing/receipts", a.ListBillingReceipts)
+	router.PUT("/billing/receipts/:id", a.SettleBillingReceipt)
+}
+
+// invoice is a charge with what it takes to pay it.
+type invoice struct {
+	billing.Charge
+	PixCode string `json:"pix_code,omitempty"`
+	QR      gin.H  `json:"qr,omitempty"`
+}
+
+// GetBillingInvoices lists the charges of the account, with the Pix code of the open ones.
+func (a Api) GetBillingInvoices(c *gin.Context) {
+	if !a.requireBilling(c) {
+		return
+	}
+	rec, charges, err := a.billing.Invoices(c.Request.Context(), a.billingAccount(c))
+	if err != nil {
+		a.respondBillingError(c, err)
+		return
+	}
+	invoices := []invoice{}
+	for _, charge := range charges {
+		item := invoice{Charge: charge, PixCode: a.billing.PixCode(rec, charge)}
+		if item.PixCode != "" {
+			size, path, err := qrPath(item.PixCode)
+			if err != nil {
+				a.respondBillingError(c, err)
+				return
+			}
+			item.QR = gin.H{"size": size, "path": path}
+		}
+		invoices = append(invoices, item)
+	}
+	c.JSON(http.StatusOK, gin.H{"recurrence": rec, "invoices": invoices})
+}
+
+// ClaimBillingInvoice records that the customer says they paid.
+func (a Api) ClaimBillingInvoice(c *gin.Context) {
+	if !a.requireBilling(c) {
+		return
+	}
+	owner := a.billingAccount(c)
+	if err := a.billing.ClaimPaid(c.Request.Context(), owner, c.Param("id")); err != nil {
+		a.respondBillingError(c, err)
+		return
+	}
+	logrus.WithFields(logrus.Fields{"owner_id": owner, "charge_id": c.Param("id")}).Info("billing: a customer says they paid")
+	c.Status(http.StatusNoContent)
+}
+
+// CancelBillingRenewal stops the charges of the account.
+func (a Api) CancelBillingRenewal(c *gin.Context) {
+	if !a.requireBilling(c) {
+		return
+	}
+	owner := a.billingAccount(c)
+	sub, err := a.billing.CancelRenewal(c.Request.Context(), owner)
+	if err != nil {
+		a.respondBillingError(c, err)
+		return
+	}
+	logrus.WithField("owner_id", owner).Info("billing: renewal cancelled")
+	c.JSON(http.StatusOK, gin.H{"subscription": sub})
+}
+
+// requireOperator keeps customers away from the list where payments are confirmed: whoever
+// gets there gives plans away.
+func (a Api) requireOperator(c *gin.Context) bool {
+	if !a.requireBilling(c) {
+		return false
+	}
+	if !a.isOperator(c) {
+		respondCode(c, apierror.ErrAuthInsufficientPermissions, "only the operator of this deployment confirms payments", nil)
+		return false
+	}
+	return true
+}
+
+// ListBillingReceipts lists the charges of every account.
+func (a Api) ListBillingReceipts(c *gin.Context) {
+	if !a.requireOperator(c) {
+		return
+	}
+	receipts, err := a.billing.Receipts(c.Request.Context())
+	if err != nil {
+		a.respondBillingError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"receipts": receipts})
+}
+
+// SettleBillingReceipt records what the operator found in the bank.
+func (a Api) SettleBillingReceipt(c *gin.Context) {
+	if !a.requireOperator(c) {
+		return
+	}
+	var req struct {
+		Status billing.ChargeStatus `json:"status"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondCode(c, apierror.ErrGenMalformedRequest, sanitizeBindError(err), nil)
+		return
+	}
+	by := "master key"
+	if principal, ok := currentAPIKeyPrincipal(c); ok && principal != nil {
+		by = principal.APIKeyID
+	}
+	receipt, err := a.billing.Settle(c.Request.Context(), c.Param("id"), req.Status, by)
+	if err != nil {
+		a.respondBillingError(c, err)
+		return
+	}
+	logrus.WithFields(logrus.Fields{"by": by, "charge_id": receipt.ID, "owner_id": receipt.Recurrence.OwnerID, "status": receipt.Status}).
+		Info("billing: charge settled")
+	c.JSON(http.StatusOK, receipt)
+}

@@ -403,6 +403,13 @@ type BillingConfig struct {
 	PaddlePriceProMonthly     string `json:"paddle_price_pro_monthly"     envconfig:"TRACT_BILLING_PADDLE_PRICE_PRO_MONTHLY"`
 	PaddlePriceProYearly      string `json:"paddle_price_pro_yearly"      envconfig:"TRACT_BILLING_PADDLE_PRICE_PRO_YEARLY"`
 
+	// Pix sells the plans straight to a key of whoever operates the deployment, who confirms
+	// each payment in the console. It needs no payment company. The name and the city are
+	// those of the key's holder.
+	PixKey  string `json:"pix_key"  envconfig:"TRACT_BILLING_PIX_KEY"`
+	PixName string `json:"pix_name" envconfig:"TRACT_BILLING_PIX_NAME"`
+	PixCity string `json:"pix_city" envconfig:"TRACT_BILLING_PIX_CITY"`
+
 	// License signing keys, hex-encoded Ed25519. The private key lives only on
 	// the issuing deployment; self-hosted installs verify with the public key.
 	LicensePrivateKey string `json:"license_private_key" envconfig:"TRACT_BILLING_LICENSE_PRIVATE_KEY"`

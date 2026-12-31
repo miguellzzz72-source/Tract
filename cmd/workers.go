@@ -428,7 +428,8 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 	// Each schedule gates only itself. Registering the projection under the pull's
 	// early return would let an operator disable pulls and silently disable the
 	// webhook projection too.
-	if pullSpec == "" && pruneSpec == "" && projectionSpec == "" {
+	renewals := checksRenewals(conf)
+	if pullSpec == "" && pruneSpec == "" && projectionSpec == "" && !renewals {
 		logrus.Info("all background schedules are empty; scheduler disabled")
 		return nil, nil
 	}
@@ -471,6 +472,11 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 		if _, err := scheduler.Register(projectionSpec, asynq.NewTask(queue, nil), asynq.Queue(backgroundQueue)); err != nil {
 			return nil, fmt.Errorf("invalid payment projection schedule %q "+
 				"(expected five fields: minute hour day month weekday): %w", projectionSpec, err)
+		}
+	}
+	if renewals {
+		if _, err := scheduler.Register(billingRenewalsSchedule, asynq.NewTask(billingRenewalsTask, nil), asynq.Queue(backgroundQueue)); err != nil {
+			return nil, fmt.Errorf("schedule billing renewals: %w", err)
 		}
 	}
 	return scheduler, nil
@@ -590,6 +596,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(accountPullTask, b.pullReconciliationAccount)
 	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
 	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
+	mux.HandleFunc(billingRenewalsTask, b.checkBillingRenewals)
 	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
 }
 

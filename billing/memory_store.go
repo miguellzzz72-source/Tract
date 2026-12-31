@@ -17,6 +17,8 @@ type MemoryStore struct {
 	events          map[string]bool
 	accounts        map[string]*Account
 	accountsByEmail map[string]string
+	recurrences     []*Recurrence
+	charges         []*Charge
 }
 
 // NewMemoryStore creates an empty in-memory billing store.

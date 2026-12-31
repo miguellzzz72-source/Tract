@@ -616,17 +616,134 @@ paths:
   /billing/checkout:
     post:
       tags: [Billing]
-      summary: Create a hosted checkout for a self-serve plan
+      summary: Subscribe to a self-serve plan
+      description: |
+        Answers with the provider's checkout page. Where plans are sold by Pix
+        (`sells_by_pix` at `/billing/subscription`), it starts the charges instead, and
+        they are at `/billing/invoices`. The first one is due when the trial or the period
+        already paid ends. Asking again for the same plan changes nothing.
       operationId: createBillingCheckout
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              type: object
+              required: [plan_id]
+              properties:
+                plan_id: { type: string, enum: [starter, pro] }
+                interval: { type: string, enum: [monthly, yearly] }
+                success_url: { type: string }
+                payer:
+                  type: object
+                  properties:
+                    name: { type: string, maxLength: 120 }
+                    email: { type: string, format: email }
       responses:
         '201':
-          description: Checkout URL returned by the payment provider
+          description: Where to pay
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: { type: string }
+                  checkout_url: { type: string }
+                  reference: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/invoices:
+    get:
+      tags: [Billing]
+      summary: The account's charges, with the Pix code of the open ones
+      operationId: getBillingInvoices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recurrence: { type: object, nullable: true, additionalProperties: true }
+                  invoices:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        charge_id: { type: string }
+                        due: { type: string, format: date-time, description: A day, at midnight UTC. }
+                        status: { type: string, enum: [open, paid, returned] }
+                        claimed_at: { type: string, format: date-time, description: When the customer said they paid. }
+                        settled_at: { type: string, format: date-time }
+                        pix_code: { type: string, description: Pix copia e cola. }
+                        qr: { type: object, additionalProperties: true }
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/invoices/{id}/claim:
+    post:
+      tags: [Billing]
+      summary: Say that a charge was paid
+      description: Tells the operator to look. The plan changes only when they confirm it.
+      operationId: claimBillingInvoice
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Recorded. }
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/cancel:
+    post:
+      tags: [Billing]
+      summary: Stop the charges
+      description: Open charges are removed. The plan stays until the period already paid ends.
+      operationId: cancelBillingRenewal
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/receipts:
+    get:
+      tags: [Billing]
+      summary: The charges of every account, for the operator to confirm
+      description: Only for the operator's own account. What customers say they paid comes first.
+      operationId: listBillingReceipts
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/receipts/{id}:
+    put:
+      tags: [Billing]
+      summary: Record what the operator found in the bank
+      description: |
+        Only for the operator's own account. `paid` gives the period, `returned` takes it
+        back and stops the charges, and `open` answers a claim whose money is not there.
+      operationId: settleBillingReceipt
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [paid, returned, open] }
+      responses:
+        '200':
+          description: OK
           content:
             application/json:
               schema:

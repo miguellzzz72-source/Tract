@@ -142,6 +142,18 @@ jobs:
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
+      # Same reason: these prove that nobody is charged twice and that a plan follows what
+      # was paid.
+      - name: Billing against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -v ./billing/ | tee "$RUNNER_TEMP/billing.log"
+          for name in TestPixRenewsMonthAfterMonth TestPixNeverChargesTwice TestPixOpenRecurrenceIsOne TestPixCancel TestPixDailyCheck; do
+            grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/billing.log"
+          done
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
+
       # Same reason: these prove that two people cannot both become the first user, that
       # the last owner stays and that a password change ends every session.
       - name: Console sign-in against PostgreSQL

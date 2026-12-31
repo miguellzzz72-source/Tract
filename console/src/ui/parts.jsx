@@ -188,3 +188,13 @@ export function FilePick({ file, onPick, accept, ...rest }) {
     </span>
   )
 }
+
+// A phone needs dark on light and a quiet border of four modules, whatever the page's colours.
+export function QR({ size, path, label }) {
+  return (
+    <svg className="qr" viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label={label} shapeRendering="crispEdges">
+      <path fill="#fff" d={`M-4 -4h${size + 8}v${size + 8}h-${size + 8}z`} />
+      <path fill="#000" d={path} />
+    </svg>
+  )
+}

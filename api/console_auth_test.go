@@ -358,7 +358,7 @@ func TestConsoleRoles(t *testing.T) {
 	reach := map[consoleauth.Role]map[string]bool{
 		consoleauth.RoleOwner: {
 			"reconciliation GET": true, "reconciliation POST": true, "reconciliation PUT": true,
-			"billing GET": true, "billing POST": true,
+			"billing GET": true, "billing POST": true, "billing PUT": true,
 			"api-keys GET": true, "api-keys POST": true, "api-keys DELETE": true},
 		consoleauth.RoleFinance: {
 			"reconciliation GET": true, "reconciliation POST": true, "reconciliation PUT": true,
