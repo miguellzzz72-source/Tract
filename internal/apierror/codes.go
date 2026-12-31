@@ -195,6 +195,9 @@ const (
 	// BILL - billing, plans, usage and licenses
 	ErrBillUnavailable            ErrorCode = "BILL_UNAVAILABLE"
 	ErrBillInvalidRequest         ErrorCode = "BILL_INVALID_REQUEST"
+	ErrBillNoRecurrence           ErrorCode = "BILL_NO_RECURRENCE"
+	ErrBillNoCharge               ErrorCode = "BILL_CHARGE_NOT_FOUND"
+	ErrBillClaimWaiting           ErrorCode = "BILL_CLAIM_WAITING"
 	ErrBillPlanUnavailable        ErrorCode = "BILL_PLAN_UNAVAILABLE"
 	ErrBillTrialAlreadyUsed       ErrorCode = "BILL_TRIAL_ALREADY_USED"
 	ErrBillEmailTaken             ErrorCode = "BILL_EMAIL_TAKEN"
@@ -383,6 +386,9 @@ var statusByCode = map[ErrorCode]int{
 	ErrBillQuotaExceeded:          http.StatusPaymentRequired,
 	ErrBillUnavailable:            http.StatusServiceUnavailable,
 	ErrBillInvalidRequest:         http.StatusBadRequest,
+	ErrBillNoRecurrence:           http.StatusNotFound,
+	ErrBillNoCharge:               http.StatusNotFound,
+	ErrBillClaimWaiting:           http.StatusConflict,
 	ErrBillPlanUnavailable:        http.StatusBadRequest,
 	ErrBillTrialAlreadyUsed:       http.StatusConflict,
 	ErrBillEmailTaken:             http.StatusConflict,

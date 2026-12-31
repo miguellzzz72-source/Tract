@@ -62,6 +62,9 @@ function valid(value) {
 
 export const moment = (value) => (valid(value) ? stamp.format(valid(value)) : '')
 export const localDate = (value) => (valid(value) ? date.format(valid(value)) : '')
+// lastDay is the last whole day before something ends. A period that ends at midnight does
+// not include the day that begins then.
+export const lastDay = (value) => (valid(value) ? date.format(new Date(valid(value).getTime() - 1000)) : '')
 
 export function distance(seconds) {
   const abs = Math.abs(seconds || 0)

@@ -23,7 +23,11 @@ type Config struct {
 	SigningKey    ed25519.PrivateKey
 	VerifyKey     ed25519.PublicKey
 	Providers     map[string]Provider
-	Now           func() time.Time
+	// Pix sells the plans straight to a key of the operator. It goes before the providers.
+	Pix *PixReceiver
+	// Remind sends a charge to who pays it. Nil sends nothing.
+	Remind func(ctx context.Context, rec *Recurrence, charge Charge) error
+	Now    func() time.Time
 }
 
 // WebhookResult reports what a provider delivery did.
@@ -171,8 +175,8 @@ func (s *Service) StartTrial(ctx context.Context, ownerID string) (*Subscription
 }
 
 // CreateCheckout asks the configured provider for a hosted checkout for a
-// self-serve paid plan.
-func (s *Service) CreateCheckout(ctx context.Context, ownerID, planID, interval, successURL string) (Checkout, error) {
+// self-serve paid plan, or starts charging for it by Pix. payer is only for the latter.
+func (s *Service) CreateCheckout(ctx context.Context, ownerID, planID, interval, successURL string, payer Payer) (Checkout, error) {
 	ownerID = strings.TrimSpace(ownerID)
 	if ownerID == "" {
 		return Checkout{}, ErrOwnerRequired
@@ -185,6 +189,9 @@ func (s *Service) CreateCheckout(ctx context.Context, ownerID, planID, interval,
 	interval, err := NormalizeInterval(strings.ToLower(strings.TrimSpace(interval)))
 	if err != nil {
 		return Checkout{}, err
+	}
+	if s.cfg.Pix != nil {
+		return s.subscribe(ctx, ownerID, plan, interval, payer)
 	}
 	provider := s.checkoutProvider()
 	if provider == nil {

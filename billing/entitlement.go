@@ -125,7 +125,12 @@ func resolveEntitlement(ownerID string, sub *Subscription, period string, used i
 		ent.CurrentPeriodEnd = sub.CurrentPeriodEnd
 		// A manual subscription may carry no period at all; it is active until
 		// someone changes it.
-		if sub.CurrentPeriodEnd == nil || !now.After(sub.CurrentPeriodEnd.Add(GraceWindow)) {
+		// The grace is for a renewal that is late. Who cancelled is not renewing.
+		grace := GraceWindow
+		if sub.CancelAtPeriodEnd {
+			grace = 0
+		}
+		if sub.CurrentPeriodEnd == nil || !now.After(sub.CurrentPeriodEnd.Add(grace)) {
 			status := EffectiveActive
 			if sub.Status != StatusActive || (sub.CurrentPeriodEnd != nil && now.After(*sub.CurrentPeriodEnd)) {
 				status = EffectiveGrace

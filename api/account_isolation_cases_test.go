@@ -372,6 +372,16 @@ func isolationRouteCases() map[string]routeCase {
 		"GET /billing/usage": func(_ *isolationWorld, v, b *tenant) []attempt {
 			return []attempt{{path: "/billing/usage?owner=" + v.owner, want: http.StatusOK, contains: []string{`"account_id":"` + b.owner + `"`}}}
 		},
+		"GET /billing/invoices": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			return []attempt{{path: "/billing/invoices?owner=" + v.owner, want: http.StatusOK, contains: []string{`"recurrence":null`}}}
+		},
+		"POST /billing/invoices/:id/claim": fixed(http.StatusNotFound, "/billing/invoices/TRACTX/claim", `{}`),
+		"POST /billing/cancel": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			return []attempt{{path: "/billing/cancel", body: `{"owner_id":"` + v.owner + `"}`, want: http.StatusNotFound}}
+		},
+		// Where payments are confirmed is the operator's only.
+		"GET /billing/receipts":     fixed(http.StatusForbidden, "/billing/receipts", ""),
+		"PUT /billing/receipts/:id": fixed(http.StatusForbidden, "/billing/receipts/TRACTX", `{"status":"paid"}`),
 		"POST /billing/trial": func(_ *isolationWorld, v, _ *tenant) []attempt {
 			// B already had its trial, at signup.
 			return []attempt{{path: "/billing/trial", body: `{"owner_id":"` + v.owner + `"}`, want: http.StatusConflict}}

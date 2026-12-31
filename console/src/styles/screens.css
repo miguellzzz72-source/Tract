@@ -52,7 +52,7 @@
   width: auto;
 }
 
-.person > .form,
+.row > .form,
 .person > .confirm,
 .person > div:not([class]):nth-child(n + 3) {
   grid-column: 1 / -1;
@@ -279,6 +279,20 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-3);
+}
+
+.pay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+}
+
+.pay > div {
+  display: grid;
+  gap: var(--s-3);
+  flex: 1 1 18rem;
+  max-width: 34rem;
 }
 
 .copyable {

@@ -3,7 +3,7 @@ import { auth } from '../api.js'
 import { localDate } from '../format.js'
 import { useSession } from '../session.jsx'
 import { useAction } from '../ui/hooks.js'
-import { Button, Failure, Field, Notice, PasswordInput, Section } from '../ui/parts.jsx'
+import { Button, Failure, Field, Notice, PasswordInput, QR, Section } from '../ui/parts.jsx'
 
 const note = 'Além da senha, o Tract pede um código que muda a cada 30 segundos no seu celular. Quem descobrir sua senha não entra só com ela.'
 
@@ -52,22 +52,12 @@ function TurnOn({ onCodes }) {
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); enable.run() }}>
       <p>No aplicativo, adicione uma conta e aponte a câmera para este código.</p>
-      <QR {...factor.qr} />
+      <QR {...factor.qr} label="Código QR para o aplicativo autenticador" />
       <p className="note">Sem câmera? Digite esta chave no aplicativo: <code className="factor-key">{factor.secret.match(/.{1,4}/g).join(' ')}</code></p>
       <CodeField value={code} onChange={setCode} hint="Os 6 números que aparecem no aplicativo." />
       <Failure error={enable.error} />
       <Button type="submit" kind="solid" busy={enable.busy} busyLabel="Conferindo…">Confirmar e ligar</Button>
     </form>
-  )
-}
-
-// A phone needs dark on light and a quiet border of four modules, whatever the page's colours.
-function QR({ size, path }) {
-  return (
-    <svg className="qr" viewBox={`-4 -4 ${size + 8} ${size + 8}`} role="img" aria-label="Código QR para o aplicativo autenticador" shapeRendering="crispEdges">
-      <path fill="#fff" d={`M-4 -4h${size + 8}v${size + 8}h-${size + 8}z`} />
-      <path fill="#000" d={path} />
-    </svg>
   )
 }
 

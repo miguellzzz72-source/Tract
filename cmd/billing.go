@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hibiken/asynq"
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/config"
+	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/sirupsen/logrus"
 )
@@ -24,12 +26,18 @@ func billingServiceFromConfig(cfg *config.Configuration, db *sql.DB) *billing.Se
 	if cfg == nil || !cfg.Billing.Enabled || db == nil {
 		return nil
 	}
-	return newBillingService(cfg.Billing, db, nil)
+	svcCfg := billingConfig(cfg.Billing, nil)
+	svcCfg.Remind = billingReminder(cfg)
+	return billing.NewService(billing.NewPostgresStore(db), svcCfg)
 }
 
 // newBillingService assembles billing from configuration. now is injectable
 // for tests; nil means the wall clock.
 func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time) *billing.Service {
+	return billing.NewService(billing.NewPostgresStore(db), billingConfig(b, now))
+}
+
+func billingConfig(b config.BillingConfig, now func() time.Time) billing.Config {
 	svcCfg := billing.Config{
 		DefaultOwner:  b.DefaultOwner,
 		TrialDays:     billing.TrialDays,
@@ -82,7 +90,16 @@ func newBillingService(b config.BillingConfig, db *sql.DB, now func() time.Time)
 		}
 	}
 
-	return billing.NewService(billing.NewPostgresStore(db), svcCfg)
+	if key := strings.TrimSpace(b.PixKey); key != "" {
+		pix := billing.PixReceiver{Key: key, Name: b.PixName, City: b.PixCity}
+		if err := pix.Check(); err != nil {
+			logrus.WithError(err).Error("billing: plans are not sold by Pix; check TRACT_BILLING_PIX_KEY, _NAME and _CITY")
+		} else {
+			svcCfg.Pix = &pix
+		}
+	}
+
+	return svcCfg
 }
 
 // billedOwner names the billing account of a reconciliation owner. They are the same
@@ -131,5 +148,46 @@ func billingMeterWorker(ctx context.Context, svc *billing.Service, owner string,
 	defer cancel()
 	if _, err := svc.RecordUsage(ctx, billedOwner(svc, owner), int64(lines)); err != nil {
 		logrus.WithError(err).WithField("owner", owner).Warn("billing: worker could not record usage")
+	}
+}
+
+// Renewals are checked every morning: the next charges are issued and sent, and the
+// recurrences nobody pays end.
+const (
+	billingRenewalsTask     = "new:billing-renewals"
+	billingRenewalsSchedule = "20 11 * * *"
+)
+
+func checksRenewals(cfg *config.Configuration) bool {
+	return cfg.Billing.Enabled && strings.TrimSpace(cfg.Billing.PixKey) != ""
+}
+
+func (b *tractInstance) checkBillingRenewals(ctx context.Context, _ *asynq.Task) error {
+	ds, err := database.GetDBConnection(b.cnf)
+	if err != nil || ds == nil {
+		return fmt.Errorf("billing renewals: no database: %w", err)
+	}
+	svc := billingServiceFromConfig(b.cnf, ds.Conn)
+	if svc == nil {
+		return nil
+	}
+	ended, err := svc.CheckRenewals(ctx)
+	logrus.WithField("ended", ended).Info("billing: renewals checked")
+	return err
+}
+
+// billingReminder sends a charge by email, or is nil when the deployment sends none. The
+// Pix code is not in the message: a code by email is what a swindler would send.
+func billingReminder(cfg *config.Configuration) func(context.Context, *billing.Recurrence, billing.Charge) error {
+	mail, console, err := consoleMailFromConfig(cfg)
+	if err != nil || mail == nil {
+		return nil
+	}
+	return func(ctx context.Context, rec *billing.Recurrence, charge billing.Charge) error {
+		plan, _ := billing.PlanByID(rec.PlanID)
+		return mail.Send(ctx, rec.Payer.Email, "Sua cobrança do Tract", fmt.Sprintf("Olá, %s!\n\n"+
+			"A cobrança do plano %s, de R$ %d,%02d, vence em %s. Para pagar por Pix, entre no Tract e abra Plano e uso:\n\n%s#/plano\n\n"+
+			"Nunca mandamos código Pix por e-mail.\n",
+			rec.Payer.Name, plan.Name, rec.AmountCents/100, rec.AmountCents%100, charge.Due.Format("02/01/2006"), console))
 	}
 }
