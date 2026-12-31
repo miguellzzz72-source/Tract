@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tract-ledger"
-version = "0.1.0"
+version = "0.1.1"
 description = "Client for the Tract API: a ledger, reconciliation of statements, and Pix plans"
 requires-python = ">=3.10"
 license = "MIT"
@@ -13,6 +13,11 @@ dependencies = []
 
 [project.urls]
 Source = "https://github.com/miguellzzz72-source/Tract"
+
+[tool.hatch.build]
+# The repository ignores what is called tract, which is the name of the server's binary.
+ignore-vcs = true
+exclude = ["__pycache__", ".mypy_cache", "dist"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tract"]
