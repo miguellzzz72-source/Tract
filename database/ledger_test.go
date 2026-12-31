@@ -86,7 +86,7 @@ func TestGetAllLedgers_Success(t *testing.T) {
 		AddRow("ldg1", "Ledger 1", time.Now(), metaDataJSON).
 		AddRow("ldg2", "Ledger 2", time.Now(), metaDataJSON)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE owner_id = 'default' ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
 		WithArgs(2, 0).
 		WillReturnRows(rows)
 	ledgers, err := ds.GetAllLedgers(2, 0)
@@ -108,10 +108,10 @@ func TestGetLedgerByID_Success(t *testing.T) {
 	metaDataJSON, err := json.Marshal(metaData)
 	assert.NoError(t, err)
 
-	row := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
-		AddRow("ldg1", "Ledger 1", time.Now(), metaDataJSON)
+	row := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data", "owner_id"}).
+		AddRow("ldg1", "Ledger 1", time.Now(), metaDataJSON, "default")
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id = ?").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id = ?").
 		WithArgs("ldg1").
 		WillReturnRows(row)
 
@@ -127,7 +127,7 @@ func TestGetLedgerByID_NotFound(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id = ?").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id = ?").
 		WithArgs("ldg1").
 		WillReturnError(sql.ErrNoRows)
 
@@ -192,7 +192,7 @@ func TestGetAllLedgers_Empty(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE owner_id = 'default' ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
 		WithArgs(20, 0).
 		WillReturnRows(sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}))
 
@@ -212,7 +212,7 @@ func TestGetAllLedgers_InvalidLimit(t *testing.T) {
 	metaDataJSON, err := json.Marshal(metaData)
 	assert.NoError(t, err)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE owner_id = 'default' ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
 		WithArgs(20, 0).
 		WillReturnRows(sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
 			AddRow("ldg1", "Ledger 1", time.Now(), metaDataJSON))
@@ -229,7 +229,7 @@ func TestGetLedgerByID_QueryError(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id = ?").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id = ?").
 		WithArgs("ldg1").
 		WillReturnError(sql.ErrConnDone)
 
@@ -251,10 +251,10 @@ func TestUpdateLedger_Success(t *testing.T) {
 	metaDataJSON, err := json.Marshal(metaData)
 	assert.NoError(t, err)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id = ?").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id = ?").
 		WithArgs("ldg1").
-		WillReturnRows(sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
-			AddRow("ldg1", "Old Name", time.Now(), metaDataJSON))
+		WillReturnRows(sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data", "owner_id"}).
+			AddRow("ldg1", "Old Name", time.Now(), metaDataJSON, "default"))
 
 	mock.ExpectExec("UPDATE tract.ledgers SET name").
 		WithArgs("New Name", "ldg1").
@@ -276,7 +276,7 @@ func TestUpdateLedger_NotFound(t *testing.T) {
 
 	ds := Datasource{Conn: db}
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id = ?").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id = ?").
 		WithArgs("ldg_notfound").
 		WillReturnError(sql.ErrNoRows)
 
@@ -298,10 +298,10 @@ func TestUpdateLedger_UniqueViolation(t *testing.T) {
 	metaDataJSON, err := json.Marshal(metaData)
 	assert.NoError(t, err)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id = ?").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id = ?").
 		WithArgs("ldg1").
-		WillReturnRows(sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
-			AddRow("ldg1", "Old Name", time.Now(), metaDataJSON))
+		WillReturnRows(sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data", "owner_id"}).
+			AddRow("ldg1", "Old Name", time.Now(), metaDataJSON, "default"))
 
 	mock.ExpectExec("UPDATE tract.ledgers SET name").
 		WithArgs("Duplicate Name", "ldg1").

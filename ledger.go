@@ -10,12 +10,16 @@ import (
 
 // postLedgerActions performs some actions after a ledger has been created.
 // It sends the newly created ledger to the search index queue, which indexes the ledger in Typesense.
-// It also sends a webhook notification.
+// It also sends a webhook notification. Both are the operator's, so what an account does
+// goes to neither.
 //
 // Parameters:
 // - _ context.Context: The context for the operation (not used in this function).
 // - ledger *model.Ledger: A pointer to the newly created Ledger model.
 func (l *Tract) postLedgerActions(_ context.Context, ledger *model.Ledger) {
+	if model.IsAccountOwner(ledger.OwnerID) {
+		return
+	}
 	go func() {
 		err := l.queue.queueIndexData(ledger.LedgerID, "ledgers", ledger)
 		if err != nil {

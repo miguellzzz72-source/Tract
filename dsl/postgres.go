@@ -36,14 +36,15 @@ const selectBalanceFacts = `
 	        AND inflight_debit_balance = 0 AND inflight_credit_balance = 0)
 	FROM tract.balances`
 
-// Account resolves references the same way as ledger.transfer: a bln_ ID is
+// Account finds only the operator's balances, because workflows are the operator's.
+// It resolves references the same way as ledger.transfer: a bln_ ID is
 // literal, any other reference is an indicator scoped by the workflow currency.
 func (p *PostgresLedger) Account(ctx context.Context, reference, currency string) (AccountFacts, bool, error) {
 	var row *sql.Row
 	if strings.HasPrefix(reference, "bln_") {
-		row = p.tx.QueryRowContext(ctx, selectBalanceFacts+` WHERE balance_id = $1`, reference)
+		row = p.tx.QueryRowContext(ctx, selectBalanceFacts+` WHERE owner_id = 'default' AND balance_id = $1`, reference)
 	} else {
-		row = p.tx.QueryRowContext(ctx, selectBalanceFacts+` WHERE indicator = $1 AND currency = $2`, reference, currency)
+		row = p.tx.QueryRowContext(ctx, selectBalanceFacts+` WHERE owner_id = 'default' AND indicator = $1 AND currency = $2`, reference, currency)
 	}
 	var facts AccountFacts
 	var available string

@@ -142,6 +142,7 @@ func (d Datasource) GetAllIdentities() ([]model.Identity, error) {
 	rows, err := d.Conn.QueryContext(context.Background(), `
 		SELECT identity_id, identity_type, first_name, last_name, other_names, gender, dob, email_address, phone_number, nationality, organization_name, category, street, country, state, post_code, city, created_at, meta_data
 		FROM tract.identity
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -149,7 +150,7 @@ func (d Datasource) GetAllIdentities() ([]model.Identity, error) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	var identities []model.Identity
+	identities := []model.Identity{}
 
 	// Iterate through the result set
 	for rows.Next() {
@@ -368,6 +369,7 @@ func (d Datasource) GetAllIdentitiesPaginated(limit, offset int) ([]model.Identi
 	rows, err := d.Conn.QueryContext(context.Background(), `
 		SELECT identity_id, identity_type, first_name, last_name, other_names, gender, dob, email_address, phone_number, nationality, organization_name, category, street, country, state, post_code, city, created_at, meta_data
 		FROM tract.identity
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`, limit, offset)
@@ -376,7 +378,7 @@ func (d Datasource) GetAllIdentitiesPaginated(limit, offset int) ([]model.Identi
 	}
 	defer func() { _ = rows.Close() }()
 
-	var identities []model.Identity
+	identities := []model.Identity{}
 
 	for rows.Next() {
 		identity := model.Identity{}
@@ -467,18 +469,8 @@ func (d Datasource) GetAllIdentitiesWithFilterAndOptions(ctx context.Context, fi
 		FROM tract.identity
 	`, selectFields)
 
-	var args []interface{}
-	args = append(args, result.Args...)
-	argPos := result.NextArgPos
-
-	// Add WHERE clause if filters are provided
-	if len(result.Conditions) > 0 {
-		logicalOperator := filter.LogicalAnd
-		if filters != nil {
-			logicalOperator = filters.LogicalOperator
-		}
-		baseQuery += " WHERE " + filter.BuildConditionExpression(result.Conditions, logicalOperator)
-	}
+	where, args, argPos := whereOwned(result, filters, opts.Owner)
+	baseQuery += where
 
 	// Add ORDER BY clause
 	baseQuery += " ORDER BY " + result.OrderBy
@@ -493,7 +485,7 @@ func (d Datasource) GetAllIdentitiesWithFilterAndOptions(ctx context.Context, fi
 	}
 	defer func() { _ = rows.Close() }()
 
-	var identities []model.Identity
+	identities := []model.Identity{}
 	var totalCount *int64
 
 	for rows.Next() {

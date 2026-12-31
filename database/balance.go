@@ -628,6 +628,7 @@ func (d Datasource) GetAllBalances(limit, offset int) ([]model.Balance, error) {
 	rows, err := d.Conn.QueryContext(context.Background(), `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
         FROM tract.balances
+        WHERE owner_id = 'default'
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `, limit, offset)
@@ -641,7 +642,7 @@ func (d Datasource) GetAllBalances(limit, offset int) ([]model.Balance, error) {
 		}
 	}(rows)
 
-	var balances []model.Balance
+	balances := []model.Balance{}
 	var balanceValue, creditBalanceValue, debitBalanceValue string
 	var inflightBalanceValue, inflightCreditBalanceValue, inflightDebitBalanceValue string
 
@@ -1941,18 +1942,8 @@ func (d Datasource) GetAllBalancesWithFilterAndOptions(ctx context.Context, filt
 		FROM tract.balances
 	`, selectFields)
 
-	var args []interface{}
-	args = append(args, result.Args...)
-	argPos := result.NextArgPos
-
-	// Add WHERE clause if filters are provided
-	if len(result.Conditions) > 0 {
-		logicalOperator := filter.LogicalAnd
-		if filters != nil {
-			logicalOperator = filters.LogicalOperator
-		}
-		baseQuery += " WHERE " + filter.BuildConditionExpression(result.Conditions, logicalOperator)
-	}
+	where, args, argPos := whereOwned(result, filters, opts.Owner)
+	baseQuery += where
 
 	// Add ORDER BY clause
 	baseQuery += " ORDER BY " + result.OrderBy
@@ -1968,7 +1959,7 @@ func (d Datasource) GetAllBalancesWithFilterAndOptions(ctx context.Context, filt
 	}
 	defer func() { _ = rows.Close() }()
 
-	var balances []model.Balance
+	balances := []model.Balance{}
 	var totalCount *int64
 	var balanceValue, creditBalanceValue, debitBalanceValue string
 	var inflightBalanceValue, inflightCreditBalanceValue, inflightDebitBalanceValue string

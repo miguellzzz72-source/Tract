@@ -229,7 +229,7 @@ func TestGetAllBalances(t *testing.T) {
 			time.Now(), `{"key":"value"}`,
 		)
 
-	mock.ExpectQuery(`SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE\(identity_id, ''\) as identity_id, created_at, meta_data FROM tract.balances ORDER BY created_at DESC LIMIT \$1 OFFSET \$2`).
+	mock.ExpectQuery(`SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE\(identity_id, ''\) as identity_id, created_at, meta_data FROM tract.balances WHERE owner_id = 'default' ORDER BY created_at DESC LIMIT \$1 OFFSET \$2`).
 		WithArgs(1, 1).
 		WillReturnRows(rows)
 

@@ -97,6 +97,8 @@ const (
 	// LGR — ledgers
 	ErrLgrNotFound  ErrorCode = "LGR_NOT_FOUND"
 	ErrLgrDuplicate ErrorCode = "LGR_DUPLICATE"
+	// ErrLgrAccountLimit: the account has as many records of the kind as it may.
+	ErrLgrAccountLimit ErrorCode = "LGR_ACCOUNT_LIMIT"
 
 	// ACC — accounts
 	ErrAccNotFound         ErrorCode = "ACC_NOT_FOUND"
@@ -300,6 +302,8 @@ var statusByCode = map[ErrorCode]int{
 
 	ErrLgrNotFound:  http.StatusNotFound,
 	ErrLgrDuplicate: http.StatusConflict,
+
+	ErrLgrAccountLimit: http.StatusUnprocessableEntity,
 
 	ErrAccNotFound:         http.StatusNotFound,
 	ErrAccDuplicate:        http.StatusConflict,

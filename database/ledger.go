@@ -55,7 +55,7 @@ func (d Datasource) CreateLedger(ledger model.Ledger) (model.Ledger, error) {
 	return ledger, nil
 }
 
-// GetAllLedgers retrieves a paginated list of ledger records from the database, unmarshaling their metadata from JSON format.
+// GetAllLedgers retrieves a paginated list of the operator's ledger records from the database, unmarshaling their metadata from JSON format.
 // This method supports pagination and can be used to efficiently retrieve all ledgers over multiple requests.
 //
 // Parameters:
@@ -74,6 +74,7 @@ func (d Datasource) GetAllLedgers(limit, offset int) ([]model.Ledger, error) {
 	query := `
 		SELECT ledger_id, name, created_at, meta_data
 		FROM tract.ledgers
+		WHERE owner_id = 'default'
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
 	`
@@ -126,13 +127,13 @@ func (d Datasource) GetLedgerByID(id string) (*model.Ledger, error) {
 
 	// Query the database to find the ledger by its ID
 	row := d.Conn.QueryRowContext(context.Background(), `
-		SELECT ledger_id, name, created_at, meta_data
+		SELECT ledger_id, name, created_at, meta_data, owner_id
 		FROM tract.ledgers
 		WHERE ledger_id = $1
 	`, id)
 
 	var metaDataJSON []byte
-	err := row.Scan(&ledger.LedgerID, &ledger.Name, &ledger.CreatedAt, &metaDataJSON)
+	err := row.Scan(&ledger.LedgerID, &ledger.Name, &ledger.CreatedAt, &metaDataJSON, &ledger.OwnerID)
 	if err != nil {
 		// Handle case where the ledger is not found
 		if err == sql.ErrNoRows {
@@ -252,18 +253,8 @@ func (d Datasource) GetAllLedgersWithFilterAndOptions(ctx context.Context, filte
 		FROM tract.ledgers
 	`, selectFields)
 
-	var args []interface{}
-	args = append(args, result.Args...)
-	argPos := result.NextArgPos
-
-	// Add WHERE clause if filters are provided
-	if len(result.Conditions) > 0 {
-		logicalOperator := filter.LogicalAnd
-		if filters != nil {
-			logicalOperator = filters.LogicalOperator
-		}
-		baseQuery += " WHERE " + filter.BuildConditionExpression(result.Conditions, logicalOperator)
-	}
+	where, args, argPos := whereOwned(result, filters, opts.Owner)
+	baseQuery += where
 
 	// Add ORDER BY clause
 	baseQuery += " ORDER BY " + result.OrderBy

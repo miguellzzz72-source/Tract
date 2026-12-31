@@ -2,9 +2,11 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 )
 
 // MetadataRequest represents the structure for metadata update requests.
@@ -36,6 +38,12 @@ func (a Api) UpdateMetadata(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondCode(c, apierror.ErrGenMalformedRequest, err.Error(), nil)
 		return
+	}
+
+	for prefix, kind := range map[string]model.Owned{"ldg_": model.OwnedLedger, "bln_": model.OwnedBalance, "idt_": model.OwnedIdentity} {
+		if strings.HasPrefix(entityID, prefix) && !a.mustOwn(c, kind, entityID) {
+			return
+		}
 	}
 
 	// Known conditions (entity not found, unsupported entity type, invalid

@@ -6,6 +6,7 @@ import (
 
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/model"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,7 +35,12 @@ func (a Api) CreateLedger(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.CreateLedger(newLedger.ToLedger())
+	if !a.withinLedgerLimit(c, model.OwnedLedger) {
+		return
+	}
+	ledger := newLedger.ToLedger()
+	ledger.OwnerID = a.accountOwner(c)
+	resp, err := a.tract.CreateLedger(ledger)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenConflict, apierror.ErrLgrDuplicate))
 		return
@@ -115,7 +121,7 @@ func (a Api) GetAllLedgers(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.tract.GetAllLedgersWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		resp, _, err := a.tract.GetAllLedgersWithFilterAndOptions(c.Request.Context(), filters, a.ownList(c), limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -126,7 +132,7 @@ func (a Api) GetAllLedgers(c *gin.Context) {
 	}
 
 	// Fall back to the legacy method when no filters are present
-	resp, err := a.tract.GetAllLedgers(limitInt, offsetInt)
+	resp, _, err := a.tract.GetAllLedgersWithFilterAndOptions(c.Request.Context(), nil, a.ownList(c), limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -161,6 +167,7 @@ func (a Api) FilterLedgers(c *gin.Context) {
 		return
 	}
 
+	opts.Owner = a.accountOwner(c)
 	resp, count, err := a.tract.GetAllLedgersWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)

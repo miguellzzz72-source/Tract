@@ -35,7 +35,11 @@ func (a Api) CreateAccount(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.CreateAccount(newAccount.ToAccount())
+	account := newAccount.ToAccount()
+	if !a.mustOwnAll(c, account.LedgerID, account.BalanceID, account.IdentityID) {
+		return
+	}
+	resp, err := a.tract.CreateAccount(account)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenConflict, apierror.ErrAccDuplicate))
 		return

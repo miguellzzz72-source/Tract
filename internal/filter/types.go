@@ -60,6 +60,9 @@ type QueryOptions struct {
 	SortBy       string    `json:"sort_by,omitempty"`
 	SortOrder    SortOrder `json:"sort_order,omitempty"`
 	IncludeCount bool      `json:"include_count,omitempty"`
+	// Owner limits the list to one account. Empty is the operator's. It never comes from
+	// the request.
+	Owner string `json:"-"`
 }
 
 // DefaultSortOrder returns desc if empty, otherwise validates and returns the order.

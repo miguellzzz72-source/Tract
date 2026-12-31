@@ -985,6 +985,7 @@ func TestGetAllBalances_Success(t *testing.T) {
 	query := `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
         FROM tract.balances
+        WHERE owner_id = 'default'
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `
@@ -1020,6 +1021,7 @@ func TestGetAllBalances_Empty(t *testing.T) {
 	query := `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
         FROM tract.balances
+        WHERE owner_id = 'default'
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `
@@ -1049,6 +1051,7 @@ func TestGetAllBalances_QueryError(t *testing.T) {
 	query := `
         SELECT balance_id, indicator, balance, credit_balance, debit_balance, inflight_balance, inflight_credit_balance, inflight_debit_balance, currency, ledger_id, COALESCE(identity_id, '') as identity_id, created_at, meta_data
         FROM tract.balances
+        WHERE owner_id = 'default'
         ORDER BY created_at DESC
         LIMIT $1 OFFSET $2
     `

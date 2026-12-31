@@ -99,7 +99,7 @@ func TestGetAllLedgers(t *testing.T) {
 	rows := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
 		AddRow("ldg_1234567", "general ledger", time.Now(), `{"key":"value"}`)
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE owner_id = 'default' ORDER BY created_at DESC LIMIT \\$1 OFFSET \\$2").
 		WithArgs(1, 1).
 		WillReturnRows(rows)
 
@@ -125,10 +125,10 @@ func TestGetLedgerByID(t *testing.T) {
 		t.Fatalf("Error creating Tract instance: %s", err)
 	}
 	testID := gofakeit.UUID()
-	row := sqlmock.NewRows([]string{gofakeit.UUID(), "name", "created_at", "meta_data"}).
-		AddRow(testID, "test-name", time.Now(), `{"key":"value"}`)
+	row := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data", "owner_id"}).
+		AddRow(testID, "test-name", time.Now(), `{"key":"value"}`, "default")
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id =").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id =").
 		WithArgs(testID).
 		WillReturnRows(row)
 
@@ -160,10 +160,10 @@ func TestUpdateLedger(t *testing.T) {
 	testTime := time.Now()
 
 	// Mock the GetLedgerByID call first (called by UpdateLedger)
-	row := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data"}).
-		AddRow(testID, originalName, testTime, `{"key":"value"}`)
+	row := sqlmock.NewRows([]string{"ledger_id", "name", "created_at", "meta_data", "owner_id"}).
+		AddRow(testID, originalName, testTime, `{"key":"value"}`, "default")
 
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id =").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id =").
 		WithArgs(testID).
 		WillReturnRows(row)
 
@@ -200,7 +200,7 @@ func TestUpdateLedgerNotFound(t *testing.T) {
 	newName := "Updated Ledger"
 
 	// Mock the GetLedgerByID call to return no rows (ledger not found)
-	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data FROM tract.ledgers WHERE ledger_id =").
+	mock.ExpectQuery("SELECT ledger_id, name, created_at, meta_data, owner_id FROM tract.ledgers WHERE ledger_id =").
 		WithArgs(testID).
 		WillReturnError(sql.ErrNoRows)
 

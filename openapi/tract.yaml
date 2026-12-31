@@ -397,6 +397,7 @@ paths:
     post:
       tags: [Balances]
       summary: Create Balance
+      description: The ledger and the identity must belong to the account of the key. `indicator` and `track_fund_lineage` are not available to accounts created by sign-up.
       operationId: createBalance
       requestBody:
         required: true
@@ -545,6 +546,7 @@ paths:
     get:
       tags: [Balances]
       summary: Get Balance By Indicator
+      description: Indicators belong to the operator; accounts created by sign-up get `403`.
       operationId: getBalanceByIndicator
       parameters:
         - name: indicator
@@ -1631,6 +1633,7 @@ paths:
     post:
       tags: [Identities]
       summary: Create Identity
+      description: The identity belongs to the account of the key, and only its keys see it.
       operationId: createIdentity
       requestBody:
         required: true
@@ -1712,6 +1715,7 @@ paths:
     post:
       tags: [Identities]
       summary: Detokenize Identity
+      description: Needs an API key of the operator. A console session is refused, even an owner's.
       operationId: detokenizeIdentity
       parameters:
         - name: id
@@ -1737,6 +1741,7 @@ paths:
     get:
       tags: [Identities]
       summary: Detokenize Identity Field
+      description: Needs an API key of the operator. A console session is refused, even an owner's.
       operationId: detokenizeIdentityField
       parameters:
         - name: id
@@ -1875,6 +1880,7 @@ paths:
     post:
       tags: [Ledgers]
       summary: Create Ledger
+      description: The ledger belongs to the account of the key, and only its keys see it. An account may have up to 100; `LGR_ACCOUNT_LIMIT` after that.
       operationId: createLedger
       requestBody:
         required: true

@@ -740,3 +740,13 @@ func (m *MockDataSource) CountUnchainedTransactions(ctx context.Context, cutoff 
 	args := m.Called(ctx, cutoff)
 	return args.Get(0).(int64), args.Error(1)
 }
+
+func (m *MockDataSource) OwnerOf(ctx context.Context, kind model.Owned, id string) (string, error) {
+	args := m.Called(ctx, kind, id)
+	return args.String(0), args.Error(1)
+}
+
+func (m *MockDataSource) CountOwned(ctx context.Context, kind model.Owned, owner string) (int64, error) {
+	args := m.Called(ctx, kind, owner)
+	return args.Get(0).(int64), args.Error(1)
+}
