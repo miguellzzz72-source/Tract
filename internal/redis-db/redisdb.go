@@ -189,13 +189,35 @@ func NewRedisClient(addresses []string, skipTLSVerify bool, pool ...*PoolConfig)
 		})
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	_, err := client.Ping(ctx).Result()
-	if err != nil {
+	if err := waitForRedis(client); err != nil {
+		_ = client.Close()
 		return nil, err
 	}
 	return &Redis{addresses: addresses, client: client}, nil
+}
+
+const (
+	pingTimeout  = 5 * time.Second
+	pingAttempts = 4
+	pingDelay    = 250 * time.Millisecond
+)
+
+// waitForRedis gives a slow start time to finish. On a tenth of a processor, which is
+// what a free container gets, the first connection alone can take more than a second.
+// A Redis that is not there still fails in about two.
+func waitForRedis(client redis.UniversalClient) error {
+	var err error
+	delay := pingDelay
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+		err = client.Ping(ctx).Err()
+		cancel()
+		if err == nil || attempt == pingAttempts {
+			return err
+		}
+		time.Sleep(delay)
+		delay *= 2
+	}
 }
 
 // Client returns the Redis universal client.
