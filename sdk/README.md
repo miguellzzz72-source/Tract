@@ -117,6 +117,10 @@ const ok = await verifyWebhook({
 
 `verify_webhook(...)` em Python e `VerifyWebhook(...)` em Go fazem o mesmo.
 
+## Licença
+
+As três bibliotecas têm licença MIT: use, mude e distribua dentro do seu produto. O servidor do Tract, que é o resto deste repositório, continua com a [licença dele](../LICENSE.md).
+
 ## Mudar as bibliotecas
 
 `openapi/tract.yaml` descreve a API, e `sdk/gen/operations.txt` diz o nome de cada operação. Depois de mudar um deles, rode `go run ./sdk/gen`. O que está em `generated.*` não é editado à mão. Uma rota nova sem nome em `operations.txt` faz a verificação falhar.

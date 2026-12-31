@@ -1,7 +1,7 @@
 import { MotionPrompt } from "@/components/motion/MotionPrompt";
 import { Button, TextLink } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Section";
-import { preview, signInHref, signUpHref } from "@/site.config";
+import { preview, selling, signInHref, signUpHref } from "@/site.config";
 import styles from "./Opening.module.css";
 import { Proof } from "./proof/Proof";
 
@@ -26,7 +26,7 @@ export function Opening() {
           </div>
           <p className={styles.small}>
             Sem cartão, sem instalar nada e sem programar.
-            {preview && " Estamos em fase de teste: hoje ninguém paga."}
+            {preview && (selling ? " Estamos em fase de teste." : " Estamos em fase de teste: hoje ninguém paga.")}
           </p>
           <MotionPrompt locale="pt" />
         </div>

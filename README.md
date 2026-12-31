@@ -1003,6 +1003,13 @@ go build -buildvcs=false -o tract ./cmd
 
 ---
 
+## Client libraries
+
+TypeScript, Python and Go, in [`sdk/`](sdk/README.md). They cover the whole API of an
+account, send a transaction again without moving its money twice, and compare two files in
+one call. Unlike the rest of this repository they are under the MIT license, so they can go
+inside your product.
+
 ## Billing, plans and licenses
 
 The commercial layer is opt-in. `billing.enabled` defaults to `false`, so a

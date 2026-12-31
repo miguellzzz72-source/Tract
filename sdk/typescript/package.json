@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Client for the Tract API: a ledger, reconciliation of statements, and Pix plans",
   "type": "module",
-  "license": "BUSL-1.1",
+  "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/miguellzzz72-source/Tract.git", "directory": "sdk/typescript" },
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "types": "./dist/index.d.ts",
