@@ -31,6 +31,7 @@ export function things({ can, canWrite, isOwner, deployment }, sources = []) {
     { name: 'Achados', also: 'diferencas erros casos', group: 'Ver', to: ['achados'] },
     { name: 'Conciliações', also: 'resultados relatorio', group: 'Ver', to: ['conciliacoes'] },
     { name: 'Pagamentos', also: 'pedidos vendas', group: 'Ver', to: ['pagamentos'] },
+    can('transactions:read') && { name: 'Livro próprio', also: 'ledger saldo transacao estorno caixa', group: 'Ver', to: ['livro'] },
     { name: 'Fechamentos', also: 'assinar mes', group: 'Ver', to: ['fechamentos'] },
     { name: 'Fontes', also: 'contas bancos conexoes', group: 'Ver', to: ['fontes'] },
     isOwner && { name: 'Atividade', also: 'historico auditoria quem', group: 'Ver', to: ['atividade'] },

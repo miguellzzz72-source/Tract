@@ -8,6 +8,8 @@ import { Button, Confirm, Denied, Empty, Failure, Field, Loaded, Notice, Page, S
 const permissions = {
   read: { name: 'Só consultar a conciliação', scopes: ['reconciliation:read'] },
   write: { name: 'Enviar dados e conciliar', scopes: ['reconciliation:read', 'reconciliation:write'] },
+  ledgerRead: { name: 'Só consultar o livro próprio', scopes: ['ledgers:read', 'balances:read', 'identities:read', 'transactions:read'] },
+  ledgerWrite: { name: 'Registrar no livro próprio', scopes: ['ledgers:read', 'ledgers:write', 'balances:read', 'balances:write', 'identities:read', 'identities:write', 'transactions:read', 'transactions:write'] },
 }
 
 const lifetimes = { 30: '30 dias', 90: '90 dias', 365: '1 ano' }
@@ -40,7 +42,7 @@ function Manage() {
 }
 
 function Create({ onCreate }) {
-  const { user } = useSession()
+  const { user, can } = useSession()
   const [name, setName] = useState('')
   const [permission, setPermission] = useState('read')
   const [days, setDays] = useState('90')
@@ -59,7 +61,7 @@ function Create({ onCreate }) {
         </Field>
         <Field label="O que ela pode fazer">
           <select value={permission} onChange={(e) => setPermission(e.target.value)}>
-            {Object.entries(permissions).map(([key, p]) => <option key={key} value={key}>{p.name}</option>)}
+            {Object.entries(permissions).filter(([, p]) => p.scopes.every(can)).map(([key, p]) => <option key={key} value={key}>{p.name}</option>)}
           </select>
         </Field>
         <Field label="Validade">

@@ -5,6 +5,7 @@ import { href } from '../router.js'
 import { useSession } from '../session.jsx'
 import { CHECK } from '../screens/Check.jsx'
 import { COMPANY } from '../screens/Company.jsx'
+import { LEDGER } from '../screens/Ledger.jsx'
 import { SSO } from '../screens/Sso.jsx'
 import { things } from '../search.js'
 import { Palette } from './Palette.jsx'
@@ -26,6 +27,7 @@ const tucked = daily.filter(([, , only]) => only).map(([screen, label]) => [scre
 
 function settings({ can, isOwner, deployment }) {
   return [
+    can('transactions:read') && [LEDGER, 'Livro próprio'],
     can('api-keys:read') && ['chaves', 'Chaves de API'],
     isOwner && ['usuarios', 'Usuários'],
     isOwner && [SSO, 'Login da empresa'],

@@ -196,3 +196,62 @@
   padding: 0 var(--s-5) var(--s-5);
   color: var(--ink-2);
 }
+
+/* The account's own ledger */
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0 var(--s-6);
+}
+
+.places a {
+  display: grid;
+  gap: var(--s-1);
+  height: 100%;
+  align-content: start;
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.places a:hover span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.places span,
+.places small {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.places b {
+  font-size: var(--t-2);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+select.compact {
+  width: auto;
+}
+
+.entry-amount {
+  display: grid;
+}
+
+.entry-amount b {
+  font-size: var(--t-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-amount span {
+  color: var(--ink-2);
+}
+
+.section-head > a {
+  align-self: center;
+}

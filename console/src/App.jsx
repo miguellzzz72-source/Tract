@@ -18,6 +18,7 @@ import { CHECK, Check } from './screens/Check.jsx'
 import { Checkout } from './screens/Checkout.jsx'
 import { COMPANY, Company } from './screens/Company.jsx'
 import { Closes } from './screens/Closes.jsx'
+import { LEDGER, Ledger } from './screens/Ledger.jsx'
 import { Keys } from './screens/Keys.jsx'
 import { SSO, Sso } from './screens/Sso.jsx'
 import { Users } from './screens/Users.jsx'
@@ -36,6 +37,7 @@ const screens = {
   conciliacoes: ({ id }) => (id ? <RunDetail key={id} id={id} /> : <Runs />),
   achados: ({ id }) => <Findings runId={id} />,
   fechamentos: Closes,
+  [LEDGER]: ({ id }) => <Ledger id={id} />,
   chaves: Keys,
   usuarios: Users,
   atividade: Activity,
