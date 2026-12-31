@@ -16,7 +16,7 @@ export const site = {
 /** The hosted app. It serves the console, sign-in and sign-up. */
 export const appUrl = "https://tractledger.onrender.com/app/";
 /**
- * The hosted app is a free test version: nothing is sold there yet, and the pages say so.
+ * The hosted app is a test version on a free host, and the pages say so.
  * Turn it off together with TRACT_CONSOLE_PREVIEW, when the app moves to a paid host.
  */
 export const preview: boolean = true;
@@ -24,7 +24,7 @@ export const preview: boolean = true;
  * Whether the hosted app takes money: it does once TRACT_BILLING_PIX_KEY, _NAME and _CITY are
  * set there. public/llms.txt says the same by hand.
  */
-export const selling: boolean = false;
+export const selling: boolean = true;
 export const signInHref = `${appUrl}#/`;
 export const signUpHref = `${appUrl}#/criar-conta`;
 

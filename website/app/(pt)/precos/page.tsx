@@ -19,7 +19,7 @@ export const metadata = pageMeta({
 
 const testing: Question = {
   q: "O que quer dizer fase de teste?",
-  a: "Que você usa de graça e nos conta o que faltou. O aplicativo pode demorar perto de um minuto para abrir e pode ficar fora do ar. Guarde os arquivos originais e apague nomes e CPF de clientes antes de enviar.",
+  a: "Que o Tract é novo e ainda roda num servidor simples. O aplicativo pode demorar perto de um minuto para abrir e pode ficar fora do ar. Guarde os arquivos originais e apague nomes e CPF de clientes antes de enviar.",
 };
 
 const questions: Question[] = [
