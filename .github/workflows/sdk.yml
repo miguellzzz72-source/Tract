@@ -70,6 +70,9 @@ jobs:
           npm install --no-audit --no-fund
           npm test
           npm pack
+          mkdir "$RUNNER_TEMP/js" && cd "$RUNNER_TEMP/js" && echo '{"type":"module"}' > package.json
+          npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/sdk/typescript/*.tgz
+          node -e "import('tract-ledger').then(({ Tract }) => new Tract().balances.list())"
 
       - name: Python
         working-directory: sdk/python
@@ -78,6 +81,9 @@ jobs:
           PYTHONPATH=src python3 -m mypy --strict src tests
           PYTHONPATH=src python3 -m unittest discover -s tests -v
           python3 -m build --outdir dist .
+          python3 -m venv "$RUNNER_TEMP/customer"
+          "$RUNNER_TEMP/customer/bin/pip" install --quiet dist/*.whl
+          cd "$RUNNER_TEMP" && customer/bin/python -c 'import tract; tract.Tract().balances.list()'
 
       - name: Go
         working-directory: sdk/go

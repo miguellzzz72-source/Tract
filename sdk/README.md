@@ -8,13 +8,13 @@ Crie uma chave em **Chaves de API** no aplicativo e guarde em `TRACT_API_KEY`. S
 
 ```sh
 # TypeScript ou JavaScript: Node 20.3 ou mais novo, Deno, Bun
-npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.1.0/tract-ledger-0.1.0.tgz
+npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.1.1/tract-ledger-0.1.1.tgz
 
 # Python 3.10 ou mais novo
-pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.1.0#subdirectory=sdk/python"
+pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.1.1#subdirectory=sdk/python"
 
 # Go 1.24 ou mais novo
-go get github.com/miguellzzz72-source/tract/sdk/go@v0.1.0
+go get github.com/miguellzzz72-source/tract/sdk/go@v0.1.1
 ```
 
 ## Registrar uma venda
