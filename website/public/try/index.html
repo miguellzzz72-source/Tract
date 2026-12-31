@@ -65,7 +65,7 @@
     $("report").srcdoc = html;
     $("report").hidden = $("save").hidden = false;
     const s = out.summary;
-    say(`${s.statementLines} statement lines, ${s.matched} matched, ${s.review + s.ambiguous} to review, ${s.findings} findings.`);
+    say(`${s.statementLines} statement lines, ${s.matched} matched, ${s.cases} cases to look into.`);
   }
 
   const read = async (file) => new Uint8Array(await file.arrayBuffer());

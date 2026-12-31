@@ -115,6 +115,7 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 			"review":         report.Stats.Review,
 			"ambiguous":      report.Stats.Ambiguous,
 			"findings":       report.Stats.Findings,
+			"cases":          len(report.Cases),
 		},
 	}
 	out, err := json.Marshal(payload)

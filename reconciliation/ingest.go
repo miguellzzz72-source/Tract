@@ -54,6 +54,7 @@ var fieldAliases = map[string][]string{
 		// aliases o sinal de referência não dispara e um par limpo cai para "revisar".
 		"n_doc", "n_documento", "nro_doc", "nro_documento", "numero_doc", "doc_numero",
 		"autenticacao", "codigo_barras", "linha_digitavel",
+		"external_reference", "id_da_operacao",
 	},
 	FieldAmount: {
 		"amount", "valor", "value", "gross_amount", "net_amount", "valor_bruto",
@@ -63,13 +64,13 @@ var fieldAliases = map[string][]string{
 	FieldDescription: {
 		"description", "descricao", "descrição", "memo", "details", "detail", "detalhe",
 		"detalhes", "historico", "histórico", "narrative", "lancamento", "lançamento",
-		"estabelecimento", "contraparte", "observacao", "obs",
+		"estabelecimento", "contraparte", "observacao", "obs", "descricao_da_operacao",
 	},
 	FieldDate: {
 		"date", "data", "occurred_at", "timestamp", "created_at", "booking_date",
 		"posted_at", "value_date", "dt", "data_da_venda", "data_venda", "data_compra",
 		"data_movimento", "data_do_movimento", "data_lancamento", "data_pagamento",
-		"data_transacao", "data_operacao", "data_hora",
+		"data_transacao", "data_operacao", "data_da_operacao", "data_hora",
 	},
 	FieldDirection: {
 		"direction", "type", "tipo", "credit_debit", "dc", "debit_credit", "natureza",
@@ -116,6 +117,8 @@ type ParseOptions struct {
 	// creditDebit is set by ParseCSV for a file whose amount is split in a credit
 	// and a debit column.
 	creditDebit bool
+	// deductions, when set, collects what a provider file says was kept in fees.
+	deductions *deductions
 	// ledger marks a file from the client's books rather than from a bank, where
 	// debit and credit mean the opposite. See ErrLedgerDebitCredit and
 	// ErrLedgerIndicator.
@@ -189,6 +192,8 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		indicator = newLedgerIndicator(choice.header, index, opts.FieldMap)
 	}
 
+	export := newProviderExport(choice.header, index)
+
 	reader := csv.NewReader(bytes.NewReader(raw[choice.offset:]))
 	reader.Comma = choice.delimiter
 	reader.FieldsPerRecord = -1 // validate per row so one ragged line does not abort the file
@@ -238,6 +243,9 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 		if descIdx, ok := index[FieldDescription]; ok && descIdx < len(line) && isBalanceSummary(line[descIdx]) {
 			continue
 		}
+		if export.isBalance(line) {
+			continue
+		}
 		// Ahead of anything else about the row: it condemns the file.
 		if indicator.marks(line) {
 			return nil, []error{ErrLedgerIndicator}
@@ -247,6 +255,9 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			i, ok := index[field]
 			if !ok || i >= len(line) {
 				return "", false
+			}
+			if field == FieldDescription {
+				return export.describe(line[i], line), true
 			}
 			return line[i], true
 		}
@@ -264,6 +275,7 @@ func ParseCSV(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 			continue
 		}
 		rec.anonymousID = anonymousID(rec, composite)
+		opts.deductions.add(export, line, rec.Amount, opts)
 		records = append(records, rec)
 	}
 	numberRepeats(records)

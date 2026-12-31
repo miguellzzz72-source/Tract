@@ -51,6 +51,7 @@ type reportHTMLView struct {
 	AttentionCount int
 	MatchedRows    template.HTML
 	AttentionRows  template.HTML
+	CaseRows       template.HTML
 	FindingsRows   template.HTML
 	OrphanRows     template.HTML
 	RejectedRows   template.HTML
@@ -102,6 +103,7 @@ func buildReportHTMLView(report *LocalReport) reportHTMLView {
 		AttentionCount: len(attention),
 		MatchedRows:    renderMatchedRows(matched),
 		AttentionRows:  renderAttentionRows(attention),
+		CaseRows:       renderCaseRows(report.Cases),
 		FindingsRows:   renderFindingsRows(report.Findings),
 		OrphanRows:     renderOrphanRows(report.Orphans),
 		RejectedRows:   renderRejectedRows(report.Rejected),

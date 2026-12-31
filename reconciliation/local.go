@@ -31,6 +31,8 @@ type LocalInput struct {
 	Ledger          []*Record
 	StatementErrors []error
 	LedgerErrors    []error
+	StatementNote   string
+	LedgerNote      string
 	Options         LocalOptions
 }
 
@@ -99,6 +101,8 @@ type LocalSide struct {
 	Records  int    `json:"records"`
 	Rejected int    `json:"rejected"`
 	Total    string `json:"total"`
+	// Note says what was left out of the amounts, when the file itself tells.
+	Note string `json:"note,omitempty"`
 }
 
 // LocalPeriod is the span of whole days the statement covers.
@@ -224,11 +228,14 @@ type LocalReport struct {
 	Period      LocalPeriod       `json:"period"`
 	Config      LocalConfigReport `json:"config"`
 	Stats       LocalStats        `json:"stats"`
-	Findings    []LocalFinding    `json:"findings"`
-	Pairs       []LocalPair       `json:"pairs"`
-	Orphans     []LocalEntry      `json:"orphans"`
-	Rejected    []RejectedRow     `json:"rejected"`
-	Contract    *ContractReport   `json:"contract,omitempty"`
+	// Cases groups the findings by what went wrong; CaseTotals is the money in them.
+	Cases      []LocalCase      `json:"cases"`
+	CaseTotals []LocalCaseTotal `json:"case_totals"`
+	Findings   []LocalFinding   `json:"findings"`
+	Pairs      []LocalPair      `json:"pairs"`
+	Orphans    []LocalEntry     `json:"orphans"`
+	Rejected   []RejectedRow    `json:"rejected"`
+	Contract   *ContractReport  `json:"contract,omitempty"`
 }
 
 // ReconcileLocal runs the pure-domain matcher and exception detector over two
@@ -326,12 +333,14 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 			Records:  len(statement),
 			Rejected: len(in.StatementErrors),
 			Total:    FormatAmount(sumRecordAmounts(statement), precision),
+			Note:     in.StatementNote,
 		},
 		Ledger: LocalSide{
 			File:     strings.TrimSpace(in.LedgerName),
 			Records:  len(ledger),
 			Rejected: len(in.LedgerErrors),
 			Total:    FormatAmount(sumRecordAmounts(ledger), precision),
+			Note:     in.LedgerNote,
 		},
 		Config: LocalConfigReport{
 			Currency:         opts.Currency,
@@ -465,6 +474,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 		}
 	}
 	report.Stats = stats
+	report.Cases, report.CaseTotals = buildCases(statement, ledger, result.Pairs, exceptions, precision)
 	if opts.Contract != nil {
 		report.Contract = checkContract(opts.Contract, statement, ledgerByID, result.Pairs, precision, opts.Currency, sourceQuality{
 			statementRejected: len(in.StatementErrors) > 0,

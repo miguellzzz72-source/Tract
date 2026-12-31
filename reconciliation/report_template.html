@@ -68,6 +68,8 @@
   .desc { margin-top: 2px; }
   .why { color: var(--muted); font-size: 12px; margin-top: 4px; }
   .why.suggest { color: var(--accent); }
+  .row.money { margin: 14px 0 6px; }
+  .cases .title { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
   .id { font-size: 11px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -159,9 +161,9 @@
         <div class="l">para revisar / ambíguos</div>
       </div>
       <div class="stat{{if .Stats.FindingsHigh}} high{{end}}">
-        <div class="n">{{.Stats.Findings}}</div>
-        <div class="l">divergências</div>
-        <div class="s">{{.Stats.FindingsHigh}} alta(s) · {{.Stats.FindingsMedium}} média(s) · {{.Stats.FindingsLow}} baixa(s)</div>
+        <div class="n">{{if .Cases}}{{len .Cases}}{{else}}{{.Stats.Findings}}{{end}}</div>
+        <div class="l">{{if .Cases}}caso(s) para resolver{{else}}divergências{{end}}</div>
+        <div class="s">{{if .Cases}}{{.Stats.Findings}} achado(s): {{end}}{{.Stats.FindingsHigh}} alta(s) · {{.Stats.FindingsMedium}} média(s) · {{.Stats.FindingsLow}} baixa(s)</div>
       </div>
     </div>
     <div class="totals">
@@ -170,12 +172,37 @@
       <span>Sem par no extrato: <strong>{{.Stats.Unmatched}}</strong></span>
       <span>Sem extrato no livro: <strong>{{.Stats.Orphans}}</strong></span>
     </div>
+    {{with .Statement.Note}}<div class="why">Extrato: {{.}}</div>{{end}}
+    {{with .Ledger.Note}}<div class="why">Livro: {{.}}</div>{{end}}
   </div>
 
   <div class="card">
     <h2>Divergências</h2>
-    <div class="hint">O que precisa de atenção humana, ordenado por gravidade. Cada achado cita os números envolvidos.</div>
+    {{if .Cases}}
+    <div class="hint">{{len .Cases}} caso(s) para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema.</div>
+    {{if .CaseTotals}}
+    <div class="row money">
+      {{range .CaseTotals}}<div class="stat">
+        <div class="n">{{money .Amount .Currency}}</div>
+        <div class="l">{{.Label}}</div>
+        <div class="s">{{.Cases}} caso(s)</div>
+      </div>{{end}}
+    </div>
+    {{end}}
+    <table class="cases">
+      <thead>
+        <tr>
+          <th style="width:42%">O que aconteceu</th>
+          <th>No extrato</th>
+          <th>No livro</th>
+        </tr>
+      </thead>
+      <tbody>{{.CaseRows}}</tbody>
+    </table>
+    {{end}}
     {{if .Findings}}
+    <details>
+      <summary>Achados linha a linha ({{len .Findings}})</summary>
     <table>
       <thead>
         <tr>
@@ -187,6 +214,7 @@
       </thead>
       <tbody>{{.FindingsRows}}</tbody>
     </table>
+    </details>
     {{else}}
     <div class="empty">Nada em aberto — o período conciliou.</div>
     {{end}}

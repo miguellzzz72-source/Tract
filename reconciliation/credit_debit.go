@@ -21,6 +21,8 @@ var creditDebitHeaders = [][2]string{
 	{"credito", "debito"}, {"creditos", "debitos"}, {"valor_credito", "valor_debito"},
 	{"entrada", "saida"}, {"entradas", "saidas"}, {"valor_entrada", "valor_saida"},
 	{"credit", "debit"}, {"credits", "debits"}, {"credit_amount", "debit_amount"},
+	// Mercado Pago without its gross column, and Pagar.me: see provider_export.go.
+	{"net_credit_amount", "net_debit_amount"}, {"entrada_bruta", "saida_bruta"},
 }
 
 // creditDebitColumns finds the pair in a header that has no amount column. It

@@ -65,6 +65,59 @@ func compactLocalEvidence(p LocalPair) string {
 	return strings.Join(parts, " · ")
 }
 
+func renderCaseRows(cases []LocalCase) template.HTML {
+	var w htmlRowsBuilder
+	w.b.Grow(len(cases) * 900)
+	for _, c := range cases {
+		w.s(`<tr><td data-label="O que aconteceu"><div class="title">`)
+		w.e(c.Title)
+		w.s(`</div><div>`)
+		w.e(c.Explanation)
+		w.s(`</div><div class="why suggest">`)
+		w.e(c.Suggestion)
+		w.s(`</div></td><td data-label="No extrato">`)
+		for _, line := range c.Statement {
+			w.caseEntry(LocalEntry(line))
+		}
+		w.caseNone(len(c.Statement), "Nada no extrato")
+		w.s(`</td><td data-label="No livro">`)
+		for _, entry := range c.Ledger {
+			w.caseEntry(entry)
+		}
+		w.caseNone(len(c.Ledger), "Nada no livro")
+		w.s(`</td></tr>`)
+	}
+	return w.html()
+}
+
+func (w *htmlRowsBuilder) caseEntry(entry LocalEntry) {
+	w.s(`<div class="entry"><div class="amt`)
+	if localAmountIsNegative(entry.Amount) {
+		w.s(` negative`)
+	}
+	w.s(`">`)
+	w.e(FormatLocalMoney(entry.Amount, entry.Currency))
+	w.s(`</div><div class="date">`)
+	w.e(formatLocalDate(entry.OccurredAt))
+	w.s(`</div>`)
+	if entry.Description != "" {
+		w.s(`<div class="desc">`)
+		w.e(entry.Description)
+		w.s(`</div>`)
+	}
+	w.s(`<div class="id">`)
+	w.writeID(entry.Reference, entry.ExternalID)
+	w.s(`</div></div>`)
+}
+
+func (w *htmlRowsBuilder) caseNone(rows int, text string) {
+	if rows == 0 {
+		w.s(`<span class="muted">`)
+		w.e(text)
+		w.s(`</span>`)
+	}
+}
+
 func renderFindingsRows(findings []LocalFinding) template.HTML {
 	var w htmlRowsBuilder
 	w.b.Grow(len(findings) * 420)
