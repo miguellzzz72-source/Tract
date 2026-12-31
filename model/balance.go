@@ -20,7 +20,10 @@ func jsonFieldSpecified(raw map[string]json.RawMessage, key string) bool {
 }
 
 type Balance struct {
-	ID                    int64                  `json:"-"`
+	ID int64 `json:"-"`
+	// OwnerID is filled in when an account creates the balance, and empty otherwise. The
+	// database takes the owner from the ledger.
+	OwnerID               string                 `json:"-"`
 	Balance               *big.Int               `json:"balance"`
 	Version               int64                  `json:"version"`
 	InflightBalance       *big.Int               `json:"inflight_balance"`

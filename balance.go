@@ -234,6 +234,9 @@ func (l *Tract) getOrCreateBalanceByIndicator(ctx context.Context, indicator, cu
 // - ctx context.Context: The context for the operation.
 // - balance *model.Balance: A pointer to the newly created Balance model.
 func (l *Tract) postBalanceActions(ctx context.Context, balance *model.Balance) {
+	if model.IsAccountOwner(balance.OwnerID) {
+		return // The search index and the webhooks are the operator's.
+	}
 	go func() {
 		// Same reason as postTransactionActions: a span ended by the caller's return
 		// cannot record what the goroutine did.

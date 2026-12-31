@@ -24,6 +24,8 @@ type tenant struct {
 	exception, exceptionTwo string // the first has a draft, the second does not
 	rule, draft             string
 	closedRun, close        string
+	ledger, balance         string
+	identity                string
 
 	// markers must never appear in an answer to anybody else.
 	markers []string
@@ -108,6 +110,7 @@ func (w *isolationWorld) fill(t *testing.T, v *tenant, name, amount string) {
 	}
 	w.tenants = append(w.tenants, v)
 	secret := "segredo-" + name + "-" + w.tag
+	w.fillLedger(t, v, secret)
 
 	v.source = w.createSource(t, v.key, secret)
 	entry := func(id, cents, date, ref string) string {
@@ -204,7 +207,7 @@ func form(filename, content string, fields map[string]string) (string, string) {
 	return buf.String(), m.FormDataContentType()
 }
 
-func isolationRouteCases() map[string]routeCase {
+func reconciliationRouteCases() map[string]routeCase {
 	source := func(v *tenant) string { return v.source }
 	ingest := func(v *tenant) string { return v.ingest }
 	run := func(v *tenant) string { return v.run }
@@ -420,7 +423,7 @@ func isolationRouteCases() map[string]routeCase {
 			}
 			return []attempt{
 				{path: "/api-keys", body: body(v.owner, "reconciliation:read"), want: http.StatusForbidden},
-				{path: "/api-keys", body: body(b.owner, "ledgers:read"), want: http.StatusForbidden},
+				{path: "/api-keys", body: body(b.owner, "transactions:read"), want: http.StatusForbidden},
 				{path: "/api-keys", body: body(b.owner, "reconciliation:*"), want: http.StatusForbidden},
 				{path: "/api-keys", body: body(b.owner, "reconciliation:read"), want: http.StatusCreated, contains: []string{`"owner_id":"` + b.owner + `"`}},
 			}

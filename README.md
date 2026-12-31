@@ -1095,15 +1095,24 @@ to that account, including the ones it creates for itself. The master key and
 every other key work on the operator's own account, `default`, which is the only
 one a self-hosted deployment has.
 
+An account also has ledgers, balances and identities of its own, at `/ledgers`,
+`/balances` and `/identities`, up to 100, 10,000 and 10,000 of each
+(`LGR_ACCOUNT_LIMIT`). They are the account's alone: the operator's keys do not see
+them either, and what happens in them goes to neither the search index nor the
+operator's webhooks. In PostgreSQL, a transaction between two accounts is refused
+whatever the code above asks for.
+
 An account does not reach:
 
-- **The ledger.** It matches only against the entries it imported
-  (`/reconciliation/ledger/import` and `/entries`), whatever
+- **Transactions**, balance indicators (`@name`), fund lineage and identity
+  tokenization, for now. A new account's ledger can be set up, and money does not move
+  in it yet.
+- **The operator's ledger.** Reconciliation matches only against the entries the
+  account imported (`/reconciliation/ledger/import` and `/entries`), whatever
   `TRACT_RECONCILIATION_CANDIDATE_SOURCE` says, and `config.ledger_id` is refused.
 - **The ledger reconciler**: `/reconciliation/upload`, `/matching-rules`,
   `/start`, `/start-instant` and `/reconciliation/:id` answer `403`.
-- **Workflows, identities, hooks and the rest of the API.** Its key has no scope
-  for them.
+- **Workflows, hooks and the rest of the API.** Its key has no scope for them.
 - **Provider webhooks.** Their secret is one per deployment, so a delivery for an
   account's source answers `404`. The scheduled pull covers those sources.
 - **The operator's notifications.** Scheduled runs of an account notify nobody.

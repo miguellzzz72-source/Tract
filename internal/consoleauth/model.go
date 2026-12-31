@@ -64,11 +64,16 @@ const (
 
 // Scopes are the API-key scopes the role stands for. Managing users is not among them:
 // it belongs to a signed-in owner, and a scope could be handed to an API key.
+//
+// The ledger is the owner's alone while the console has no screen for it: nobody can create
+// an API key with a scope they do not have themselves.
 func (r Role) Scopes() []string {
 	switch r {
 	case RoleOwner:
 		return []string{"reconciliation:read", "reconciliation:write", "billing:read", "billing:write",
-			"api-keys:read", "api-keys:write", "api-keys:delete"}
+			"api-keys:read", "api-keys:write", "api-keys:delete",
+			"ledgers:read", "ledgers:write", "balances:read", "balances:write",
+			"identities:read", "identities:write", "identities:delete"}
 	case RoleFinance:
 		return []string{"reconciliation:read", "reconciliation:write", "billing:read"}
 	case RoleViewer:

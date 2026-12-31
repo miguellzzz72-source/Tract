@@ -12,6 +12,7 @@ import (
 
 // IDataSource defines the interface for data source operations, grouping related functionalities.
 type IDataSource interface {
+	owned          // Interface for telling whose a record is
 	transaction    // Interface for transaction-related operations
 	ledger         // Interface for ledger-related operations
 	balance        // Interface for balance-related operations
@@ -63,6 +64,12 @@ type transaction interface {
 	// Advanced filtering methods
 	GetAllTransactionsWithFilter(ctx context.Context, filters *filter.QueryFilterSet, limit, offset int) ([]model.Transaction, error)                                              // Retrieves transactions with advanced filtering
 	GetAllTransactionsWithFilterAndOptions(ctx context.Context, filters *filter.QueryFilterSet, opts *filter.QueryOptions, limit, offset int) ([]model.Transaction, *int64, error) // Retrieves transactions with filtering, sorting, and count
+}
+
+// owned defines how to tell whose a ledger record is.
+type owned interface {
+	OwnerOf(ctx context.Context, kind model.Owned, id string) (string, error)      // The account a record belongs to
+	CountOwned(ctx context.Context, kind model.Owned, owner string) (int64, error) // How many records of a kind an account has
 }
 
 // ledger defines methods for handling ledgers.

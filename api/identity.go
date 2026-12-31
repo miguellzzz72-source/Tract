@@ -29,6 +29,10 @@ func (a Api) CreateIdentity(c *gin.Context) {
 		return
 	}
 
+	if !a.withinLedgerLimit(c, model.OwnedIdentity) {
+		return
+	}
+	identity.OwnerID = a.accountOwner(c)
 	resp, err := a.tract.CreateIdentity(identity)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenConflict, apierror.ErrIdtValidation), withUpgrade(apierror.ErrGenBadRequest, apierror.ErrIdtValidation))
@@ -90,6 +94,7 @@ func (a Api) UpdateIdentity(c *gin.Context) {
 	}
 
 	identity.IdentityID = id
+	identity.OwnerID = a.accountOwner(c)
 	err := a.tract.UpdateIdentity(&identity)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrIdtNotFound))
@@ -166,7 +171,7 @@ func (a Api) GetAllIdentities(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.tract.GetAllIdentitiesWithFilter(c.Request.Context(), filters, limitInt, offsetInt)
+		resp, _, err := a.tract.GetAllIdentitiesWithFilterAndOptions(c.Request.Context(), filters, a.ownList(c), limitInt, offsetInt)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -178,7 +183,7 @@ func (a Api) GetAllIdentities(c *gin.Context) {
 
 	// No filters: honour the pagination parameters on the unfiltered query too.
 	// Calling the legacy all-rows method here made limit/offset dead letters.
-	identities, err := a.tract.GetAllIdentitiesPaginated(limitInt, offsetInt)
+	identities, _, err := a.tract.GetAllIdentitiesWithFilterAndOptions(c.Request.Context(), nil, a.ownList(c), limitInt, offsetInt)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -214,6 +219,7 @@ func (a Api) FilterIdentities(c *gin.Context) {
 		return
 	}
 
+	opts.Owner = a.accountOwner(c)
 	resp, count, err := a.tract.GetAllIdentitiesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)

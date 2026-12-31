@@ -146,8 +146,8 @@ jobs:
       - name: Ledger ownership against PostgreSQL
         run: |
           set -o pipefail
-          go test -count=1 -v -run '^(TestPostgresMoneyStaysInItsAccount|TestPostgresNothingChangesOwner)$' ./database/ | tee "$RUNNER_TEMP/owners.log"
-          for name in TestPostgresMoneyStaysInItsAccount TestPostgresNothingChangesOwner; do
+          go test -count=1 -v -run '^(TestPostgresMoneyStaysInItsAccount|TestPostgresNothingChangesOwner|TestPostgresListsAreOfOneOwner)$' ./database/ | tee "$RUNNER_TEMP/owners.log"
+          for name in TestPostgresMoneyStaysInItsAccount TestPostgresNothingChangesOwner TestPostgresListsAreOfOneOwner; do
             grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/owners.log"
           done
         env:

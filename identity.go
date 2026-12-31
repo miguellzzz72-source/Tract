@@ -17,6 +17,9 @@ import (
 // postIdentityActions performs actions after an identity has been created.
 // It sends the newly created identity to the search index queue and sends a webhook notification.
 func (l *Tract) postIdentityActions(_ context.Context, identity *model.Identity) {
+	if model.IsAccountOwner(identity.OwnerID) {
+		return // The search index and the webhooks are the operator's.
+	}
 	go func() {
 		err := l.queue.queueIndexData(identity.IdentityID, "identities", identity)
 		if err != nil {
@@ -132,7 +135,7 @@ func (l *Tract) UpdateIdentity(identity *model.Identity) error {
 	if err := l.datasource.UpdateIdentity(identity); err != nil {
 		return err
 	}
-	if identity != nil && identity.MetaData != nil {
+	if identity != nil && identity.MetaData != nil && !model.IsAccountOwner(identity.OwnerID) {
 		l.enqueueIdentityMetadataUpdated(identity)
 	}
 	return nil

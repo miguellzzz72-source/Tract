@@ -38,8 +38,8 @@ import (
 
 const isolationMasterKey = "isolation-master-key"
 
-// keyDatasource is the API-key part of the database, in memory. Any other call
-// panics, which is the point: no route an account reaches may touch the ledger.
+// keyDatasource is the API-key part of the database, in memory. The rest is the ledger it
+// was given: a memoryLedger, where a call it does not know panics, or PostgreSQL.
 type keyDatasource struct {
 	database.IDataSource
 	mu   sync.Mutex
@@ -168,8 +168,11 @@ func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool, adjust ...fun
 	}
 	config.MockConfig(conf)
 
-	w := &isolationWorld{keys: &keyDatasource{}, checkout: &isolationCheckout{}}
+	w := &isolationWorld{keys: &keyDatasource{IDataSource: newMemoryLedger()}, checkout: &isolationCheckout{}}
 	w.tag = strings.ToLower(strings.TrimPrefix(coremodel.GenerateUUIDWithSuffix("t"), "t_"))
+	if db != nil {
+		w.keys.IDataSource = &database.Datasource{Conn: db}
+	}
 	core, err := tract.NewTract(w.keys)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = core.Close() })
@@ -239,6 +242,7 @@ func (w *isolationWorld) snapshot(t *testing.T, v *tenant) string {
 		"/reconciliation/runs/" + v.run + "/exceptions", "/reconciliation/adjustments?run_id=" + v.run,
 		"/reconciliation/adjustment-rules", "/reconciliation/closes", "/reconciliation/pilot-report?from=2026-01-01&to=2026-12-31",
 		"/api-keys?owner=" + v.owner, "/billing/usage", "/billing/subscription",
+		"/ledgers/" + v.ledger, "/balances/" + v.balance, "/identities/" + v.identity,
 	}
 	var out strings.Builder
 	for _, path := range paths {
@@ -390,6 +394,9 @@ func TestPostgresEveryRouteIsolatesAccounts(t *testing.T) {
 				`DELETE FROM tract.reconciliation_sources WHERE id = $1`:                 v.source,
 				`DELETE FROM tract.billing_accounts WHERE account_id = $1`:               v.owner,
 				`DELETE FROM tract.billing_subscriptions WHERE owner_id = $1`:            v.owner,
+				// Another test may have taken a snapshot of every balance there is.
+				`WITH snapshots AS (DELETE FROM tract.balance_snapshots WHERE balance_id = $1)
+				 DELETE FROM tract.balances WHERE balance_id = $1`: v.balance,
 			} {
 				if _, err := db.Exec(query, arg); err != nil {
 					t.Errorf("clean up: %v", err)

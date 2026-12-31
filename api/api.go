@@ -169,23 +169,7 @@ func (a Api) Router() *gin.Engine {
 	router.Use(a.auth.Authenticate())
 	router.Use(a.recordActions)
 
-	// Ledger routes
-	router.POST("/ledgers", a.CreateLedger)
-	router.GET("/ledgers/:id", a.GetLedger)
-	router.GET("/ledgers", a.GetAllLedgers)
-	router.POST("/ledgers/filter", a.FilterLedgers)
-	router.PUT("/ledgers/:id", a.UpdateLedger)
-
-	// Balance routes
-	router.POST("/balances", a.CreateBalance)
-	router.GET("/balances", a.GetBalances)
-	router.POST("/balances/filter", a.FilterBalances)
-	router.GET("/balances/:id", a.GetBalance)
-	router.GET("/balances/indicator/:indicator/currency/:currency", a.GetBalanceByIndicator)
-	router.GET("/balances/:id/at", a.GetBalanceAtTime)
-	router.POST("/balances-snapshots", a.TakeBalanceSnapshots)
-	router.PUT("/balances/:id/identity", a.UpdateBalanceIdentity)
-	router.GET("/balances/:id/lineage", a.GetBalanceLineage)
+	a.registerLedgerRoutes(router)
 
 	// Balance Monitor routes
 	router.POST("/balance-monitors", a.CreateBalanceMonitor)
@@ -210,19 +194,6 @@ func (a Api) Router() *gin.Engine {
 
 	// Recovery routes
 	router.POST("/transactions/recover", a.RecoverQueuedTransactions)
-
-	// Identity routes
-	router.POST("/identities", a.CreateIdentity)
-	router.GET("/identities/:id", a.GetIdentity)
-	router.PUT("/identities/:id", a.UpdateIdentity)
-	router.GET("/identities", a.GetAllIdentities)
-	router.DELETE("/identities/:id", a.DeleteIdentity)
-	router.POST("/identities/filter", a.FilterIdentities)
-	router.GET("/identities/:id/tokenized-fields", a.GetTokenizedFields)
-	router.POST("/identities/:id/tokenize/:field", a.TokenizeIdentityField)
-	router.GET("/identities/:id/detokenize/:field", a.DetokenizeIdentityField)
-	router.POST("/identities/:id/tokenize", a.TokenizeIdentity)
-	router.POST("/identities/:id/detokenize", a.DetokenizeIdentity)
 
 	// Account routes
 	router.POST("/accounts", a.CreateAccount)

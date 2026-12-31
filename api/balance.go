@@ -36,7 +36,12 @@ func (a Api) CreateBalance(c *gin.Context) {
 		return
 	}
 
-	resp, err := a.tract.CreateBalance(c.Request.Context(), newBalance.ToBalance())
+	balance := newBalance.ToBalance()
+	balance.OwnerID = a.accountOwner(c)
+	if !a.mayCreateBalance(c, balance) {
+		return
+	}
+	resp, err := a.tract.CreateBalance(c.Request.Context(), balance)
 	if err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenValidation, apierror.ErrBalValidation))
 		return
@@ -117,7 +122,7 @@ func (a Api) GetBalances(c *gin.Context) {
 		}
 
 		// Use the new filter method
-		resp, err := a.tract.GetAllBalancesWithFilter(c.Request.Context(), filters, limit, offset)
+		resp, _, err := a.tract.GetAllBalancesWithFilterAndOptions(c.Request.Context(), filters, a.ownList(c), limit, offset)
 		if err != nil {
 			respondError(c, err)
 			return
@@ -128,7 +133,7 @@ func (a Api) GetBalances(c *gin.Context) {
 	}
 
 	// Fetch balances with pagination
-	resp, err := a.tract.GetAllBalances(c.Request.Context(), limit, offset)
+	resp, _, err := a.tract.GetAllBalancesWithFilterAndOptions(c.Request.Context(), nil, a.ownList(c), limit, offset)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -164,6 +169,7 @@ func (a Api) FilterBalances(c *gin.Context) {
 		return
 	}
 
+	opts.Owner = a.accountOwner(c)
 	resp, count, err := a.tract.GetAllBalancesWithFilterAndOptions(c.Request.Context(), filters, opts, limit, offset)
 	if err != nil {
 		respondError(c, err)
@@ -201,6 +207,9 @@ func (a Api) CreateBalanceMonitor(c *gin.Context) {
 		return
 	}
 
+	if !a.mustOwnAll(c, "", newMonitor.BalanceId, "") {
+		return
+	}
 	resp, err := a.tract.CreateMonitor(c.Request.Context(), newMonitor.ToBalanceMonitor())
 	if err != nil {
 		respondError(c, err)
@@ -495,6 +504,9 @@ func (a Api) UpdateBalanceIdentity(c *gin.Context) {
 		return
 	}
 
+	if !a.mustOwn(c, model.OwnedIdentity, request.IdentityId) {
+		return
+	}
 	if err := a.tract.UpdateBalanceIdentity(balanceID, request.IdentityId); err != nil {
 		respondError(c, err, withUpgrade(apierror.ErrGenNotFound, apierror.ErrBalNotFound))
 		return

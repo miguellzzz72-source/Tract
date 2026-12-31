@@ -38,7 +38,8 @@ const signupKeyTTL = 365 * 24 * time.Hour
 
 // signupKeyScopes is the least privilege the console needs: reconciliation
 // for the console UI, billing for the plan panel, and api-keys so the account
-// can create narrower keys for its own integrations and revoke one that leaked.
+// can create narrower keys for its own integrations and revoke one that leaked. The ledger
+// is there because no key can be given a scope that the key creating it lacks.
 var signupKeyScopes = []string{
 	"reconciliation:read",
 	"reconciliation:write",
@@ -47,6 +48,13 @@ var signupKeyScopes = []string{
 	"api-keys:read",
 	"api-keys:write",
 	"api-keys:delete",
+	"ledgers:read",
+	"ledgers:write",
+	"balances:read",
+	"balances:write",
+	"identities:read",
+	"identities:write",
+	"identities:delete",
 }
 
 // registerSignupRoutes mounts the public signup page and its endpoint.
