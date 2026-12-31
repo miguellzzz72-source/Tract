@@ -1,0 +1,473 @@
+{
+  "generated_at": "2026-12-30T22:01:35.6371361Z",
+  "statement": {
+    "file": "cobranca-extrato.csv",
+    "records": 8,
+    "rejected": 0,
+    "total": "2525.50"
+  },
+  "ledger": {
+    "file": "cobranca-ia.csv",
+    "records": 9,
+    "rejected": 0,
+    "total": "3270.50"
+  },
+  "period": {
+    "from": "2026-12-14",
+    "to": "2026-12-16"
+  },
+  "config": {
+    "currency": "BRL",
+    "precision": 100,
+    "tolerance": "0.00",
+    "tolerance_percent": "0.00",
+    "window": "1080h0m0s",
+    "min_score": 60,
+    "auto_score": 85,
+    "allow_groups": false,
+    "max_group_size": 4
+  },
+  "stats": {
+    "statement_lines": 8,
+    "ledger_entries": 9,
+    "matched": 5,
+    "review": 0,
+    "ambiguous": 1,
+    "unmatched": 2,
+    "orphans": 3,
+    "findings": 6,
+    "findings_high": 5,
+    "findings_medium": 1,
+    "findings_low": 0,
+    "rejected_statement": 0,
+    "rejected_ledger": 0
+  },
+  "findings": [
+    {
+      "id": "exc_0001",
+      "kind": "missing_in_ledger",
+      "kind_label": "Sem lançamento no livro",
+      "severity": "high",
+      "severity_label": "alta",
+      "record_id": "stmt_000004",
+      "external_id": "cr_8104",
+      "amount": "35.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "explanation": "a linha \"PIX-7K05\" de 35,00 em 15/12/2026 não tem lançamento no livro dentro da janela de casamento",
+      "suggestion": "lance o registro que falta, ou amplie a janela se a data do livro estiver fora dela"
+    },
+    {
+      "id": "exc_0002",
+      "kind": "missing_in_ledger",
+      "kind_label": "Sem lançamento no livro",
+      "severity": "high",
+      "severity_label": "alta",
+      "record_id": "stmt_000007",
+      "external_id": "cr_8107",
+      "amount": "260.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-16T00:00:00Z",
+      "explanation": "a linha \"PIX-7K08\" de 260,00 em 16/12/2026 não tem lançamento no livro dentro da janela de casamento",
+      "suggestion": "lance o registro que falta, ou amplie a janela se a data do livro estiver fora dela"
+    },
+    {
+      "id": "exc_0003",
+      "kind": "orphan_in_ledger",
+      "kind_label": "Lançamento sem extrato",
+      "severity": "high",
+      "severity_label": "alta",
+      "internal_ids": [
+        "led_000003"
+      ],
+      "amount": "480.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-14T00:00:00Z",
+      "explanation": "o lançamento \"PIX-7K03\" de 480,00 em 14/12/2026 não tem linha no extrato",
+      "suggestion": "confirme se pertence a esta conta e período; se pertencer, o extrato está incompleto"
+    },
+    {
+      "id": "exc_0004",
+      "kind": "orphan_in_ledger",
+      "kind_label": "Lançamento sem extrato",
+      "severity": "high",
+      "severity_label": "alta",
+      "internal_ids": [
+        "led_000005"
+      ],
+      "amount": "350.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "explanation": "o lançamento \"PIX-7K05\" de 350,00 em 15/12/2026 não tem linha no extrato",
+      "suggestion": "confirme se pertence a esta conta e período; se pertencer, o extrato está incompleto"
+    },
+    {
+      "id": "exc_0005",
+      "kind": "orphan_in_ledger",
+      "kind_label": "Lançamento sem extrato",
+      "severity": "high",
+      "severity_label": "alta",
+      "internal_ids": [
+        "led_000007"
+      ],
+      "amount": "210.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "explanation": "o lançamento \"PIX-7K06\" de 210,00 em 15/12/2026 não tem linha no extrato",
+      "suggestion": "confirme se pertence a esta conta e período; se pertencer, o extrato está incompleto"
+    },
+    {
+      "id": "exc_0006",
+      "kind": "ambiguous_match",
+      "kind_label": "Correspondência ambígua",
+      "severity": "medium",
+      "severity_label": "média",
+      "record_id": "stmt_000005",
+      "external_id": "cr_8105",
+      "internal_ids": [
+        "led_000006"
+      ],
+      "amount": "210.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "explanation": "a linha \"PIX-7K06\" de 210,00 casa igualmente bem com mais de um lançamento; o matcher escolheu led_000006 mas não consegue justificar",
+      "suggestion": "confirme qual lançamento é o correto, ou rejeite o par e case manualmente"
+    }
+  ],
+  "pairs": [
+    {
+      "statement": {
+        "id": "stmt_000001",
+        "external_id": "cr_8101",
+        "reference": "PIX-7K01",
+        "description": "Pix recebido",
+        "occurred_at": "2026-12-14T00:00:00Z",
+        "amount": "180.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000001",
+          "external_id": "bx_01",
+          "reference": "PIX-7K01",
+          "description": "Acordo 3301",
+          "occurred_at": "2026-12-14T00:00:00Z",
+          "amount": "180.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor 180,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PIX-7K01\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000002",
+        "external_id": "cr_8102",
+        "reference": "PIX-7K02",
+        "description": "Pix recebido",
+        "occurred_at": "2026-12-14T00:00:00Z",
+        "amount": "420.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000002",
+          "external_id": "bx_02",
+          "reference": "PIX-7K02",
+          "description": "Acordo 3304",
+          "occurred_at": "2026-12-14T00:00:00Z",
+          "amount": "420.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor 420,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PIX-7K02\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000003",
+        "external_id": "cr_8103",
+        "reference": "PIX-7K04",
+        "description": "Pix recebido",
+        "occurred_at": "2026-12-15T00:00:00Z",
+        "amount": "95.50",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000004",
+          "external_id": "bx_04",
+          "reference": "PIX-7K04",
+          "description": "Acordo 3310",
+          "occurred_at": "2026-12-15T00:00:00Z",
+          "amount": "95.50",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor 95,50 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PIX-7K04\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000005",
+        "external_id": "cr_8105",
+        "reference": "PIX-7K06",
+        "description": "Pix recebido",
+        "occurred_at": "2026-12-15T00:00:00Z",
+        "amount": "210.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000006",
+          "external_id": "bx_06",
+          "reference": "PIX-7K06",
+          "description": "Acordo 3315",
+          "occurred_at": "2026-12-15T00:00:00Z",
+          "amount": "210.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "ambiguous",
+      "status_label": "Ambíguo",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor 210,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PIX-7K06\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        },
+        {
+          "name": "ambiguity",
+          "label": "Ambiguidade",
+          "points": 0,
+          "detail": "outro candidato livre pontuou 95, a 1 ponto(s)"
+        }
+      ],
+      "alternatives": [
+        {
+          "ledger": {
+            "id": "led_000007",
+            "external_id": "bx_07",
+            "reference": "PIX-7K06",
+            "description": "Acordo 3316",
+            "occurred_at": "2026-12-15T00:00:00Z",
+            "amount": "210.00",
+            "currency": "BRL"
+          },
+          "score": 95,
+          "amount_diff": "0.00",
+          "time_diff": "0s"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000006",
+        "external_id": "cr_8106",
+        "reference": "PIX-7K07",
+        "description": "Pix recebido",
+        "occurred_at": "2026-12-16T00:00:00Z",
+        "amount": "1250.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000008",
+          "external_id": "bx_08",
+          "reference": "PIX-7K07",
+          "description": "Acordo 3320",
+          "occurred_at": "2026-12-16T00:00:00Z",
+          "amount": "1250.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor 1.250,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PIX-7K07\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000008",
+        "external_id": "cr_8108",
+        "reference": "PIX-7K09",
+        "description": "Pix recebido",
+        "occurred_at": "2026-12-16T00:00:00Z",
+        "amount": "75.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000009",
+          "external_id": "bx_09",
+          "reference": "PIX-7K09",
+          "description": "Acordo 3324",
+          "occurred_at": "2026-12-16T00:00:00Z",
+          "amount": "75.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor 75,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PIX-7K09\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    }
+  ],
+  "orphans": [
+    {
+      "id": "led_000003",
+      "external_id": "bx_03",
+      "reference": "PIX-7K03",
+      "description": "Acordo 3307",
+      "occurred_at": "2026-12-14T00:00:00Z",
+      "amount": "480.00",
+      "currency": "BRL"
+    },
+    {
+      "id": "led_000005",
+      "external_id": "bx_05",
+      "reference": "PIX-7K05",
+      "description": "Acordo 3312",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "amount": "350.00",
+      "currency": "BRL"
+    },
+    {
+      "id": "led_000007",
+      "external_id": "bx_07",
+      "reference": "PIX-7K06",
+      "description": "Acordo 3316",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "amount": "210.00",
+      "currency": "BRL"
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>__TITLE__</title>
+<meta name="description" content="__DESCRIPTION__">
+<meta property="og:title" content="__TITLE__">
+<meta property="og:description" content="__DESCRIPTION__">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: 'Mona Sans'; src: url(data:font/woff2;base64,__FONT__) format('woff2'); font-weight: 200 900; font-stretch: 75% 125%; }
+:root {
+  --black: #000; --iron: #2a2c2f; --edge: #6b6e73; --ink-2: #a5a8ac; --paper: #f5f4f1; --slate: #4c4f54;
+  --flag: #f5c342; /* only what does not match */
+  --land: cubic-bezier(.16, 1, .3, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--black); color: var(--paper); color-scheme: dark; font: 400 1rem/1.5 'Mona Sans', 'Helvetica Neue', Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+section { overflow-x: clip; }
+h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
+ul { list-style: none; }
+.wrap { width: min(100% - 2.5rem, 60rem); margin-inline: auto; padding-block: 2rem 5rem; }
+.brand { display: flex; align-items: center; gap: .6rem; height: 1.75rem; }
+.brand svg { height: 100%; width: auto; }
+.brand svg + svg { height: 62%; }
+
+.lead { padding-block: clamp(2.5rem, 7vw, 5rem) 2.5rem; display: grid; gap: 1.25rem; justify-items: start; }
+h1 { font-size: clamp(2rem, 1.2rem + 3.6vw, 3.75rem); font-weight: 600; font-stretch: 112%; line-height: 1.04; letter-spacing: -.025em; max-width: 17ch; text-wrap: balance; min-height: 2.08em; }
+.lead p { font-size: 1.125rem; color: var(--ink-2); max-width: 54ch; min-height: 4.5em; }
+button { font: inherit; font-weight: 600; min-height: 3rem; padding: .75rem 1.4rem; border: 1px solid var(--paper); border-radius: .625rem .125rem; background: var(--paper); color: var(--black); cursor: pointer; }
+button:hover { background: #fff; }
+button:focus-visible { outline: 3px solid var(--paper); outline-offset: 4px; }
+.checked button { background: none; color: var(--paper); border-color: var(--edge); }
+
+.heads, .row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.heads { padding-bottom: .75rem; font-weight: 600; }
+.heads span { display: block; font-weight: 400; font-size: .875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.heads > div, .cell { padding-inline: clamp(.75rem, 2vw, 1.25rem); }
+.fold { display: grid; grid-template-rows: 1fr; margin-bottom: 2px; transition: grid-template-rows .5s var(--land), margin .5s var(--land); }
+.fold > div { overflow: hidden; min-height: 0; }
+.cell { min-height: 3.75rem; padding-block: .65rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; font-stretch: 88%; font-variant-numeric: tabular-nums; }
+.cell small { display: block; font-size: .8125rem; line-height: 1.35; }
+.cell b { font-weight: 600; font-size: 1.0625rem; white-space: nowrap; }
+.said { background: var(--iron); }
+.said small { color: var(--ink-2); }
+.moved { background: var(--paper); color: var(--black); transition: transform .6s var(--land), opacity .3s, visibility 0s; }
+.moved small { color: var(--slate); }
+.none { background: none; border: 1px dashed var(--flag); color: var(--paper); font-size: .9375rem; }
+.why { border-left: .375rem solid var(--flag); padding: .65rem clamp(.75rem, 2vw, 1.25rem) 1rem; }
+.why strong { color: var(--flag); }
+.first .cell.said { border-radius: 1.125rem 0 0 0; }
+.last .cell.moved { border-radius: 0 0 1.125rem 0; }
+
+.js:not(.checked) .moved, .js:not(.checked) .second { transform: translateX(1.5rem); opacity: 0; visibility: hidden; }
+.second { transition: opacity .4s; }
+.js:not(.checked) .added, .js:not(.checked) .whyfold { grid-template-rows: 0fr; margin: 0; visibility: hidden; }
+.js:not(.checked) .none { visibility: hidden; }
+
+.total { margin-top: 2.5rem; font-size: clamp(1.375rem, 1rem + 1.6vw, 2rem); font-stretch: 108%; font-weight: 560; line-height: 1.2; letter-spacing: -.01em; max-width: 30ch; text-wrap: balance; }
+.how { margin-top: 5rem; padding-top: 2rem; border-top: 1px solid var(--iron); display: grid; gap: 1.5rem 3rem; }
+.how h2 { font-size: 1.5rem; font-stretch: 110%; line-height: 1.2; max-width: 16ch; }
+.how dl { display: grid; gap: 1.25rem; max-width: 60ch; }
+.how dt { font-weight: 600; }
+.how dd { color: var(--ink-2); }
+footer { margin-top: 4rem; color: var(--ink-2); font-size: .875rem; max-width: 65ch; }
+@media (min-width: 48rem) { .how { grid-template-columns: 1fr 1.6fr; } }
+@media (max-width: 30rem) { .cell { align-content: center; } .lead p { min-height: 6em; } h1 { min-height: 3.12em; } }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; } }
+</style>
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<main class="wrap">
+  <div class="brand" role="img" aria-label="Tract">__BRAND__</div>
+  <header class="lead">
+    <div aria-live="polite">
+      <h1 id="title"></h1>
+    </div>
+    <p id="text"></p>
+    <button type="button" id="check"></button>
+  </header>
+  <section aria-label="Conferência">
+    <div class="heads">
+      <div>__HEAD_SAID__<span id="saidTotal"></span></div>
+      <div class="second">__HEAD_MOVED__<span id="movedTotal"></span></div>
+    </div>
+    <ul id="rows"></ul>
+    <p class="total second" id="total"></p>
+  </section>
+  <section class="how">
+    <h2>Como seria com os seus agentes</h2>
+    <dl>
+      <div><dt>Você envia dois registros</dt><dd>__RECORDS__</dd></div>
+      <div><dt>O Tract parte do dinheiro</dt><dd>__FROM__</dd></div>
+      <div><dt>Cada resultado vem com a prova</dt><dd>As linhas dos dois lados ficam juntas. Quem confere são regras fixas, não outra IA.</dd></div>
+      <div><dt>Ele só lê</dt><dd>A conferência não paga, não estorna, não dá baixa e não altera nada.</dd></div>
+    </dl>
+  </section>
+  <footer>Demonstração com __FICTION__. A conferência foi feita pelo motor do Tract, e esta página mostra o resultado. Para testar com um dia dos seus dados, responda a quem lhe enviou este link.</footer>
+</main>
+<script>
+const data = __DATA__
+const $ = (id) => document.getElementById(id)
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n }
+function cell(kind, line, empty) {
+  if (!line) return el('div', 'cell none', empty)
+  const c = el('div', `cell ${kind}`), left = el('div', '', line[0])
+  left.append(el('small', '', line[1]))
+  c.append(left, el('b', '', line[2]))
+  return c
+}
+data.rows.forEach((r, i) => {
+  const li = el('li', `${i === 0 ? 'first' : ''} ${i === data.rows.length - 1 ? 'last' : ''}`)
+  const fold = el('div', `fold${r.said ? '' : ' added'}`), box = el('div'), row = el('div', 'row')
+  row.append(cell('said', r.said, data.empty[0]), cell('moved', r.moved, data.empty[1]))
+  box.append(row); fold.append(box); li.append(fold)
+  if (r.why) {
+    const f = el('div', 'fold whyfold'), b = el('div'), p = el('p', 'why')
+    p.append(el('strong', '', r.why[0]), ` ${r.why[1]}`); b.append(p); f.append(b); li.append(f)
+  }
+  $('rows').append(li)
+})
+$('saidTotal').textContent = data.totals[0]
+$('movedTotal').textContent = data.totals[1]
+$('total').textContent = data.total
+function show(checked) {
+  document.documentElement.classList.toggle('checked', checked)
+  const [title, text] = checked ? data.after : data.before
+  $('title').textContent = title
+  $('text').textContent = text
+  $('check').textContent = checked ? 'Voltar ao relato da IA' : 'Conferir com o extrato'
+}
+$('check').addEventListener('click', () => show(!document.documentElement.classList.contains('checked')))
+show(false)
+</script>
+</body>
+</html>

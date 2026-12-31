@@ -1,0 +1,471 @@
+{
+  "generated_at": "2026-12-30T21:56:32.6370241Z",
+  "statement": {
+    "file": "provedor.csv",
+    "records": 10,
+    "rejected": 0,
+    "total": "-1888.30"
+  },
+  "ledger": {
+    "file": "agente.csv",
+    "records": 9,
+    "rejected": 0,
+    "total": "-854.20"
+  },
+  "period": {
+    "from": "2026-12-14",
+    "to": "2026-12-16"
+  },
+  "config": {
+    "currency": "BRL",
+    "precision": 100,
+    "tolerance": "0.00",
+    "tolerance_percent": "0.00",
+    "window": "1080h0m0s",
+    "min_score": 60,
+    "auto_score": 85,
+    "allow_groups": false,
+    "max_group_size": 4
+  },
+  "stats": {
+    "statement_lines": 10,
+    "ledger_entries": 9,
+    "matched": 7,
+    "review": 0,
+    "ambiguous": 0,
+    "unmatched": 3,
+    "orphans": 2,
+    "findings": 5,
+    "findings_high": 5,
+    "findings_medium": 0,
+    "findings_low": 0,
+    "rejected_statement": 0,
+    "rejected_ledger": 0
+  },
+  "findings": [
+    {
+      "id": "exc_0001",
+      "kind": "missing_in_ledger",
+      "kind_label": "Sem lançamento no livro",
+      "severity": "high",
+      "severity_label": "alta",
+      "record_id": "stmt_000004",
+      "external_id": "re_7004",
+      "amount": "-50.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-14T00:00:00Z",
+      "explanation": "a linha \"PED-1048\" de -50,00 em 14/12/2026 não tem lançamento no livro dentro da janela de casamento",
+      "suggestion": "lance o registro que falta, ou amplie a janela se a data do livro estiver fora dela"
+    },
+    {
+      "id": "exc_0002",
+      "kind": "missing_in_ledger",
+      "kind_label": "Sem lançamento no livro",
+      "severity": "high",
+      "severity_label": "alta",
+      "record_id": "stmt_000006",
+      "external_id": "re_7006",
+      "amount": "-899.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "explanation": "a linha \"PED-1055\" de -899,00 em 15/12/2026 não tem lançamento no livro dentro da janela de casamento",
+      "suggestion": "lance o registro que falta, ou amplie a janela se a data do livro estiver fora dela"
+    },
+    {
+      "id": "exc_0003",
+      "kind": "missing_in_ledger",
+      "kind_label": "Sem lançamento no livro",
+      "severity": "high",
+      "severity_label": "alta",
+      "record_id": "stmt_000009",
+      "external_id": "re_7009",
+      "amount": "-320.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-16T00:00:00Z",
+      "explanation": "a linha \"PED-1066\" de -320,00 em 16/12/2026 não tem lançamento no livro dentro da janela de casamento",
+      "suggestion": "lance o registro que falta, ou amplie a janela se a data do livro estiver fora dela"
+    },
+    {
+      "id": "exc_0004",
+      "kind": "orphan_in_ledger",
+      "kind_label": "Lançamento sem extrato",
+      "severity": "high",
+      "severity_label": "alta",
+      "internal_ids": [
+        "led_000005"
+      ],
+      "amount": "-89.90",
+      "currency": "BRL",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "explanation": "o lançamento \"PED-1055\" de -89,90 em 15/12/2026 não tem linha no extrato",
+      "suggestion": "confirme se pertence a esta conta e período; se pertencer, o extrato está incompleto"
+    },
+    {
+      "id": "exc_0005",
+      "kind": "orphan_in_ledger",
+      "kind_label": "Lançamento sem extrato",
+      "severity": "high",
+      "severity_label": "alta",
+      "internal_ids": [
+        "led_000008"
+      ],
+      "amount": "-145.00",
+      "currency": "BRL",
+      "occurred_at": "2026-12-16T00:00:00Z",
+      "explanation": "o lançamento \"PED-1063\" de -145,00 em 16/12/2026 não tem linha no extrato",
+      "suggestion": "confirme se pertence a esta conta e período; se pertencer, o extrato está incompleto"
+    }
+  ],
+  "pairs": [
+    {
+      "statement": {
+        "id": "stmt_000001",
+        "external_id": "re_7001",
+        "reference": "PED-1041",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-14T00:00:00Z",
+        "amount": "-50.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000001",
+          "external_id": "act_01",
+          "reference": "PED-1041",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-14T00:00:00Z",
+          "amount": "-50.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -50,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1041\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000002",
+        "external_id": "re_7002",
+        "reference": "PED-1043",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-14T00:00:00Z",
+        "amount": "-129.90",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000002",
+          "external_id": "act_02",
+          "reference": "PED-1043",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-14T00:00:00Z",
+          "amount": "-129.90",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -129,90 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1043\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000003",
+        "external_id": "re_7003",
+        "reference": "PED-1048",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-14T00:00:00Z",
+        "amount": "-50.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000003",
+          "external_id": "act_03",
+          "reference": "PED-1048",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-14T00:00:00Z",
+          "amount": "-50.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -50,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1048\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000005",
+        "external_id": "re_7005",
+        "reference": "PED-1052",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-15T00:00:00Z",
+        "amount": "-74.50",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000004",
+          "external_id": "act_04",
+          "reference": "PED-1052",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-15T00:00:00Z",
+          "amount": "-74.50",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -74,50 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1052\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000007",
+        "external_id": "re_7007",
+        "reference": "PED-1057",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-15T00:00:00Z",
+        "amount": "-39.90",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000006",
+          "external_id": "act_06",
+          "reference": "PED-1057",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-15T00:00:00Z",
+          "amount": "-39.90",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -39,90 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1057\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000008",
+        "external_id": "re_7008",
+        "reference": "PED-1060",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-16T00:00:00Z",
+        "amount": "-210.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000007",
+          "external_id": "act_07",
+          "reference": "PED-1060",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-16T00:00:00Z",
+          "amount": "-210.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -210,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1060\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    },
+    {
+      "statement": {
+        "id": "stmt_000010",
+        "external_id": "re_7010",
+        "reference": "PED-1069",
+        "description": "Estorno Pix",
+        "occurred_at": "2026-12-16T00:00:00Z",
+        "amount": "-65.00",
+        "currency": "BRL"
+      },
+      "ledger": [
+        {
+          "id": "led_000009",
+          "external_id": "act_09",
+          "reference": "PED-1069",
+          "description": "Estorno concluido",
+          "occurred_at": "2026-12-16T00:00:00Z",
+          "amount": "-65.00",
+          "currency": "BRL"
+        }
+      ],
+      "score": 95,
+      "status": "matched",
+      "status_label": "Conciliado",
+      "signals": [
+        {
+          "name": "amount",
+          "label": "Valor",
+          "points": 60,
+          "detail": "valor -65,00 confere exatamente"
+        },
+        {
+          "name": "reference",
+          "label": "Referência",
+          "points": 20,
+          "detail": "referência \"PED-1069\" confere"
+        },
+        {
+          "name": "date",
+          "label": "Data",
+          "points": 15,
+          "detail": "0s de diferença"
+        }
+      ],
+      "amount_diff": "0.00",
+      "time_diff": "0s"
+    }
+  ],
+  "orphans": [
+    {
+      "id": "led_000005",
+      "external_id": "act_05",
+      "reference": "PED-1055",
+      "description": "Estorno concluido",
+      "occurred_at": "2026-12-15T00:00:00Z",
+      "amount": "-89.90",
+      "currency": "BRL"
+    },
+    {
+      "id": "led_000008",
+      "external_id": "act_08",
+      "reference": "PED-1063",
+      "description": "Estorno concluido",
+      "occurred_at": "2026-12-16T00:00:00Z",
+      "amount": "-145.00",
+      "currency": "BRL"
+    }
+  ],
+  "rejected": []
+}
