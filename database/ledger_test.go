@@ -32,7 +32,7 @@ func TestCreateLedger_Success(t *testing.T) {
 	assert.NoError(t, err)
 
 	mock.ExpectExec("INSERT INTO tract.ledgers").
-		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg()).
+		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg(), "").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	createdLedger, err := ds.CreateLedger(ledger)
@@ -59,7 +59,7 @@ func TestCreateLedger_UniqueViolation(t *testing.T) {
 	assert.NoError(t, err)
 
 	mock.ExpectExec("INSERT INTO tract.ledgers").
-		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg()).
+		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg(), "").
 		WillReturnError(&pq.Error{Code: "23505", Message: "unique_violation"})
 
 	_, err = ds.CreateLedger(ledger)
@@ -156,7 +156,7 @@ func TestCreateLedger_QueryError(t *testing.T) {
 	assert.NoError(t, err)
 
 	mock.ExpectExec("INSERT INTO tract.ledgers").
-		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg()).
+		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg(), "").
 		WillReturnError(&pq.Error{Code: "42P01", Message: "relation does not exist"})
 
 	_, err = ds.CreateLedger(ledger)

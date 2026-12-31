@@ -6,6 +6,8 @@ import (
 )
 
 type Identity struct {
+	// OwnerID is the account the identity belongs to. Empty is the operator's.
+	OwnerID          string                 `json:"-" form:"-"`
 	IdentityID       string                 `json:"identity_id" form:"identity_id"`
 	IdentityType     string                 `json:"identity_type" form:"identity_type"`
 	OrganizationName string                 `json:"organization_name" form:"organization_name"`

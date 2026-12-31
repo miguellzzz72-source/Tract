@@ -142,6 +142,17 @@ jobs:
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
+      # Same reason: these prove that money never crosses from one account to another.
+      - name: Ledger ownership against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -v -run '^(TestPostgresMoneyStaysInItsAccount|TestPostgresNothingChangesOwner)$' ./database/ | tee "$RUNNER_TEMP/owners.log"
+          for name in TestPostgresMoneyStaysInItsAccount TestPostgresNothingChangesOwner; do
+            grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/owners.log"
+          done
+        env:
+          TEST_DATABASE_URL: postgres://postgres@localhost:5432/tract?sslmode=disable
+
       # Same reason: these prove that nobody is charged twice, that a plan follows what was
       # paid, and that an audit event cannot be changed.
       - name: Billing and audit against PostgreSQL

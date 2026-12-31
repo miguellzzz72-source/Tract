@@ -68,7 +68,7 @@ func TestCreateLedger(t *testing.T) {
 
 	// Set expectations on mock
 	mock.ExpectExec("INSERT INTO tract.ledgers").
-		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg()).
+		WithArgs(metaDataJSON, ledger.Name, sqlmock.AnyArg(), "").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	// Execute the test function

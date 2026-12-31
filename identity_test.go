@@ -46,7 +46,7 @@ func TestCreateIdentity(t *testing.T) {
 	metaDataJSON, _ := json.Marshal(identity.MetaData)
 
 	mock.ExpectExec("INSERT INTO tract.identity").
-		WithArgs(sqlmock.AnyArg(), identity.IdentityType, identity.FirstName, identity.LastName, identity.OtherNames, identity.Gender, identity.DOB, identity.EmailAddress, identity.PhoneNumber, identity.Nationality, identity.OrganizationName, identity.Category, identity.Street, identity.Country, identity.State, identity.PostCode, identity.City, sqlmock.AnyArg(), metaDataJSON).
+		WithArgs(sqlmock.AnyArg(), identity.IdentityType, identity.FirstName, identity.LastName, identity.OtherNames, identity.Gender, identity.DOB, identity.EmailAddress, identity.PhoneNumber, identity.Nationality, identity.OrganizationName, identity.Category, identity.Street, identity.Country, identity.State, identity.PostCode, identity.City, sqlmock.AnyArg(), metaDataJSON, "").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	result, err := d.CreateIdentity(identity)
