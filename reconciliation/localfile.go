@@ -32,14 +32,15 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 	// and currency, and the zero value of LocalOptions promises the same
 	// defaults the server uses.
 	opts = opts.withDefaults()
-	statementRecords, statementErrs, err := parseLocalFile(statement, "extrato", "local_statement", opts, amountFormat, false)
+	var statementKept, ledgerKept deductions
+	statementRecords, statementErrs, err := parseLocalFile(statement, "extrato", "local_statement", opts, amountFormat, false, &statementKept)
 	if err != nil {
 		return nil, err
 	}
 	if len(statementRecords) == 0 {
 		return nil, fmt.Errorf("extrato %s não tem nenhum registro utilizável", statement.Name)
 	}
-	ledgerRecords, ledgerErrs, err := parseLocalFile(ledger, "livro", "local_ledger", opts, amountFormat, true)
+	ledgerRecords, ledgerErrs, err := parseLocalFile(ledger, "livro", "local_ledger", opts, amountFormat, true, &ledgerKept)
 	if err != nil {
 		return nil, err
 	}
@@ -50,11 +51,13 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 		Ledger:          ledgerRecords,
 		StatementErrors: statementErrs,
 		LedgerErrors:    ledgerErrs,
+		StatementNote:   statementKept.note(opts.Precision, opts.Currency),
+		LedgerNote:      ledgerKept.note(opts.Precision, opts.Currency),
 		Options:         opts,
 	})
 }
 
-func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string, isLedger bool) ([]*Record, []error, error) {
+func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string, isLedger bool, kept *deductions) ([]*Record, []error, error) {
 	format := detectLocalFormat(file.Name, file.Data)
 	declared := amountFormat != "" && amountFormat != "auto"
 	parseOpts := ParseOptions{
@@ -66,6 +69,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		RecordsPath: file.RecordsPath,
 		ledger:      isLedger,
 		file:        true,
+		deductions:  kept,
 	}
 
 	var (

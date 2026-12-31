@@ -372,6 +372,13 @@ func writeReconcileSummary(w io.Writer, report *reconciliation.LocalReport, opts
 		fmt.Sprintf("  divergências: %d (alta %d · média %d · baixa %d)",
 			report.Stats.Findings, report.Stats.FindingsHigh, report.Stats.FindingsMedium, report.Stats.FindingsLow),
 	}
+	if len(report.Cases) > 0 {
+		lines = append(lines, fmt.Sprintf("  casos para resolver: %d", len(report.Cases)))
+		for _, total := range report.CaseTotals {
+			lines = append(lines, fmt.Sprintf("    %s: %s em %d caso(s)",
+				strings.ToLower(total.Label), reconciliation.FormatLocalMoney(total.Amount, total.Currency), total.Cases))
+		}
+	}
 	if c := report.Contract; c != nil {
 		lines = append(lines,
 			fmt.Sprintf("  taxas: %d venda(s) com taxa conferida · cobrado a mais: %s",
