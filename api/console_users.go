@@ -82,6 +82,8 @@ func (r consoleRoutes) UpdateConsoleUser(c *gin.Context) {
 		Password *string           `json:"password"`
 		// SecondFactor may only be false: turning it on takes the person's own phone.
 		SecondFactor *bool `json:"second_factor"`
+		// SSOLinked may only be false too: signing in through the provider turns it on.
+		SSOLinked *bool `json:"sso_linked"`
 	}
 	if !bindConsoleJSON(c, &req) {
 		return
@@ -92,8 +94,13 @@ func (r consoleRoutes) UpdateConsoleUser(c *gin.Context) {
 			req.Name != nil || req.Role != nil || req.Disabled != nil || req.Password != nil)
 		return
 	}
+	if req.SSOLinked != nil {
+		r.unlinkSSO(c, owner, actor, id, *req.SSOLinked,
+			req.Name != nil || req.Role != nil || req.Disabled != nil || req.Password != nil)
+		return
+	}
 	if req.Name == nil && req.Role == nil && req.Disabled == nil && req.Password == nil {
-		respondCode(c, apierror.ErrGenValidation, "send name, role, disabled, password or second_factor", nil)
+		respondCode(c, apierror.ErrGenValidation, "send name, role, disabled, password, second_factor or sso_linked", nil)
 		return
 	}
 	if req.Password != nil && id == actor {
@@ -137,19 +144,21 @@ func (r consoleRoutes) resetSecondFactor(c *gin.Context, owner, actor, id string
 		respondConsoleError(c, err)
 		return
 	}
-	if actor == "" {
-		actor = "master key"
-	}
-	logrus.WithFields(logrus.Fields{"by": actor, "user_id": id}).Info("console: second factor reset")
+	logrus.WithFields(logrus.Fields{"by": actorName(actor), "user_id": id}).Info("console: second factor reset")
 	c.Status(http.StatusNoContent)
 }
 
-// logUserChange records who changed who may sign in. An empty actor is the master key.
-func logUserChange(actor string, user *consoleauth.User, message string) {
+// actorName is who to write down. An empty actor is the master key.
+func actorName(actor string) string {
 	if actor == "" {
-		actor = "master key"
+		return "master key"
 	}
+	return actor
+}
+
+// logUserChange records who changed who may sign in.
+func logUserChange(actor string, user *consoleauth.User, message string) {
 	logrus.WithFields(logrus.Fields{
-		"by": actor, "user_id": user.ID, "role": user.Role, "disabled": user.DisabledAt != nil,
+		"by": actorName(actor), "user_id": user.ID, "role": user.Role, "disabled": user.DisabledAt != nil,
 	}).Info(message)
 }

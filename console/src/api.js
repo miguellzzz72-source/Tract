@@ -85,6 +85,8 @@ export const auth = {
   beginFactor: (password) => post('/console/auth/second-factor', { password }),
   enableFactor: (code) => post('/console/auth/second-factor/enable', { code }),
   disableFactor: (password, code) => post('/console/auth/second-factor/disable', { password, code }),
+  // Where to go to sign in through the company's provider.
+  sso: (email) => request('POST', '/console/auth/sso', { json: { email }, signedIn: false }),
   logout: () => post('/console/auth/logout'),
   changePassword: (current, next) => post('/console/auth/password', { current_password: current, new_password: next }),
 }
@@ -93,6 +95,14 @@ export const users = {
   list: () => get('/console/users'),
   create: (user) => post('/console/users', user),
   update: (userId, change) => put(`/console/users/${id(userId)}`, change),
+}
+
+export const sso = {
+  get: () => get('/console/sso'),
+  save: ({ issuer, client_id, client_secret, domain, default_role, required }) =>
+    put('/console/sso', { issuer, client_id, client_secret, domain, default_role, required }),
+  verify: () => post('/console/sso/verify'),
+  remove: () => request('DELETE', '/console/sso'),
 }
 
 export const recon = {

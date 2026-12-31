@@ -144,6 +144,8 @@ type isolationWorld struct {
 	browsers int
 	tag      string
 	tenants  []*tenant
+	// dnsRecord is the one TXT record of a world with corporate sign-in.
+	dnsRecord *string
 }
 
 // newIsolationWorld builds the deployment. A nil db keeps everything in memory; API
@@ -324,6 +326,7 @@ var publicRoutes = map[string]bool{
 	"GET /": true, "GET /signup": true, "POST /signup": true, "POST /payments/webhooks/:provider": true,
 	"GET /console/auth/status": true, "POST /console/auth/login": true, "POST /console/auth/signup": true,
 	"POST /console/auth/forgot": true, "POST /console/auth/reset": true, "POST /console/auth/verify": true,
+	"POST /console/auth/sso": true, "GET /console/auth/sso/callback/:connection": true,
 }
 
 func assertOutOfReach(t *testing.T, w *isolationWorld, b *tenant, method, path string) {

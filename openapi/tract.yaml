@@ -1016,6 +1016,137 @@ paths:
                   setup_required: { type: boolean }
                   signup_enabled: { type: boolean }
                   email_enabled: { type: boolean }
+                  sso_enabled: { type: boolean, description: Whether any account uses corporate sign-in. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/sso:
+    post:
+      tags: [Console]
+      summary: Start a corporate sign-in
+      description: |
+        Finds the account that proved the domain of the email and answers with the address
+        of its provider. The browser must open it with the cookie this answer sets, within
+        10 minutes. `CONSOLE_SSO_NOT_FOUND` when no account uses the domain.
+      operationId: beginConsoleSSO
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string, format: uri }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/auth/sso/callback/{connection}:
+    get:
+      tags: [Console]
+      summary: Where the provider sends people back
+      description: |
+        Opened by the browser. It answers with a redirect to the console, signed in or with
+        the reason why not. Each account has its own address, shown at `/console/sso`.
+      operationId: finishConsoleSSO
+      security: []
+      parameters:
+        - { name: connection, in: path, required: true, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: iss, in: query, schema: { type: string } }
+      responses:
+        '303': { description: To the console. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/sso:
+    get:
+      tags: [Console]
+      summary: The corporate sign-in of the account
+      description: For a signed-in `owner`, or the master key.
+      operationId: getConsoleSSO
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/ConsoleSSO' }
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Console]
+      summary: Set up the corporate sign-in
+      description: |
+        For a signed-in `owner`, or the master key. The provider speaks OpenID Connect, and
+        its configuration is read before anything is stored. Changing the issuer, the
+        client or the domain ends the sessions the old provider opened and starts over with
+        who is linked. `required` leaves passwords to owners only, and is accepted after
+        somebody signed in through the provider once.
+      operationId: saveConsoleSSO
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [issuer, client_id, domain]
+              properties:
+                issuer: { type: string, format: uri }
+                client_id: { type: string }
+                client_secret: { type: string, description: Leave it out to keep the stored one. It is never shown again. }
+                domain: { type: string, description: The domain of the company's email. }
+                default_role:
+                  type: string
+                  enum: ['', finance, viewer]
+                  description: What somebody nobody registered becomes. Empty lets in only who is registered.
+                required: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/ConsoleSSO' }
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [Console]
+      summary: Turn the corporate sign-in off
+      description: |
+        For a signed-in `owner`, or the master key. Ends the sessions it opened. People
+        without a password need one to come back.
+      operationId: deleteConsoleSSO
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '204': { description: Off. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/sso/verify:
+    post:
+      tags: [Console]
+      summary: Look for the DNS record that proves the domain
+      description: |
+        For a signed-in `owner`, or the master key. Nobody signs in through the provider
+        before the record is found. A domain belongs to one account.
+      operationId: verifyConsoleSSO
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '200': { $ref: '#/components/responses/ConsoleSSO' }
         default:
           $ref: '#/components/responses/Error'
   /console/users:
@@ -1054,12 +1185,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, role, password]
+              required: [email, role]
               properties:
                 email: { type: string, format: email }
                 name: { type: string, maxLength: 120 }
                 role: { $ref: '#/components/schemas/ConsoleRole' }
-                password: { $ref: '#/components/schemas/ConsolePassword' }
+                password:
+                  allOf: [{ $ref: '#/components/schemas/ConsolePassword' }]
+                  description: May be left out only in an account with corporate sign-in.
       responses:
         '201':
           description: Created
@@ -1106,8 +1239,14 @@ paths:
                   description: |
                     Turns off the second factor of a colleague who lost it. Sent alone, and
                     answered with 204.
+                sso_linked:
+                  type: boolean
+                  enum: [false]
+                  description: |
+                    Forgets who the person is in the company's provider and ends the sessions it
+                    opened. Sent alone, and answered with 204.
       responses:
-        '204': { description: The second factor is off. }
+        '204': { description: The second factor is off, or the person is unlinked. }
         '200':
           description: OK
           content:
@@ -3686,6 +3825,33 @@ components:
         Writes also need `X-Tract-CSRF`. Over HTTPS the cookie is named
         `__Host-tract_session`.
   responses:
+    ConsoleSSO:
+      description: The configuration, without its secret
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              return_url: { type: string, description: What to register in the provider. Empty while the deployment does not know its own address. }
+              dns_record:
+                type: object
+                properties:
+                  type: { type: string }
+                  name: { type: string }
+                  value: { type: string }
+              connection:
+                type: object
+                nullable: true
+                properties:
+                  issuer: { type: string }
+                  client_id: { type: string }
+                  domain: { type: string }
+                  domain_verified_at: { type: string, format: date-time }
+                  default_role: { type: string }
+                  required: { type: boolean }
+                  tested_at: { type: string, format: date-time, description: When somebody first signed in with this configuration. }
+                  created_at: { type: string, format: date-time }
+                  updated_at: { type: string, format: date-time }
     ConsoleSignedIn:
       description: Signed in
       headers:
@@ -3814,6 +3980,7 @@ components:
         disabled_at: { type: string, format: date-time, description: Set when the user was deactivated. }
         verified_at: { type: string, format: date-time, description: Set when a link sent to the email was first opened. }
         second_factor_at: { type: string, format: date-time, description: Set while the second factor is on. }
+        sso_linked: { type: boolean, description: Whether the person already came in through the company's provider. }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ConsoleSession:
@@ -3823,6 +3990,8 @@ components:
         scopes: { type: array, items: { type: string } }
         csrf_token: { type: string, description: Send it back in `X-Tract-CSRF` on every write. }
         expires_at: { type: string, format: date-time }
+        via_sso: { type: boolean, description: Whether the company's provider opened the session. }
+        sso_only: { type: boolean, description: Whether the person has no password. }
         deployment:
           type: object
           properties:

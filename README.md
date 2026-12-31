@@ -1112,6 +1112,37 @@ three are needed; with only some of them the server does not start.
 - Links are stored as a hash. How many each address and mailbox may ask for is counted per
   process.
 
+#### Company sign-in
+
+An owner lets the people of the account come in through the company's own provider, under
+**Login da empresa** in the console. It speaks OpenID Connect: Google Workspace, Microsoft
+Entra, Okta, Auth0, Keycloak and the like. There is no SAML.
+
+| Setting | Environment | Example |
+|---|---|---|
+| `console.url` | `TRACT_CONSOLE_URL` | `https://app.example.com/app/` |
+| `console.sso_allow_private` | `TRACT_CONSOLE_SSO_ALLOW_PRIVATE` | `false` |
+
+`console.url` is the console's public address. Without it `email.console_url` is used, and
+without both the company sign-in stays off. `sso_allow_private` accepts a provider on a
+private network. Turn it on only when every account of the deployment is trusted, because
+an account chooses the address this server calls.
+
+- **The domain is proved with a DNS record**, and belongs to one account. Until then nobody
+  comes in through the provider.
+- **A person is the provider's identifier, not the email.** The email finds the user the
+  first time only. If it is given to somebody else, that person is refused until an owner
+  unlinks the user.
+- **Google accounts must belong to the company's Workspace.** A personal account opened with
+  a company address is refused. A Microsoft provider needs the directory ID.
+- Who is not registered yet enters as viewer or finance, or not at all. Never as owner.
+- An owner can turn passwords off for everybody except owners, after one sign-in worked.
+  Owners keep theirs, so that a provider that is down locks nobody out for good.
+- These sessions last 12 hours at most. Somebody removed from the provider keeps the open
+  one until then; deactivating the user in Tract ends it at once. API keys do not end with
+  the session.
+- The second factor of Tract is not asked: it is the provider's to ask.
+
 #### Offline licenses
 
 Offline licenses for self-hosted contracts (no database, no config file):
@@ -1129,7 +1160,7 @@ tract license verify --token "$TOKEN" --public-key "$PUB"
 Stated plainly, because they matter when evaluating this for production:
 
 - **The ledger is single-tenant.** Ledgers, balances, transactions, identities, workflows and hooks belong to one organization per deployment. Only reconciliation, billing and API keys are split [by account](#accounts), in the application's queries: PostgreSQL row-level security is not used. The plan quota is not applied to an account's scheduled pulls yet.
-- **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The console has no SSO, and an account cannot require the second factor of its people. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
+- **The console covers reconciliation only.** Ledgers, transactions, identities and hooks have no screen. The other web surfaces are the Asynq queue dashboard and the workflow studio at `/studio`. The company sign-in speaks OpenID Connect only, for one email domain per account, and an account cannot require the second factor of its people. On Windows the Asynq dashboard's HTML routes return `400 unexpected path prefix` because `asynqmon` uses `filepath.Abs` on a URL path; the JSON API under `/monitoring/api/*` works.
 - **Parallel fan-out is not implemented.** `parallel` nodes are rejected by the validator rather than executed sequentially with different semantics.
 - **Conditions are comparisons, not a language.** `key == value` and `key != value` only — no arithmetic, no nesting. Deliberate: a predicate in a financial flow should be reviewable at a glance.
 - **License enforcement is opt-in.** Plan quotas are enforced only when `billing.enabled` is set; self-hosted binaries do not refuse to start without a license token. Ed25519 licenses can be issued (`tract license issue`) and verified offline (`tract license verify`); wiring a token into startup gating is left to the operator. There is no Pix/boleto checkout — Paddle card subscriptions are the only provider wired.

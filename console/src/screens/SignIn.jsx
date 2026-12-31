@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { auth } from '../api.js'
+import { useRoute } from '../router.js'
 import { useSession } from '../session.jsx'
+import { ssoReason } from '../sso.js'
 import { Brand } from '../ui/Mark.jsx'
 import { Button, Failure, Field, Notice, PasswordInput } from '../ui/parts.jsx'
 import { useAction } from '../ui/hooks.js'
 import { passwordProblem } from './password.js'
 import { FORGOT } from './Links.jsx'
 import { SIGN_UP } from './SignUp.jsx'
+import { SSO } from './Sso.jsx'
 
 // Gate is everything before somebody is signed in.
 export function Gate({ title, children }) {
@@ -38,7 +41,9 @@ function Bands() {
 }
 
 export function SignIn() {
-  const { enter, message, canSetUp, signupEnabled, emailEnabled, setStatus } = useSession()
+  const { enter, message, canSetUp, signupEnabled, emailEnabled, ssoEnabled, setStatus } = useSession()
+  const { screen, id } = useRoute()
+  const address = useRef(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -52,6 +57,10 @@ export function SignIn() {
       setAsksCode(true)
     }
   })
+  const company = useAction(async () => window.location.assign((await auth.sso(email)).url))
+  // Somebody the company's provider did not let in comes back to this address.
+  const refused = screen === SSO && ssoReason(id)
+  const failed = company.error || login.error
   if (asksCode) {
     return (
       // Its own key, or React would keep the e-mail field and leave the cursor nowhere.
@@ -70,16 +79,24 @@ export function SignIn() {
   }
   return (
     <Gate title="Entrar">
-      {message && !login.error && <Notice><p>{message}</p></Notice>}
-      <form className="form" onSubmit={(e) => { e.preventDefault(); login.run() }}>
+      {message && !failed && <Notice><p>{message}</p></Notice>}
+      {refused && !failed && <Notice tone="error"><p>{refused}</p></Notice>}
+      <form className="form" onSubmit={(e) => { e.preventDefault(); company.clear(); login.run() }}>
         <Field label="E-mail">
-          <input type="email" name="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input ref={address} type="email" name="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Senha">
           <PasswordInput name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <Failure error={login.error} />
-        <Button type="submit" kind="solid" busy={login.busy} busyLabel="Entrando…">Entrar</Button>
+        <Failure error={failed} />
+        <div className="ways">
+          <Button type="submit" kind="solid" busy={login.busy} busyLabel="Entrando…">Entrar</Button>
+          {ssoEnabled && (
+            <Button busy={company.busy} busyLabel="Abrindo…" onClick={() => { login.clear(); if (address.current.reportValidity()) company.run() }}>
+              Entrar com o login da empresa
+            </Button>
+          )}
+        </div>
       </form>
       {signupEnabled && <p className="note">Ainda não tem conta? <a href={`#/${SIGN_UP}`}>Criar conta</a></p>}
       <p className="note">

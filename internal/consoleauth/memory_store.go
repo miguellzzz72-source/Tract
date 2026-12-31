@@ -15,12 +15,13 @@ type MemoryStore struct {
 	keys     map[string]string // API key to the user who created it
 	links    map[string]Link
 	codes    map[string]map[string]bool // user to the hashes of their recovery codes
+	sso      memorySSO
 }
 
 // NewMemoryStore returns an empty store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}, links: map[string]Link{},
-		codes: map[string]map[string]bool{}}
+		codes: map[string]map[string]bool{}, sso: newMemorySSO()}
 }
 
 func (m *MemoryStore) HasUsers(context.Context) (bool, error) {
@@ -77,6 +78,7 @@ func (m *MemoryStore) Users(_ context.Context, ownerID string) ([]*User, error) 
 	out := []*User{}
 	for _, u := range m.users {
 		if u.OwnerID == ownerID {
+			u.SSOLinked = m.sso.linked(u.ID)
 			out = append(out, &u)
 		}
 	}
@@ -209,9 +211,10 @@ func (m *MemoryStore) Session(_ context.Context, tokenHash string, now time.Time
 		return nil, nil, ErrNoSession
 	}
 	user, ok := m.users[session.UserID]
-	if !ok || user.DisabledAt != nil {
+	if !ok || user.DisabledAt != nil || (!session.ViaSSO && user.Role != RoleOwner && m.sso.conns[user.OwnerID].Required) {
 		return nil, nil, ErrNoSession
 	}
+	user.SSOLinked = m.sso.linked(user.ID)
 	return &session, &user, nil
 }
 

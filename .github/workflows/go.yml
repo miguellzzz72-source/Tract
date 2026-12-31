@@ -149,7 +149,7 @@ jobs:
           set -o pipefail
           go test -count=1 -v ./internal/consoleauth/ | tee "$RUNNER_TEMP/console.log"
           for name in TestBootstrap TestLastOwnerStays TestWhatEndsSessions TestPasswordChangeBeatsALoginInFlight \
-            TestKeysGoWithTheirCreator/deactivated; do
+            TestKeysGoWithTheirCreator/deactivated TestSSOSignsIn TestSSORefusesOtherAccounts TestSSOStolenCode TestSSORequired TestSSOKeepsAWayIn; do
             grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/console.log"
           done
           for name in TestPostgresFirstUserWaitsForAnother TestPostgresKeyWaitsForADeactivation; do

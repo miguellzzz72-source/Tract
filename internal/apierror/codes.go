@@ -54,6 +54,16 @@ const (
 	ErrConCodeRequired     ErrorCode = "CONSOLE_CODE_REQUIRED"
 	ErrConCodeInvalid      ErrorCode = "CONSOLE_CODE_INVALID"
 	ErrConFactorOn         ErrorCode = "CONSOLE_SECOND_FACTOR_ON"
+	ErrConSSONotFound      ErrorCode = "CONSOLE_SSO_NOT_FOUND"
+	ErrConSSOUnavailable   ErrorCode = "CONSOLE_SSO_UNAVAILABLE"
+	ErrConSSORequired      ErrorCode = "CONSOLE_SSO_REQUIRED"
+	ErrConSSOProvider      ErrorCode = "CONSOLE_SSO_PROVIDER"
+	ErrConSSOSecret        ErrorCode = "CONSOLE_SSO_SECRET_REQUIRED"
+	ErrConSSOUntested      ErrorCode = "CONSOLE_SSO_UNTESTED"
+	ErrConSSOChanged       ErrorCode = "CONSOLE_SSO_CHANGED"
+	ErrConSSOLastWay       ErrorCode = "CONSOLE_SSO_LAST_WAY_IN"
+	ErrConDomainPending    ErrorCode = "CONSOLE_DOMAIN_PENDING"
+	ErrConDomainTaken      ErrorCode = "CONSOLE_DOMAIN_TAKEN"
 
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
@@ -243,6 +253,16 @@ var statusByCode = map[ErrorCode]int{
 	ErrConLinkInvalid:      http.StatusBadRequest,
 	ErrConEmailUnavailable: http.StatusServiceUnavailable,
 	ErrConEmailUnverified:  http.StatusForbidden,
+	ErrConSSONotFound:      http.StatusNotFound,
+	ErrConSSOUnavailable:   http.StatusServiceUnavailable,
+	ErrConSSORequired:      http.StatusForbidden,
+	ErrConSSOProvider:      http.StatusBadGateway,
+	ErrConSSOSecret:        http.StatusBadRequest,
+	ErrConSSOUntested:      http.StatusConflict,
+	ErrConSSOChanged:       http.StatusConflict,
+	ErrConSSOLastWay:       http.StatusConflict,
+	ErrConDomainPending:    http.StatusConflict,
+	ErrConDomainTaken:      http.StatusConflict,
 	ErrConCodeRequired:     http.StatusForbidden,
 	ErrConCodeInvalid:      http.StatusForbidden,
 	ErrConFactorOn:         http.StatusConflict,
