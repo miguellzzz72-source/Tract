@@ -11,7 +11,12 @@ From `../assets/banner.png` (look at it): pure/near black, warm off-white, silve
 At most one restrained accent, with a job (e.g. flagging a divergence). No purple-blue gradients, no neon, no green-fintech look, no glassmorphism, no identical card grids. Typography is art-directed and carries the page.
 
 ## Language and copy
-Professional English. Concise, concrete, technically credible. Banned: "revolutionize", "next-generation", "seamless", "unlock", "ultimate". Sample data is BRL and must be visibly labelled "Illustrative data".
+Two audiences, two languages, and they do not share a page.
+
+- **Portuguese** (`/`, `/precos/`, `/privacidade/`): somebody who runs a shop or closes the books and does not program. Plain words: extrato, venda, tarifa, planilha. Never "ledger", "matching", "API", "self-hosted" or a finding's internal name. Every page offers **Criar conta** and **Entrar**.
+- **English** (`/en/`, `/pricing/`, `/start/`, `/try/`): developers. Professional, concise, technically credible. Banned: "revolutionize", "next-generation", "seamless", "unlock", "ultimate".
+
+Sample data is BRL and must be visibly labelled "Illustrative data" or "Dados inventados".
 
 ## Product truth (source of truth: `../README.md`, `../openapi/tract.yaml`, the Go code)
 Positioning: reconciliation for marketplaces and payment service providers, on a double-entry ledger.
@@ -27,9 +32,10 @@ Available (on `main`):
 - HTTP API, API keys with `resource:action` scopes, Prometheus, OpenTelemetry, read-only MCP server.
 - Billing code: plans, usage metering, Paddle checkout, offline Ed25519 licences.
 
-In review, NOT released (label "In review" if mentioned at all): fee and payout check against the PSP contract (`--contract`), self-serve signup.
+- Hosted app in Portuguese: sign-up, 14 days of Pro without a card, users and roles, two-step sign-in, corporate sign-in (OIDC), activity log, plans paid by Pix one period at a time. Each account sees only its own reconciliation data.
+- Fee check against the PSP contract.
 
-NOT available, never imply it: a hosted cloud service, public signup, login/teams, SSO, multi-tenancy, Pix/boleto checkout, certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
+NOT available, never imply it: automatic or recurring charges, boleto or card checkout, a remote MCP server, a native mobile app, reading the bank directly (the person uploads the statement), certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
 
 Verify every API example against the OpenAPI file or README before using it.
 
@@ -38,16 +44,18 @@ Business Source License 1.1. It is **not open source**: never write "open source
 
 ## Pricing (from `../billing/plans.go`, BRL)
 Free R$0, 300 statement lines/month · Starter R$497/month or R$4,970/year, 5,000 lines, R$0.05 per extra line · Pro R$1,497/month or R$14,970/year, 50,000 lines, R$0.03 per extra line · Enterprise on request, unlimited.
-Present two paths side by side: **Self-hosted (source-available)** — read, run and evaluate the code; free in production within the limit above. **Commercial** — the plans above, arranged by contact today (there is no online signup). Do not offer a trial button.
+Present two paths side by side: **Self-hosted (source-available)** — read, run and evaluate the code; free in production within the limit above. **Commercial** — the plans above, arranged by contact. The hosted app has its own prices page, `/precos/`, with the same plans.
 
 ## Links (only these external ones)
 Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j4633705@gmail.com. Keep both in one `site.config.ts`. Install path: `git clone` + `go build -buildvcs=false -o tract ./cmd` (do not point to Releases).
 
 ## Pages
-- `/` — nav, hero, problem/product explanation, how it works (scroll story), capabilities (each with its own visual treatment), architecture and developers, integrations, self-hosted vs commercial teaser, final CTA, footer.
-- `/pricing` — the two paths, plan table, monthly/yearly toggle, usage estimator (lines per month → plan and monthly price, computed from the values above), honest FAQ.
-- `/start` — how to start using it today: offline CLI reconcile, Docker quick start, first reconciliation via API, with copy buttons.
-- `404`.
+- `/` (Portuguese): the opening, two files in three steps, the five things it finds, a request to paste into an AI assistant, safety, plans, the last call.
+- `/precos/`: the plans with a way in, and plain questions.
+- `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
+- `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
+- `/pricing/`, `/start/`, `/try/` (English).
+- `404`, in Portuguese.
 
 ## Quality floor
 Works at 360, 390, 430, 768, 1024, 1440, 1920 px with no horizontal overflow; mobile designed, not shrunk. Semantic HTML, keyboard accessible, visible focus, AA contrast, touch targets >= 44px. `prefers-reduced-motion` gives a complete static version. Content readable without JavaScript. No scroll hijacking; pin only where it tells the story. Metadata, Open Graph, favicon. `npm run build` and `npm run lint` and `tsc --noEmit` clean, no console errors.

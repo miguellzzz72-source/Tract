@@ -9,7 +9,7 @@ import { Story } from "@/components/story/Story";
 import { pageMeta } from "@/lib/metadata";
 import { site } from "@/site.config";
 
-export const metadata = pageMeta({ description: site.description, path: "/" });
+export const metadata = pageMeta({ description: site.description, path: "/en/" });
 
 export default function Home() {
   return (

@@ -12,6 +12,7 @@ import { Runs } from './screens/Runs.jsx'
 import { RunDetail } from './screens/RunDetail.jsx'
 import { Findings } from './screens/Findings.jsx'
 import { Payments } from './screens/Payments.jsx'
+import { CHECK, Check } from './screens/Check.jsx'
 import { Closes } from './screens/Closes.jsx'
 import { Keys } from './screens/Keys.jsx'
 import { SSO, Sso } from './screens/Sso.jsx'
@@ -25,6 +26,7 @@ const screens = {
   // Somebody already signed in who opens the sign-up link has nothing to create.
   [SIGN_UP]: Home,
   [FORGOT]: Home,
+  [CHECK]: Check,
   fontes: ({ id, params }) => (id ? <SourceDetail key={id} id={id} /> : <Sources adding={params.has('nova')} />),
   pagamentos: Payments,
   conciliacoes: ({ id }) => (id ? <RunDetail key={id} id={id} /> : <Runs />),

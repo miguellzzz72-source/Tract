@@ -37,7 +37,7 @@
 }
 
 .links a,
-.repo {
+.signIn {
   position: relative;
   display: flex;
   align-items: center;
@@ -51,7 +51,7 @@
 }
 
 .links a::after,
-.repo::after {
+.signIn::after {
   content: "";
   position: absolute;
   inset: auto var(--s-3) 0.5rem;
@@ -64,13 +64,13 @@
 
 .links a:hover,
 .links [aria-current],
-.repo:hover {
+.signIn:hover {
   color: var(--ink);
 }
 
 .links a:hover::after,
 .links [aria-current]::after,
-.repo:hover::after {
+.signIn:hover::after {
   transform: none;
   transform-origin: left;
 }
@@ -82,12 +82,16 @@
   margin-left: auto;
 }
 
+.signIn {
+  white-space: nowrap;
+}
+
 /* Between a phone and a laptop the bar is full; the footer has the same switch. */
 .motion {
   display: none;
 }
 
-@media (min-width: 66rem) {
+@media (min-width: 76rem) {
   .motion {
     display: block;
     margin-right: var(--s-2);

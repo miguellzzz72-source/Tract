@@ -13,7 +13,7 @@ const selfHosted = [
 const commercial = [
   "The right to run Tract in production",
   "Plans by monthly statement lines, or a custom volume",
-  "Arranged by email today. There is no online signup",
+  "Arranged by email, with the terms in writing",
 ];
 
 /** The two ways to use Tract, as the two sides of the mark. Shared by the home and pricing pages. */

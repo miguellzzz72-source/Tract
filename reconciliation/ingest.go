@@ -55,6 +55,11 @@ var fieldAliases = map[string][]string{
 		"n_doc", "n_documento", "nro_doc", "nro_documento", "numero_doc", "doc_numero",
 		"autenticacao", "codigo_barras", "linha_digitavel",
 		"external_reference", "id_da_operacao",
+		// A shop's own sales report calls it the order. Last, so that a file with both
+		// keeps the document column.
+		"pedido", "n_do_pedido", "numero_do_pedido", "numero_pedido", "num_pedido", "n_pedido", "nro_pedido",
+		"id_do_pedido", "id_pedido", "codigo_do_pedido", "cod_pedido",
+		"order", "order_id", "order_number",
 	},
 	FieldAmount: {
 		"amount", "valor", "value", "gross_amount", "net_amount", "valor_bruto",

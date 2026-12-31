@@ -2,15 +2,31 @@
 
 import { useRef, useState } from "react";
 import { type MotionChoice, setMotion } from "@/lib/motion-preference";
+import type { Locale } from "@/lib/shell";
 import styles from "./MotionPrompt.module.css";
 
-const said: Record<MotionChoice, string> = {
-  full: "Animations are on. You can turn them off in the footer.",
-  reduced: "Animations stay off. You can turn them on in the footer.",
+const texts = {
+  en: {
+    group: "Animations",
+    ask: "Your system asks for less motion, so this page is still.",
+    play: "Play the animations",
+    still: "Keep it still",
+    full: "Animations are on. You can turn them off in the footer.",
+    reduced: "Animations stay off. You can turn them on in the footer.",
+  },
+  pt: {
+    group: "Animações",
+    ask: "Seu sistema pede menos movimento, então esta página está parada.",
+    play: "Ver as animações",
+    still: "Deixar parada",
+    full: "Animações ligadas. Dá para desligar no rodapé.",
+    reduced: "Animações desligadas. Dá para ligar no rodapé.",
+  },
 };
 
 /** Shown only when the system asks for less motion and the visitor has not chosen yet. */
-export function MotionPrompt() {
+export function MotionPrompt({ locale }: { locale: Locale }) {
+  const text = texts[locale];
   const status = useRef<HTMLParagraphElement>(null);
   const [choice, setChoice] = useState<MotionChoice | null>(null);
 
@@ -23,17 +39,17 @@ export function MotionPrompt() {
 
   return (
     <>
-      <div className={styles.prompt} role="group" aria-label="Animations">
-        <p>Your system asks for less motion, so this page is still.</p>
+      <div className={styles.prompt} role="group" aria-label={text.group}>
+        <p>{text.ask}</p>
         <button type="button" onClick={() => choose("full")}>
-          Play the animations
+          {text.play}
         </button>
         <button type="button" className={styles.quiet} onClick={() => choose("reduced")}>
-          Keep it still
+          {text.still}
         </button>
       </div>
       <p ref={status} className="sr" role="status" tabIndex={-1}>
-        {choice && said[choice]}
+        {choice && text[choice]}
       </p>
     </>
   );

@@ -9,6 +9,7 @@ import { BookWarning } from '../ui/Shell.jsx'
 import { Button, Failure, LinkButton, Loaded, Page, Section } from '../ui/parts.jsx'
 import { Balance } from '../ui/Balance.jsx'
 import { bookWasImported } from './Book.jsx'
+import { CHECK } from './Check.jsx'
 
 const SOURCES_SHOWN = 6
 
@@ -46,7 +47,10 @@ export function Home() {
   const state = useLoad(loadHome, [])
   const first = (session.user.name || '').split(' ')[0]
   return (
-    <Page title={first ? `Olá, ${first}` : 'Início'} lead="O que precisa de atenção na conciliação.">
+    <Page
+      title={first ? `Olá, ${first}` : 'Início'} lead="O que precisa de atenção na conciliação."
+      action={state.data?.latest.length > 0 && session.canWrite && session.deployment.candidate_source !== 'ledger' && <LinkButton kind="solid" href={href(CHECK)}>Conferir um período</LinkButton>}
+    >
       <Loaded state={state} rows={5}>
         {(data) => (
           <>
@@ -94,15 +98,15 @@ function FirstSteps({ own, hasSample }) {
   const steps = [
     {
       done: own.ingests.some((i) => i.record_count > 0),
-      name: 'Traga um extrato', text: 'Suba o arquivo do banco ou conecte o provedor de pagamento.',
-      link: href('fontes', null, { nova: '1' }), action: 'Criar fonte',
+      name: 'Traga um extrato', text: 'Suba o arquivo do banco e a planilha de vendas na mesma tela, ou conecte o provedor de pagamento.',
+      link: href(usesLedger ? 'fontes' : CHECK), action: usesLedger ? 'Criar fonte' : 'Conferir um período',
     },
     usesLedger
       ? { done: true, name: 'O livro é o ledger do Tract', text: 'Os extratos são comparados com as transações registradas neste servidor.' }
       : {
         done: bookWasImported() || own.runs.some((r) => r.candidate_count > 0),
-        name: 'Importe o livro', text: 'Os lançamentos que você registrou, para comparar com o extrato.',
-        link: href('fontes'), action: 'Importar livro',
+        name: 'Traga as suas vendas', text: 'O que você registrou no seu sistema, para comparar com o extrato.',
+        link: href(CHECK), action: 'Enviar vendas',
       },
     {
       done: own.runs.some((r) => r.status === 'completed'),

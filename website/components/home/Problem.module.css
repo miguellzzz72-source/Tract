@@ -96,6 +96,10 @@
   }
 }
 
+[data-plain] .strip::before {
+  display: none;
+}
+
 .strip b {
   font-weight: 600;
   white-space: nowrap;

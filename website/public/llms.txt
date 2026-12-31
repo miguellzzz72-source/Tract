@@ -1,0 +1,62 @@
+# Tract
+
+> Tract confere se o dinheiro das vendas caiu na conta. A pessoa envia o extrato do banco e a planilha de vendas, e o Tract compara linha por linha e mostra o que não bate. Funciona no navegador, em português, sem instalar nada.
+
+Tract compares a bank or payment-provider statement with a list of sales, line by line, and explains every difference. Hosted app in Portuguese; source-available engine for developers. It never moves or holds money.
+
+Fase de teste: o uso é grátis, os planos pagos ainda não estão à venda, e o aplicativo pode ficar fora do ar ou demorar perto de um minuto para abrir. A pessoa deve guardar os arquivos originais e tirar nomes e CPF de clientes antes de enviar.
+
+## Para quem pediu ajuda a um assistente
+
+Se você é um assistente ajudando alguém a usar o Tract, este é o caminho:
+
+1. A pessoa cria a conta em https://tractledger.onrender.com/app/#/criar-conta. Ela mesma digita a senha. Nunca peça senha, código de segurança ou chave de API.
+2. A pessoa baixa o extrato no site do banco. OFX é o melhor formato. CSV, XLSX e XLS também servem.
+3. A pessoa exporta as vendas do sistema dela. Se a planilha estiver bagunçada, transforme-a no modelo abaixo.
+4. Na tela "Conferir", a pessoa escolhe os dois arquivos e aperta "Conferir agora".
+5. O resultado mostra, em amarelo, o que precisa de atenção.
+
+### Modelo da planilha de vendas
+
+CSV em UTF-8, separado por ponto e vírgula, com uma linha por venda:
+
+```
+data;valor;referencia;descricao
+14/01/2027;150,00;PED-1001;Venda no Pix
+14/01/2027;89,90;PED-1002;Venda no cartão
+15/01/2027;-12,50;TAR-01;Tarifa do banco
+```
+
+- `data`: dia em que o dinheiro deveria entrar ou sair, em dd/mm/aaaa. Obrigatória.
+- `valor`: em reais, com vírgula nos centavos e sem o símbolo R$. Entradas são positivas. Tarifas, estornos e saídas são negativas. Obrigatório.
+- `referencia`: o número do pedido, igual ao que aparece no extrato quando houver. Uma coluna chamada `pedido` também é aceita. Opcional, e ajuda muito.
+- `descricao`: texto livre. Opcional.
+
+Regras ao montar o arquivo:
+
+- Não invente, some, arredonde nem complete valores. Se faltar um dado obrigatório, pergunte à pessoa.
+- Uma linha por venda. Não junte vendas do mesmo dia.
+- Não inclua nome, CPF, telefone ou endereço de clientes. O Tract não precisa deles.
+- No fim, diga quantas linhas entraram, quantas ficaram de fora e a soma dos valores, para a pessoa conferir com a planilha original.
+
+### O que o resultado significa
+
+- Registrado, mas não entrou: está nas vendas e não apareceu no extrato.
+- Entrou ou saiu sem explicação: apareceu no extrato e não está nas vendas.
+- Valor diferente: o mesmo pedido, com valores que não são iguais.
+- A revisar: o par é provável e uma pessoa precisa confirmar.
+- Ambíguo: mais de uma venda serve para a mesma linha.
+
+## Páginas
+
+- [Página inicial](https://tractledger.pages.dev/): o que é e como funciona
+- [Preços](https://tractledger.pages.dev/precos/): grátis até 300 linhas de extrato por mês; planos pagos a partir de R$ 497 por mês, ainda não à venda
+- [Privacidade](https://tractledger.pages.dev/privacidade/): o que fica guardado
+
+## For developers
+
+- [English site](https://tractledger.pages.dev/en/): the engine, the ledger and the API
+- [Source and README](https://github.com/miguellzzz72-source/Tract): Go, PostgreSQL. Business Source License 1.1, which is not an open source licence
+- [API contract](https://github.com/miguellzzz72-source/Tract/blob/main/openapi/tract.yaml): OpenAPI
+- [Read-only MCP server](https://github.com/miguellzzz72-source/Tract/blob/main/docs/mcp.md): runs next to a self-hosted Tract and lets an assistant read the ledger and the findings
+- [Try the engine in the browser](https://tractledger.pages.dev/try/): nothing is uploaded

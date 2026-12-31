@@ -148,12 +148,16 @@ func splitWords(s string) []string {
 // descriptionRefTokens returns identifier-like numbers from a description:
 // at least five characters and at least one digit. Five because a four-digit
 // year ("2026") would otherwise link every row of the month to any reference
-// containing that year.
+// containing that year. A shorter number counts when the text itself calls it an
+// order ("Pedido 57"), and then it only matches that whole number.
 func descriptionRefTokens(desc string) []string {
 	var out []string
 	seen := map[string]bool{}
+	named := false
 	for _, raw := range splitWords(desc) {
-		if len(raw) < 5 || seen[raw] || stopWords[raw] {
+		order := named && isNumber(raw)
+		named = orderWords[raw] || named && numberWords[raw]
+		if len(raw) < minFreeNumber && !order || seen[raw] || stopWords[raw] {
 			continue
 		}
 		if !strings.ContainsAny(raw, "0123456789") {
@@ -164,6 +168,37 @@ func descriptionRefTokens(desc string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// minFreeNumber is the length from which a number in a text counts on its own.
+const minFreeNumber = 5
+
+// orderWords announce an order number, and numberWords may stand between the two, as in
+// "Pedido nº 57".
+var (
+	orderWords  = map[string]bool{"pedido": true, "ped": true, "order": true}
+	numberWords = map[string]bool{"n": true, "nº": true, "n°": true, "no": true, "num": true, "numero": true, "número": true}
+)
+
+func isNumber(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
+}
+
+// endsInNumber says whether a reference is this number, with at most a prefix and padding
+// before it: "57", "ped57" and "ped0057" are 57, and "157" is not.
+func endsInNumber(ref, number string) bool {
+	prefix, ok := strings.CutSuffix(ref, number)
+	if !ok {
+		return false
+	}
+	prefix = strings.TrimRight(prefix, "0")
+	return prefix == "" || !isNumber(prefix[len(prefix)-1:])
+}
+
+// trailingNumber is the number a reference ends in, without padding.
+func trailingNumber(ref string) string {
+	prefix := strings.TrimRight(ref, "0123456789")
+	return strings.TrimLeft(ref[len(prefix):], "0")
 }
 
 // stopWords are the words that appear in almost every financial description and

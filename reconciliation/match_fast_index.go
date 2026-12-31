@@ -20,6 +20,7 @@ type fastBucket struct {
 	byRef    map[string][]int32
 	byGram   map[string][]int32
 	byDocTok map[string][]int32
+	byNumber map[string][]int32
 	refLens  []int
 	docLens  []int
 	longRefs []int32
@@ -34,6 +35,7 @@ func newFastBucket(entries []candEntry) *fastBucket {
 		byRef:    make(map[string][]int32, len(entries)),
 		byGram:   make(map[string][]int32, len(entries)*4),
 		byDocTok: make(map[string][]int32),
+		byNumber: make(map[string][]int32),
 	}
 	lens := map[int]bool{}
 	docLens := map[int]bool{}
@@ -42,6 +44,9 @@ func newFastBucket(entries []candEntry) *fastBucket {
 		ref := e.feat.ref
 		if ref != "" {
 			b.byRef[ref] = append(b.byRef[ref], int32(i))
+			if number := trailingNumber(ref); number != "" && len(number) < minFreeNumber {
+				b.byNumber[number] = append(b.byNumber[number], int32(i))
+			}
 			if len(ref) > maxIndexedRefLen {
 				b.longRefs = append(b.longRefs, int32(i))
 			} else {
@@ -61,9 +66,6 @@ func newFastBucket(entries []candEntry) *fastBucket {
 			}
 		}
 		for _, tok := range e.feat.docRefs {
-			if len(tok) < 5 {
-				continue
-			}
 			b.byDocTok[tok] = append(b.byDocTok[tok], int32(i))
 			docLens[len(tok)] = true
 		}
@@ -140,6 +142,10 @@ func (b *fastBucket) lookupRefCandidates(recFeat partyFeatures, seen []int32, st
 	}
 	// A description number of the record inside the candidate reference.
 	for _, tok := range recFeat.docRefs {
+		if len(tok) < minFreeNumber {
+			add(b.byNumber[trailingNumber(tok)])
+			continue
+		}
 		contained(tok)
 	}
 	if len(b.longRefs) > 0 {

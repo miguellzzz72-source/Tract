@@ -1198,6 +1198,7 @@ paths:
                   signup_enabled: { type: boolean }
                   email_enabled: { type: boolean }
                   sso_enabled: { type: boolean, description: Whether any account uses corporate sign-in. }
+                  preview: { type: boolean, description: Present and true when the deployment is only for trying Tract. }
         default:
           $ref: '#/components/responses/Error'
   /console/auth/sso:
@@ -4248,6 +4249,7 @@ components:
             billing_enabled: { type: boolean }
             auth_disabled: { type: boolean, description: True when `server.secure` is off. }
             email_enabled: { type: boolean, description: Whether links are sent by email. }
+            preview: { type: boolean, description: Present and true when the deployment is only for trying Tract. }
 
     GenericObject:
       type: object

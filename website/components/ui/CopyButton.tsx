@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Locale } from "@/lib/shell";
 import styles from "./CodeBlock.module.css";
 
 type State = "idle" | "done" | "failed";
 
-const shown: Record<State, string> = { idle: "Copy", done: "Copied", failed: "Blocked" };
-const spoken: Record<State, string> = {
-  idle: "",
-  done: "Copied",
-  failed: "The browser blocked copying. Select the text instead.",
+type Words = Record<State, string> & { blocked: string };
+
+const words: Record<Locale, Words> = {
+  en: { idle: "Copy", done: "Copied", failed: "Blocked", blocked: "The browser blocked copying. Select the text instead." },
+  pt: { idle: "Copiar", done: "Copiado", failed: "Bloqueado", blocked: "O navegador bloqueou a cópia. Selecione o texto." },
 };
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, locale = "en" }: { text: string; label: string; locale?: Locale }) {
+  const said = words[locale];
   const [state, setState] = useState<State>("idle");
 
   useEffect(() => {
@@ -33,13 +35,13 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
   return (
     <>
-      <button type="button" className={styles.copy} aria-label={`Copy: ${label}`} onClick={copy}>
+      <button type="button" className={styles.copy} aria-label={`${said.idle}: ${label}`} onClick={copy}>
         <span key={state} className={styles.said}>
-          {shown[state]}
+          {said[state]}
         </span>
       </button>
       <span className="sr" role="status">
-        {spoken[state]}
+        {state === "failed" ? said.blocked : state === "done" && said.done}
       </span>
     </>
   );

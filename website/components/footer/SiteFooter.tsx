@@ -1,32 +1,20 @@
 import Link from "next/link";
 import { Mark, Wordmark } from "@/components/brand/Mark";
 import { MotionSwitch } from "@/components/motion/MotionSwitch";
-import { mailto, navLinks, repoFile, site, startHref, tryHref } from "@/site.config";
+import { type Locale, shell } from "@/lib/shell";
 import styles from "./SiteFooter.module.css";
 
-const groups = [
-  { title: "Site", links: [...navLinks, { label: "Get started", href: startHref }, { label: "Try in the browser", href: tryHref }] },
-  {
-    title: "Source",
-    links: [
-      { label: "GitHub", href: site.repo },
-      { label: "API contract", href: repoFile("openapi/tract.yaml") },
-      { label: "Licence", href: repoFile("LICENSE.md") },
-    ],
-  },
-  { title: "Contact", links: [{ label: site.email, href: mailto("Tract") }] },
-];
-
-export function SiteFooter() {
+export function SiteFooter({ locale }: { locale: Locale }) {
+  const text = shell[locale];
   return (
     <footer className={styles.footer} data-ground="black">
       <div className={styles.inner}>
-        <Link href="/" className={styles.brand} aria-label="Tract home">
+        <Link href={text.home} className={styles.brand} aria-label={text.homeLabel}>
           <Mark className={styles.mark} />
           <Wordmark className={styles.word} />
         </Link>
-        <nav className={styles.groups} aria-label="Footer">
-          {groups.map((g) => (
+        <nav className={styles.groups} aria-label={text.footerLabel}>
+          {text.footer.map((g) => (
             <div key={g.title}>
               <h2>{g.title}</h2>
               <ul>
@@ -40,11 +28,8 @@ export function SiteFooter() {
           ))}
         </nav>
         <div className={styles.legal}>
-          <p>
-            Source-available under the Business Source License 1.1. Free for development, testing and evaluation.
-            Production use needs a commercial licence. Converts to Apache 2.0 on 7 December 2030.
-          </p>
-          <MotionSwitch />
+          <p>{text.legal}</p>
+          <MotionSwitch label={text.motion} />
         </div>
       </div>
     </footer>

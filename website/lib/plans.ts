@@ -27,6 +27,13 @@ const count = new Intl.NumberFormat("en-US");
 export const money = (cents: number) => (cents % 100 === 0 ? whole : exact).format(cents / 100);
 export const lines = (n: number) => count.format(n);
 
+const wholePt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const exactPt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const countPt = new Intl.NumberFormat("pt-BR");
+
+export const moneyPt = (cents: number) => (cents % 100 === 0 ? wholePt : exactPt).format(cents / 100);
+export const linesPt = (n: number) => countPt.format(n);
+
 export type Estimate = { plan: Plan; base: number; extraLines: number; extra: number; total: number };
 
 /** Cost of one month on a plan, or null when the plan cannot carry the volume or has no list price. */

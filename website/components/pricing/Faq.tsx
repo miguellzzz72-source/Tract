@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { Enter } from "@/components/motion/Enter";
 import { TextLink } from "@/components/ui/Button";
 import { order } from "@/lib/order";
-import { mailto, repoFile, site, startHref } from "@/site.config";
+import { mailto, repoFile, signUpHref, site, startHref } from "@/site.config";
 import styles from "./Faq.module.css";
 
-const questions: { q: string; a: ReactNode }[] = [
+export type Question = { q: string; a: ReactNode };
+
+const questions: Question[] = [
   {
     q: "What does source-available mean here?",
     a: (
@@ -17,19 +19,26 @@ const questions: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Is there a hosted version?",
-    a: "No. You run Tract on your own infrastructure, on every plan. One deployment serves one organization.",
+    a: (
+      <>
+        Yes, in Portuguese. <TextLink href={signUpHref}>Create an account</TextLink>, upload a bank statement and a sales
+        spreadsheet, and read the result in the browser. Or run Tract on your own infrastructure.
+      </>
+    ),
   },
   {
     q: "Can I sign up or pay online?",
     a: (
       <>
-        Not today. Write to <TextLink href={mailto("Commercial licence for Tract")}>{site.email}</TextLink> with your
-        monthly volume and your providers, and the licence is arranged from there.
+        You can sign up for the hosted version online. It is a free test version today, and paid plans are not on sale
+        there yet. For a licence to run Tract yourself, write to{" "}
+        <TextLink href={mailto("Commercial licence for Tract")}>{site.email}</TextLink> with your monthly volume and your
+        providers.
       </>
     ),
   },
   {
-    q: "Does the Free plan cover production?",
+    q: "Does the Free plan cover production on my own servers?",
     a: "Production use needs a commercial licence from the licensor. If your volume fits in 300 lines a month, write first and get the terms in writing.",
   },
   {
@@ -59,12 +68,12 @@ const questions: { q: string; a: ReactNode }[] = [
   },
 ];
 
-export function Faq() {
+export function QuestionList({ title, items }: { title: string; items: Question[] }) {
   return (
     <Enter className={styles.grid}>
-      <h2 id="faq-title" data-move="write">Straight answers.</h2>
+      <h2 id="faq-title" data-move="write">{title}</h2>
       <div>
-        {questions.map((x, i) => (
+        {items.map((x, i) => (
           <details key={x.q} className={styles.item} data-move="row" style={order(i)}>
             <summary>{x.q}</summary>
             <p>{x.a}</p>
@@ -73,4 +82,8 @@ export function Faq() {
       </div>
     </Enter>
   );
+}
+
+export function Faq() {
+  return <QuestionList title="Straight answers." items={questions} />;
 }

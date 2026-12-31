@@ -2,8 +2,8 @@
 export const site = {
   name: "Tract",
   /**
-   * PLACEHOLDER. Replace with the final domain before publishing: canonical links, the
-   * Open Graph image, robots.txt and sitemap.xml are all built from it. No trailing slash.
+   * Replace when the final domain exists: canonical links, the Open Graph image, robots.txt
+   * and sitemap.xml are all built from it, and public/llms.txt names it. No trailing slash.
    */
   url: "https://tractledger.pages.dev",
   title: "Tract: reconciliation on a double-entry ledger",
@@ -13,12 +13,15 @@ export const site = {
   email: "j4633705@gmail.com",
 } as const;
 
-export const navLinks = [
-  { label: "Product", href: "/#product" },
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "Developers", href: "/#developers" },
-  { label: "Pricing", href: "/pricing/" },
-] as const;
+/** The hosted app. It serves the console, sign-in and sign-up. */
+export const appUrl = "https://tractledger.onrender.com/app/";
+/**
+ * The hosted app is a free test version: nothing is sold there yet, and the pages say so.
+ * Turn it off together with TRACT_CONSOLE_PREVIEW, when the app moves to a paid host.
+ */
+export const preview: boolean = true;
+export const signInHref = `${appUrl}#/`;
+export const signUpHref = `${appUrl}#/criar-conta`;
 
 export const startHref = "/start/";
 export const pricingHref = "/pricing/";

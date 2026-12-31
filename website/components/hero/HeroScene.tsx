@@ -2,7 +2,8 @@
 
 import type { CSSProperties } from "react";
 import { useRef } from "react";
-import { day, ledger, ODD, statement } from "@/lib/sample-day";
+import type { HeroText } from "@/lib/hero-text";
+import { ODD } from "@/lib/sample-day";
 import { HeroReadout } from "./HeroReadout";
 import styles from "./HeroScene.module.css";
 import watch from "./HeroWatch.module.css";
@@ -50,7 +51,8 @@ function Cells({ entry }: { entry: { ref: string; text: string; amount: string }
   );
 }
 
-export function HeroScene() {
+export function HeroScene({ text }: { text: HeroText }) {
+  const { statement, ledger } = text;
   const root = useRef<HTMLDivElement>(null);
   const player = useHeroTimeline(root);
   const odd = statement[ODD];
@@ -60,7 +62,7 @@ export function HeroScene() {
       <div
         className={styles.view}
         role="img"
-        aria-label="Seven provider statement lines are matched to six ledger entries. One chargeback fee of 37.80 has no ledger entry and is pulled out as a finding. After an approved adjustment the seven rows are strapped together as a closed day."
+        aria-label={text.label}
       >
         <div className={styles.world} data-world>
           {ledger.map((entry) => (
@@ -84,7 +86,7 @@ export function HeroScene() {
             <div className={`${styles.strip} ${styles.ledger} ${styles.draft}`} style={lower(ODD)} data-draft>
               <Faces />
               <div className={styles.top}>
-                <Cells entry={{ ref: "ADJ", text: "Chargeback fee 4468", amount: odd.amount }} />
+                <Cells entry={{ ref: text.draftRef, text: odd.text, amount: odd.amount }} />
               </div>
             </div>
           )}
@@ -101,13 +103,13 @@ export function HeroScene() {
           <div className={`${styles.strip} ${styles.strap}`} data-strap>
             <span className={styles.strapFront} data-strap-front />
             <div className={`${styles.strapTop} ${watch.metal}`} data-strap-top>
-              <span>Closed {day.iso}</span>
+              <span>{text.strap}</span>
             </div>
           </div>
         </div>
       </div>
 
-      <HeroReadout {...player} />
+      <HeroReadout {...player} text={text} />
     </div>
   );
 }

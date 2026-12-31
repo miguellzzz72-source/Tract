@@ -55,3 +55,11 @@
 :global(html[data-motion="full"]) .state::before {
   content: "On";
 }
+
+.state:lang(pt)::before {
+  content: "Não";
+}
+
+:global(html[data-motion="full"]) .state:lang(pt)::before {
+  content: "Sim";
+}

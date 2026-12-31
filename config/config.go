@@ -430,6 +430,9 @@ type ConsoleConfig struct {
 	// SSOAllowPrivate lets a sign-in provider be on a private network. Turn it on only when
 	// every account of the deployment is trusted: they choose the address.
 	SSOAllowPrivate bool `json:"sso_allow_private" envconfig:"TRACT_CONSOLE_SSO_ALLOW_PRIVATE"`
+	// Preview says that this deployment is for trying Tract and promises nothing. The console
+	// tells people so where they sign up and where they send files.
+	Preview bool `json:"preview" envconfig:"TRACT_CONSOLE_PREVIEW"`
 }
 
 // EmailConfig lets the console confirm addresses and recover passwords by email. It is off

@@ -5,14 +5,6 @@ import { ease, gsap, ScrollTrigger, useGSAP } from "@/lib/motion";
 import { useMotion } from "@/lib/motion-preference";
 import { ODD, statement } from "@/lib/sample-day";
 
-export const phases = [
-  { title: "7 statement lines", detail: "against 6 ledger entries" },
-  { title: "matched", detail: "on amount, reference, date and text" },
-  { title: "1 finding", detail: "missing_in_ledger, −37.80" },
-  { title: "Adjustment drafted", detail: "a person approves it" },
-  { title: "Day closed", detail: "residual 0.00" },
-] as const;
-
 /** What the static composition shows: six pairs landed, one line pulled out. */
 const RESTING = 2;
 

@@ -1,14 +1,15 @@
 import styles from "./HeroReadout.module.css";
-import { phases, type useHeroTimeline } from "./useHeroTimeline";
+import type { HeroText } from "@/lib/hero-text";
+import type { useHeroTimeline } from "./useHeroTimeline";
 
-type Props = ReturnType<typeof useHeroTimeline>;
+type Props = ReturnType<typeof useHeroTimeline> & { text: HeroText };
 
 /** Says in words what the scene is doing, and owns pause and replay. */
-export function HeroReadout({ phase, matched, live, playing, done, toggle }: Props) {
+export function HeroReadout({ phase, matched, live, playing, done, toggle, text }: Props) {
   return (
     <div className={styles.readout} data-phase={phase} data-live={live || undefined}>
       <ol aria-hidden="true">
-        {phases.map((p, i) => (
+        {text.phases.map((p, i) => (
           <li key={p.title} data-state={i === phase ? "on" : i < phase ? "past" : "next"}>
             <b>{i === 1 ? `${matched} ${p.title}` : p.title}</b>
             <span>{p.detail}</span>
@@ -25,9 +26,9 @@ export function HeroReadout({ phase, matched, live, playing, done, toggle }: Pro
             <path d="M8 5.5v13l10-6.5z" />
           )}
         </svg>
-        <span className="sr">{done ? "Replay animation" : playing ? "Pause animation" : "Play animation"}</span>
+        <span className="sr">{done ? text.replay : playing ? text.pause : text.play}</span>
       </button>
-      <p className={styles.note}>Illustrative data, BRL</p>
+      <p className={styles.note}>{text.note}</p>
     </div>
   );
 }

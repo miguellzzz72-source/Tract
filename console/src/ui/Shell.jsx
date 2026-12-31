@@ -3,6 +3,7 @@ import { auth } from '../api.js'
 import { roles } from '../texts.js'
 import { href } from '../router.js'
 import { useSession } from '../session.jsx'
+import { CHECK } from '../screens/Check.jsx'
 import { SSO } from '../screens/Sso.jsx'
 import { Brand } from './Mark.jsx'
 import { Button, Failure, Notice } from './parts.jsx'
@@ -10,13 +11,15 @@ import { useAction } from './hooks.js'
 
 const daily = [
   ['inicio', 'Início'],
-  ['fontes', 'Fontes'],
+  [CHECK, 'Conferir'],
+  ['fontes', 'Fontes', 'wide-only'],
   ['pagamentos', 'Pagamentos'],
   ['conciliacoes', 'Conciliações'],
   ['achados', 'Achados'],
+  ['fechamentos', 'Fechamentos', 'wide-only'],
 ]
-// Once a month. A phone has room for five at the thumb, so there it is in the menu.
-const monthly = ['fechamentos', 'Fechamentos']
+// A phone has room for five at the thumb, so there the others are in the menu.
+const tucked = daily.filter(([, , only]) => only).map(([screen, label]) => [screen, label, 'narrow-only'])
 
 function settings({ can, isOwner, deployment }) {
   return [
@@ -75,12 +78,12 @@ export function Shell({ screen, children }) {
       <a className="skip" href="#conteudo" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Ir para o conteúdo</a>
       <header className="rail">
         <a className="rail-brand" href="#/"><Brand /></a>
-        <nav className="daily" aria-label="Conciliação"><Links items={[...daily, [...monthly, 'wide-only']]} current={screen} /></nav>
+        <nav className="daily" aria-label="Conciliação"><Links items={daily} current={screen} /></nav>
         <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
           {open ? 'Fechar' : 'Menu'}
         </button>
         <div id="menu" className={`menu${open ? ' open' : ''}`}>
-          <nav aria-label="Configurações"><Links items={[[...monthly, 'narrow-only'], ...settings(session)]} current={screen} /></nav>
+          <nav aria-label="Configurações"><Links items={[...tucked, ...settings(session)]} current={screen} /></nav>
           <div className="who">
             <p className="who-name">{user.name || user.email}</p>
             <p>{roles[user.role]?.name}</p>
