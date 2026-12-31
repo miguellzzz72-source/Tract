@@ -15,9 +15,13 @@ import (
 // describePayment is a payment in one line, for comparing.
 func describePayment(p *Payment) string {
 	amount := func(v *big.Int) string { return FormatAmount(v, p.Precision) }
+	line := ""
+	if p.Open.Sign() != 0 || !p.AsOf.IsZero() {
+		line = fmt.Sprintf(" open=%s due=%s as_of=%s", amount(p.Open), p.DueAt.UTC().Format("2006-01-02"), p.AsOf.UTC().Format("2006-01-02"))
+	}
 	return fmt.Sprintf("%s %s %s ref=%s %s gross=%s fee=%s refunded=%s disputed=%s other=%s net=%s %s book=%s lines=%d",
 		p.PaymentID, p.Status, p.Method, p.Reference, p.Currency, amount(p.Gross), amount(p.Fee), amount(p.Refunded),
-		amount(p.Disputed), amount(p.Other), amount(p.Net), p.OccurredAt.UTC().Format("2006-01-02"), p.Book(), len(p.Movements))
+		amount(p.Disputed), amount(p.Other), amount(p.Net), p.OccurredAt.UTC().Format("2006-01-02"), p.Book(), len(p.Movements)) + line
 }
 
 func describePayments(records []*Record) []string {
@@ -185,8 +189,29 @@ func testPaymentStore(t *testing.T, stores Stores, suffix string) {
 		}
 	}
 
-	all := groupPayments(mine)
+	// Charges of three kinds: about payments with lines, about fees alone, and new ones.
+	openKinds := []string{PaymentPending, PaymentOverdue, PaymentReceivable, PaymentFailed}
+	all, asOf := groupPayments(mine), day0.AddDate(0, 3, 0)
+	for _, src := range []*Source{asaas, pagarme} {
+		var picture []*OpenPayment
+		for i := range 300 {
+			o := &OpenPayment{PaymentID: fmt.Sprint("pay_", i*2), Status: openKinds[rng.Intn(4)], Reference: fmt.Sprintf("PED_%d", rng.Intn(900)),
+				Description: "Mensalidade", Method: methods[rng.Intn(4)], Currency: "BRL", Precision: 100, Amount: big.NewInt(int64(rng.Intn(9)+1) * 1000),
+				CreatedAt: day0.AddDate(0, 0, rng.Intn(60))}
+			if i%4 > 0 {
+				o.DueAt = o.CreatedAt.AddDate(0, 0, 30)
+			}
+			picture = append(picture, o)
+		}
+		// The first picture must leave nothing behind.
+		wantErr(t, "old picture", s.ReplaceOpenPayments(ctx, src.ID, []*OpenPayment{{PaymentID: "velho", Status: PaymentPending,
+			Currency: "BRL", Precision: 100, Amount: big.NewInt(1), CreatedAt: day0}}, day0), nil)
+		wantErr(t, "picture", s.ReplaceOpenPayments(ctx, src.ID, picture, asOf), nil)
+		all = mergeOpen(all, src.ID, picture, asOf)
+	}
+	slices.SortFunc(all, paymentLess)
 	filters := []PaymentFilter{
+		{Search: "mensalidade"}, {Search: "ped_7", Status: PaymentOverdue}, {Search: "40,00", Status: PaymentPending}, {Search: "velho"},
 		{}, {SourceID: asaas.ID}, {SourceID: foreign.ID}, {Method: MethodPix}, {Search: "ped_7"}, {Search: "pay_12"}, {Search: "100%"},
 		{Search: "PEDx7"}, {Search: "R$ 40,00"}, {Search: "20.00"}, {Search: "cartão"}, {From: day0.AddDate(0, 0, 10), To: day0.AddDate(0, 0, 20)},
 		{Status: PaymentPaid, Method: MethodBoleto, Search: "ped"},
@@ -225,7 +250,8 @@ func testPaymentStore(t *testing.T, stores Stores, suffix string) {
 		for _, sum := range sums {
 			w := totals[sum.Currency]
 			if sum.Count != w.Count || sum.Gross.Cmp(w.Gross) != 0 || sum.Fee.Cmp(w.Fee) != 0 || sum.Refunded.Cmp(w.Refunded) != 0 ||
-				sum.Disputed.Cmp(w.Disputed) != 0 || sum.Other.Cmp(w.Other) != 0 || sum.Net.Cmp(w.Net) != 0 {
+				sum.Disputed.Cmp(w.Disputed) != 0 || sum.Other.Cmp(w.Other) != 0 || sum.Net.Cmp(w.Net) != 0 ||
+				sum.Pending.Cmp(w.Pending) != 0 || sum.Overdue.Cmp(w.Overdue) != 0 || sum.Receivable.Cmp(w.Receivable) != 0 {
 				t.Errorf("%+v: total %+v, want %+v", f, sum, w)
 			}
 		}
@@ -264,6 +290,7 @@ func testPaymentsFollowTheBook(t *testing.T, stores Stores, suffix string) {
 	}
 	if _, _, err := s.AppendRecords(ctx, []*Record{
 		line("a", "livro_1", MovementPayment, "100.00"), line("b", "livro_1", MovementFee, "-1.00"), line("c", "livro_2", MovementPayment, "70.00"),
+		line("d", "livro_3", MovementFee, "-9.00"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +307,7 @@ func testPaymentsFollowTheBook(t *testing.T, stores Stores, suffix string) {
 		slices.Sort(out)
 		return strings.Join(out, " ")
 	}
-	if got := states(); got != "livro_1=unchecked livro_2=unchecked" {
+	if got := states(); got != "livro_1=unchecked livro_2=unchecked livro_3=unchecked" {
 		t.Errorf("before a run: %s", got)
 	}
 	now := day0
@@ -290,14 +317,14 @@ func testPaymentsFollowTheBook(t *testing.T, stores Stores, suffix string) {
 		t.Fatal(err)
 	}
 	// The fee is not in the book, and that alone does not mark the payment.
-	if got := states(); got != "livro_1=recorded livro_2=missing" {
+	if got := states(); got != "livro_1=recorded livro_2=missing livro_3=missing" {
 		t.Errorf("after a run: %s", got)
 	}
 	second := append(first, &Candidate{ID: "tx_2", Reference: "livro_2", Amount: mustMoney("70.00"), Currency: "BRL", OccurredAt: day0})
 	if _, err := svc.MatchRun(ctx, src, ing.ID, RunConfig{}, second); err != nil {
 		t.Fatal(err)
 	}
-	if got := states(); got != "livro_1=recorded livro_2=recorded" {
+	if got := states(); got != "livro_1=recorded livro_2=recorded livro_3=missing" {
 		t.Errorf("after the book was corrected: %s", got)
 	}
 }

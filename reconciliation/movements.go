@@ -45,8 +45,8 @@ var methodNames = map[string]string{
 	"account_money": MethodBalance,
 }
 
-// paymentMethod is the first of the names that says how a payment was made.
-func paymentMethod(names ...string) string {
+// PaymentMethod is the first of the names that says how a payment was made.
+func PaymentMethod(names ...string) string {
 	first := ""
 	for _, name := range names {
 		name = strings.ToLower(strings.TrimSpace(name))

@@ -7,7 +7,7 @@ package reconciliation
 // and the reconciliation another, and a refund that arrives a month later changes it by
 // just being there.
 //
-// It follows that a payment that moved no money yet, like an unpaid boleto, is not here.
+// What moved no money yet, like an unpaid boleto, comes from open_payments.go.
 
 import (
 	"cmp"
@@ -28,7 +28,8 @@ const (
 	PaymentCharges = "charges_only"
 )
 
-var paymentStatuses = []string{PaymentPaid, PaymentPartiallyRefunded, PaymentRefunded, PaymentDisputed, PaymentCharges}
+var paymentStatuses = []string{PaymentPaid, PaymentPartiallyRefunded, PaymentRefunded, PaymentDisputed, PaymentCharges,
+	PaymentPending, PaymentOverdue, PaymentReceivable, PaymentFailed}
 
 // What the book says about a line, from the latest run that saw it.
 const (
@@ -57,6 +58,12 @@ type Payment struct {
 	Disputed    *big.Int
 	Other       *big.Int
 	Net         *big.Int
+	// Open is what did not arrive yet: all of a payment that moved nothing, or the
+	// instalments still to come of one that did. DueAt is when, if the provider says, and
+	// AsOf when it said so. Net does not have it.
+	Open  *big.Int
+	DueAt time.Time
+	AsOf  time.Time
 	// OccurredAt is when it was paid, or the first line when there is no payment.
 	OccurredAt time.Time
 	UpdatedAt  time.Time
@@ -79,21 +86,19 @@ type PaymentMovement struct {
 }
 
 // Book is what the book says about the whole payment. Fees are left out: many books
-// record them once a month, and every payment would look wrong.
+// record them once a month, and every payment would look wrong. When there is nothing
+// but fees, they are what is asked about.
 func (p *Payment) Book() string {
 	rank := map[string]int{BookRecorded: 0, BookUnchecked: 1, BookReview: 2, BookMissing: 3}
-	worst, any := BookRecorded, false
+	onlyFees := !slices.ContainsFunc(p.Movements, func(m PaymentMovement) bool { return m.Kind != MovementFee })
+	worst := BookUnchecked
+	if len(p.Movements) > 0 {
+		worst = BookRecorded
+	}
 	for _, m := range p.Movements {
-		if m.Kind == MovementFee {
-			continue
-		}
-		any = true
-		if rank[m.Book] > rank[worst] {
+		if (m.Kind != MovementFee || onlyFees) && rank[m.Book] > rank[worst] {
 			worst = m.Book
 		}
-	}
-	if !any {
-		return BookUnchecked
 	}
 	return worst
 }
@@ -102,20 +107,22 @@ func (p *Payment) Book() string {
 type PaymentFilter struct {
 	SourceID, Status, Method string
 	// Search is part of the identifier, the reference or the description of any line, or
-	// the amount paid.
+	// the amount paid or still open.
 	Search string
 	// From and To bound the day of the payment, To not included.
 	From, To      time.Time
 	Limit, Offset int
 }
 
-// PaymentTotal adds up the chosen payments of one currency.
+// PaymentTotal adds up the chosen payments of one currency. Count is how many moved
+// money. Pending, Overdue and Receivable are what did not arrive, and Net has none of it.
 type PaymentTotal struct {
 	Currency                              string
 	Precision                             int
 	Count                                 int
 	Gross, Fee, Refunded, Disputed, Other *big.Int
 	Net                                   *big.Int
+	Pending, Overdue, Receivable          *big.Int
 }
 
 // paymentStatus reads the amounts. The PostgreSQL store has the same rule in SQL.
@@ -187,7 +194,7 @@ func groupPayments(records []*Record) []*Payment {
 		p := &Payment{
 			SourceID: k.source, PaymentID: k.payment, Currency: k.currency, Precision: k.precision,
 			Gross: new(big.Int), Fee: new(big.Int), Refunded: new(big.Int), Disputed: new(big.Int), Other: new(big.Int), Net: new(big.Int),
-			UpdatedAt: lines[len(lines)-1].OccurredAt,
+			Open: new(big.Int), UpdatedAt: lines[len(lines)-1].OccurredAt,
 		}
 		// The line of the payment itself names it; without one, the first line does.
 		named := lines[0]
@@ -233,7 +240,7 @@ func (f PaymentFilter) matches(p *Payment) bool {
 	if search == "" {
 		return true
 	}
-	if amount, ok := searchedAmount(f.Search, p.Precision); ok && amount.Cmp(p.Gross) == 0 {
+	if amount, ok := searchedAmount(f.Search, p.Precision); ok && (amount.Cmp(p.Gross) == 0 || (amount.Sign() > 0 && amount.Cmp(p.Open) == 0)) {
 		return true
 	}
 	return slices.ContainsFunc(append([]string{p.PaymentID}, p.texts...), func(text string) bool {
@@ -242,7 +249,18 @@ func (f PaymentFilter) matches(p *Payment) bool {
 }
 
 func (t *PaymentTotal) add(p *Payment) {
-	t.Count++
+	switch p.Status {
+	case PaymentPending:
+		t.Pending.Add(t.Pending, p.Open)
+	case PaymentOverdue:
+		t.Overdue.Add(t.Overdue, p.Open)
+	case PaymentFailed:
+	default:
+		t.Receivable.Add(t.Receivable, p.Open)
+	}
+	if len(p.Movements) > 0 {
+		t.Count++
+	}
 	for _, side := range []struct{ sum, part *big.Int }{
 		{t.Gross, p.Gross}, {t.Fee, p.Fee}, {t.Refunded, p.Refunded}, {t.Disputed, p.Disputed}, {t.Other, p.Other}, {t.Net, p.Net},
 	} {
@@ -252,7 +270,8 @@ func (t *PaymentTotal) add(p *Payment) {
 
 func newPaymentTotal(currency string, precision int) *PaymentTotal {
 	return &PaymentTotal{Currency: currency, Precision: precision, Gross: new(big.Int), Fee: new(big.Int),
-		Refunded: new(big.Int), Disputed: new(big.Int), Other: new(big.Int), Net: new(big.Int)}
+		Refunded: new(big.Int), Disputed: new(big.Int), Other: new(big.Int), Net: new(big.Int),
+		Pending: new(big.Int), Overdue: new(big.Int), Receivable: new(big.Int)}
 }
 
 // KnownPaymentStatus says whether a filter names a status.

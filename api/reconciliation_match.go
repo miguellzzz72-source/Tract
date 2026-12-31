@@ -53,6 +53,7 @@ func (a Api) registerReconciliationMatchRoutes(router *gin.Engine) {
 	router.GET("/reconciliation/runs/:id/pairs", a.GetReconciliationRunPairs)
 
 	router.GET("/reconciliation/payments", a.GetReconciliationPayments)
+	router.PUT("/reconciliation/sources/:id/open-payments", a.ReplaceReconciliationOpenPayments)
 	router.GET("/reconciliation/payments/summary", a.GetReconciliationPaymentSummary)
 
 	router.GET("/reconciliation/pairs/:id", a.GetReconciliationPair)

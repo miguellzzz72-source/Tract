@@ -108,7 +108,11 @@ func (s *Service) IngestHTTP(ctx context.Context, src *Source) (*Ingest, error) 
 	for _, rec := range records {
 		rec.IngestID = ing.ID
 	}
-	return s.finish(ctx, ing, records, rowErrs)
+	ing, err = s.finish(ctx, ing, records, rowErrs)
+	if err == nil {
+		s.refreshOpenPayments(ctx, provider, src)
+	}
+	return ing, err
 }
 
 // windowDays is how far back one pull reaches, in days.

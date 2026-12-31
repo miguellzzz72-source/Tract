@@ -2227,8 +2227,9 @@ paths:
       description: >-
         The payments of every provider in one shape, newest first. A payment is
         the sum of the lines its provider sent, so it always agrees with the
-        reconciliation, and one that moved no money yet, like an unpaid boleto,
-        is not here. Lines pushed with `payment_id` and `movement` are listed too.
+        reconciliation. Lines pushed with `payment_id` and `movement` are listed
+        too. One that moved no money yet, like an unpaid boleto, is what the
+        provider said at the last pull, or what was sent to `open-payments`.
       operationId: getReconciliationPayments
       parameters:
         - name: source_id
@@ -2236,7 +2237,7 @@ paths:
           schema: { type: string }
         - name: status
           in: query
-          schema: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only] }
+          schema: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only, pending, overdue, receivable, failed] }
         - name: method
           in: query
           description: pix, boleto, credit_card, debit_card, card or balance. Others are the provider's own name.
@@ -2278,7 +2279,7 @@ paths:
           schema: { type: string }
         - name: status
           in: query
-          schema: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only] }
+          schema: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only, pending, overdue, receivable, failed] }
         - name: method
           in: query
           description: pix, boleto, credit_card, debit_card, card or balance. Others are the provider's own name.
@@ -2764,6 +2765,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ingest'
+        default:
+          $ref: '#/components/responses/Error'
+  /reconciliation/sources/{id}/open-payments:
+    put:
+      tags: [Reconciliation]
+      summary: Replace Reconciliation Open Payments
+      description: >-
+        The charges of a source that moved no money yet, in place of the ones
+        sent before. Tract asks the providers it connects to by itself; this is
+        for a system of your own. One bad item refuses all of them.
+      operationId: replaceReconciliationOpenPayments
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 5000
+              items:
+                $ref: '#/components/schemas/OpenPayment'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source_id: { type: string }
+                  count: { type: integer }
+                  as_of: { type: string, format: date-time }
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/sources/{id}/fees:
@@ -4352,7 +4389,10 @@ components:
             reference: { type: string }
             description: { type: string }
             method: { type: string }
-            status: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only] }
+            status: { type: string, enum: [paid, partially_refunded, refunded, disputed, charges_only, pending, overdue, receivable, failed] }
+            open: { type: string, description: 'What did not arrive yet, like instalments to come. Not in net.' }
+            due_at: { type: string, format: date-time, nullable: true }
+            as_of: { type: string, format: date-time, nullable: true, description: When the provider said what is open. }
             occurred_at: { type: string, format: date-time }
             updated_at: { type: string, format: date-time }
             book: { type: string, enum: [recorded, review, missing, unchecked], description: 'What the latest run says, fees aside.' }
@@ -4373,7 +4413,22 @@ components:
         - $ref: '#/components/schemas/PaymentAmounts'
         - type: object
           properties:
-            count: { type: integer }
+            count: { type: integer, description: How many moved money. }
+            pending: { type: string, description: 'Waiting for the customer. Not in net, like the two below.' }
+            overdue: { type: string }
+            receivable: { type: string, description: 'Paid by the customer, and still with the provider.' }
+    OpenPayment:
+      type: object
+      required: [payment_id, status, amount, created_at]
+      properties:
+        payment_id: { type: string }
+        status: { type: string, enum: [pending, overdue, receivable, failed] }
+        amount: { type: string }
+        reference: { type: string }
+        description: { type: string }
+        method: { type: string }
+        created_at: { type: string, format: date }
+        due_at: { type: string, format: date }
     LedgerEntry:
       type: object
       description: How a person recognises one of the internal_ids. One that can no longer be named is left out.

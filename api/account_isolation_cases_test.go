@@ -239,11 +239,12 @@ func isolationRouteCases() map[string]routeCase {
 			return []attempt{{path: r + "/sources/" + v.source + "/upload", body: body, contentType: contentType,
 				want: http.StatusNotFound, foreign: v.source}}
 		},
-		"POST /reconciliation/sources/:id/pull":    byID(r+"/sources/:id/pull", "", source),
-		"POST /reconciliation/sources/:id/records": byID(r+"/sources/:id/records", `[{"external_id":"TX-9","amount":"1.00","date":"2026-01-05"}]`, source),
-		"GET /reconciliation/ingests":              listing(r+"/ingests", ingest),
-		"GET /reconciliation/ingests/:id":          byID(r+"/ingests/:id", "", ingest),
-		"GET /reconciliation/ingests/:id/records":  byID(r+"/ingests/:id/records", "", ingest),
+		"PUT /reconciliation/sources/:id/open-payments": byID(r+"/sources/:id/open-payments", `[]`, source),
+		"POST /reconciliation/sources/:id/pull":         byID(r+"/sources/:id/pull", "", source),
+		"POST /reconciliation/sources/:id/records":      byID(r+"/sources/:id/records", `[{"external_id":"TX-9","amount":"1.00","date":"2026-01-05"}]`, source),
+		"GET /reconciliation/ingests":                   listing(r+"/ingests", ingest),
+		"GET /reconciliation/ingests/:id":               byID(r+"/ingests/:id", "", ingest),
+		"GET /reconciliation/ingests/:id/records":       byID(r+"/ingests/:id/records", "", ingest),
 
 		// Matching and findings.
 		"POST /reconciliation/sources/:id/match": func(_ *isolationWorld, v, b *tenant) []attempt {
