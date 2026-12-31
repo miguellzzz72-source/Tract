@@ -177,6 +177,12 @@ export const billing = {
   claim: (chargeId) => post(`/billing/invoices/${id(chargeId)}/claim`),
   cancel: () => post('/billing/cancel'),
   receipts: () => get('/billing/receipts'),
+  readStatement(file) {
+    const form = new FormData()
+    form.append('file', file)
+    return request('POST', '/billing/receipts/statement', { form })
+  },
+  confirmPayments: (payments) => post('/billing/receipts/confirm', { payments }),
   settle: (chargeId, status) => put(`/billing/receipts/${id(chargeId)}`, { status }),
   license: () => post('/billing/license'),
 }

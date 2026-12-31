@@ -4,6 +4,7 @@ import { cents, day, lastDay, localDate } from '../format.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Button, Confirm, Empty, Failure, Field, Loaded, Notice, QR, Section } from '../ui/parts.jsx'
+import { Statement } from './Statement.jsx'
 
 function standing({ status, claimed_at: claimed, due }) {
   if (status === 'paid') return 'Paga'
@@ -108,12 +109,14 @@ export function Payer({ plan, interval, price, starts, onDone, onCancel }) {
 // Receipts is where whoever sells Tract confirms what arrived in the bank.
 export function Receipts({ plans, canConfirm, onChange }) {
   const state = useLoad(billing.receipts, [])
+  const changed = () => { state.reload(); onChange() }
   return (
-    <Section title="Cobranças dos clientes" note="Só quem opera este servidor vê esta lista. Confira no banco antes de confirmar: é a confirmação que libera o plano.">
+    <Section title="Cobranças dos clientes" note="Só quem opera este servidor vê esta lista. É a confirmação que libera o plano.">
+      {canConfirm && state.data?.receipts.some((r) => r.status === 'open') && <Statement onChange={changed} />}
       <Loaded state={state} rows={2}>
         {({ receipts }) => (receipts.length === 0
           ? <Empty title="Nenhuma cobrança ainda">Quando um cliente escolher um plano, a cobrança aparece aqui.</Empty>
-          : <ul className="rows">{receipts.map((r) => <Receipt key={r.charge_id} receipt={r} plans={plans} canConfirm={canConfirm} onChange={() => { state.reload(); onChange() }} />)}</ul>)}
+          : <ul className="rows">{receipts.map((r) => <Receipt key={r.charge_id} receipt={r} plans={plans} canConfirm={canConfirm} onChange={changed} />)}</ul>)}
       </Loaded>
     </Section>
   )

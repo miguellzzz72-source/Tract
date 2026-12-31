@@ -73,6 +73,8 @@ func (a Api) respondBillingError(c *gin.Context, err error) {
 		respondCode(c, apierror.ErrBillInvalidRequest, err.Error(), nil)
 	case errors.Is(err, billing.ErrNoRecurrence):
 		respondCode(c, apierror.ErrBillNoRecurrence, err.Error(), nil)
+	case errors.Is(err, billing.ErrLineUsed):
+		respondCode(c, apierror.ErrBillLineUsed, err.Error(), nil)
 	case errors.Is(err, billing.ErrNoCharge):
 		respondCode(c, apierror.ErrBillNoCharge, err.Error(), nil)
 	case errors.Is(err, billing.ErrClaimWaiting), errors.Is(err, billing.ErrRecurrenceOpen):

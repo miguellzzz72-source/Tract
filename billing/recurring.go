@@ -27,6 +27,8 @@ const (
 	lapsedFor = 10 * 24 * time.Hour
 
 	pixProvider = "pix"
+	// maxReceipts is how many charges the operator sees, and confirms, at a time.
+	maxReceipts = 500
 )
 
 // saoPaulo is where due dates are. Brazil has had no daylight saving time since 2019.
@@ -69,7 +71,9 @@ type Charge struct {
 	ClaimedAt    *time.Time   `json:"claimed_at,omitempty"`
 	SettledAt    *time.Time   `json:"settled_at,omitempty"`
 	SettledBy    string       `json:"-"`
-	RemindedAt   *time.Time   `json:"-"`
+	// BankLine is the fingerprint of the statement line that paid it, if one was named.
+	BankLine   string     `json:"-"`
+	RemindedAt *time.Time `json:"-"`
 }
 
 func (c Charge) waiting() bool { return c.Status == ChargeOpen && c.ClaimedAt != nil }
@@ -102,9 +106,12 @@ type RecurrenceStore interface {
 	// ClaimCharge records that the customer said they paid, or answers ErrNoCharge unless
 	// it is an open charge of that account.
 	ClaimCharge(ctx context.Context, ownerID, chargeID string, at time.Time) error
-	// SettleCharge records what the operator found. A first charge confirmed late moves to
-	// due, and the recurrence with it.
-	SettleCharge(ctx context.Context, chargeID string, status ChargeStatus, by string, at time.Time, due *time.Time) error
+	// SettleCharge records what the operator found: the status, who, when and the bank line.
+	// A first charge confirmed late moves to due, and the recurrence with it. It answers
+	// ErrLineUsed when the line already paid another charge.
+	SettleCharge(ctx context.Context, found Charge, due *time.Time) error
+	// UsedLines are the bank lines that already paid a charge.
+	UsedLines(ctx context.Context) (map[string]bool, error)
 	MarkReminded(ctx context.Context, chargeID string, at time.Time) error
 }
 
@@ -197,11 +204,17 @@ func (s *Service) ClaimPaid(ctx context.Context, ownerID, chargeID string) error
 }
 
 // Receipts lists the charges of every account, for the operator.
-func (s *Service) Receipts(ctx context.Context) ([]Receipt, error) { return s.store.Receipts(ctx, 200) }
+func (s *Service) Receipts(ctx context.Context) ([]Receipt, error) {
+	return s.store.Receipts(ctx, maxReceipts)
+}
 
 // Settle records what the operator found in the bank: paid, returned, or open again when
 // the money of a claim is not there. The caller must have checked that this is the operator.
 func (s *Service) Settle(ctx context.Context, chargeID string, status ChargeStatus, by string) (*Receipt, error) {
+	return s.settle(ctx, chargeID, status, by, "")
+}
+
+func (s *Service) settle(ctx context.Context, chargeID string, status ChargeStatus, by, line string) (*Receipt, error) {
 	if status != ChargeOpen && status != ChargePaid && status != ChargeReturned {
 		return nil, fmt.Errorf("%w: status must be paid, returned or open", ErrInvalidRequest)
 	}
@@ -209,13 +222,19 @@ func (s *Service) Settle(ctx context.Context, chargeID string, status ChargeStat
 	if err != nil {
 		return nil, err
 	}
+	if line != "" && receipt.Status != ChargeOpen {
+		return nil, ErrNoCharge // Somebody settled it since the statement was read.
+	}
 	rec, now := &receipt.Recurrence, s.now()
 	var due *time.Time
 	if today := dayOf(now); status == ChargePaid && receipt.Status == ChargeOpen && receipt.Due.Equal(rec.FirstDue) && receipt.Due.Before(today) {
 		// They had no plan until now, so the days it took to confirm are not theirs to lose.
 		due, rec.FirstDue = &today, today
 	}
-	if err := s.store.SettleCharge(ctx, chargeID, status, by, now, due); err != nil {
+	if line == "" && status != ChargeOpen {
+		line = receipt.BankLine
+	}
+	if err := s.store.SettleCharge(ctx, Charge{ID: chargeID, Status: status, SettledBy: by, SettledAt: &now, BankLine: line}, due); err != nil {
 		return nil, err
 	}
 	if status == ChargeReturned && rec.EndedAt == nil {

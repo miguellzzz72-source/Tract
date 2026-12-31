@@ -750,6 +750,70 @@ paths:
                 $ref: '#/components/schemas/GenericObject'
         default:
           $ref: '#/components/responses/Error'
+  /billing/receipts/statement:
+    post:
+      tags: [Billing]
+      summary: Suggest which charges a bank statement pays
+      description: |
+        Only for the operator's own account. Takes OFX, CSV, JSON or Excel, up to 5 MB, and
+        stores nothing. Each suggestion is `certain` (the Pix identifier and the amount are
+        in the line), `likely` (the amount and the payer's name), `possible` (only the
+        amount) or `wrong_amount`. `unsure` are charges whose amount is in more than one
+        line, or shared with another charge.
+      operationId: readBillingStatement
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
+  /billing/receipts/confirm:
+    post:
+      tags: [Billing]
+      summary: Confirm the payments picked from a statement
+      description: |
+        Only for the operator's own account. A line pays one charge only, even when the
+        statement is read again. One that cannot be confirmed is in `refused` and does not
+        stop the others.
+      operationId: confirmBillingReceipts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payments]
+              properties:
+                payments:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [charge_id, line]
+                    properties:
+                      charge_id: { type: string }
+                      line: { type: string, description: The id of the line in the suggestion. }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericObject'
+        default:
+          $ref: '#/components/responses/Error'
   /billing/usage:
     get:
       tags: [Billing]

@@ -148,15 +148,18 @@ func (m *MemoryStore) ClaimCharge(_ context.Context, ownerID, chargeID string, a
 	return nil
 }
 
-func (m *MemoryStore) SettleCharge(_ context.Context, chargeID string, status ChargeStatus, by string, at time.Time, due *time.Time) error {
+func (m *MemoryStore) SettleCharge(_ context.Context, found Charge, due *time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	c := m.charge(chargeID)
+	c := m.charge(found.ID)
 	if c == nil {
 		return ErrNoCharge
 	}
-	c.Status, c.SettledBy, c.SettledAt = status, by, &at
-	if status == ChargeOpen {
+	if found.BankLine != "" && slices.ContainsFunc(m.charges, func(o *Charge) bool { return o.ID != c.ID && o.BankLine == found.BankLine }) {
+		return ErrLineUsed
+	}
+	c.Status, c.SettledBy, c.SettledAt, c.BankLine = found.Status, found.SettledBy, found.SettledAt, found.BankLine
+	if c.Status == ChargeOpen {
 		c.ClaimedAt = nil
 	}
 	if due != nil {
@@ -173,4 +176,16 @@ func (m *MemoryStore) MarkReminded(_ context.Context, chargeID string, at time.T
 		c.RemindedAt = &at
 	}
 	return nil
+}
+
+func (m *MemoryStore) UsedLines(context.Context) (map[string]bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	used := map[string]bool{}
+	for _, c := range m.charges {
+		if c.BankLine != "" {
+			used[c.BankLine] = true
+		}
+	}
+	return used, nil
 }

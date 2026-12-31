@@ -150,7 +150,7 @@ jobs:
           go test -count=1 -v ./billing/ | tee "$RUNNER_TEMP/billing.log"
           go test -count=1 -v ./internal/audit/ | tee "$RUNNER_TEMP/audit.log"
           grep -q -- "--- PASS: TestStores/postgres " "$RUNNER_TEMP/audit.log"
-          for name in TestPixRenewsMonthAfterMonth TestPixNeverChargesTwice TestPixOpenRecurrenceIsOne TestPixCancel TestPixDailyCheck; do
+          for name in TestPixRenewsMonthAfterMonth TestPixNeverChargesTwice TestPixOpenRecurrenceIsOne TestPixCancel TestPixDailyCheck TestStatementSuggestions TestStatementLinePaysOnce; do
             grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/billing.log"
           done
         env:

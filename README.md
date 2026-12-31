@@ -1067,6 +1067,10 @@ code with the exact amount. With it set, plans are not sold through Paddle.
 - **You confirm each payment** under **Plano e uso**, signed in to the operator's account:
   no bank tells the server that the money came. The customer can say they paid, which puts
   the charge first in your list and gives nothing by itself.
+- **Your bank statement does the looking.** Send it in the same screen, as OFX, CSV or
+  Excel, and Tract suggests what to confirm: by the identifier in the Pix code, by the
+  amount and the payer's name, or by the amount alone, which comes unchecked. The file is
+  not stored. A line pays one charge only, even when the statement is read again.
 - The next charge appears 10 days before it is due, and goes by email 7 days before when
   the deployment sends email. The workers check it every morning.
 - The first charge is due when the trial, or the period paid under another plan, ends. One

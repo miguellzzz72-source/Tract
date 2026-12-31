@@ -163,6 +163,8 @@ const errors = {
   BILL_TRIAL_ALREADY_USED: 'O teste grátis desta conta já foi usado.',
   BILL_CHARGE_NOT_FOUND: 'Esta cobrança não está mais aberta. Recarregue a página.',
   BILL_CLAIM_WAITING: 'Há um pagamento em conferência. Mude de plano depois que ele for confirmado.',
+  BILL_STATEMENT_UNREADABLE: 'Não consegui ler este extrato. Baixe de novo no banco, de preferência em OFX.',
+  BILL_LINE_USED: 'Este depósito já confirmou outra cobrança.',
   BILL_NO_RECURRENCE: 'Não há renovação para cancelar. Recarregue a página.',
   BILL_PLAN_UNAVAILABLE: 'Este plano não está à venda neste servidor.',
   BILL_PROVIDER_UNAVAILABLE: 'O pagamento on-line não está configurado neste servidor.',

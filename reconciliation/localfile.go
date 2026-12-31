@@ -57,6 +57,12 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 	})
 }
 
+// ReadStatement reads a bank statement in reais, in any format ReconcileLocalFiles takes. The
+// errors are of the rows it could not read; err is of a file with nothing to read.
+func ReadStatement(file LocalFile) (records []*Record, rows []error, err error) {
+	return parseLocalFile(file, "extrato", "statement", LocalOptions{Currency: "BRL", Precision: 100}.withDefaults(), "", false, nil)
+}
+
 func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string, isLedger bool, kept *deductions) ([]*Record, []error, error) {
 	format := detectLocalFormat(file.Name, file.Data)
 	declared := amountFormat != "" && amountFormat != "auto"
