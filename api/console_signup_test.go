@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/miguellzzz72-source/tract/billing"
+	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -151,4 +152,17 @@ func TestConsoleSignupUndoesHalfAnAccount(t *testing.T) {
 			assert.NoError(t, err, "the email must be free again")
 		})
 	}
+}
+
+// Whoever runs a deployment only for trying Tract has the console say so, before somebody
+// signs up and after.
+func TestPreviewDeploymentSaysSo(t *testing.T) {
+	w := newIsolationWorld(t, nil, true, func(c *config.Configuration) { c.Console.Preview = true })
+	w.signIn(t, reconciliation.DefaultOwner, "operador@tract.com", consoleauth.RoleOwner)
+	b := &browser{w: w, address: "10.7.0.9"}
+	assert.Contains(t, b.do(http.MethodGet, "/console/auth/status", "").Body.String(), `"preview":true`)
+
+	rec := b.do(http.MethodPost, consoleSignup, signupBody("bia@loja.com", consolePassword))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"preview":true`)
 }

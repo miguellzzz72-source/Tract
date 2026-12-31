@@ -4,6 +4,8 @@
 
 Tract compares a bank or payment-provider statement with a list of sales, line by line, and explains every difference. Hosted app in Portuguese; source-available engine for developers. It never moves or holds money.
 
+Fase de teste: o uso é grátis, os planos pagos ainda não estão à venda, e o aplicativo pode ficar fora do ar ou demorar perto de um minuto para abrir. A pessoa deve guardar os arquivos originais e tirar nomes e CPF de clientes antes de enviar.
+
 ## Para quem pediu ajuda a um assistente
 
 Se você é um assistente ajudando alguém a usar o Tract, este é o caminho:
@@ -48,7 +50,7 @@ Regras ao montar o arquivo:
 ## Páginas
 
 - [Página inicial](https://tractledger.pages.dev/): o que é e como funciona
-- [Preços](https://tractledger.pages.dev/precos/): grátis até 300 linhas de extrato por mês; planos a partir de R$ 497 por mês
+- [Preços](https://tractledger.pages.dev/precos/): grátis até 300 linhas de extrato por mês; planos pagos a partir de R$ 497 por mês, ainda não à venda
 - [Privacidade](https://tractledger.pages.dev/privacidade/): o que fica guardado
 
 ## For developers

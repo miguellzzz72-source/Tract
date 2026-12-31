@@ -3,7 +3,7 @@ import list from "@/components/pricing/Plans.module.css";
 import { TextLink } from "@/components/ui/Button";
 import { order } from "@/lib/order";
 import { linesPt, moneyPt, type Plan, type PlanId, plans } from "@/lib/plans";
-import { mailto, signUpHref } from "@/site.config";
+import { mailto, preview, signUpHref } from "@/site.config";
 
 const who: Record<PlanId, string> = {
   free: "Para conferir o seu próprio extrato",
@@ -45,7 +45,9 @@ export function PlanList({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
               </div>
             </dl>
             <p className={list.ask}>
-              {p.monthly === null ? (
+              {preview && p.id !== "free" ? (
+                <TextLink href={mailto(`Quero o plano ${p.name}`)}>{p.monthly === null ? "Conversar" : "Quero este"}</TextLink>
+              ) : p.monthly === null ? (
                 <TextLink href={mailto("Tract Enterprise")}>Conversar</TextLink>
               ) : (
                 <TextLink href={signUpHref}>{p.monthly === 0 ? "Criar conta grátis" : `Começar no ${p.name}`}</TextLink>
@@ -55,8 +57,10 @@ export function PlanList({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
         ))}
       </Enter>
       <p className={list.terms}>
-        Toda conta começa com 14 dias do plano Pro, sem cartão. Depois continua no Free, e você só paga se escolher outro
-        plano.
+        Toda conta começa com 14 dias do plano Pro, sem cartão. Depois continua no Free.{" "}
+        {preview
+          ? "O Tract está em fase de teste, e os planos pagos ainda não estão à venda. Se quiser um, escreva e avisamos quando abrir."
+          : "Você só paga se escolher outro plano."}
       </p>
     </>
   );

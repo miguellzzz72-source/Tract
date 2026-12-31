@@ -7,7 +7,7 @@ export const useSession = () => useContext(SessionContext)
 // status: 'loading', 'error', 'setup', 'out' or 'in'
 export function SessionProvider({ children }) {
   const [state, setState] = useState({ status: 'loading' })
-  const [server, setServer] = useState({ signupEnabled: false, emailEnabled: false, ssoEnabled: false })
+  const [server, setServer] = useState({ signupEnabled: false, emailEnabled: false, ssoEnabled: false, preview: false })
 
   const enter = useCallback((session) => {
     setCsrfToken(session.csrf_token)
@@ -26,8 +26,8 @@ export function SessionProvider({ children }) {
     } catch (error) {
       if (error.status !== 401) return setState({ status: 'error', error })
       try {
-        const { setup_required: pending, signup_enabled: signupEnabled, email_enabled: emailEnabled, sso_enabled: ssoEnabled } = await auth.status()
-        setServer({ signupEnabled, emailEnabled, ssoEnabled })
+        const { setup_required: pending, signup_enabled: signupEnabled, email_enabled: emailEnabled, sso_enabled: ssoEnabled, preview = false } = await auth.status()
+        setServer({ signupEnabled, emailEnabled, ssoEnabled, preview })
         setState({ status: pending ? 'setup' : 'out' })
       } catch (failure) {
         setState({ status: 'error', error: failure })

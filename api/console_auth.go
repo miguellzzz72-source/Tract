@@ -146,8 +146,18 @@ func (r consoleRoutes) GetConsoleStatus(c *gin.Context) {
 		respondConsoleError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled(),
-		"email_enabled": r.consoleMail != nil, "sso_enabled": sso})
+	status := gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled(),
+		"email_enabled": r.consoleMail != nil, "sso_enabled": sso}
+	if previewDeployment() {
+		status["preview"] = true
+	}
+	c.JSON(http.StatusOK, status)
+}
+
+// previewDeployment says whether the operator marked this deployment as one to try.
+func previewDeployment() bool {
+	conf, err := config.Fetch()
+	return err == nil && conf != nil && conf.Console.Preview
 }
 
 type consoleCredentials struct {
@@ -310,6 +320,9 @@ func (r consoleRoutes) sessionResponse(active *consoleauth.Active) gin.H {
 		"billing_enabled":  r.billing != nil,
 		"auth_disabled":    false,
 		"email_enabled":    r.consoleMail != nil,
+	}
+	if previewDeployment() {
+		deployment["preview"] = true
 	}
 	if conf, err := config.Fetch(); err == nil && conf != nil {
 		// Accounts always match against the book they imported; see reconCandidates.

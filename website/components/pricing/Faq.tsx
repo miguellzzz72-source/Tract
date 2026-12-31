@@ -30,7 +30,8 @@ const questions: Question[] = [
     q: "Can I sign up or pay online?",
     a: (
       <>
-        You can sign up for the hosted version online and pay by Pix. For a licence to run it yourself, write to{" "}
+        You can sign up for the hosted version online. It is a free test version today, and paid plans are not on sale
+        there yet. For a licence to run Tract yourself, write to{" "}
         <TextLink href={mailto("Commercial licence for Tract")}>{site.email}</TextLink> with your monthly volume and your
         providers.
       </>

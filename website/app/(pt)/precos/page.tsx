@@ -6,7 +6,7 @@ import { providers } from "@/components/pt/text";
 import { TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
 import { pageMeta } from "@/lib/metadata";
-import { mailto, site, startHref } from "@/site.config";
+import { mailto, preview, site, startHref } from "@/site.config";
 
 export const metadata = pageMeta({
   title: "Preços",
@@ -15,7 +15,13 @@ export const metadata = pageMeta({
   locale: "pt",
 });
 
+const testing: Question = {
+  q: "O que quer dizer fase de teste?",
+  a: "Que você usa de graça e nos conta o que faltou. O aplicativo pode demorar perto de um minuto para abrir e pode ficar fora do ar. Guarde os arquivos originais e apague nomes e CPF de clientes antes de enviar.",
+};
+
 const questions: Question[] = [
+  ...(preview ? [testing] : []),
   {
     q: "O que é uma linha de extrato?",
     a: "Cada entrada ou saída que aparece no extrato: um Pix, uma tarifa, um depósito. Enviar o mesmo arquivo duas vezes conta uma vez só. As linhas da sua planilha de vendas não contam.",
@@ -26,7 +32,9 @@ const questions: Question[] = [
   },
   {
     q: "Preciso colocar cartão?",
-    a: "Não. O plano pago é pago por Pix, dentro da sua conta. Nada é cobrado sozinho: cada período é um Pix que você decide pagar.",
+    a: preview
+      ? "Não. Nesta fase de teste ninguém paga nada. Quando os planos abrirem, o pagamento será por Pix, e nada será cobrado sozinho."
+      : "Não. O plano pago é pago por Pix, dentro da sua conta. Nada é cobrado sozinho: cada período é um Pix que você decide pagar.",
   },
   {
     q: "O que acontece se eu passar do limite?",

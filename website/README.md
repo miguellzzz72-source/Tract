@@ -31,7 +31,7 @@ npx serve out      # look at the real export
 ## Before publishing
 
 1. Set the final domain in `site.config.ts` (`url`). Canonical links, the share image, `robots.txt` and `sitemap.xml` are built from it. `public/llms.txt` names it too, by hand.
-2. Set `appUrl` in the same file to the address of the hosted app. **Entrar** and **Criar conta** point there. Sign-up only works while that server has `TRACT_BILLING_SIGNUP_ENABLED=true`; without it the app says that sign-up is closed.
+2. Set `appUrl` in the same file to the address of the hosted app. **Entrar** and **Criar conta** point there. Sign-up only works while that server has `TRACT_BILLING_SIGNUP_ENABLED=true`; without it the app says that sign-up is closed. `preview` says that the app is a free test version; turn it off together with `TRACT_CONSOLE_PREVIEW`, and update `public/llms.txt` by hand.
 3. Check the repository link and the contact email in the same file.
 4. Run the build again.
 

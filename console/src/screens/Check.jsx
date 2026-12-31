@@ -7,6 +7,7 @@ import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { FileField, useFile } from '../ui/FileField.jsx'
 import { Button, Denied, Failure, Field, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
+import { Preview } from '../ui/Preview.jsx'
 import { Rejected } from '../ui/Rejected.jsx'
 import { rememberImport } from './Book.jsx'
 
@@ -19,6 +20,7 @@ export function Check() {
   if (!canWrite) return <Page title="Conferir"><Denied what="Seu papel é só de leitura. Alguém do financeiro confere os períodos." /></Page>
   return (
     <Page title="Conferir um período" lead="Dois arquivos: o que o banco diz e o que você vendeu. O Tract compara linha por linha e mostra o que não bate.">
+      {deployment.preview && <Preview />}
       <Loaded state={state} rows={4}>
         {(sources) => (
           <>

@@ -3,7 +3,7 @@ import { HeroScene } from "@/components/hero/HeroScene";
 import { MotionPrompt } from "@/components/motion/MotionPrompt";
 import { Button } from "@/components/ui/Button";
 import { heroPt } from "@/lib/hero-text";
-import { signUpHref } from "@/site.config";
+import { preview, signUpHref } from "@/site.config";
 import styles from "./Pt.module.css";
 
 export function Opening() {
@@ -24,7 +24,10 @@ export function Opening() {
               Ver como funciona
             </Button>
           </div>
-          <p className={styles.small}>Sem cartão, sem instalar nada e sem programar.</p>
+          <p className={styles.small}>
+            Sem cartão, sem instalar nada e sem programar.
+            {preview && " Estamos em fase de teste: hoje ninguém paga."}
+          </p>
           <MotionPrompt locale="pt" />
         </div>
         <div className={hero.scene}>

@@ -1161,6 +1161,7 @@ Entra, Okta, Auth0, Keycloak and the like. There is no SAML.
 |---|---|---|
 | `console.url` | `TRACT_CONSOLE_URL` | `https://app.example.com/app/` |
 | `console.sso_allow_private` | `TRACT_CONSOLE_SSO_ALLOW_PRIVATE` | `false` |
+| `console.preview` | `TRACT_CONSOLE_PREVIEW` | `false`; `true` warns people that the deployment is only for trying Tract |
 
 `console.url` is the console's public address. Without it `email.console_url` is used, and
 without both the company sign-in stays off. `sso_allow_private` accepts a provider on a

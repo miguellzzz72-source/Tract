@@ -3,7 +3,7 @@ import styles from "@/components/pt/Pt.module.css";
 import { TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
 import { pageMeta } from "@/lib/metadata";
-import { mailto, site } from "@/site.config";
+import { mailto, preview, site } from "@/site.config";
 
 export const metadata = pageMeta({
   title: "Privacidade",
@@ -59,6 +59,15 @@ export default function Privacy() {
                 dados por nossa conta. O site é entregue pela Cloudflare.
               </p>
             </section>
+            {preview && (
+              <section>
+                <h2>Enquanto estamos em teste</h2>
+                <p>
+                  Não prometemos guardar o que você envia. Fique com os arquivos originais e apague nomes e CPF de clientes
+                  antes de enviar.
+                </p>
+              </section>
+            )}
             <section>
               <h2>Cookies</h2>
               <p>
