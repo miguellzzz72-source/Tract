@@ -65,3 +65,11 @@ Its engine is not committed. Build it before `npm run build`, with Go installed:
 ```sh
 sh scripts/build-wasm.sh
 ```
+
+## The /demo/ pages
+
+`/demo/cobranca/` and `/demo/estorno/` are single files in Portuguese, sent as links and kept out of search. Do not edit them by hand. Change `../demo/agent-audit/` and run:
+
+```sh
+node ../demo/agent-audit/build.mjs
+```

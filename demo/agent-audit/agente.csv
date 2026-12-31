@@ -1,0 +1,10 @@
+id,date,amount,reference,description
+act_01,2026-12-14,-50.00,PED-1041,Estorno concluido
+act_02,2026-12-14,-129.90,PED-1043,Estorno concluido
+act_03,2026-12-14,-50.00,PED-1048,Estorno concluido
+act_04,2026-12-15,-74.50,PED-1052,Estorno concluido
+act_05,2026-12-15,-89.90,PED-1055,Estorno concluido
+act_06,2026-12-15,-39.90,PED-1057,Estorno concluido
+act_07,2026-12-16,-210.00,PED-1060,Estorno concluido
+act_08,2026-12-16,-145.00,PED-1063,Estorno concluido
+act_09,2026-12-16,-65.00,PED-1069,Estorno concluido
