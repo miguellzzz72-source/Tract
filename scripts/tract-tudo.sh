@@ -17,6 +17,9 @@ export TRACT_BILLING_ENABLED="${TRACT_BILLING_ENABLED:-true}"
 # Two processes share the few connections of a free database.
 export TRACT_DATABASE_MAX_OPEN_CONNS="${TRACT_DATABASE_MAX_OPEN_CONNS:-15}"
 export TRACT_DATABASE_MAX_IDLE_CONNS="${TRACT_DATABASE_MAX_IDLE_CONNS:-5}"
+# And a free Redis takes 50 connections, while the defaults keep 20 idle for each client.
+export TRACT_REDIS_POOL_SIZE="${TRACT_REDIS_POOL_SIZE:-5}"
+export TRACT_REDIS_MIN_IDLE_CONNS="${TRACT_REDIS_MIN_IDLE_CONNS:-1}"
 # Render sets RENDER. Its edge is Cloudflare, which refuses a request that brings this
 # header from outside.
 if [ "${RENDER:-}" = true ]; then
