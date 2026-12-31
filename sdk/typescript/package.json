@@ -1,0 +1,19 @@
+{
+  "name": "tract-ledger",
+  "version": "0.1.0",
+  "description": "Client for the Tract API: a ledger, reconciliation of statements, and Pix plans",
+  "type": "module",
+  "license": "BUSL-1.1",
+  "repository": { "type": "git", "url": "git+https://github.com/miguellzzz72-source/Tract.git", "directory": "sdk/typescript" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "sideEffects": false,
+  "engines": { "node": ">=20.3" },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": { "typescript": "^5.9.0" }
+}

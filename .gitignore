@@ -28,3 +28,11 @@ docs/prompt-analise-*.md
 
 # instâncias provisionadas por cliente: contêm credenciais e dados financeiros
 instances/
+
+# built from sdk/typescript/src and sdk/python/src
+sdk/typescript/dist/
+sdk/typescript/*.tgz
+sdk/typescript/package-lock.json
+sdk/python/dist/
+sdk/python/.mypy_cache/
+__pycache__/

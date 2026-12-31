@@ -1,0 +1,168 @@
+# Every operation of openapi/tract.yaml, and where it is in the libraries: group, method, operationId.
+# "-" leaves one out, and says why. The generator refuses an operation that is not here.
+
+ledgers list getAllLedgers
+ledgers create createLedger
+ledgers get getLedger
+ledgers rename updateLedger
+ledgers search filterLedgers
+
+balances list getBalances
+balances create createBalance
+balances get getBalance
+balances byName getBalanceByIndicator
+balances at getBalanceAtTime
+balances search filterBalances
+balances setIdentity updateBalanceIdentity
+balances lineage getBalanceLineage
+balances snapshot takeBalanceSnapshots
+
+transactions list getAllTransactions
+transactions create queueTransaction
+transactions get getTransaction
+transactions byReference getTransactionByRef
+transactions search filterTransactions
+transactions refund refundTransaction
+transactions settle updateInflightStatus
+transactions createMany createBulkTransactions
+transactions commitMany bulkCommitInflight
+transactions voidMany bulkVoidInflight
+transactions lineage getTransactionLineage
+transactions recover recoverQueuedTransactions
+
+identities list getAllIdentities
+identities create createIdentity
+identities get getIdentity
+identities update updateIdentity
+identities delete deleteIdentity
+identities search filterIdentities
+identities protectedFields getTokenizedFields
+identities protect tokenizeIdentity
+identities protectField tokenizeIdentityField
+identities reveal detokenizeIdentity
+identities revealField detokenizeIdentityField
+
+accounts list getAllAccounts
+accounts create createAccount
+accounts get getAccount
+accounts search filterAccounts
+
+monitors list getAllBalanceMonitors
+monitors create createBalanceMonitor
+monitors get getBalanceMonitor
+monitors ofBalance getBalanceMonitorsByBalanceID
+monitors update updateBalanceMonitor
+monitors delete deleteBalanceMonitor
+
+hooks list listHooks
+hooks create registerHook
+hooks get getHook
+hooks update updateHook
+hooks delete deleteHook
+
+metadata update updateMetadata
+
+apiKeys list listAPIKeys
+apiKeys create createAPIKey
+apiKeys revoke revokeAPIKey
+
+sources list getReconciliationSources
+sources create createReconciliationSource
+sources get getReconciliationSource
+sources update updateReconciliationSource
+sources upload uploadToReconciliationSource
+sources push pushToReconciliationSource
+sources pull pullReconciliationSource
+sources match startReconciliationMatch
+sources setFees setReconciliationSourceFees
+sources setOpenPayments replaceReconciliationOpenPayments
+sources connectAsaas connectAsaas
+sources connectMercadoPago connectMercadoPago
+sources connectPagarMe connectPagarMe
+sources connectStripe connectStripe
+sources connectAbacatePay connectAbacatePay
+
+statements list getReconciliationIngests
+statements get getReconciliationIngest
+statements lines getReconciliationIngestRecords
+
+book push pushReconciliationLedgerEntries
+book upload importReconciliationLedger
+
+runs list getReconciliationRuns
+runs get getReconciliationRun
+runs pairs getReconciliationRunPairs
+runs findings getReconciliationRunExceptions
+runs findingSummary getReconciliationExceptionSummary
+runs cases getReconciliationRunCases
+runs caseSummary getReconciliationCaseSummary
+runs fees getReconciliationRunFees
+runs resolveFindings resolveReconciliationExceptions
+runs close closeReconciliationRun
+runs getClose getReconciliationRunClose
+
+pairs get getReconciliationPair
+pairs review reviewReconciliationPair
+
+findings get getReconciliationException
+findings resolve resolveReconciliationException
+findings adjustments getReconciliationExceptionAdjustments
+findings prepareAdjustment prepareReconciliationAdjustment
+
+adjustments list getReconciliationAdjustments
+adjustments get getReconciliationAdjustment
+adjustments approve approveReconciliationAdjustment
+adjustments reject rejectReconciliationAdjustment
+adjustments rules getReconciliationAdjustmentRules
+adjustments getRule getReconciliationAdjustmentRule
+adjustments createRule createReconciliationAdjustmentRule
+adjustments deactivateRule deactivateReconciliationAdjustmentRule
+
+closes list getReconciliationCloses
+closes get getReconciliationClose
+
+payments list getReconciliationPayments
+payments summary getReconciliationPaymentSummary
+payments pilotReport getReconciliationPilotReport
+
+workflows list getWorkflows
+workflows create createWorkflow
+workflows get getWorkflow
+workflows update updateWorkflow
+workflows validate validateWorkflow
+workflows versions getWorkflowVersions
+workflows createVersion createWorkflowVersion
+workflows publish publishWorkflow
+workflows archive archiveWorkflow
+workflows start startWorkflowRun
+workflows activities getWorkflowActivities
+
+workflowRuns list getWorkflowRuns
+workflowRuns get getWorkflowRun
+workflowRuns steps getWorkflowRunSteps
+workflowRuns cancel cancelWorkflowRun
+workflowRuns resume resumeWorkflowRun
+
+search query search
+search queryMany multiSearch
+search reindex startReindex
+search reindexProgress getReindexProgress
+
+billing plans getBillingPlans
+billing subscription getBillingSubscription
+billing usage getBillingUsage
+billing company getBillingProfile
+billing saveCompany saveBillingProfile
+billing startTrial startBillingTrial
+billing subscribe createBillingCheckout
+billing invoices getBillingInvoices
+billing claimPaid claimBillingInvoice
+billing cancel cancelBillingRenewal
+billing license createBillingLicense
+
+- receives a provider's calls: receiveBillingWebhook receivePaymentWebhook receiveAbacatePayWebhook
+- is a page for a browser: getSignupPage func1
+- is for whoever runs the server: backupDB backupDBS3 listBillingReceipts settleBillingReceipt readBillingStatement confirmBillingReceipts
+- is what sources and runs replaced: startReconciliation instantReconciliation getReconciliation uploadExternalData createMatchingRule updateMatchingRule deleteMatchingRule
+- makes up data for a demonstration: generateMockAccount
+- creates an account, which a person does: signup

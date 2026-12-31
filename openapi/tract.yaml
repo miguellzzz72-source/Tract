@@ -710,7 +710,7 @@ paths:
                       type: object
                       properties:
                         charge_id: { type: string }
-                        due: { type: string, format: date-time, description: A day, at midnight UTC. }
+                        due: { type: string, format: date-time, description: 'A day, at midnight UTC.' }
                         status: { type: string, enum: [open, paid, returned] }
                         claimed_at: { type: string, format: date-time, description: When the customer said they paid. }
                         settled_at: { type: string, format: date-time }
@@ -954,7 +954,7 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string }
-                code: { type: string, description: From the authenticator app, or a recovery code. }
+                code: { type: string, description: 'From the authenticator app, or a recovery code.' }
       responses:
         '200': { $ref: '#/components/responses/ConsoleSignedIn' }
         default:
@@ -1186,7 +1186,7 @@ paths:
               required: [password, code]
               properties:
                 password: { type: string }
-                code: { type: string, description: From the app, or a recovery code. }
+                code: { type: string, description: 'From the app, or a recovery code.' }
       responses:
         '204': { description: Off. }
         default:
@@ -1531,7 +1531,7 @@ paths:
                     Forgets who the person is in the company's provider and ends the sessions it
                     opened. Sent alone, and answered with 204.
       responses:
-        '204': { description: The second factor is off, or the person is unlinked. }
+        '204': { description: 'The second factor is off, or the person is unlinked.' }
         '200':
           description: OK
           content:
@@ -2573,16 +2573,24 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              type: object
+              required: [file, currency, precision]
+              properties:
+                file: { type: string, format: binary, description: 'What was sold, in CSV, OFX, XLSX, XLS or JSON.' }
+                currency: { type: string }
+                precision: { type: integer, description: 100 for cents. }
+                label: { type: string }
+                amount_format: { type: string, enum: [plain, br, us] }
+                field_map: { type: string, description: A JSON object that says which column is which. }
       responses:
         '201':
           description: OK
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenericObject'
+                $ref: '#/components/schemas/BookImport'
         default:
           $ref: '#/components/responses/Error'
   /reconciliation/matching-rules:
@@ -3267,9 +3275,12 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/GenericObject'
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: 'A statement in CSV, OFX, XLSX, XLS or JSON.' }
       responses:
         '201':
           description: OK
@@ -4308,6 +4319,12 @@ components:
       properties:
         profile: { $ref: '#/components/schemas/BillingProfileFields' }
         complete: { type: boolean }
+    BookImport:
+      type: object
+      properties:
+        imported: { type: integer }
+        skipped: { type: integer, description: Already there. }
+        rejected: { type: array, items: { $ref: '#/components/schemas/RejectedLine' } }
     GenericObject:
       type: object
       additionalProperties: true
@@ -4315,7 +4332,7 @@ components:
     ErrorDetail:
       type: object
       properties:
-        code: { type: string, description: Stable machine-readable code, e.g. TXN_DUPLICATE_REFERENCE. }
+        code: { type: string, description: 'Stable machine-readable code, e.g. TXN_DUPLICATE_REFERENCE.' }
         message: { type: string }
         details: { type: object, additionalProperties: true, nullable: true }
     Error:
@@ -4369,7 +4386,7 @@ components:
         ledger_id: { type: string }
         identity_id: { type: string }
         currency: { type: string }
-        precision: { type: number, description: Minor-unit scale, e.g. 100 for cents. }
+        precision: { type: number, description: 'Minor-unit scale, e.g. 100 for cents.' }
         indicator: { type: string, description: Symbolic name resolved by the ledger; only allowed on the general ledger. }
         track_fund_lineage: { type: boolean }
         allocation_strategy: { type: string }
@@ -4383,7 +4400,7 @@ components:
       type: object
       properties:
         identifier: { type: string, description: Balance id or @indicator. }
-        distribution: { type: string, description: Percentage, fixed amount, or "left". }
+        distribution: { type: string, description: 'Percentage, fixed amount, or "left".' }
         precise_distribution: { type: string, description: Fixed amount in minor units. }
         transaction_id: { type: string }
     Transaction:
@@ -4427,10 +4444,10 @@ components:
         currency: USD
     RecordTransaction:
       type: object
-      required: [amount, precision, currency, reference]
+      required: [precision, currency, reference, description]
       properties:
-        amount: { type: number, description: Major units. }
-        precise_amount: { type: integer, description: Minor units; wins over amount when present. }
+        amount: { type: number, description: 'Major units. Send this or precise_amount, not both.' }
+        precise_amount: { type: integer, description: 'Minor units, as cents are. The one to use for money.' }
         precision: { type: number }
         currency: { type: string }
         reference: { type: string, description: Must be unique across the deployment. }
@@ -4505,7 +4522,7 @@ components:
         activity: { type: string, description: Registered activity name for action nodes. }
         compensate: { type: string, description: Activity that undoes this node; absent means irreversible. }
         condition: { type: string, description: Comparison such as key == value. }
-        duration: { type: integer, description: Nanoseconds, for delay nodes. }
+        duration: { type: integer, description: 'Nanoseconds, for delay nodes.' }
         retry: { type: object, properties: { max_attempts: { type: integer }, backoff: { type: integer } } }
         config: { type: object, additionalProperties: true }
         position: { type: object, properties: { x: { type: number }, y: { type: number } } }
@@ -4741,9 +4758,9 @@ components:
       type: object
       required: [token]
       properties:
-        token: { type: string, description: Provider credential (API key, secret key or access token). It is probed before anything is stored. }
+        token: { type: string, description: 'Provider credential (API key, secret key or access token). It is probed before anything is stored.' }
         name: { type: string }
-        currency: { type: string, description: Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider's own currency. }
+        currency: { type: string, description: 'Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider''s own currency.' }
     ConnectProviderResponse:
       type: object
       required: [source]
@@ -4809,7 +4826,7 @@ components:
       type: object
       properties:
         ingest_id: { type: string }
-        tolerance: { type: string, description: Decimal string, in major units. }
+        tolerance: { type: string, description: 'Decimal string, in major units.' }
         window_sec: { type: integer }
         min_score: { type: integer }
         auto_score: { type: integer }
@@ -4850,7 +4867,7 @@ components:
         fee: { type: string, description: What the provider kept. }
         refunded: { type: string }
         disputed: { type: string, description: Taken back by a chargeback and not returned. }
-        other: { type: string, description: Lines of another kind, like an anticipation. }
+        other: { type: string, description: 'Lines of another kind, like an anticipation.' }
         net: { type: string }
     Payment:
       allOf:
@@ -4998,7 +5015,7 @@ components:
               amount: { type: string }
               currency: { type: string }
               cases: { type: integer }
-        offsetting: { type: boolean, description: The open differences cancel out, so the balances agree and the money does not. }
+        offsetting: { type: boolean, description: 'The open differences cancel out, so the balances agree and the money does not.' }
     ResolveExceptionRequest:
       type: object
       required: [status, resolution]
@@ -5156,7 +5173,7 @@ components:
       properties:
         field: { type: string }
         operator: { type: string, enum: [eq, ne, gt, gte, lt, lte, in, between, like, ilike, isnull, isnotnull] }
-        value: { description: Scalar or list, depending on the operator. }
+        value: { description: 'Scalar or list, depending on the operator.' }
         values: { type: array, items: { type: string } }
     FilterRequest:
       type: object
@@ -5171,7 +5188,7 @@ components:
     FilterResponse:
       type: object
       properties:
-        data: { description: The filtered rows, typed by the endpoint. }
+        data: { description: 'The filtered rows, typed by the endpoint.' }
         total_count: { type: integer, nullable: true }
     SearchRequest:
       type: object
