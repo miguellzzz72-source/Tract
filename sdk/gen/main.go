@@ -437,7 +437,7 @@ func camel(name string) string {
 func snake(name string) string {
 	var b strings.Builder
 	for i, r := range name {
-		if r >= 'A' && r <= 'Z' && i > 0 && !(name[i-1] >= 'A' && name[i-1] <= 'Z') {
+		if r >= 'A' && r <= 'Z' && i > 0 && (name[i-1] < 'A' || name[i-1] > 'Z') {
 			b.WriteByte('_')
 		}
 		b.WriteRune(r)
