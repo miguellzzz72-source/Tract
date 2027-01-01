@@ -31,6 +31,10 @@
   position: relative;
 }
 
+.row-link .row-end a + a {
+  display: block;
+}
+
 .row-title {
   display: block;
   font-weight: 550;
