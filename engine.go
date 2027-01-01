@@ -39,6 +39,7 @@ type Tract struct {
 	cache       cache.Cache
 	hotPairs    *hotpairs.Manager
 	idle        *idle.Watch
+	announcer   Announcer
 }
 
 const (

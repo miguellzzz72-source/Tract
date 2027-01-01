@@ -65,6 +65,11 @@ const (
 	ErrConDomainPending    ErrorCode = "CONSOLE_DOMAIN_PENDING"
 	ErrConDomainTaken      ErrorCode = "CONSOLE_DOMAIN_TAKEN"
 
+	// WEBHOOK — where an account hears what happened in it
+	ErrWhkNotFound    ErrorCode = "WEBHOOK_NOT_FOUND"
+	ErrWhkLimit       ErrorCode = "WEBHOOK_LIMIT"
+	ErrWhkUnavailable ErrorCode = "WEBHOOK_UNAVAILABLE"
+
 	ErrConAssistantsOff        ErrorCode = "CONSOLE_ASSISTANTS_OFF"
 	ErrConAssistantNotFound    ErrorCode = "CONSOLE_ASSISTANT_NOT_FOUND"
 	ErrConAssistantUnknown     ErrorCode = "CONSOLE_ASSISTANT_UNKNOWN"
@@ -276,6 +281,10 @@ var statusByCode = map[ErrorCode]int{
 	ErrConSSOLastWay:       http.StatusConflict,
 	ErrConDomainPending:    http.StatusConflict,
 	ErrConDomainTaken:      http.StatusConflict,
+
+	ErrWhkNotFound:    http.StatusNotFound,
+	ErrWhkLimit:       http.StatusConflict,
+	ErrWhkUnavailable: http.StatusServiceUnavailable,
 
 	ErrConAssistantsOff:        http.StatusNotFound,
 	ErrConAssistantNotFound:    http.StatusNotFound,

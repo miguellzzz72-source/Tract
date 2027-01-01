@@ -2,7 +2,7 @@
 import { roles } from './texts.js'
 
 export const kinds = {
-  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', billing: 'Plano e pagamentos',
+  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', webhook: 'Avisos', billing: 'Plano e pagamentos',
   source: 'Fontes', reconciliation: 'Conciliação', adjustment: 'Ajustes', workflow: 'Fluxos', system: 'Sistema',
 }
 
@@ -24,6 +24,10 @@ export const actions = {
   'assistant.disconnected': 'Desligou o assistente',
   'key.created': 'Criou a chave de API',
   'key.revoked': 'Revogou a chave de API',
+  'webhook.created': 'Criou o aviso para',
+  'webhook.changed': 'Mudou o aviso para',
+  'webhook.removed': 'Apagou o aviso para',
+  'webhook.secret_renewed': 'Trocou o segredo do aviso para',
   'billing.trial_started': 'Começou o teste grátis',
   'billing.plan_chosen': 'Escolheu um plano',
   'billing.company_changed': 'Mudou os dados da empresa',
@@ -85,6 +89,7 @@ const details = {
   company_login: () => 'Ligação com o login da empresa desfeita',
   with: () => 'Pelo login da empresa',
   revoked_keys: (v) => `Chaves revogadas junto: ${v}`,
+  sending: (v) => (v === 'on' ? 'Ligado' : 'Desligado'),
   connected_by: (v) => `Que ${v} tinha ligado`,
   scopes: (v) => `Permissões: ${v}`,
   expires: (v) => `Vence em ${v.split('-').reverse().join('/')}`,

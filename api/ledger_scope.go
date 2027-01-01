@@ -65,11 +65,10 @@ func (a Api) registerLedgerRoutes(engine *gin.Engine) {
 	router.GET("/transactions/reference/:reference", a.GetTransactionByRef)
 	router.POST("/refund-transaction/:id", transaction, a.RefundTransaction)
 	router.PUT("/transactions/inflight/:txID", a.owns(model.OwnedTransaction, "txID"), a.UpdateInflightStatus)
-	// A batch reports to the operator's webhook when it ends, and lineage keeps balances of its
-	// own, so neither is an account's yet.
-	router.POST("/transactions/bulk", a.operatorOnly, a.CreateBulkTransactions)
-	router.POST("/transactions/inflight/bulk/void", a.operatorOnly, a.BulkVoidInflight)
-	router.POST("/transactions/inflight/bulk/commit", a.operatorOnly, a.BulkCommitInflight)
+	router.POST("/transactions/bulk", a.CreateBulkTransactions)
+	router.POST("/transactions/inflight/bulk/void", a.BulkVoidInflight)
+	router.POST("/transactions/inflight/bulk/commit", a.BulkCommitInflight)
+	// Lineage keeps balances of its own, so it is not an account's yet.
 	router.GET("/transactions/:id/lineage", a.operatorOnly, transaction, a.GetTransactionLineage)
 	router.POST("/transactions/recover", a.operatorOnly, a.RecoverQueuedTransactions)
 

@@ -100,6 +100,14 @@ const maxNameLen = 200
 // ownTransaction checks what a new transaction points at, and puts the caller's name on it.
 // It has answered the request when it returns false.
 func (a Api) ownTransaction(c *gin.Context, txn *model2.RecordTransaction) bool {
+	ids, ok := a.nameTransaction(c, txn, map[string]bool{})
+	return ok && a.ownsBalances(c, ids) && (a.isOperator(c) || a.withinTransactionLimit(c))
+}
+
+// nameTransaction is the part of ownTransaction that looks at one transaction alone. It returns
+// the balances it names by id, for the caller to check together. known are the names that were
+// looked up already.
+func (a Api) nameTransaction(c *gin.Context, txn *model2.RecordTransaction, known map[string]bool) (ids []string, ok bool) {
 	owner, operator := a.accountOwner(c), a.isOperator(c)
 	places := []*string{&txn.Source, &txn.Destination}
 	for i := range txn.Sources {
@@ -111,19 +119,18 @@ func (a Api) ownTransaction(c *gin.Context, txn *model2.RecordTransaction) bool 
 	if !operator {
 		if txn.Atomic {
 			respondCode(c, apierror.ErrTxnValidation, "atomic is not available to this account yet", nil)
-			return false
+			return nil, false
 		}
 		if len(txn.Reference) > maxNameLen || strings.ContainsRune(txn.Reference, '%') {
 			respondCode(c, apierror.ErrTxnValidation, fmt.Sprintf("reference must have at most %d characters and no %%", maxNameLen), nil)
-			return false
+			return nil, false
 		}
 		if len(places) > 100 {
 			respondCode(c, apierror.ErrTxnValidation, "a transaction may be split among at most 100 balances", nil)
-			return false
+			return nil, false
 		}
 	}
 
-	var ids []string
 	for _, place := range places {
 		switch {
 		case *place == "":
@@ -131,30 +138,29 @@ func (a Api) ownTransaction(c *gin.Context, txn *model2.RecordTransaction) bool 
 			if operator {
 				if model.IndicatorOwner(*place) != "" {
 					respondCode(c, apierror.ErrBalNotFound, "Balance not found", nil)
-					return false
+					return nil, false
 				}
 				continue
 			}
 			if len(*place) > maxNameLen || strings.ContainsAny(*place, ": \t\r\n") {
 				respondCode(c, apierror.ErrTxnValidation, "a balance name must be short and have no spaces or colons, as in @caixa", nil)
-				return false
+				return nil, false
 			}
 			*place = model.OwnIndicator(owner, *place)
-			if !a.mayNameBalance(c, *place, txn.Currency) {
-				return false
+			if named := *place + " " + txn.Currency; !known[named] {
+				if !a.mayNameBalance(c, *place, txn.Currency) {
+					return nil, false
+				}
+				known[named] = true
 			}
 		default:
 			ids = append(ids, *place)
 		}
 	}
-	if !a.ownsBalances(c, ids) {
-		return false
+	if !operator {
+		txn.Reference = model.OwnReference(owner, txn.Reference)
 	}
-	if operator {
-		return true
-	}
-	txn.Reference = model.OwnReference(owner, txn.Reference)
-	return a.withinTransactionLimit(c)
+	return ids, true
 }
 
 // mayNameBalance refuses a name that would create one balance too many.
@@ -334,8 +340,58 @@ func (a Api) listTransactions(c *gin.Context, limit, offset int) ([]model.Transa
 	return out, err
 }
 
-// ownBulk keeps the operator's batches off the balances of customers.
+// maxAccountBatch is how many transactions an account may send at once. It is enough for a day
+// of sales, and little enough for the others not to notice.
+const maxAccountBatch = 1000
+
+// ownBatch is ownTransaction for many.
+func (a Api) ownBatch(c *gin.Context, txns []*model2.RecordTransaction) bool {
+	if len(txns) > maxAccountBatch {
+		respondCode(c, apierror.ErrTxnBulkLimitExceeded, fmt.Sprintf("too many transactions; max is %d", maxAccountBatch), nil)
+		return false
+	}
+	known, ids := map[string]bool{}, []string{}
+	for _, txn := range txns {
+		named, ok := a.nameTransaction(c, txn, known)
+		if !ok {
+			return false
+		}
+		for _, id := range named {
+			if !known[id] {
+				known[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	if !a.ownsBalances(c, ids) {
+		return false
+	}
+	for range txns {
+		if !a.withinTransactionLimit(c) {
+			return false
+		}
+	}
+	return true
+}
+
+// ownsTransactions answers "not found" unless every transaction is the caller's.
+func (a Api) ownsTransactions(c *gin.Context, ids []string) bool {
+	if a.isOperator(c) {
+		return true
+	}
+	for _, id := range ids {
+		if !a.mustOwn(c, model.OwnedTransaction, id) {
+			return false
+		}
+	}
+	return true
+}
+
+// ownBulk keeps the operator's batches off the balances of customers, and an account's on its own.
 func (a Api) ownBulk(c *gin.Context, txns []*model2.RecordTransaction) bool {
+	if !a.isOperator(c) {
+		return a.ownBatch(c, txns)
+	}
 	seen, ids := map[string]bool{}, []string{}
 	add := func(id string) {
 		if id != "" && !seen[id] {

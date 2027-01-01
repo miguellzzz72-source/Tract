@@ -12,6 +12,362 @@ import java.util.Map;
 public final class Model {
     private Model() {}
 
+    public static final class WebhookInput extends Item {
+        public WebhookInput() {}
+
+        WebhookInput(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        /** A public https address. */
+        public String url() {
+            return textOf(get("url"));
+        }
+
+        public WebhookInput url(String value) {
+            set("url", value);
+            return this;
+        }
+
+        public String description() {
+            return textOf(get("description"));
+        }
+
+        public WebhookInput description(String value) {
+            set("description", value);
+            return this;
+        }
+
+        public List<String> events() {
+            return listed(get("events"), x -> textOf(x));
+        }
+
+        public WebhookInput events(List<String> value) {
+            set("events", value);
+            return this;
+        }
+
+        public Boolean active() {
+            return (Boolean) get("active");
+        }
+
+        public WebhookInput active(Boolean value) {
+            set("active", value);
+            return this;
+        }
+    }
+
+    public static final class Webhook extends Item {
+        public Webhook() {}
+
+        Webhook(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public String webhookId() {
+            return textOf(get("webhook_id"));
+        }
+
+        public Webhook webhookId(String value) {
+            set("webhook_id", value);
+            return this;
+        }
+
+        /** A public https address. */
+        public String url() {
+            return textOf(get("url"));
+        }
+
+        public Webhook url(String value) {
+            set("url", value);
+            return this;
+        }
+
+        public String description() {
+            return textOf(get("description"));
+        }
+
+        public Webhook description(String value) {
+            set("description", value);
+            return this;
+        }
+
+        public List<String> events() {
+            return listed(get("events"), x -> textOf(x));
+        }
+
+        public Webhook events(List<String> value) {
+            set("events", value);
+            return this;
+        }
+
+        public Boolean active() {
+            return (Boolean) get("active");
+        }
+
+        public Webhook active(Boolean value) {
+            set("active", value);
+            return this;
+        }
+
+        /** When it was turned off for failing for days. */
+        public OffsetDateTime gaveUpAt() {
+            return time(get("gave_up_at"));
+        }
+
+        public Webhook gaveUpAt(OffsetDateTime value) {
+            set("gave_up_at", value);
+            return this;
+        }
+
+        public OffsetDateTime failingSince() {
+            return time(get("failing_since"));
+        }
+
+        public Webhook failingSince(OffsetDateTime value) {
+            set("failing_since", value);
+            return this;
+        }
+
+        public OffsetDateTime createdAt() {
+            return time(get("created_at"));
+        }
+
+        public Webhook createdAt(OffsetDateTime value) {
+            set("created_at", value);
+            return this;
+        }
+
+        public OffsetDateTime updatedAt() {
+            return time(get("updated_at"));
+        }
+
+        public Webhook updatedAt(OffsetDateTime value) {
+            set("updated_at", value);
+            return this;
+        }
+    }
+
+    public static final class WebhookWithSecret extends Item {
+        public WebhookWithSecret() {}
+
+        WebhookWithSecret(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public String webhookId() {
+            return textOf(get("webhook_id"));
+        }
+
+        public WebhookWithSecret webhookId(String value) {
+            set("webhook_id", value);
+            return this;
+        }
+
+        /** A public https address. */
+        public String url() {
+            return textOf(get("url"));
+        }
+
+        public WebhookWithSecret url(String value) {
+            set("url", value);
+            return this;
+        }
+
+        public String description() {
+            return textOf(get("description"));
+        }
+
+        public WebhookWithSecret description(String value) {
+            set("description", value);
+            return this;
+        }
+
+        public List<String> events() {
+            return listed(get("events"), x -> textOf(x));
+        }
+
+        public WebhookWithSecret events(List<String> value) {
+            set("events", value);
+            return this;
+        }
+
+        public Boolean active() {
+            return (Boolean) get("active");
+        }
+
+        public WebhookWithSecret active(Boolean value) {
+            set("active", value);
+            return this;
+        }
+
+        /** When it was turned off for failing for days. */
+        public OffsetDateTime gaveUpAt() {
+            return time(get("gave_up_at"));
+        }
+
+        public WebhookWithSecret gaveUpAt(OffsetDateTime value) {
+            set("gave_up_at", value);
+            return this;
+        }
+
+        public OffsetDateTime failingSince() {
+            return time(get("failing_since"));
+        }
+
+        public WebhookWithSecret failingSince(OffsetDateTime value) {
+            set("failing_since", value);
+            return this;
+        }
+
+        public OffsetDateTime createdAt() {
+            return time(get("created_at"));
+        }
+
+        public WebhookWithSecret createdAt(OffsetDateTime value) {
+            set("created_at", value);
+            return this;
+        }
+
+        public OffsetDateTime updatedAt() {
+            return time(get("updated_at"));
+        }
+
+        public WebhookWithSecret updatedAt(OffsetDateTime value) {
+            set("updated_at", value);
+            return this;
+        }
+
+        public String secret() {
+            return textOf(get("secret"));
+        }
+
+        public WebhookWithSecret secret(String value) {
+            set("secret", value);
+            return this;
+        }
+    }
+
+    public static final class WebhookDelivery extends Item {
+        public WebhookDelivery() {}
+
+        WebhookDelivery(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public String deliveryId() {
+            return textOf(get("delivery_id"));
+        }
+
+        public WebhookDelivery deliveryId(String value) {
+            set("delivery_id", value);
+            return this;
+        }
+
+        public String webhookId() {
+            return textOf(get("webhook_id"));
+        }
+
+        public WebhookDelivery webhookId(String value) {
+            set("webhook_id", value);
+            return this;
+        }
+
+        public String eventId() {
+            return textOf(get("event_id"));
+        }
+
+        public WebhookDelivery eventId(String value) {
+            set("event_id", value);
+            return this;
+        }
+
+        public String event() {
+            return textOf(get("event"));
+        }
+
+        public WebhookDelivery event(String value) {
+            set("event", value);
+            return this;
+        }
+
+        /** One of pending, delivered, failed. */
+        public String status() {
+            return textOf(get("status"));
+        }
+
+        public WebhookDelivery status(String value) {
+            set("status", value);
+            return this;
+        }
+
+        public Long attempts() {
+            return whole(get("attempts"));
+        }
+
+        public WebhookDelivery attempts(Long value) {
+            set("attempts", value);
+            return this;
+        }
+
+        /** The HTTP status of the last answer. Zero when there was none. */
+        public Long response() {
+            return whole(get("response"));
+        }
+
+        public WebhookDelivery response(Long value) {
+            set("response", value);
+            return this;
+        }
+
+        /** One of , status, redirect, timeout, dns, certificate, connection, address, secret, off. */
+        public String problem() {
+            return textOf(get("problem"));
+        }
+
+        public WebhookDelivery problem(String value) {
+            set("problem", value);
+            return this;
+        }
+
+        public OffsetDateTime nextAt() {
+            return time(get("next_at"));
+        }
+
+        public WebhookDelivery nextAt(OffsetDateTime value) {
+            set("next_at", value);
+            return this;
+        }
+
+        public OffsetDateTime lastAt() {
+            return time(get("last_at"));
+        }
+
+        public WebhookDelivery lastAt(OffsetDateTime value) {
+            set("last_at", value);
+            return this;
+        }
+
+        public OffsetDateTime createdAt() {
+            return time(get("created_at"));
+        }
+
+        public WebhookDelivery createdAt(OffsetDateTime value) {
+            set("created_at", value);
+            return this;
+        }
+
+        /** What was sent. Only when one delivery is asked for. */
+        public Map<String, Object> payload() {
+            return objectOf(get("payload"));
+        }
+
+        public WebhookDelivery payload(Map<String, Object> value) {
+            set("payload", value);
+            return this;
+        }
+    }
+
     public static final class BillingProfileFields extends Item {
         public BillingProfileFields() {}
 
@@ -7278,6 +7634,43 @@ public final class Model {
 
         public WorkflowRunsListQuery offset(Long value) {
             set("offset", value);
+            return this;
+        }
+    }
+
+    public static final class WebhooksDeliveriesQuery extends Item {
+        public WebhooksDeliveriesQuery() {}
+
+        WebhooksDeliveriesQuery(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        /** One of pending, delivered, failed. */
+        public String status() {
+            return textOf(get("status"));
+        }
+
+        public WebhooksDeliveriesQuery status(String value) {
+            set("status", value);
+            return this;
+        }
+
+        /** The last delivery_id already seen. */
+        public String before() {
+            return textOf(get("before"));
+        }
+
+        public WebhooksDeliveriesQuery before(String value) {
+            set("before", value);
+            return this;
+        }
+
+        public Long limit() {
+            return whole(get("limit"));
+        }
+
+        public WebhooksDeliveriesQuery limit(Long value) {
+            set("limit", value);
             return this;
         }
     }

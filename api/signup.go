@@ -57,6 +57,9 @@ var signupKeyScopes = []string{
 	"identities:delete",
 	"transactions:read",
 	"transactions:write",
+	"webhooks:read",
+	"webhooks:write",
+	"webhooks:delete",
 }
 
 // registerSignupRoutes mounts the public signup page and its endpoint.

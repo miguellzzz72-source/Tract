@@ -9,6 +9,7 @@ import (
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/notification"
+	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
@@ -28,6 +29,8 @@ type Tract struct {
 type tractInstance struct {
 	tract *tract.Tract          // Tract object initialized from configuration
 	cnf   *config.Configuration // Configuration object holding runtime settings
+	// webhooks tells the systems of each account. Only the worker has one here.
+	webhooks *webhooks.Service
 }
 
 // recoverPanic handles any panics during program execution and logs the error using Logrus.

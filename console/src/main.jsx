@@ -13,6 +13,7 @@ import './styles/screens.css'
 import './styles/matching.css'
 import './styles/check.css'
 import './styles/assistants.css'
+import './styles/webhooks.css'
 import './styles/buy.css'
 import './styles/home.css'
 

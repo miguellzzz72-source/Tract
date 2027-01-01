@@ -9,6 +9,49 @@ namespace Tract;
 /**
  * What is sent and what comes back, for editors and for PHPStan. The server leaves out what is empty.
  *
+ * @phpstan-type WebhookInput array{
+ *     url?: string,
+ *     description?: string,
+ *     events?: list<'reconciliation.completed'|'reconciliation.closed'|'source.failed'|'transaction.applied'|'transaction.inflight'|'transaction.void'|'transaction.rejected'|'transaction_batch.completed'|'transaction_batch.failed'>,
+ *     active?: bool,
+ * }
+ * @phpstan-type Webhook array{
+ *     webhook_id: string,
+ *     url?: string,
+ *     description?: string,
+ *     events?: list<'reconciliation.completed'|'reconciliation.closed'|'source.failed'|'transaction.applied'|'transaction.inflight'|'transaction.void'|'transaction.rejected'|'transaction_batch.completed'|'transaction_batch.failed'>,
+ *     active?: bool,
+ *     gave_up_at?: string|null,
+ *     failing_since?: string|null,
+ *     created_at: string,
+ *     updated_at?: string,
+ * }
+ * @phpstan-type WebhookWithSecret array{
+ *     webhook_id: string,
+ *     url?: string,
+ *     description?: string,
+ *     events?: list<'reconciliation.completed'|'reconciliation.closed'|'source.failed'|'transaction.applied'|'transaction.inflight'|'transaction.void'|'transaction.rejected'|'transaction_batch.completed'|'transaction_batch.failed'>,
+ *     active?: bool,
+ *     gave_up_at?: string|null,
+ *     failing_since?: string|null,
+ *     created_at: string,
+ *     updated_at?: string,
+ *     secret?: string,
+ * }
+ * @phpstan-type WebhookDelivery array{
+ *     delivery_id: string,
+ *     webhook_id?: string,
+ *     event_id?: string,
+ *     event?: string,
+ *     status: 'pending'|'delivered'|'failed',
+ *     attempts?: int,
+ *     response?: int,
+ *     problem?: ''|'status'|'redirect'|'timeout'|'dns'|'certificate'|'connection'|'address'|'secret'|'off',
+ *     next_at?: string|null,
+ *     last_at?: string|null,
+ *     created_at: string,
+ *     payload?: array<string, mixed>,
+ * }
  * @phpstan-type BillingProfileFields array{
  *     company: string,
  *     country: string,
@@ -3113,6 +3156,129 @@ class Billing
     }
 }
 
+/**
+ * The webhooks group of operations.
+ *
+ * @phpstan-import-type Webhook from Types
+ *
+ * @phpstan-import-type WebhookDelivery from Types
+ *
+ * @phpstan-import-type WebhookInput from Types
+ *
+ * @phpstan-import-type WebhookWithSecret from Types
+ */
+class Webhooks
+{
+    public function __construct(protected readonly Caller $api)
+    {
+    }
+
+    /**
+     * List the webhooks of the account.
+     *
+     * @return array<string, mixed>
+     */
+    public function list(): array
+    {
+        return $this->api->call('GET', '/webhooks') ?? [];
+    }
+
+    /**
+     * Add a webhook. Answers with the secret that signs what is sent. It is shown this once.
+     *
+     * @param WebhookInput $body
+     * @return WebhookWithSecret
+     */
+    public function create(array $body): array
+    {
+        return $this->api->call('POST', '/webhooks', body: $body) ?? [];
+    }
+
+    /**
+     * Get a webhook.
+     *
+     * @return Webhook
+     */
+    public function get(string $id): array
+    {
+        return $this->api->call('GET', '/webhooks/' . Caller::seg($id)) ?? [];
+    }
+
+    /**
+     * Change a webhook, or turn it on and off. What is left out stays as it is. Turning it off stops what was on its way.
+     *
+     * @param WebhookInput $body
+     * @return Webhook
+     */
+    public function update(string $id, array $body): array
+    {
+        return $this->api->call('PUT', '/webhooks/' . Caller::seg($id), body: $body) ?? [];
+    }
+
+    /**
+     * Delete a webhook and what was sent to it.
+     */
+    public function delete(string $id): void
+    {
+        $this->api->call('DELETE', '/webhooks/' . Caller::seg($id));
+    }
+
+    /**
+     * Replace the signing secret. The old one stops signing at once.
+     *
+     * @return WebhookWithSecret
+     */
+    public function renewSecret(string $id): array
+    {
+        return $this->api->call('POST', '/webhooks/' . Caller::seg($id) . '/secret') ?? [];
+    }
+
+    /**
+     * Send a test event.
+     *
+     * @return WebhookDelivery
+     */
+    public function test(string $id): array
+    {
+        return $this->api->call('POST', '/webhooks/' . Caller::seg($id) . '/test') ?? [];
+    }
+
+    /**
+     * What was sent, the newest first. Kept for 30 days.
+     *
+     * @param array{
+     *     status?: 'pending'|'delivered'|'failed',
+     *     before?: string,
+     *     limit?: int,
+     * } $query
+     * @return array<string, mixed>
+     */
+    public function deliveries(string $id, array $query = []): array
+    {
+        return $this->api->call('GET', '/webhooks/' . Caller::seg($id) . '/deliveries', query: $query) ?? [];
+    }
+
+    /**
+     * One delivery, with what was sent.
+     *
+     * @return WebhookDelivery
+     */
+    public function delivery(string $id, string $delivery): array
+    {
+        return $this->api->call('GET', '/webhooks/' . Caller::seg($id) . '/deliveries/' . Caller::seg($delivery)) ?? [];
+    }
+
+    /**
+     * Send one again. The event keeps its id.
+     *
+     * @return WebhookDelivery
+     */
+    public function resend(string $id, string $delivery): array
+    {
+        return $this->api->call('POST', '/webhooks/' . Caller::seg($id) . '/deliveries/' . Caller::seg($delivery) . '/resend') ?? [];
+    }
+}
+
 /** Every group of operations. */
 class Groups
 {
@@ -3137,6 +3303,7 @@ class Groups
     public readonly WorkflowRuns $workflowRuns;
     public readonly Search $search;
     public readonly Billing $billing;
+    public readonly Webhooks $webhooks;
 
     public function __construct(Caller $api)
     {
@@ -3161,5 +3328,6 @@ class Groups
         $this->workflowRuns = new WorkflowRuns($api);
         $this->search = new Search($api);
         $this->billing = new Billing($api);
+        $this->webhooks = new Webhooks($api);
     }
 }

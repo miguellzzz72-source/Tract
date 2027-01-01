@@ -177,6 +177,19 @@ export const keys = {
   revoke: (keyId) => request('DELETE', `/api-keys/${id(keyId)}`),
 }
 
+export const webhooks = {
+  list: () => get('/webhooks'),
+  get: (webhookId) => get(`/webhooks/${id(webhookId)}`),
+  create: (webhook) => post('/webhooks', webhook),
+  update: (webhookId, change) => put(`/webhooks/${id(webhookId)}`, change),
+  remove: (webhookId) => request('DELETE', `/webhooks/${id(webhookId)}`),
+  renew: (webhookId) => post(`/webhooks/${id(webhookId)}/secret`),
+  test: (webhookId) => post(`/webhooks/${id(webhookId)}/test`),
+  deliveries: (webhookId, params = {}) => get(`/webhooks/${id(webhookId)}/deliveries${query({ limit: 25, ...params })}`),
+  delivery: (webhookId, deliveryId) => get(`/webhooks/${id(webhookId)}/deliveries/${id(deliveryId)}`),
+  resend: (webhookId, deliveryId) => post(`/webhooks/${id(webhookId)}/deliveries/${id(deliveryId)}/resend`),
+}
+
 export const ledger = {
   balances: () => get('/balances?limit=100'),
   // Queued ones are left out unless asked for: each has another row once it is done.

@@ -160,6 +160,9 @@ func (s *Service) PullOne(ctx context.Context, src *Source, cands CandidateSourc
 		})
 		outcome.Error = ErrorDetail(err)
 		report.Outcomes = append(report.Outcomes, outcome)
+		if s.Announce != nil {
+			s.Announce(ctx, EventSourceFailed, SourceNews{SourceID: src.ID, SourceName: src.Name, Reason: err.Error()})
+		}
 		return report, err
 	}
 	report.Pulled = 1

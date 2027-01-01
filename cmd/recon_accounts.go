@@ -15,6 +15,7 @@ import (
 	"github.com/miguellzzz72-source/tract"
 	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/billing"
+	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
@@ -26,6 +27,8 @@ type reconPullDeps struct {
 	Ledger   reconciliation.CandidateSource
 	// Core is where the balances of every account are. Each is given its own.
 	Core *tract.Tract
+	// Webhooks tells each account what happened in it. Nil tells nobody.
+	Webhooks *webhooks.Service
 }
 
 // reconPullDeps builds them from the configuration.
@@ -41,6 +44,7 @@ func (b *tractInstance) reconPullDeps(stores reconciliation.Stores) reconPullDep
 		Notifier: reconNotifier(b.cnf),
 		Ledger:   reconCandidateSource(b.cnf, b.tract, stores.For(reconciliation.DefaultOwner)),
 		Core:     b.tract,
+		Webhooks: b.webhooks,
 	}
 }
 
@@ -48,6 +52,9 @@ func (b *tractInstance) reconPullDeps(stores reconciliation.Stores) reconPullDep
 func (d reconPullDeps) forOwner(stores reconciliation.Stores, owner string) (*reconciliation.Service, reconciliation.CandidateSource) {
 	store := stores.For(owner)
 	svc := &reconciliation.Service{Store: store, HTTP: d.HTTP}
+	if d.Webhooks != nil {
+		svc.Announce = func(ctx context.Context, event string, data any) { d.Webhooks.Announce(ctx, owner, event, data) }
+	}
 	if d.Core != nil {
 		svc.Balances = api.BalanceCandidates{Ledger: d.Core, Owner: owner}
 	}

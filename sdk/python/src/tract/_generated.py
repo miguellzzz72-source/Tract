@@ -8,6 +8,10 @@ from typing import Any, List, Literal, TypedDict, cast  # noqa: UP035
 from ._core import Caller, Upload, pages, seg
 
 __all__ = [
+    "WebhookInput",
+    "Webhook",
+    "WebhookWithSecret",
+    "WebhookDelivery",
     "BillingProfileFields",
     "BillingProfile",
     "BookImport",
@@ -91,6 +95,60 @@ __all__ = [
     "MetadataRequest",
     "MetadataResponse",
 ]
+
+
+class WebhookInput(TypedDict, total=False):
+    url: str
+    """A public https address."""
+    description: str
+    events: List[Literal["reconciliation.completed", "reconciliation.closed", "source.failed", "transaction.applied", "transaction.inflight", "transaction.void", "transaction.rejected", "transaction_batch.completed", "transaction_batch.failed"]]
+    active: bool
+
+
+class Webhook(TypedDict, total=False):
+    webhook_id: str
+    url: str
+    """A public https address."""
+    description: str
+    events: List[Literal["reconciliation.completed", "reconciliation.closed", "source.failed", "transaction.applied", "transaction.inflight", "transaction.void", "transaction.rejected", "transaction_batch.completed", "transaction_batch.failed"]]
+    active: bool
+    gave_up_at: str | None
+    """When it was turned off for failing for days."""
+    failing_since: str | None
+    created_at: str
+    updated_at: str
+
+
+class WebhookWithSecret(TypedDict, total=False):
+    webhook_id: str
+    url: str
+    """A public https address."""
+    description: str
+    events: List[Literal["reconciliation.completed", "reconciliation.closed", "source.failed", "transaction.applied", "transaction.inflight", "transaction.void", "transaction.rejected", "transaction_batch.completed", "transaction_batch.failed"]]
+    active: bool
+    gave_up_at: str | None
+    """When it was turned off for failing for days."""
+    failing_since: str | None
+    created_at: str
+    updated_at: str
+    secret: str
+
+
+class WebhookDelivery(TypedDict, total=False):
+    delivery_id: str
+    webhook_id: str
+    event_id: str
+    event: str
+    status: Literal["pending", "delivered", "failed"]
+    attempts: int
+    response: int
+    """The HTTP status of the last answer. Zero when there was none."""
+    problem: Literal["", "status", "redirect", "timeout", "dns", "certificate", "connection", "address", "secret", "off"]
+    next_at: str | None
+    last_at: str | None
+    created_at: str
+    payload: dict[str, Any]
+    """What was sent. Only when one delivery is asked for."""
 
 
 class BillingProfileFields(TypedDict, total=False):
@@ -1752,6 +1810,51 @@ class Billing:
         return cast("dict[str, Any]", self._api.call("POST", "/billing/license"))
 
 
+class Webhooks:
+    def __init__(self, api: Caller) -> None:
+        self._api = api
+
+    def list(self) -> dict[str, Any]:
+        """List the webhooks of the account."""
+        return cast("dict[str, Any]", self._api.call("GET", "/webhooks"))
+
+    def create(self, body: WebhookInput) -> WebhookWithSecret:
+        """Add a webhook. Answers with the secret that signs what is sent. It is shown this once."""
+        return cast("WebhookWithSecret", self._api.call("POST", "/webhooks", body=body))
+
+    def get(self, id: str) -> Webhook:
+        """Get a webhook."""
+        return cast("Webhook", self._api.call("GET", f"/webhooks/{seg(id)}"))
+
+    def update(self, id: str, body: WebhookInput) -> Webhook:
+        """Change a webhook, or turn it on and off. What is left out stays as it is. Turning it off stops what was on its way."""
+        return cast("Webhook", self._api.call("PUT", f"/webhooks/{seg(id)}", body=body))
+
+    def delete(self, id: str) -> None:
+        """Delete a webhook and what was sent to it."""
+        return cast("None", self._api.call("DELETE", f"/webhooks/{seg(id)}"))
+
+    def renew_secret(self, id: str) -> WebhookWithSecret:
+        """Replace the signing secret. The old one stops signing at once."""
+        return cast("WebhookWithSecret", self._api.call("POST", f"/webhooks/{seg(id)}/secret"))
+
+    def test(self, id: str) -> WebhookDelivery:
+        """Send a test event."""
+        return cast("WebhookDelivery", self._api.call("POST", f"/webhooks/{seg(id)}/test"))
+
+    def deliveries(self, id: str, *, status: Literal["pending", "delivered", "failed"] | None = None, before: str | None = None, limit: int | None = None) -> dict[str, Any]:
+        """What was sent, the newest first. Kept for 30 days."""
+        return cast("dict[str, Any]", self._api.call("GET", f"/webhooks/{seg(id)}/deliveries", query={"status": status, "before": before, "limit": limit}))
+
+    def delivery(self, id: str, delivery: str) -> WebhookDelivery:
+        """One delivery, with what was sent."""
+        return cast("WebhookDelivery", self._api.call("GET", f"/webhooks/{seg(id)}/deliveries/{seg(delivery)}"))
+
+    def resend(self, id: str, delivery: str) -> WebhookDelivery:
+        """Send one again. The event keeps its id."""
+        return cast("WebhookDelivery", self._api.call("POST", f"/webhooks/{seg(id)}/deliveries/{seg(delivery)}/resend"))
+
+
 class Groups:
     """Every group of operations."""
 
@@ -1778,3 +1881,4 @@ class Groups:
         self.workflow_runs = WorkflowRuns(api)
         self.search = Search(api)
         self.billing = Billing(api)
+        self.webhooks = Webhooks(api)

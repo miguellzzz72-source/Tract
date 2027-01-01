@@ -854,6 +854,10 @@ func (a Api) BulkVoidInflight(c *gin.Context) {
 		return
 	}
 
+	if !a.ownsTransactions(c, req.TransactionIDs) {
+		return
+	}
+
 	items := make([]tract.BulkInflightItem, len(req.TransactionIDs))
 	for i, id := range req.TransactionIDs {
 		items[i] = tract.BulkInflightItem{TransactionID: id}
@@ -923,6 +927,13 @@ func (a Api) BulkCommitInflight(c *gin.Context) {
 	}
 	if len(req.Transactions) > model2.MaxBulkInflightItems {
 		respondCode(c, apierror.ErrTxnBulkLimitExceeded, "too many transactions; max is "+strconv.Itoa(model2.MaxBulkInflightItems), nil)
+		return
+	}
+	ids := make([]string, len(req.Transactions))
+	for i, it := range req.Transactions {
+		ids[i] = it.TransactionID
+	}
+	if !a.ownsTransactions(c, ids) {
 		return
 	}
 

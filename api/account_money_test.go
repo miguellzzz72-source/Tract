@@ -94,6 +94,65 @@ func TestPostgresAccountsMoveTheirOwnMoney(t *testing.T) {
 	assert.Equal(t, []string{"1001"}, named(bia, `{"filters":[{"field":"indicator","operator":"eq","value":"@caixa"}]}`))
 	assert.Len(t, named(bia, `{}`), 1)
 
+	// A batch goes in whole, or not at all. Each account hears about its own, by its own names.
+	hear := func(key, url string) string {
+		rec := w.do(http.MethodPost, "/webhooks", key, `{"url":"`+url+`","events":["transaction.applied","transaction.rejected","transaction_batch.completed","transaction_batch.failed"]}`, "", nil)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		return stringField(t, rec.Body.Bytes(), "webhook_id")
+	}
+	anaHears, biaHears := hear(ana, "https://ana.example.com/x"), hear(bia, "https://bia.example.com/x")
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE FROM tract.account_webhooks WHERE webhook_id IN ($1, $2)`, anaHears, biaHears)
+	})
+	heard := func(key, webhook, event string) (bodies []string) {
+		list := call(key, http.MethodGet, "/webhooks/"+webhook+"/deliveries?limit=200", "", http.StatusOK)["deliveries"].([]any)
+		for _, d := range list {
+			if d := d.(map[string]any); d["event"] == event {
+				raw, err := json.Marshal(call(key, http.MethodGet, "/webhooks/"+webhook+"/deliveries/"+d["delivery_id"].(string), "", http.StatusOK)["payload"])
+				require.NoError(t, err)
+				bodies = append(bodies, string(raw))
+			}
+		}
+		return bodies
+	}
+	batch := func(extra string, items ...string) string {
+		return `{"transactions":[` + strings.Join(items, ",") + `]` + extra + `}`
+	}
+	before := 0.0
+	done := call(ana, http.MethodPost, "/transactions/bulk", batch(`,"atomic":true,"skip_queue":true`,
+		pay("@clientes", "@lote", "l1", 10, ""), pay("@clientes", "@lote", "l2", 20, "")), http.StatusCreated)
+	assert.EqualValues(t, 2, done["transaction_count"])
+	assert.EqualValues(t, before+3000, holds(ana, "@lote"))
+	// The second order number was used already, so the first does not stay.
+	failed := w.do(http.MethodPost, "/transactions/bulk", ana, batch(`,"atomic":true,"skip_queue":true`,
+		pay("@clientes", "@lote", "l3", 40, ""), pay("@clientes", "@lote", "l1", 80, "")), "", nil)
+	assert.GreaterOrEqual(t, failed.Code, 400, failed.Body.String())
+	assert.NotContains(t, failed.Body.String(), "acct_ana")
+	assert.EqualValues(t, before+3000, holds(ana, "@lote"))
+	// The same batch in the background of the other account ends with a notice.
+	started := call(bia, http.MethodPost, "/transactions/bulk", batch(`,"run_async":true,"skip_queue":true`,
+		pay("@clientes", "@lote", "l1", 5, ""), pay("@clientes", "@lote", "l2", 6, "")), http.StatusAccepted)
+	require.Eventually(t, func() bool { return len(heard(bia, biaHears, "transaction_batch.completed")) == 1 }, 10*time.Second, 50*time.Millisecond)
+	assert.Contains(t, heard(bia, biaHears, "transaction_batch.completed")[0], started["batch_id"])
+	assert.EqualValues(t, 1100, holds(bia, "@lote"))
+	require.Eventually(t, func() bool { return len(heard(bia, biaHears, "transaction.applied")) == 2 }, 10*time.Second, 50*time.Millisecond)
+	for _, told := range heard(bia, biaHears, "transaction.applied") {
+		assert.Contains(t, told, `"@lote"`)
+		assert.NotContains(t, told, "acct_")
+	}
+	assert.Empty(t, heard(ana, anaHears, "transaction_batch.completed"), "the answer already said it")
+
+	// Money held in two and settled together.
+	hold := func(reference string) string {
+		return call(ana, http.MethodPost, "/transactions", pay("@clientes", "@lote", reference, 1, `,"inflight":true`), http.StatusCreated)["transaction_id"].(string)
+	}
+	settled := call(ana, http.MethodPost, "/transactions/inflight/bulk/commit", `{"skip_queue":true,"transactions":[{"transaction_id":"`+hold("h1")+`"},{"transaction_id":"`+hold("h2")+`"}]}`, http.StatusOK)
+	assert.EqualValues(t, 2, settled["succeeded"])
+	assert.EqualValues(t, before+3200, holds(ana, "@lote"))
+	released := call(ana, http.MethodPost, "/transactions/inflight/bulk/void", `{"skip_queue":true,"transaction_ids":["`+hold("h3")+`"]}`, http.StatusOK)
+	assert.EqualValues(t, 1, released["succeeded"])
+	assert.EqualValues(t, before+3200, holds(ana, "@lote"))
+
 	// Every notice, hook and index update is a task in the queue. Two customers' whole day left
 	// none, and one transaction of the operator leaves some.
 	waiting := func() (tasks int) {

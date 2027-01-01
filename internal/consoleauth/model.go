@@ -75,7 +75,8 @@ func (r Role) Scopes() []string {
 			"api-keys:read", "api-keys:write", "api-keys:delete",
 			"ledgers:read", "ledgers:write", "balances:read", "balances:write",
 			"identities:read", "identities:write", "identities:delete",
-			"transactions:read", "transactions:write"}
+			"transactions:read", "transactions:write",
+			"webhooks:read", "webhooks:write", "webhooks:delete"}
 	case RoleFinance:
 		return []string{"reconciliation:read", "reconciliation:write", "billing:read"}
 	case RoleViewer:

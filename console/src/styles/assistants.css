@@ -9,7 +9,7 @@
 }
 
 .steps-to li::marker {
-  color: var(--muted);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -49,5 +49,5 @@
 }
 
 .grants .no {
-  color: var(--muted);
+  color: var(--ink-2);
 }

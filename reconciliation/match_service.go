@@ -194,6 +194,7 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	if err := s.Store.UpdateRun(ctx, run); err != nil {
 		return run, err
 	}
+	s.announceRun(ctx, src, run, records)
 	return run, nil
 }
 

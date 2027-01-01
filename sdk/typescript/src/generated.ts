@@ -7,6 +7,60 @@ export type Minor = number | bigint
 /** An object whose fields depend on you or on the provider. */
 export type Fields = Record<string, unknown>
 
+export interface WebhookInput {
+  /** A public https address. */
+  url?: string
+  description?: string
+  events?: ('reconciliation.completed' | 'reconciliation.closed' | 'source.failed' | 'transaction.applied' | 'transaction.inflight' | 'transaction.void' | 'transaction.rejected' | 'transaction_batch.completed' | 'transaction_batch.failed')[]
+  active?: boolean
+}
+
+export interface Webhook {
+  webhook_id: string
+  /** A public https address. */
+  url?: string
+  description?: string
+  events?: ('reconciliation.completed' | 'reconciliation.closed' | 'source.failed' | 'transaction.applied' | 'transaction.inflight' | 'transaction.void' | 'transaction.rejected' | 'transaction_batch.completed' | 'transaction_batch.failed')[]
+  active?: boolean
+  /** When it was turned off for failing for days. */
+  gave_up_at?: string | null
+  failing_since?: string | null
+  created_at: string
+  updated_at?: string
+}
+
+export interface WebhookWithSecret {
+  webhook_id: string
+  /** A public https address. */
+  url?: string
+  description?: string
+  events?: ('reconciliation.completed' | 'reconciliation.closed' | 'source.failed' | 'transaction.applied' | 'transaction.inflight' | 'transaction.void' | 'transaction.rejected' | 'transaction_batch.completed' | 'transaction_batch.failed')[]
+  active?: boolean
+  /** When it was turned off for failing for days. */
+  gave_up_at?: string | null
+  failing_since?: string | null
+  created_at: string
+  updated_at?: string
+  secret?: string
+}
+
+export interface WebhookDelivery {
+  delivery_id: string
+  webhook_id?: string
+  event_id?: string
+  event?: string
+  status: 'pending' | 'delivered' | 'failed'
+  attempts?: number
+  /** The HTTP status of the last answer. Zero when there was none. */
+  response?: number
+  problem?: '' | 'status' | 'redirect' | 'timeout' | 'dns' | 'certificate' | 'connection' | 'address' | 'secret' | 'off'
+  next_at?: string | null
+  last_at?: string | null
+  created_at: string
+  /** What was sent. Only when one delivery is asked for. */
+  payload?: Fields
+}
+
 export interface BillingProfileFields {
   company: string
   /** Two letters. */
@@ -2024,6 +2078,67 @@ export class Billing {
   }
 }
 
+export interface WebhooksDeliveriesQuery {
+  status?: 'pending' | 'delivered' | 'failed'
+  /** The last delivery_id already seen. */
+  before?: string
+  limit?: number
+}
+
+export class Webhooks {
+  constructor(protected readonly api: Caller) {}
+
+  /** List the webhooks of the account. */
+  list(options?: Options): Promise<Fields> {
+    return this.api.call('GET', '/webhooks', {}, options)
+  }
+
+  /** Add a webhook. Answers with the secret that signs what is sent. It is shown this once. */
+  create(body: WebhookInput, options?: Options): Promise<WebhookWithSecret> {
+    return this.api.call('POST', '/webhooks', { body }, options)
+  }
+
+  /** Get a webhook. */
+  get(id: string, options?: Options): Promise<Webhook> {
+    return this.api.call('GET', `/webhooks/${seg(id)}`, {}, options)
+  }
+
+  /** Change a webhook, or turn it on and off. What is left out stays as it is. Turning it off stops what was on its way. */
+  update(id: string, body: WebhookInput, options?: Options): Promise<Webhook> {
+    return this.api.call('PUT', `/webhooks/${seg(id)}`, { body }, options)
+  }
+
+  /** Delete a webhook and what was sent to it. */
+  delete(id: string, options?: Options): Promise<void> {
+    return this.api.call('DELETE', `/webhooks/${seg(id)}`, {}, options)
+  }
+
+  /** Replace the signing secret. The old one stops signing at once. */
+  renewSecret(id: string, options?: Options): Promise<WebhookWithSecret> {
+    return this.api.call('POST', `/webhooks/${seg(id)}/secret`, {}, options)
+  }
+
+  /** Send a test event. */
+  test(id: string, options?: Options): Promise<WebhookDelivery> {
+    return this.api.call('POST', `/webhooks/${seg(id)}/test`, {}, options)
+  }
+
+  /** What was sent, the newest first. Kept for 30 days. */
+  deliveries(id: string, query: WebhooksDeliveriesQuery = {}, options?: Options): Promise<Fields> {
+    return this.api.call('GET', `/webhooks/${seg(id)}/deliveries`, { query }, options)
+  }
+
+  /** One delivery, with what was sent. */
+  delivery(id: string, delivery: string, options?: Options): Promise<WebhookDelivery> {
+    return this.api.call('GET', `/webhooks/${seg(id)}/deliveries/${seg(delivery)}`, {}, options)
+  }
+
+  /** Send one again. The event keeps its id. */
+  resend(id: string, delivery: string, options?: Options): Promise<WebhookDelivery> {
+    return this.api.call('POST', `/webhooks/${seg(id)}/deliveries/${seg(delivery)}/resend`, {}, options)
+  }
+}
+
 /** Every group of operations. */
 export class Groups {
   readonly ledgers: Ledgers
@@ -2048,6 +2163,7 @@ export class Groups {
   readonly workflowRuns: WorkflowRuns
   readonly search: Search
   readonly billing: Billing
+  readonly webhooks: Webhooks
 
   constructor(api: Caller) {
     this.ledgers = new Ledgers(api)
@@ -2072,5 +2188,6 @@ export class Groups {
     this.workflowRuns = new WorkflowRuns(api)
     this.search = new Search(api)
     this.billing = new Billing(api)
+    this.webhooks = new Webhooks(api)
   }
 }

@@ -4,7 +4,7 @@ import { errorDetail, errorText } from '../texts.js'
 import { Emblem } from './Icon.jsx'
 
 // Lists are the screens that have a page for each of their items, and so a way back.
-const lists = { fontes: 'Fontes', conciliacoes: 'Conciliações', livro: 'Livro próprio' }
+const lists = { fontes: 'Fontes', conciliacoes: 'Conciliações', livro: 'Livro próprio', avisos: 'Avisos ao seu sistema' }
 
 // Page is the head of a screen, with its icon, and the body under it.
 export function Page({ title, lead, action, children }) {

@@ -7,6 +7,148 @@ using System.Text.Json.Serialization;
 
 namespace TractLedger;
 
+public sealed class WebhookInput
+{
+    /// <summary>A public https address.</summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+
+    [JsonPropertyName("description")]
+    public string? Description { get; set; }
+
+    [JsonPropertyName("events")]
+    public List<string>? Events { get; set; }
+
+    [JsonPropertyName("active")]
+    public bool? Active { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class Webhook
+{
+    [JsonPropertyName("webhook_id")]
+    public string? WebhookId { get; set; }
+
+    /// <summary>A public https address.</summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+
+    [JsonPropertyName("description")]
+    public string? Description { get; set; }
+
+    [JsonPropertyName("events")]
+    public List<string>? Events { get; set; }
+
+    [JsonPropertyName("active")]
+    public bool? Active { get; set; }
+
+    /// <summary>When it was turned off for failing for days.</summary>
+    [JsonPropertyName("gave_up_at")]
+    public DateTimeOffset? GaveUpAt { get; set; }
+
+    [JsonPropertyName("failing_since")]
+    public DateTimeOffset? FailingSince { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class WebhookWithSecret
+{
+    [JsonPropertyName("webhook_id")]
+    public string? WebhookId { get; set; }
+
+    /// <summary>A public https address.</summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+
+    [JsonPropertyName("description")]
+    public string? Description { get; set; }
+
+    [JsonPropertyName("events")]
+    public List<string>? Events { get; set; }
+
+    [JsonPropertyName("active")]
+    public bool? Active { get; set; }
+
+    /// <summary>When it was turned off for failing for days.</summary>
+    [JsonPropertyName("gave_up_at")]
+    public DateTimeOffset? GaveUpAt { get; set; }
+
+    [JsonPropertyName("failing_since")]
+    public DateTimeOffset? FailingSince { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    [JsonPropertyName("secret")]
+    public string? Secret { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class WebhookDelivery
+{
+    [JsonPropertyName("delivery_id")]
+    public string? DeliveryId { get; set; }
+
+    [JsonPropertyName("webhook_id")]
+    public string? WebhookId { get; set; }
+
+    [JsonPropertyName("event_id")]
+    public string? EventId { get; set; }
+
+    [JsonPropertyName("event")]
+    public string? Event { get; set; }
+
+    /// <summary>One of pending, delivered, failed.</summary>
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("attempts")]
+    public long? Attempts { get; set; }
+
+    /// <summary>The HTTP status of the last answer. Zero when there was none.</summary>
+    [JsonPropertyName("response")]
+    public long? Response { get; set; }
+
+    /// <summary>One of , status, redirect, timeout, dns, certificate, connection, address, secret, off.</summary>
+    [JsonPropertyName("problem")]
+    public string? Problem { get; set; }
+
+    [JsonPropertyName("next_at")]
+    public DateTimeOffset? NextAt { get; set; }
+
+    [JsonPropertyName("last_at")]
+    public DateTimeOffset? LastAt { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    /// <summary>What was sent. Only when one delivery is asked for.</summary>
+    [JsonPropertyName("payload")]
+    public Dictionary<string, object?>? Payload { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
 public sealed class BillingProfileFields
 {
     [JsonPropertyName("company")]
@@ -2910,4 +3052,18 @@ public sealed class WorkflowRunsListQuery
 
     [JsonPropertyName("offset")]
     public long? Offset { get; set; }
+}
+
+public sealed class WebhooksDeliveriesQuery
+{
+    /// <summary>One of pending, delivered, failed.</summary>
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    /// <summary>The last delivery_id already seen.</summary>
+    [JsonPropertyName("before")]
+    public string? Before { get; set; }
+
+    [JsonPropertyName("limit")]
+    public long? Limit { get; set; }
 }

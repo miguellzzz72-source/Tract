@@ -20,6 +20,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/pager"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/providers"
+	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/miguellzzz72-source/tract/workflow"
 	"github.com/sirupsen/logrus"
@@ -88,6 +89,8 @@ type Api struct {
 	consoleMail *consoleMail
 	// audit keeps who did what in each account. Nil records nothing.
 	audit audit.Store
+	// webhooks tells the systems of each account what happened in it. Nil tells nobody.
+	webhooks *webhooks.Service
 	// assistants lets people connect Claude, ChatGPT and others. Nil lets none in.
 	assistants *assistants
 	// pager tells the operator's phone what waits for them. Nil tells nothing.
@@ -231,6 +234,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerSignupRoutes(router)
 	a.registerConsoleRoutes(router)
 	a.registerAssistantRoutes(router)
+	a.registerWebhookRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

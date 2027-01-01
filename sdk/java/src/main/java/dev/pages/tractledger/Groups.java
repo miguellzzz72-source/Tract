@@ -35,6 +35,7 @@ public class Groups {
     public final WorkflowRuns workflowRuns;
     public final Search search;
     public final Billing billing;
+    public final Webhooks webhooks;
 
     Groups(Caller api) {
         ledgers = new Ledgers(api);
@@ -59,6 +60,7 @@ public class Groups {
         workflowRuns = new WorkflowRuns(api);
         search = new Search(api);
         billing = new Billing(api);
+        webhooks = new Webhooks(api);
     }
 
     public static class Ledgers {
@@ -1149,6 +1151,69 @@ public class Groups {
         /** Issue a signed offline license for the current plan or trial. Only for plans that include it. The others answer 402 BILL_PLAN_LIMIT. */
         public Map<String, Object> license() {
             return objectOf(api.call("POST", "/billing/license", null, null, null, null));
+        }
+    }
+
+    public static class Webhooks {
+        final Caller api;
+
+        Webhooks(Caller api) {
+            this.api = api;
+        }
+
+        /** List the webhooks of the account. */
+        public Map<String, Object> list() {
+            return objectOf(api.call("GET", "/webhooks", null, null, null, null));
+        }
+
+        /** Add a webhook. Answers with the secret that signs what is sent. It is shown this once. */
+        public WebhookWithSecret create(WebhookInput body) {
+            return made(api.call("POST", "/webhooks", null, body, null, null), WebhookWithSecret::new);
+        }
+
+        /** Get a webhook. */
+        public Webhook get(String id) {
+            return made(api.call("GET", "/webhooks/" + Caller.seg(id), null, null, null, null), Webhook::new);
+        }
+
+        /** Change a webhook, or turn it on and off. What is left out stays as it is. Turning it off stops what was on its way. */
+        public Webhook update(String id, WebhookInput body) {
+            return made(api.call("PUT", "/webhooks/" + Caller.seg(id), null, body, null, null), Webhook::new);
+        }
+
+        /** Delete a webhook and what was sent to it. */
+        public void delete(String id) {
+            api.call("DELETE", "/webhooks/" + Caller.seg(id), null, null, null, null);
+        }
+
+        /** Replace the signing secret. The old one stops signing at once. */
+        public WebhookWithSecret renewSecret(String id) {
+            return made(api.call("POST", "/webhooks/" + Caller.seg(id) + "/secret", null, null, null, null), WebhookWithSecret::new);
+        }
+
+        /** Send a test event. */
+        public WebhookDelivery test(String id) {
+            return made(api.call("POST", "/webhooks/" + Caller.seg(id) + "/test", null, null, null, null), WebhookDelivery::new);
+        }
+
+        /** What was sent, the newest first. Kept for 30 days. */
+        public Map<String, Object> deliveries(String id, WebhooksDeliveriesQuery query) {
+            return objectOf(api.call("GET", "/webhooks/" + Caller.seg(id) + "/deliveries", query, null, null, null));
+        }
+
+        /** The same, with nothing more to say. */
+        public Map<String, Object> deliveries(String id) {
+            return deliveries(id, new WebhooksDeliveriesQuery());
+        }
+
+        /** One delivery, with what was sent. */
+        public WebhookDelivery delivery(String id, String delivery) {
+            return made(api.call("GET", "/webhooks/" + Caller.seg(id) + "/deliveries/" + Caller.seg(delivery), null, null, null, null), WebhookDelivery::new);
+        }
+
+        /** Send one again. The event keeps its id. */
+        public WebhookDelivery resend(String id, String delivery) {
+            return made(api.call("POST", "/webhooks/" + Caller.seg(id) + "/deliveries/" + Caller.seg(delivery) + "/resend", null, null, null, null), WebhookDelivery::new);
         }
     }
 }

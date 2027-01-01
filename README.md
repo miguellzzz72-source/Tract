@@ -117,6 +117,7 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 | [docs/metrics.md](docs/metrics.md) | metric names and labels |
 | [docs/metadata-webhooks.md](docs/metadata-webhooks.md) | metadata and webhook payloads |
 | [docs/mcp.md](docs/mcp.md) | read-only MCP server: let a model read and explain the ledger |
+| [docs/webhooks.md](docs/webhooks.md) | telling the systems of an account what happened in it, and how to check that it was Tract |
 | [docs/assistants.md](docs/assistants.md) | Claude and ChatGPT reading an account, with the consent of somebody in it |
 
 ## Repository layout

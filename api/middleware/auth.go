@@ -43,6 +43,7 @@ var pathToResource = map[string]Resource{
 	"transactions":        ResourceTransactions,
 	"balance-monitors":    ResourceBalanceMonitors,
 	"hooks":               ResourceHooks,
+	"webhooks":            ResourceWebhooks,
 	"api-keys":            ResourceAPIKeys,
 	"search":              ResourceSearch,
 	"reconciliation":      ResourceReconciliation,

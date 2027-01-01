@@ -160,6 +160,17 @@ billing claimPaid claimBillingInvoice
 billing cancel cancelBillingRenewal
 billing license createBillingLicense
 
+webhooks list listWebhooks
+webhooks create createWebhook
+webhooks get getWebhook
+webhooks update updateWebhook
+webhooks delete deleteWebhook
+webhooks renewSecret renewWebhookSecret
+webhooks test testWebhook
+webhooks deliveries listWebhookDeliveries
+webhooks delivery getWebhookDelivery
+webhooks resend resendWebhookDelivery
+
 - receives a provider's calls: receiveBillingWebhook receivePaymentWebhook receiveAbacatePayWebhook
 - is a page for a browser: getSignupPage func1
 - is how an assistant gets in, which its own program does: getAssistantResource getAssistantResourceAtPath getAssistantAuthorization askAssistantAccess tradeAssistantToken callAssistantTool refuseAssistantStream refuseAssistantSession

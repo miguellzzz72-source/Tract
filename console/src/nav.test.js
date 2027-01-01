@@ -5,12 +5,12 @@ import { menu, thumbs } from './ui/nav.js'
 
 const session = (scopes, isOwner, billing = true) => ({ can: (s) => scopes.includes(s), isOwner, deployment: { billing_enabled: billing } })
 const screens = (s) => menu(s).flatMap(([, items]) => items.map(([screen]) => screen))
-const everything = session(['transactions:read', 'api-keys:read', 'billing:read', 'billing:write'], true)
+const everything = session(['transactions:read', 'api-keys:read', 'webhooks:read', 'billing:read', 'billing:write'], true)
 
 test('the menu shows only what the person can open', () => {
   const reader = screens(session([], false))
   assert.ok(reader.includes('achados') && reader.includes('fontes'))
-  for (const closed of ['livro', 'chaves', 'usuarios', 'atividade', 'plano', 'empresa']) assert.ok(!reader.includes(closed), closed)
+  for (const closed of ['livro', 'chaves', 'avisos', 'usuarios', 'atividade', 'plano', 'empresa']) assert.ok(!reader.includes(closed), closed)
   assert.ok(!screens(session(['billing:read', 'billing:write'], true, false)).includes('plano'))
 })
 
