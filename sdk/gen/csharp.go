@@ -108,11 +108,11 @@ func writeCSharpGroups(a *api) string {
 }
 
 func csMethod(b *strings.Builder, group string, o operation) {
-	var params, names, given []string
+	var params, given []string
 	path := o.Path
 	for _, p := range o.PathParams {
 		n := camel(p)
-		params, names = append(params, "string "+n), append(names, n)
+		params = append(params, "string "+n)
 		path = strings.ReplaceAll(path, "{"+p+"}", "{Caller.Seg("+n+")}")
 	}
 	literal := `"` + path + `"`
@@ -126,12 +126,12 @@ func csMethod(b *strings.Builder, group string, o operation) {
 		} else {
 			kind += " body"
 		}
-		params, names, given = append(params, kind), append(names, "body"), append(given, "body: body")
+		params, given = append(params, kind), append(given, "body: body")
 	}
 	if o.File {
-		params, names, given = append(params, "Upload file"), append(names, "file"), append(given, "file: file")
+		params, given = append(params, "Upload file"), append(given, "file: file")
 		if len(o.Form) > 0 {
-			params, names, given = append(params, group+title(o.Method)+"Form form"), append(names, "form"), append(given, "form: form")
+			params, given = append(params, group+title(o.Method)+"Form form"), append(given, "form: form")
 		}
 	}
 	if len(o.Query) > 0 {
@@ -141,7 +141,7 @@ func csMethod(b *strings.Builder, group string, o operation) {
 		} else {
 			params = append(params, kind+"? query = null")
 		}
-		names, given = append(names, "query"), append(given, "query: query")
+		given = append(given, "query: query")
 	}
 	given = append(given, "cancel: cancel")
 	method := title(o.Method)
