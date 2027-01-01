@@ -115,6 +115,7 @@ func (a Api) Signup(c *gin.Context) {
 	}
 
 	sub, ent := a.startSignupTrial(ctx, account.AccountID)
+	a.pageSignup()
 
 	c.JSON(http.StatusCreated, gin.H{
 		"account_id":   account.AccountID,

@@ -100,7 +100,7 @@ func TestPixRenewsMonthAfterMonth(t *testing.T) {
 		first := w.newest("acct_a", "2027-01-31")
 
 		// Saying so is not paying.
-		if err := w.ClaimPaid(t.Context(), "acct_a", first.ID); err != nil {
+		if _, err := w.ClaimPaid(t.Context(), "acct_a", first.ID); err != nil {
 			t.Fatal(err)
 		}
 		w.expect("acct_a", PlanFree, EffectiveFree, "")
@@ -139,7 +139,7 @@ func TestPixNeverChargesTwice(t *testing.T) {
 			t.Fatalf("%+v %v", all, err)
 		}
 		// While a payment is being confirmed the plan does not change under it.
-		if err := w.ClaimPaid(t.Context(), "acct_a", first.ID); err != nil {
+		if _, err := w.ClaimPaid(t.Context(), "acct_a", first.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := w.CreateCheckout(t.Context(), "acct_a", PlanPro, "", "", Extras{}, payer); !errors.Is(err, ErrClaimWaiting) {
@@ -226,7 +226,7 @@ func TestPixCancel(t *testing.T) {
 		// Paid, said so, and cancelled before anybody confirmed: the month is still theirs.
 		w.buy("acct_a", PlanPro)
 		claimed := w.newest("acct_a", "2027-03-01")
-		if err := w.ClaimPaid(t.Context(), "acct_a", claimed.ID); err != nil {
+		if _, err := w.ClaimPaid(t.Context(), "acct_a", claimed.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := w.CancelRenewal(t.Context(), "acct_a"); err != nil {
@@ -243,7 +243,7 @@ func TestPixDailyCheck(t *testing.T) {
 		w.buy("acct_a", PlanStarter)
 		w.buy("acct_paid", PlanStarter)
 		waiting := w.newest("acct_a", "2027-01-31")
-		if err := w.ClaimPaid(t.Context(), "acct_a", waiting.ID); err != nil {
+		if _, err := w.ClaimPaid(t.Context(), "acct_a", waiting.ID); err != nil {
 			t.Fatal(err)
 		}
 		w.settle(w.newest("acct_paid", "2027-01-31"), ChargePaid)
@@ -275,11 +275,11 @@ func TestPixClaims(t *testing.T) {
 		w.buy("acct_b", PlanStarter)
 		mine, theirs := w.newest("acct_a", "2027-01-31"), w.newest("acct_b", "2027-01-31")
 		for _, id := range []string{theirs.ID, "TRACTX", ""} {
-			if err := w.ClaimPaid(t.Context(), "acct_a", id); !errors.Is(err, ErrNoCharge) {
+			if _, err := w.ClaimPaid(t.Context(), "acct_a", id); !errors.Is(err, ErrNoCharge) {
 				t.Fatalf("%q: %v", id, err)
 			}
 		}
-		if err := w.ClaimPaid(t.Context(), "acct_a", mine.ID); err != nil {
+		if _, err := w.ClaimPaid(t.Context(), "acct_a", mine.ID); err != nil {
 			t.Fatal(err)
 		}
 		all, err := w.Receipts(t.Context())

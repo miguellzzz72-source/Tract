@@ -63,9 +63,13 @@ func (a Api) ClaimBillingInvoice(c *gin.Context) {
 		return
 	}
 	owner := a.billingAccount(c)
-	if err := a.billing.ClaimPaid(c.Request.Context(), owner, c.Param("id")); err != nil {
+	news, err := a.billing.ClaimPaid(c.Request.Context(), owner, c.Param("id"))
+	if err != nil {
 		a.respondBillingError(c, err)
 		return
+	}
+	if news != nil {
+		a.pageClaim(news)
 	}
 	logrus.WithFields(logrus.Fields{"owner_id": owner, "charge_id": c.Param("id")}).Info("billing: a customer says they paid")
 	c.Status(http.StatusNoContent)
