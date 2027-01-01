@@ -1,55 +1,125 @@
-/* The first screen holds the claim and the heads of the two papers, so the next move is to scroll. */
+.opening {
+  position: relative;
+  overflow: clip;
+  /* The light that falls on the paper reaches the wall behind it. */
+  background: radial-gradient(58rem 40rem at 76% 46%, #1f2124 0, #0c0d0e 52%, transparent 76%) var(--black);
+}
+
 .top {
   display: grid;
-  gap: var(--s-6);
-  padding-block: clamp(2.5rem, 9svh, 6.5rem) clamp(1.5rem, 5svh, 4rem);
+  gap: var(--s-5);
+  padding-top: clamp(2.5rem, 7svh, 4.5rem);
 }
 
-.top h1 {
-  font-size: clamp(2.875rem, 0.6rem + 9.2vw, 9.25rem);
-  line-height: 0.92;
-  letter-spacing: -0.05em;
+.claim {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
 }
 
-.top h1 span {
+.claim h1 {
+  font-size: max(clamp(2.25rem, 12vw, 2.75rem), min(1.35rem + 4.5vw, 5.375rem));
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.claim h1 span {
   display: block;
   white-space: nowrap;
 }
 
-.copy {
-  display: grid;
-  gap: var(--s-5);
-  max-width: 34rem;
-}
-
-.copy > p:first-child {
+.lead {
+  max-width: 31rem;
+  margin-top: var(--s-5);
   color: var(--ink-2);
   font-size: var(--t-lead);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3) var(--s-5);
+  gap: var(--s-3);
+  margin-top: var(--s-6);
 }
 
-.actions p,
 .small {
+  margin-top: var(--s-4);
   color: var(--ink-2);
   font-size: var(--t-small);
 }
 
+.object {
+  display: block;
+  margin-inline: -1rem -1.25rem;
+}
+
+.object img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.sources {
+  display: grid;
+  gap: var(--s-3) var(--s-7);
+  padding-block: var(--s-5) var(--s-6);
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.sources ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-6);
+  color: var(--ink);
+  font-size: var(--t-3);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+
 @media (min-width: 60rem) {
-  .copy {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    gap: var(--s-4) var(--s-8);
-    max-width: none;
+  .top {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: center;
+    min-height: min(44rem, 100svh - var(--nav-h) - 6rem);
+    padding-block: var(--s-6) var(--s-7);
   }
 
-  .copy > p:first-child {
-    grid-row: 1 / 3;
-    max-width: 38rem;
+  .claim {
+    grid-area: 1 / 1 / 2 / 7;
+  }
+
+  .object {
+    grid-area: 1 / 7 / 2 / 13;
+    width: 112%;
+    margin-inline: 0;
+  }
+
+  .sources ul {
+    justify-content: space-between;
+  }
+}
+
+@media (min-width: 76rem) {
+  .sources {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+}
+
+/* The sheet lands once, from above, the way a page is put on a table. */
+html[data-motion="full"] .object {
+  animation: lay 1100ms var(--e-land) backwards;
+}
+
+@keyframes lay {
+  from {
+    opacity: 0;
+    transform: translate3d(2.5rem, -2.5rem, 0) scale(1.03);
+    filter: blur(6px);
   }
 }

@@ -1,0 +1,153 @@
+.island {
+  display: grid;
+  gap: var(--s-7);
+  padding: clamp(1.75rem, 5vw, 5rem) clamp(1.25rem, 5vw, 5rem);
+  border-radius: clamp(1.5rem, 3vw, 2.5rem) 0.25rem;
+  background: radial-gradient(46rem 34rem at 88% 8%, #26282b 0, transparent 70%) var(--ground);
+}
+
+.words h2 {
+  max-width: 9.5em;
+  font-size: var(--t-1);
+}
+
+.words p {
+  max-width: 28rem;
+  margin-top: var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.5;
+}
+
+.words .small {
+  font-size: var(--t-small);
+}
+
+.chat {
+  display: grid;
+  align-content: center;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.ask {
+  justify-self: end;
+  padding: 0.75rem 1.125rem;
+  border-radius: 1.125rem 0.1875rem;
+  background: #33363a;
+}
+
+.answer {
+  display: grid;
+  gap: var(--s-4);
+  padding: clamp(1.125rem, 2.4vw, 1.75rem);
+  border-radius: 0.1875rem 1.5rem;
+  background: var(--paper);
+  color: var(--black);
+}
+
+.answer li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 3rem;
+  border-top: 1px solid #d4d3cf;
+  font-size: var(--t-small);
+  font-stretch: var(--w-entry);
+  font-weight: 520;
+  line-height: 1.25;
+}
+
+.answer li:last-child {
+  border-bottom: 1px solid #d4d3cf;
+}
+
+.answer li span:first-child {
+  color: #54575b;
+}
+
+.answer b {
+  padding: 0.25rem 0.5rem;
+  background: var(--flag);
+  font-weight: 620;
+}
+
+.chat figcaption {
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.tidy {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-3) var(--s-7);
+  margin-top: var(--s-6);
+}
+
+.tidy h3 {
+  font-size: var(--t-3);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.tidy p {
+  max-width: 38rem;
+  color: var(--ink-2);
+}
+
+.copy {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding-left: var(--s-4);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: #fff;
+  font-size: var(--t-small);
+}
+
+/* Without JavaScript there is no button to copy with, and the text opens below. */
+:global(html:not([data-js])) .copy {
+  display: none;
+}
+
+.tidy details {
+  font-size: var(--t-small);
+}
+
+.tidy summary {
+  display: inline-block;
+  padding-block: 0.625rem;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-2);
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.tidy details p {
+  padding-top: var(--s-2);
+  white-space: pre-wrap;
+}
+
+@media (min-width: 60rem) {
+  .island {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: center;
+  }
+
+  .tidy {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    padding-inline: clamp(1.25rem, 5vw, 5rem);
+  }
+
+  .tidy h3 {
+    grid-row: 1 / 4;
+    max-width: 12em;
+  }
+
+  .tidy > :not(h3) {
+    grid-column: 2;
+  }
+}

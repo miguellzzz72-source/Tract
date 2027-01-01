@@ -1,0 +1,50 @@
+.grid {
+  display: grid;
+  align-items: center;
+  gap: var(--s-7);
+}
+
+.words h2 {
+  max-width: 8em;
+  font-size: clamp(2.5rem, 1.3rem + 4.6vw, 5rem);
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+}
+
+.words > p {
+  max-width: 26rem;
+  margin-top: var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.5;
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4) var(--s-5);
+  margin-top: var(--s-6);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.object {
+  display: block;
+}
+
+.object img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (min-width: 60rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+
+  .object {
+    width: 112%;
+  }
+}

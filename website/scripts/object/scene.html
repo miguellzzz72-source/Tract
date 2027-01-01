@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#333}</style><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as T from 'three'
+const load = (u) => new T.TextureLoader().loadAsync(u)
+// profile of the folded strip, as points with the distance walked along it
+function profile({ L, h1, h2, lift, sag, more = 0 }) {
+  const p = [], R1 = h1 / 2, R2 = h2 / 2, N = 120, top = h1 + h2
+  for (let i = 0; i <= N; i++) { const t = i / N, x = L - 2 * L * t; p.push([x, top + lift * Math.pow(1 - t, 2.6) - sag * Math.sin(Math.PI * t), 'A', t]) }
+  for (let i = 1; i < 48; i++) { const a = Math.PI / 2 + Math.PI * i / 48; p.push([-L + Math.cos(a) * R1 * 1.05, top - R1 + Math.sin(a) * R1, 'f', 0]) }
+  for (let i = 0; i <= N; i++) { const t = i / N; p.push([-L + 2 * L * t, h2 + sag * .6 * Math.sin(Math.PI * t), 'B', t]) }
+  for (let i = 1; i < 48; i++) { const a = Math.PI / 2 - Math.PI * i / 48; p.push([L + Math.cos(a) * R2 * 1.05, h2 - R2 + Math.sin(a) * R2, 'g', 0]) }
+  for (let i = 0; i <= N; i++) { const t = i / N; p.push([L - (2 * L + more) * t, sag * .35 * Math.sin(Math.PI * t) + lift * .35 * Math.pow(t, 3), 'C', t]) }
+  return p
+}
+// cut is how much of the width is taken off a free end to round one of its corners
+function strip(part, pts, W, th, side, corner) {
+  const g = new T.BufferGeometry(), pos = [], uv = [], idx = [], M = 64
+  const n = pts.map((_, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return [dy / l, -dx / l] })
+  const own = pts.map((q, i) => i).filter((i) => part.includes(pts[i][2])), use = [...(own[0] > 0 ? [own[0] - 1] : []), ...own, ...(own.at(-1) < pts.length - 1 ? [own.at(-1) + 1] : [])]
+  const len = [0]; for (let k = 1; k < use.length; k++) len.push(len[k - 1] + Math.hypot(pts[use[k]][0] - pts[use[k - 1]][0], pts[use[k]][1] - pts[use[k - 1]][1]))
+  const total = len.at(-1)
+  use.forEach((i, k) => {
+    const [x, y] = pts[i], s = side * th / 2
+    // rounded corners at the free end
+    const d = corner.end === 'start' ? len[k] : total - len[k], r = corner.r
+    let z0 = -W / 2, z1 = W / 2
+    if (r && d < r) { const c = r - Math.sqrt(Math.max(0, r * r - (r - d) * (r - d))); if (corner.at.includes('near')) z1 -= c; if (corner.at.includes('far')) z0 += c }
+    for (let j = 0; j <= M; j++) { const z = z0 + (z1 - z0) * j / M; pos.push(x - n[i][0] * s * -1, y - n[i][1] * s * -1, z); uv.push(corner.flip ? len[k] / total : 1 - len[k] / total, 1 - (z + W / 2) / W) }
+  })
+  for (let k = 0; k < use.length - 1; k++) for (let j = 0; j < M; j++) { const a = k * (M + 1) + j, b = a + M + 1; side > 0 ? idx.push(a, b, a + 1, b, b + 1, a + 1) : idx.push(a, a + 1, b, b, a + 1, b + 1) }
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g
+}
+function grain() { const s = 1024, c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d'), d = x.createImageData(s, s); for (let i = 0; i < d.data.length; i += 4) { const v = 118 + Math.random() * 20; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255 } x.putImageData(d, 0, 0); x.filter = 'blur(1.1px)'; x.drawImage(c, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(3, 3); return t }
+window.draw = async (o) => {
+  const { w, h, samples = 96 } = o
+  const r = new T.WebGLRenderer({ canvas: document.getElementById('c'), antialias: false, alpha: true, preserveDrawingBuffer: true }); r.setSize(w, h, false); r.setPixelRatio(1)
+  r.shadowMap.enabled = true; r.shadowMap.type = T.BasicShadowMap; r.toneMapping = T.NoToneMapping; r.outputColorSpace = T.LinearSRGBColorSpace
+  const [ta, tb] = await Promise.all([load((o.tex || ['a', 'b'])[0] + '.png'), load((o.tex || ['a', 'b'])[1] + '.png')]); for (const t of [ta, tb]) { t.colorSpace = T.SRGBColorSpace; t.anisotropy = 16; t.generateMipmaps = true }
+  const bump = grain(), S = new T.Scene(), G = new T.Group(); S.add(G)
+  const pts = profile(o.fold), W = o.W, th = .003
+  const mat = (q) => new T.MeshPhysicalMaterial({ roughness: .62, metalness: 0, bumpMap: bump, bumpScale: .35, sheen: 0, specularIntensity: .5, side: T.FrontSide, ...q })
+  const white = mat({ map: ta }), dark = mat({ map: tb, roughness: .5 }), back = mat({ color: new T.Color(o.back || '#c5c7ca'), roughness: .34, metalness: .25 }), plainW = mat({ color: '#ffffff' }), plainD = mat({ color: '#1b1d1f', roughness: .46 })
+  const add = (g, m) => { const k = new T.Mesh(g, m); k.castShadow = k.receiveShadow = true; G.add(k) }
+  add(strip('A', pts, W, th, 1, { end: 'start', r: o.r, at: ['near'] }), white)
+  add(strip('A', pts, W, th, -1, { end: 'start', r: o.r, at: ['near'] }), back)
+  add(strip('fB', pts, W, th, 1, { end: 'start', r: 0, at: [] }), plainW); add(strip('fB', pts, W, th, -1, { end: 'start', r: 0, at: [] }), back)
+  add(strip('gC', pts, W, th, 1, { end: 'end', r: o.r, at: ['far'] }), dark === 0 ? plainD : dark); add(strip('gC', pts, W, th, -1, { end: 'end', r: o.r, at: ['far'] }), back)
+  G.rotation.y = o.turn; if (o.tilt) G.rotation.x = o.tilt
+  if (o.ground) { const f = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity: 1 })); f.rotation.x = -Math.PI / 2; f.position.y = o.groundY ?? -.03; f.receiveShadow = true; S.add(f) }
+  // softboxes for the sheen only
+  const E = new T.Scene(); E.background = new T.Color('#050505'); const box = (x, y, z, sx, sy, i) => { const m = new T.Mesh(new T.PlaneGeometry(sx, sy), new T.MeshBasicMaterial({ color: new T.Color(i, i, i), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); E.add(m) }
+  for (const b of o.boxes) box(...b)
+  const env = new T.PMREMGenerator(r).fromScene(E, .03).texture; S.environment = env; S.environmentIntensity = o.env
+  const sun = (i) => { const l = new T.DirectionalLight('#fff', i); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: .1, far: 30 }); l.shadow.bias = -.0006; l.shadow.normalBias = .012; S.add(l, l.target); return l }
+  const key = sun(o.key.i), rim = sun(o.rim.i), dome = sun(o.dome)
+  const cam = new T.PerspectiveCamera(o.fov, w / h, .1, 100), at = new T.Vector3(...o.look), eye = new T.Vector3(...o.eye)
+  const sum = new Float32Array(w * h * 4), buf = new Uint8Array(w * h * 4), gl = r.getContext()
+  const H = (i, b) => { let f = 1, q = 0; while (i) { f /= b; q += f * (i % b); i = Math.floor(i / b) } return q }
+  const jit = (l, p, spread, k) => { const a = H(k, 2) * 6.283, d = Math.sqrt(H(k, 3)) * spread; const v = new T.Vector3(...p), u = new T.Vector3().crossVectors(v, new T.Vector3(0, 1, 0)).normalize(), e = new T.Vector3().crossVectors(u, v).normalize(); l.position.copy(v).addScaledVector(u, Math.cos(a) * d).addScaledVector(e, Math.sin(a) * d) }
+  const right = new T.Vector3().crossVectors(new T.Vector3().subVectors(at, eye), new T.Vector3(0, 1, 0)).normalize(), up = new T.Vector3().crossVectors(right, new T.Vector3().subVectors(at, eye)).normalize()
+  r.setClearColor(0, 0)
+  for (let k = 1; k <= samples; k++) {
+    jit(key, o.key.p, o.key.s, k); jit(rim, o.rim.p, o.rim.s, k + 7)
+    const a = H(k, 5) * 6.283, c = Math.sqrt(H(k, 7)); dome.position.set(Math.cos(a) * c * 10, Math.sqrt(1 - c * c) * 10 + .6, Math.sin(a) * c * 10)
+    const da = H(k, 11) * 6.283, dd = Math.sqrt(H(k, 13)) * (o.blur || 0)
+    cam.position.copy(eye).addScaledVector(right, Math.cos(da) * dd).addScaledVector(up, Math.sin(da) * dd); cam.lookAt(at)
+    cam.setViewOffset(w, h, H(k, 2) - .5, H(k, 3) - .5, w, h)
+    r.render(S, cam); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf); for (let i = 0; i < sum.length; i++) sum[i] += buf[i]
+  }
+  const out = document.createElement('canvas'); out.width = w; out.height = h; const cx = out.getContext('2d'), im = cx.createImageData(w, h), D = im.data, ex = o.exposure ?? 1
+  const tone = (v) => { return v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055 }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4, j = (y * w + x) * 4, al = sum[i + 3] / samples / 255, q = al > .002 ? 1 / al : 0; const m = Math.max(sum[i], sum[i + 1], sum[i + 2]) / samples / 255 * q * ex, kn = m <= .6 ? 1 : (.6 + (1 - Math.exp(-(m - .6) / .4)) * .4) / m; for (let c = 0; c < 3; c++) D[j + c] = Math.min(255, tone(sum[i + c] / samples / 255 * q * ex * kn) * 255 + (Math.random() - .5)); D[j + 3] = al * 255 }
+  cx.putImageData(im, 0, 0); r.dispose(); return out.toDataURL('image/png')
+}
+window.ready = true
+</script>

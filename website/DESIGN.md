@@ -16,13 +16,13 @@ colors:
 typography:
   hero:
     fontFamily: Mona Sans
-    fontSize: clamp(2.875rem, 0.6rem + 9.2vw, 9.25rem)
+    fontSize: clamp(2.75rem, 1.35rem + 4.5vw, 5.375rem)
     fontWeight: 560
     lineHeight: 0.92
     letterSpacing: -0.05em
   heading:
     fontFamily: Mona Sans
-    fontSize: clamp(2.25rem, 1.4rem + 3.4vw, 4.5rem)
+    fontSize: clamp(2.125rem, 1.45rem + 2.7vw, 3.75rem)
     fontWeight: 560
     lineHeight: 1.02
     letterSpacing: -0.03em
@@ -45,7 +45,7 @@ spacing:
   md: 1rem
   lg: 2rem
   xl: 4.5rem
-  section: clamp(6rem, 3.5rem + 9vw, 12rem)
+  section: clamp(5rem, 3rem + 6.5vw, 9rem)
 components:
   button-solid:
     backgroundColor: "{colors.paper}"
@@ -72,7 +72,7 @@ The app uses the same two papers: a person drops the bank's file on the white on
 - `--flag` marks a line that does not reconcile (or an entry that fails verification), and nothing else. Never a button, link, icon, highlight or decoration. Text on it is black.
 - Silver gradients belong to the strap (the closed state) only.
 - Set `data-ground="black | mist | paper"` on a section (`<Section ground>` does it). Inside, use the roles: `--ink`, `--ink-2`, `--line`, `--action`. Do not hardcode greys.
-- Alternate grounds so neighbouring sections differ. The Portuguese home runs black, paper, mist, black, paper, black, mist. The English one runs black, paper, mist, black, mist, paper, black, mist, black. `data-ground="carbon"` is for code and figures inside a section, never for a section.
+- The Portuguese home is **one sheet of paper between two blacks**: black for the claim and its proof, then a single continuous sheet for everything that explains, then black for the last call. On the sheet only space and a ruled line separate sections, and one dark island (the assistant) breaks it. Do not go back to a new colour for each block. The English one alternates: it runs black, paper, mist, black, mist, paper, black, mist, black. `data-ground="carbon"` is for code and figures inside a section, never for a section.
 
 ## Type
 
@@ -92,7 +92,7 @@ One family, Mona Sans. Its **width axis sets the role**:
 ## Shape, space, layout
 
 - Corners follow the mark: two opposite corners rounded, two nearly sharp. `--r-s` controls, `--r-m` figures, `--r-l` large surfaces. No pills, no uniform radius.
-- No shadows and no cards as a default container. Group with space, a change of ground, or a 1px `--line`.
+- No shadows and no cards as a default container. The exception is a screen standing on its table (`Tour`): what stands on something has a shadow, and nothing else does. Several things of a kind share one ruled lattice (`Found`, `PlanGrid`, `Safety`), not a row of boxes. Group with space, a change of ground, or a 1px `--line`.
 - `<Container>` gives the 90rem page and the gutter. Sections use `--s-section`. Left aligned; let a visual run off the right edge rather than centring it.
 - Breakpoints: 56rem (nav and hero), 60rem (two-column story), 75rem and 40rem tall (pinned story).
 
@@ -109,12 +109,19 @@ One family, Mona Sans. Its **width axis sets the role**:
 - `components/architecture`: the service and four journeys through it. `parts.ts` holds the parts, the wires and the words, with the Go files each was checked against. Change the code, then change this file.
 - `components/integrations`: each provider's raw format, the records it becomes and what they meet in the ledger.
 - `components/pt/proof`: the scene that opens the Portuguese home. See Motion.
-- `components/pt/Inside.tsx`: photographs of the app in `public/telas`, taken with the two files of the scene. Take them again when those screens change; never redraw them by hand.
-- `components/motion`: `Enter`, the `MotionSwitch` (bar, phone menu, footer) and the hero's `MotionPrompt`.
+- `components/pt/Tour.tsx`: photographs of the app in `public/telas`, one large screen for three steps, taken with the two files of the scene and without the browser's scrollbar. Take them again when those screens change; never redraw them by hand.
+- `public/objeto`: the mark made of paper. See below.
+- `components/motion`: `Enter`, the `MotionSwitch` (phone menu, footer; never in the bar) and the hero's `MotionPrompt`.
 - `components/try`: the bench of `/try/`. Two sides, paper and graphite, ruled like a blank form until a file prints its first lines on them. The report below comes from `../reconciliation/report_template.html`: same tokens, same meaning for `--flag`, its own subset of Mona Sans.
 - `components/pricing/TwoPaths.tsx`: self-hosted and commercial, shared by home and pricing.
 - `lib/sample-day.ts`: the main sample data. Reuse it so the whole site tells one day.
 - Links and routes come from `site.config.ts`.
+
+### The object
+
+The opening and the end show the mark as a real thing: a statement folded over the list of sales. In the opening it is open and two lines are yellow. At the end it is closed and nothing is yellow. Those two pictures are the only decoration on the page, and the values printed on them are the ones in `lib/sample-proof.ts`.
+
+They are rendered, not drawn. `scripts/object/sheets.html` prints the two papers (photograph `#a`, `#b`, `#a2`, `#b2` into `a.png`, `b.png`, `a2.png`, `b2.png`), and `scripts/object/scene.html` folds them with three.js and accumulates the light: `window.draw(takes.abertura)` returns a PNG. Serve the folder with the variable Mona Sans file as `mona.woff2` and `three` installed beside it, trim the result and save it as WebP at 1800 and 900 wide. Nothing of this ships with the site.
 
 ### Sample data
 
@@ -140,7 +147,7 @@ The same material, set for work: smaller, denser and ruled. Its tokens are in `c
 - A line arrives along its own row. A pair lands and gives slightly. A change of state wipes with `clip-path` from the edge it came from. Closing is the strap.
 - **The Portuguese home has one authored moment, and the scroll performs it.** Two papers show the same total. They unroll, each line crosses to its pair, and three yellow lines are left whose sum explains why nobody saw them. Everything after it arrives once and stays quiet. `lib/sample-proof.ts` holds the lines; the sums have to stay equal, so run `tract reconcile` again after any change.
 - On the English pages the hero and the story are the two authored moments. After the hero closes the day it makes one quiet pass over the seven rows (about 25 seconds, with the pause control on screen) and rests. From then on it only answers the pointer.
-- **Every section arrives once**, with the move that fits what it is: text is written along its row, statement strips come from the left and ledger strips from the right, lists travel in as lines, panels unfold downward, bars are drawn from their left end. The moves are named in `styles/enter.css`. Do not invent one per section, and never fade or rise a block.
+- **On the English pages every section arrives once.** The Portuguese sheet is mostly still: only statement strips and the answer of the assistant arrive. An arrival goes with the move that fits what it is: text is written along its row, statement strips come from the left and ledger strips from the right, lists travel in as lines, panels unfold downward, bars are drawn from their left end. The moves are named in `styles/enter.css`. Do not invent one per section, and never fade or rise a block.
 - The two diagrams play a journey when they come into view and again only when the visitor asks. An unprompted run stays under five seconds.
 - Hover wipes a fill or draws a line from the left edge. Buttons and plan cards also shift their rounded corner, like the fold of the mark. Nothing lifts, scales up or gains a shadow.
 

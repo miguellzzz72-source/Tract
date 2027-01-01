@@ -1,0 +1,21 @@
+/* One sheet of paper between two blacks. It rises over the opening with the corner of the mark. */
+.sheet {
+  position: relative;
+  z-index: 1;
+  margin-top: -2.5rem;
+  border-radius: clamp(1.5rem, 1rem + 2.4vw, 3rem) 0.25rem;
+  overflow: clip;
+}
+
+/* The sections share one ground, so only the space between them tells them apart. */
+.sheet > section {
+  padding-block: calc(var(--s-section) * 0.58);
+}
+
+.sheet > section:first-child {
+  padding-top: var(--s-section);
+}
+
+.sheet > section:last-child {
+  padding-bottom: var(--s-section);
+}

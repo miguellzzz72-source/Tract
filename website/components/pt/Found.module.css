@@ -1,70 +1,168 @@
 .head {
   display: grid;
-  gap: var(--s-4);
-  margin-bottom: var(--s-8);
+  gap: var(--s-4) var(--s-8);
+  margin-bottom: var(--s-7);
 }
 
 .head h2 {
-  max-width: 12em;
+  max-width: 13em;
   font-size: var(--t-1);
 }
 
 .head p {
-  max-width: 34rem;
+  max-width: 24rem;
   color: var(--ink-2);
   font-size: var(--t-lead);
   line-height: 1.45;
 }
 
-.found {
+/* One ruled sheet. The cells share their lines instead of each having a box. */
+.grid {
   display: grid;
-  gap: var(--s-6);
+  border-block: 1px solid var(--line);
 }
 
-.found h3 {
-  max-width: 14em;
-  font-size: var(--t-2);
+.case {
+  display: grid;
+  align-content: start;
+  padding-block: var(--s-6);
+}
+
+.case + .case {
+  border-top: 1px solid var(--line);
 }
 
 .lines {
   display: grid;
+  align-content: center;
   gap: 0.25rem;
+  margin-bottom: var(--s-5);
 }
 
-.found dl {
+.strip,
+.none {
   display: grid;
-  gap: var(--s-5);
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 3rem;
+  padding-inline: var(--s-4) var(--s-2);
+  font-size: var(--t-small);
+  font-stretch: var(--w-entry);
+  font-weight: 520;
 }
 
-.found dt {
-  font-weight: 560;
+.strip span:first-child {
+  opacity: 0.55;
 }
 
-.found dd {
-  max-width: 28rem;
-  margin: var(--s-1) 0 0;
+.strip span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The value is what somebody has to explain. */
+.strip b {
+  padding: 0.25rem 0.5rem;
+  background: var(--flag);
+  color: var(--black);
+  font-weight: 620;
+}
+
+.bank {
+  background: #fff;
+  border-radius: 0.875rem 0.1875rem 0 0;
+  box-shadow: 0 1px 2px rgb(40 38 30 / 0.12);
+}
+
+.sales {
+  background: #1b1d1f;
+  color: var(--paper);
+}
+
+.lines > :last-child {
+  border-radius: 0 0 0.875rem 0.1875rem;
+}
+
+.lines > :first-child {
+  border-radius: 0.875rem 0.1875rem 0 0;
+}
+
+.none {
+  grid-template-columns: 1fr;
+  border: 1px dashed #b9b8b2;
   color: var(--ink-2);
 }
 
+.case h3 {
+  max-width: 15em;
+  font-size: var(--t-3);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.case p:not([class]) {
+  max-width: 32rem;
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+}
+
+.next {
+  max-width: 32rem;
+  margin-top: var(--s-3);
+}
+
 .note {
-  margin-top: var(--s-7);
+  margin-top: var(--s-4);
   color: var(--ink-2);
   font-size: var(--t-fine);
 }
 
 @media (min-width: 60rem) {
-  .lines,
-  .found dl {
-    grid-template-columns: 1fr 1fr;
-    gap: 0.25rem;
+  .lines {
+    min-height: 9.5rem;
   }
 
-  .found dl {
-    column-gap: var(--s-6);
+  .head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
   }
 
-  .lines > * {
-    align-content: center;
-    min-height: 10rem;
+  .grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .case {
+    grid-column: span 2;
+    padding: var(--s-6) var(--s-6) var(--s-7);
+  }
+
+  .case:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+
+  .case + .case {
+    border-top: 0;
+  }
+
+  .case:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .case:nth-child(2),
+  .case:nth-child(4),
+  .case:nth-child(5) {
+    border-left: 1px solid var(--line);
+  }
+
+  .case:nth-child(1),
+  .case:nth-child(3) {
+    padding-left: 0;
+  }
+
+  .case:nth-child(2),
+  .case:nth-child(5) {
+    padding-right: 0;
   }
 }

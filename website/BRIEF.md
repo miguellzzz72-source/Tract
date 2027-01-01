@@ -29,13 +29,13 @@ Available (on `main`):
 - Ledger: big-integer money, immutable history, optional SHA-256 hash chain verifiable with `tract verify-chain`, unique reference (no double posting), inflight (authorize/capture), scheduled transactions.
 - Durable workflow engine with journal, retry, compensation; YAML financial DSL; visual studio at `/studio`.
 - `tract reconcile statement ledger`: offline CLI, no database; same engine compiles to WebAssembly.
-- HTTP API, API keys with `resource:action` scopes, Prometheus, OpenTelemetry, read-only MCP server.
+- HTTP API, API keys with `resource:action` scopes, Prometheus, OpenTelemetry, read-only MCP server, and the hosted one an account connects to Claude or ChatGPT (any Claude plan; ChatGPT only Business, Enterprise and Edu).
 - Billing code: plans, usage metering, Paddle checkout, offline Ed25519 licences.
 
 - Hosted app in Portuguese: sign-up, 14 days of Pro without a card, users and roles, two-step sign-in, corporate sign-in (OIDC), activity log, plans paid by Pix one period at a time. Each account sees only its own reconciliation data.
 - Fee check against the PSP contract.
 
-NOT available, never imply it: automatic or recurring charges, boleto or card checkout, a remote MCP server, a native mobile app, reading the bank directly (the person uploads the statement), certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
+NOT available, never imply it: automatic or recurring charges, boleto or card checkout, a native mobile app, reading the bank directly (the person uploads the statement), certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
 
 Verify every API example against the OpenAPI file or README before using it.
 
@@ -50,7 +50,7 @@ Present two paths side by side: **Self-hosted (source-available)** — read, run
 Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j4633705@gmail.com. Keep both in one `site.config.ts`. Install path: `git clone` + `go build -buildvcs=false -o tract ./cmd` (do not point to Releases).
 
 ## Pages
-- `/` (Portuguese): the claim and the scroll scene that proves it, the five things it finds, photographs of the app in two steps, a request to paste into an AI assistant, what it always and never does, plans, the last call.
+- `/` (Portuguese): the claim beside the mark made of paper, the scroll scene that proves it, the app in three steps, the five things it finds, a question to Claude and a request that tidies a spreadsheet, what keeps the money safe, plans, a strip for developers, the last call.
 - `/precos/`: the plans with a way in, a calculator by lines of statement, and plain questions.
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
 - `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
