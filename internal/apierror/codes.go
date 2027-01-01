@@ -65,6 +65,11 @@ const (
 	ErrConDomainPending    ErrorCode = "CONSOLE_DOMAIN_PENDING"
 	ErrConDomainTaken      ErrorCode = "CONSOLE_DOMAIN_TAKEN"
 
+	ErrConAssistantsOff        ErrorCode = "CONSOLE_ASSISTANTS_OFF"
+	ErrConAssistantNotFound    ErrorCode = "CONSOLE_ASSISTANT_NOT_FOUND"
+	ErrConAssistantUnknown     ErrorCode = "CONSOLE_ASSISTANT_UNKNOWN"
+	ErrConAssistantUnreachable ErrorCode = "CONSOLE_ASSISTANT_UNREACHABLE"
+
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
 	ErrAPIKeyOwnerRequired ErrorCode = "APIKEY_OWNER_REQUIRED"
@@ -271,9 +276,14 @@ var statusByCode = map[ErrorCode]int{
 	ErrConSSOLastWay:       http.StatusConflict,
 	ErrConDomainPending:    http.StatusConflict,
 	ErrConDomainTaken:      http.StatusConflict,
-	ErrConCodeRequired:     http.StatusForbidden,
-	ErrConCodeInvalid:      http.StatusForbidden,
-	ErrConFactorOn:         http.StatusConflict,
+
+	ErrConAssistantsOff:        http.StatusNotFound,
+	ErrConAssistantNotFound:    http.StatusNotFound,
+	ErrConAssistantUnknown:     http.StatusBadRequest,
+	ErrConAssistantUnreachable: http.StatusBadGateway,
+	ErrConCodeRequired:         http.StatusForbidden,
+	ErrConCodeInvalid:          http.StatusForbidden,
+	ErrConFactorOn:             http.StatusConflict,
 
 	ErrAPIKeyNotFound:      http.StatusNotFound,
 	ErrAPIKeyOwnerRequired: http.StatusBadRequest,

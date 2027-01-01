@@ -56,6 +56,10 @@ tags:
       Signing in with an email and a password, and who may. API keys are refused
       on these routes, whatever their scopes. Sessions last 12 hours without use
       and 7 days at most.
+  - name: Assistants
+    description: |
+      How Claude, ChatGPT and others read an account over MCP, with the consent of somebody in
+      it. They are given OAuth 2.1 tokens, which open `/mcp` and nothing else.
   - name: Search
     description: Full-text search when Typesense is configured.
   - name: Backup
@@ -63,6 +67,141 @@ tags:
   - name: Metadata
     description: Metadata attached to an entity.
 paths:
+  /.well-known/oauth-protected-resource:
+    get:
+      tags: [Assistants]
+      summary: Who gives access to /mcp (RFC 9728)
+      operationId: getAssistantResource
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        default:
+          $ref: '#/components/responses/Error'
+  /.well-known/oauth-protected-resource/mcp:
+    get:
+      tags: [Assistants]
+      summary: The same, where some look for it first
+      operationId: getAssistantResourceAtPath
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        default:
+          $ref: '#/components/responses/Error'
+  /.well-known/oauth-authorization-server:
+    get:
+      tags: [Assistants]
+      summary: How to ask for access (RFC 8414)
+      operationId: getAssistantAuthorization
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        default:
+          $ref: '#/components/responses/Error'
+  /oauth/authorize:
+    get:
+      tags: [Assistants]
+      summary: Where an assistant sends a person to agree
+      operationId: askAssistantAccess
+      security: []
+      parameters:
+        - { name: response_type, in: query, schema: { type: string, enum: [code] } }
+        - { name: client_id, in: query, required: true, schema: { type: string, format: uri }, description: Where the assistant describes itself. }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string, format: uri } }
+        - { name: code_challenge, in: query, schema: { type: string } }
+        - { name: code_challenge_method, in: query, schema: { type: string, enum: [S256] } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: resource, in: query, schema: { type: string, format: uri } }
+      responses:
+        '302': { description: To the console, which asks. }
+        default:
+          $ref: '#/components/responses/Error'
+  /oauth/token:
+    post:
+      tags: [Assistants]
+      summary: Trade a code, or a renewal token, for new tokens
+      operationId: tradeAssistantToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id]
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                client_id: { type: string }
+                code: { type: string }
+                redirect_uri: { type: string }
+                code_verifier: { type: string }
+                refresh_token: { type: string }
+                resource: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string }
+                  expires_in: { type: integer }
+                  refresh_token: { type: string }
+                  scope: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+  /mcp:
+    get:
+      tags: [Assistants]
+      summary: Not used. Each request stands alone
+      operationId: refuseAssistantStream
+      security: []
+      responses:
+        '405': { description: Only POST is answered. }
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [Assistants]
+      summary: Not used. There is no session to end
+      operationId: refuseAssistantSession
+      security: []
+      responses:
+        '405': { description: Only POST is answered. }
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Assistants]
+      summary: The tools, over MCP (Streamable HTTP)
+      operationId: callAssistantTool
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: A JSON-RPC answer.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { description: There is no valid token. WWW-Authenticate says where to get one. }
+        '429': { description: This assistant is asking too much. }
+        default:
+          $ref: '#/components/responses/Error'
   /{entity-id}/metadata:
     post:
       tags: [Metadata]
@@ -1378,6 +1517,122 @@ paths:
         '200': { $ref: '#/components/responses/ConsoleSSO' }
         default:
           $ref: '#/components/responses/Error'
+  /console/assistants:
+    get:
+      tags: [Console]
+      summary: The assistants that read this account
+      description: An `owner` sees everybody's, and others see their own.
+      operationId: listConsoleAssistants
+      security:
+        - ConsoleSession: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean, description: False when the deployment has no public address. }
+                  address: { type: string, description: What to paste in the assistant. }
+                  assistants:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        assistant_id: { type: string }
+                        user_id: { type: string }
+                        client_id: { type: string }
+                        name: { type: string, example: Claude }
+                        person: { type: string, description: The email of who connected it. }
+                        connected_at: { type: string, format: date-time }
+                        last_used_at: { type: string, format: date-time, nullable: true }
+                        expires_at: { type: string, format: date-time, description: Unless it is used before. }
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Console]
+      summary: Let an assistant read the account, or tell it no
+      description: |
+        What the page that asks sends, with everything the assistant put in its address. The
+        answer is where to take the person, with a code for the assistant or an error.
+      operationId: answerAssistantRequest
+      security:
+        - ConsoleSession: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_id, redirect_uri, allow]
+              properties:
+                allow: { type: boolean }
+                response_type: { type: string }
+                client_id: { type: string }
+                redirect_uri: { type: string }
+                code_challenge: { type: string }
+                code_challenge_method: { type: string }
+                state: { type: string }
+                resource: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  redirect_to: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/assistants/request:
+    get:
+      tags: [Console]
+      summary: Who is asking to read the account
+      operationId: getAssistantRequest
+      security:
+        - ConsoleSession: []
+      parameters:
+        - { name: response_type, in: query, schema: { type: string, enum: [code] } }
+        - { name: client_id, in: query, required: true, schema: { type: string, format: uri }, description: Where the assistant describes itself. }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string, format: uri } }
+        - { name: code_challenge, in: query, schema: { type: string } }
+        - { name: code_challenge_method, in: query, schema: { type: string, enum: [S256] } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: resource, in: query, schema: { type: string, format: uri } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: { type: string }
+                  host: { type: string, description: The site that published who it is. }
+                  returns_to: { type: string }
+                  local: { type: boolean, description: It runs on the person's own computer. }
+                  redirect_to: { type: string, description: There when the assistant asked wrong and has to be told. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/assistants/{id}:
+    delete:
+      tags: [Console]
+      summary: Disconnect an assistant
+      description: Its tokens stop at once.
+      operationId: disconnectConsoleAssistant
+      security:
+        - ConsoleSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '204': { description: Disconnected. }
+        default:
+          $ref: '#/components/responses/Error'
   /console/activity:
     get:
       tags: [Console]
@@ -1390,7 +1645,7 @@ paths:
         - ConsoleSession: []
         - ApiKeyAuth: []
       parameters:
-        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, key, billing, source, reconciliation, adjustment, workflow, system.' }
+        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, assistant, key, billing, source, reconciliation, adjustment, workflow, system.' }
         - { name: from, in: query, schema: { type: string, format: date-time } }
         - { name: to, in: query, schema: { type: string, format: date-time }, description: Not included. }
         - { name: before, in: query, schema: { type: integer }, description: The last event_id already seen. }
@@ -1432,7 +1687,7 @@ paths:
         - ConsoleSession: []
         - ApiKeyAuth: []
       parameters:
-        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, key, billing, source, reconciliation, adjustment, workflow, system.' }
+        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, assistant, key, billing, source, reconciliation, adjustment, workflow, system.' }
         - { name: from, in: query, schema: { type: string, format: date-time } }
         - { name: to, in: query, schema: { type: string, format: date-time }, description: Not included. }
       responses:

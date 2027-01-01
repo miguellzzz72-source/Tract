@@ -173,6 +173,13 @@ func (u Update) revokesKeys() bool {
 	return reset || (u.Disabled != nil && *u.Disabled) || (u.Role != nil && *u.Role != RoleOwner)
 }
 
+// endsAssistants reports whether the assistants the person connected go too, which is when
+// their keys would. A new role is not a reason: an assistant reads by the role of the moment.
+func (u Update) endsAssistants() bool {
+	u.Role = nil
+	return u.revokesKeys()
+}
+
 // removesOwner reports whether the update takes an active owner away.
 func (u Update) removesOwner(user *User) bool {
 	if user.Role != RoleOwner || user.DisabledAt != nil {
@@ -210,6 +217,7 @@ func (u Update) apply(user *User) {
 // Store keeps users and sessions.
 type Store interface {
 	SSOStore
+	AssistantStore
 	HasUsers(ctx context.Context) (bool, error)
 	// CreateFirstUser stores the user only while there is none, or ErrAlreadySetUp.
 	CreateFirstUser(ctx context.Context, user *User) error

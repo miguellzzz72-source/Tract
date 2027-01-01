@@ -38,6 +38,8 @@ var auditedRoutes = map[string]string{
 	"PUT /console/sso":                                     "sso.saved",
 	"POST /console/sso/verify":                             "sso.domain_verified",
 	"DELETE /console/sso":                                  "sso.removed",
+	"POST /console/assistants":                             "assistant.connected",
+	"DELETE /console/assistants/:id":                       "assistant.disconnected",
 	"POST /api-keys":                                       "key.created",
 	"DELETE /api-keys/:id":                                 "key.revoked",
 	"POST /billing/trial":                                  "billing.trial_started",
@@ -106,9 +108,11 @@ var unauditedRoutes = map[string]string{
 	// They only read, or have not changed anything yet.
 	"POST /ledgers/filter": "reads", "POST /balances/filter": "reads", "POST /transactions/filter": "reads", "POST /identities/filter": "reads",
 	"POST /accounts/filter": "reads", "POST /search/:collection": "reads", "POST /multi-search": "reads", "POST /workflows/validate": "reads",
-	"POST /billing/receipts/statement": "reads",
-	"POST /console/auth/sso":           "starts", "POST /console/auth/second-factor": "starts", "POST /console/auth/forgot": "starts",
+	"POST /billing/receipts/statement": "reads", "POST /mcp": "reads", "DELETE /mcp": "reads",
+	"POST /console/auth/sso": "starts", "POST /console/auth/second-factor": "starts", "POST /console/auth/forgot": "starts",
 	"POST /console/auth/verify": "starts", "POST /console/auth/verify/resend": "starts",
+	// The person agreed before, and that is what is recorded.
+	"POST /oauth/token": "starts",
 	// It creates an account with a key and nobody signed in. The key's first use is the news.
 	"POST /signup": "starts",
 }

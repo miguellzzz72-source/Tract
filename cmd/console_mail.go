@@ -69,3 +69,14 @@ func consoleSSOFromConfig(cfg *config.Configuration) (consoleauth.SSOConfig, err
 	sso.ConsoleURL = address
 	return sso, nil
 }
+
+// assistantHosts reads who may publish the assistants people connect.
+func assistantHosts(cfg *config.Configuration) []string {
+	var hosts []string
+	for _, host := range strings.Split(cfg.Console.AssistantHosts, ",") {
+		if host = strings.ToLower(strings.TrimSpace(host)); host != "" {
+			hosts = append(hosts, host)
+		}
+	}
+	return hosts
+}

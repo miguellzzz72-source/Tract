@@ -17,6 +17,7 @@ export function menu({ can, isOwner, deployment }) {
     ['Conta', [
       isOwner && ['usuarios', 'Usuários'],
       isOwner && ['login-da-empresa', 'Login da empresa'],
+      ['assistentes', 'Assistentes'],
       can('api-keys:read') && ['chaves', 'Chaves de API'],
       isOwner && ['atividade', 'Atividade'],
       sells && can('billing:read') && ['plano', 'Plano e uso'],

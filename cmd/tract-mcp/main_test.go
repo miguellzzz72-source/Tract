@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode/utf8"
 
+	"github.com/miguellzzz72-source/tract/internal/mcpkit"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -123,7 +123,7 @@ func TestGetPreservesLargeAmountsExactly(t *testing.T) {
 		t.Errorf("balance is %T, want json.Number so precision survives", decoded["balance"])
 	}
 
-	result, _, err := textResult(value)
+	result, _, err := mcpkit.Result(value)
 	if err != nil {
 		t.Fatalf("textResult: %v", err)
 	}
@@ -266,45 +266,6 @@ func TestNewAPIClientValidatesTheBaseURL(t *testing.T) {
 	}
 }
 
-func TestSegment(t *testing.T) {
-	valid := map[string]string{
-		"bal_1":   "bal_1",
-		"tx-2":    "tx-2",
-		"a.b":     "a.b",
-		"order 7": "order%207",
-	}
-	for raw, want := range valid {
-		got, err := segment("id", raw)
-		if err != nil {
-			t.Errorf("segment(%q): %v", raw, err)
-			continue
-		}
-		if got != want {
-			t.Errorf("segment(%q) = %q, want %q", raw, got, want)
-		}
-	}
-
-	invalid := []string{
-		"",
-		"   ",
-		".",
-		"..",
-		"a/b",
-		`a\b`,
-		"a?b",
-		"a#b",
-		"a%2Fb",
-		"a\nb",
-		"a\x7fb",
-		strings.Repeat("a", maxIDLength+1),
-	}
-	for _, raw := range invalid {
-		if _, err := segment("id", raw); err == nil {
-			t.Errorf("segment(%q) was accepted, want an error", raw)
-		}
-	}
-}
-
 func TestInstantaneous(t *testing.T) {
 	if _, err := instantaneous("timestamp", "2026-12-01T00:00:00Z"); err != nil {
 		t.Errorf("valid RFC3339 rejected: %v", err)
@@ -313,34 +274,6 @@ func TestInstantaneous(t *testing.T) {
 		if _, err := instantaneous("timestamp", raw); err == nil {
 			t.Errorf("instantaneous(%q) was accepted, want an error", raw)
 		}
-	}
-}
-
-func TestPage(t *testing.T) {
-	query, err := page(0, 0, 10)
-	if err != nil {
-		t.Fatalf("page: %v", err)
-	}
-	if query.Get("limit") != "10" || query.Get("offset") != "0" {
-		t.Errorf("defaults = %v, want limit=10 offset=0", query)
-	}
-	if query, err = page(50, 5, 10); err != nil {
-		t.Fatalf("page: %v", err)
-	}
-	if query.Get("limit") != "50" || query.Get("offset") != "5" {
-		t.Errorf("explicit page = %v, want limit=50 offset=5", query)
-	}
-	if query, err = page(100000, 0, 20); err != nil {
-		t.Fatalf("page: %v", err)
-	}
-	if query.Get("limit") != "100" {
-		t.Errorf("oversized limit = %s, want it clamped to 100", query.Get("limit"))
-	}
-	if _, err := page(-1, 0, 10); err == nil {
-		t.Error("a negative limit must be rejected")
-	}
-	if _, err := page(0, -1, 10); err == nil {
-		t.Error("a negative offset must be rejected")
 	}
 }
 
@@ -399,29 +332,6 @@ func TestServerExposesOnlyReadOnlyTools(t *testing.T) {
 	}
 }
 
-func TestSegmentRejectsPathInjection(t *testing.T) {
-	for _, bad := range []string{"", "   ", "../etc", "a/b", "a\\b", "a?b", "a#b", "a%2fb"} {
-		if _, err := segment("id", bad); err == nil {
-			t.Errorf("segment(%q) should be refused", bad)
-		}
-	}
-	if got, err := segment("id", "bal_123"); err != nil || got != "bal_123" {
-		t.Errorf("segment(bal_123) = (%q, %v)", got, err)
-	}
-}
-
-func TestClampLimit(t *testing.T) {
-	if got := clampLimit(0, 20); got != 20 {
-		t.Errorf("clampLimit(0,20) = %d, want the fallback", got)
-	}
-	if got := clampLimit(100000, 20); got != 100 {
-		t.Errorf("clampLimit(100000,20) = %d, want 100", got)
-	}
-	if got := clampLimit(30, 20); got != 30 {
-		t.Errorf("clampLimit(30,20) = %d, want 30", got)
-	}
-}
-
 func TestNewAPIClientConfiguresTheRateLimiter(t *testing.T) {
 	client, err := newAPIClient("http://127.0.0.1:5004", "k")
 	if err != nil {
@@ -451,25 +361,5 @@ func TestGetRateLimitsACallStorm(t *testing.T) {
 	defer cancel()
 	if _, err := client.get(ctx, "/ledgers", nil); err == nil || !strings.Contains(err.Error(), "rate limited") {
 		t.Fatalf("call after burst = %v, want a rate limited error", err)
-	}
-}
-
-func TestTextResultTruncatesOnAValidUTF8Boundary(t *testing.T) {
-	// A single long line has no newline in the second half to cut at; the raw
-	// byte cut must still not split a multi-byte rune.
-	value := map[string]any{"note": strings.Repeat("é", maxResultBytes)}
-	result, _, err := textResult(value)
-	if err != nil {
-		t.Fatalf("textResult: %v", err)
-	}
-	text := result.Content[0].(*mcp.TextContent).Text
-	if !utf8.ValidString(text) {
-		t.Fatal("truncated result is not valid UTF-8")
-	}
-	if !strings.Contains(text, "[truncated at") {
-		t.Fatal("truncated result is missing the truncation note")
-	}
-	if len(text) > maxResultBytes+256 {
-		t.Fatalf("truncated result is %d bytes, want about %d", len(text), maxResultBytes)
 	}
 }

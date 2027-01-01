@@ -111,6 +111,14 @@ export const sso = {
   remove: () => request('DELETE', '/console/sso'),
 }
 
+export const assistants = {
+  list: () => get('/console/assistants'),
+  // What the assistant put in its address goes back as it came; the server checks it.
+  request: (asked) => get(`/console/assistants/request${query(asked)}`),
+  answer: (answer) => post('/console/assistants', answer),
+  disconnect: (assistantId) => request('DELETE', `/console/assistants/${id(assistantId)}`),
+}
+
 export const recon = {
   sources: () => get('/reconciliation/sources?limit=200'),
   source: (sourceId) => get(`/reconciliation/sources/${id(sourceId)}`),

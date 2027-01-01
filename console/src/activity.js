@@ -2,7 +2,7 @@
 import { roles } from './texts.js'
 
 export const kinds = {
-  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', key: 'Chaves de API', billing: 'Plano e pagamentos',
+  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', billing: 'Plano e pagamentos',
   source: 'Fontes', reconciliation: 'Conciliação', adjustment: 'Ajustes', workflow: 'Fluxos', system: 'Sistema',
 }
 
@@ -20,6 +20,8 @@ export const actions = {
   'sso.saved': 'Configurou o login da empresa para',
   'sso.domain_verified': 'Provou o domínio',
   'sso.removed': 'Removeu o login da empresa',
+  'assistant.connected': 'Ligou o assistente',
+  'assistant.disconnected': 'Desligou o assistente',
   'key.created': 'Criou a chave de API',
   'key.revoked': 'Revogou a chave de API',
   'billing.trial_started': 'Começou o teste grátis',
@@ -83,6 +85,7 @@ const details = {
   company_login: () => 'Ligação com o login da empresa desfeita',
   with: () => 'Pelo login da empresa',
   revoked_keys: (v) => `Chaves revogadas junto: ${v}`,
+  connected_by: (v) => `Que ${v} tinha ligado`,
   scopes: (v) => `Permissões: ${v}`,
   expires: (v) => `Vence em ${v.split('-').reverse().join('/')}`,
   issuer: (v) => `Provedor: ${v}`,

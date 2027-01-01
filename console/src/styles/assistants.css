@@ -1,0 +1,53 @@
+/* Assistants: how to connect one, and the page where somebody decides */
+
+.steps-to {
+  display: grid;
+  gap: var(--s-2);
+  max-width: 34rem;
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+
+.steps-to li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.examples {
+  display: grid;
+  max-width: 34rem;
+}
+
+.examples li {
+  padding-block: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+
+.examples li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.grants {
+  display: grid;
+  border-block: 1px solid var(--line);
+}
+
+.grants li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: var(--s-3);
+  padding-block: var(--s-3);
+}
+
+.grants li + li {
+  border-top: 1px solid var(--line);
+}
+
+.grants .icon {
+  margin-top: 0.15em;
+}
+
+.grants .no {
+  color: var(--muted);
+}

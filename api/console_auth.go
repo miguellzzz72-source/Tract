@@ -61,6 +61,11 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.GET("/users", r.ListConsoleUsers)
 	group.POST("/users", r.CreateConsoleUser)
 	group.PUT("/users/:id", r.UpdateConsoleUser)
+
+	group.GET("/assistants", r.ListConsoleAssistants)
+	group.GET("/assistants/request", r.GetAssistantRequest)
+	group.POST("/assistants", r.AnswerAssistantRequest)
+	group.DELETE("/assistants/:id", r.DisconnectConsoleAssistant)
 }
 
 func (r consoleRoutes) requireConsole(c *gin.Context) {
@@ -104,6 +109,7 @@ func respondConsoleError(c *gin.Context, err error) {
 		{consoleauth.ErrCodeRequired, apierror.ErrConCodeRequired},
 		{consoleauth.ErrCodeInvalid, apierror.ErrConCodeInvalid},
 		{consoleauth.ErrFactorOn, apierror.ErrConFactorOn},
+		{consoleauth.ErrNoAssistant, apierror.ErrConAssistantNotFound},
 		{consoleauth.ErrNoSSO, apierror.ErrConSSONotFound},
 		{consoleauth.ErrSSOUnavailable, apierror.ErrConSSOUnavailable},
 		{consoleauth.ErrSSORequired, apierror.ErrConSSORequired},

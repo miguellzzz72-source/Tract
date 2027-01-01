@@ -338,6 +338,10 @@ var publicRoutes = map[string]bool{
 	"GET /console/auth/status": true, "POST /console/auth/login": true, "POST /console/auth/signup": true,
 	"POST /console/auth/forgot": true, "POST /console/auth/reset": true, "POST /console/auth/verify": true,
 	"POST /console/auth/sso": true, "GET /console/auth/sso/callback/:connection": true,
+	// They check a token of their own; see TestAssistantTokenOpensOnlyTheTools.
+	"GET /mcp": true, "POST /mcp": true, "DELETE /mcp": true, "GET /oauth/authorize": true, "POST /oauth/token": true,
+	"GET /.well-known/oauth-protected-resource": true, "GET /.well-known/oauth-protected-resource/mcp": true,
+	"GET /.well-known/oauth-authorization-server": true,
 }
 
 func assertOutOfReach(t *testing.T, w *isolationWorld, b *tenant, method, path string) {

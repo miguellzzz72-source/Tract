@@ -373,7 +373,7 @@ func TestConsoleRoles(t *testing.T) {
 	for role, allowed := range reach {
 		b := w.signIn(t, reconciliation.DefaultOwner, string(role)+"@empresa.com", role)
 		for _, r := range w.router.Routes() {
-			if open[r.Path] || strings.Contains(r.Path, "/webhooks/") || strings.HasPrefix(r.Path, "/console/") {
+			if open[r.Path] || publicRoutes[r.Method+" "+r.Path] || strings.Contains(r.Path, "/webhooks/") || strings.HasPrefix(r.Path, "/console/") {
 				continue
 			}
 			family := strings.Split(r.Path, "/")[1] + " " + r.Method

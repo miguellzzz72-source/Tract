@@ -46,6 +46,10 @@ func RateLimitMiddleware(conf *config.Configuration) gin.HandlerFunc {
 
 	// Middleware function that applies rate limiting to requests.
 	return func(c *gin.Context) {
+		if _, ok := assistantOf(c.Request); ok {
+			c.Next() // The request it came in was counted.
+			return
+		}
 		httpError := tollbooth.LimitByRequest(lmt, c.Writer, c.Request)
 		if httpError != nil {
 			// Respond with an error if the request exceeds the rate limit.

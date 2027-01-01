@@ -239,6 +239,11 @@ func injectAPIKeyToMetadata(c *gin.Context, apiKeyID string) error {
 // - 403 Forbidden: When the API key lacks sufficient permissions.
 func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// An assistant comes from this process, already checked; see AsAssistant.
+		if m.authenticateAssistant(c) {
+			return
+		}
+
 		// Skip auth for root path
 		if c.Request != nil && c.Request.URL != nil && c.Request.URL.Path == "/" {
 			c.Next()
@@ -253,6 +258,13 @@ func (m *AuthMiddleware) Authenticate() gin.HandlerFunc {
 
 		// Skip X-Tract-Key auth for metrics endpoint, it uses its own bearer token auth
 		if c.Request != nil && c.Request.URL != nil && c.Request.URL.Path == "/metrics" {
+			c.Next()
+			return
+		}
+
+		// Skip auth for how assistants get in. The documents are public, the token route
+		// checks the code it is given, and /mcp checks its own token. All exact paths.
+		if c.Request != nil && c.Request.URL != nil && assistantPaths[c.Request.URL.Path] {
 			c.Next()
 			return
 		}
