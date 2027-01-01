@@ -4386,7 +4386,7 @@ components:
         ledger_id: { type: string }
         identity_id: { type: string }
         currency: { type: string }
-        precision: { type: number, description: 'Minor-unit scale, e.g. 100 for cents.' }
+        precision: { type: integer, description: 'Minor-unit scale, e.g. 100 for cents.' }
         indicator: { type: string, description: Symbolic name resolved by the ledger; only allowed on the general ledger. }
         track_fund_lineage: { type: boolean }
         allocation_strategy: { type: string }
@@ -4411,7 +4411,7 @@ components:
         amount: { type: number, description: Major units. Prefer precise_amount. }
         amount_string: { type: string, description: Exact decimal string. }
         precise_amount: { type: integer, description: Minor units; arbitrary precision. }
-        precision: { type: number }
+        precision: { type: integer }
         status: { type: string, enum: [QUEUED, APPLIED, VOID, REJECTED, INFLIGHT, COMMIT, SCHEDULED] }
         source: { type: string }
         destination: { type: string }
@@ -4448,7 +4448,7 @@ components:
       properties:
         amount: { type: number, description: 'Major units. Send this or precise_amount, not both.' }
         precise_amount: { type: integer, description: 'Minor units, as cents are. The one to use for money.' }
-        precision: { type: number }
+        precision: { type: integer }
         currency: { type: string }
         reference: { type: string, description: Must be unique across the deployment. }
         source: { type: string, description: Balance id or @indicator. }
@@ -4674,7 +4674,7 @@ components:
     MonitorCondition:
       type: object
       properties:
-        precision: { type: number }
+        precision: { type: integer }
         field: { type: string }
         operator: { type: string, enum: ['>', '<', '>=', '<=', '=', '!=', '=='] }
         value: { type: number }

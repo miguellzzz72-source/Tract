@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>TractLedger</PackageId>
+    <Version>0.2.0</Version>
+    <Authors>João</Authors>
+    <Description>Client for the Tract API: a ledger, reconciliation of statements, and Pix plans</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/miguellzzz72-source/Tract</RepositoryUrl>
+  </PropertyGroup>
+</Project>

@@ -6,4 +6,4 @@ from ._generated import *  # noqa: F403
 from ._money import Money as Money, money as money, plain as plain
 from ._webhooks import verify_webhook as verify_webhook
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"

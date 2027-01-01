@@ -1,0 +1,9 @@
+{
+    "name": "tract/ledger",
+    "description": "Client for the Tract API: a ledger, reconciliation of statements, and Pix plans",
+    "license": "MIT",
+    "type": "library",
+    "version": "0.2.0",
+    "require": { "php": ">=8.2", "ext-curl": "*", "ext-json": "*" },
+    "autoload": { "classmap": ["src/"] }
+}

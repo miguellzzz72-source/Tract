@@ -37,3 +37,10 @@ sdk/python/dist/
 sdk/python/.mypy_cache/
 __pycache__/
 !sdk/python/src/tract/
+sdk/java/target/
+sdk/dotnet/**/bin/
+sdk/dotnet/**/obj/
+sdk/dotnet/dist/
+sdk/php/vendor/
+sdk/php/dist/
+sdk/php/composer.lock
