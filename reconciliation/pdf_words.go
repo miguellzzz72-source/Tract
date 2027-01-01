@@ -39,13 +39,15 @@ var (
 	pdfNumber = regexp.MustCompile(`^([-−–+(]*)(?:R\$)?([-−–+]?)(\d{1,3}(?:\.\d{3})+|\d{1,12}),(\d{2})([-−–+)]*)([CDcd]?)\*?$`)
 	// pdfLikeAmount is a number with cents that pdfNumber did not take.
 	pdfLikeAmount = regexp.MustCompile(`\d[.,]\d{2}(?:\D|$)`)
-	pdfSign       = regexp.MustCompile(`^(?:\(?([-−–+])\)?(?:R\$)?|R\$([-−–+])?|([CDcd]))$`)
-	pdfFull       = regexp.MustCompile(`^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})[,:]?$`)
-	pdfISO        = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})$`)
-	pdfShort      = regexp.MustCompile(`^(\d{1,2})/(\d{1,2})$`)
-	pdfNamed      = regexp.MustCompile(`^(\d{1,2})[/.-]?([a-z]{3,9})\.?(?:[/.-]?(\d{4}|\d{2}))?[,:]?$`)
-	pdfOrdinal    = regexp.MustCompile(`^(\d{1,2})[oº°]?$`)
-	pdfYear       = regexp.MustCompile(`^(\d{4})[,:]?$`)
+	// pdfGlued is a date with the next word stuck to it.
+	pdfGlued   = regexp.MustCompile(`^\d{2}[/.-]\d{2}[/.-]\d{2,4}[A-Za-z]`)
+	pdfSign    = regexp.MustCompile(`^(?:\(?([-−–+])\)?(?:R\$)?|R\$([-−–+])?|([CDcd]))$`)
+	pdfFull    = regexp.MustCompile(`^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})[,:]?$`)
+	pdfISO     = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})$`)
+	pdfShort   = regexp.MustCompile(`^(\d{1,2})/(\d{1,2})$`)
+	pdfNamed   = regexp.MustCompile(`^(\d{1,2})[/.-]?([a-z]{3,9})\.?(?:[/.-]?(\d{4}|\d{2}))?[,:]?$`)
+	pdfOrdinal = regexp.MustCompile(`^(\d{1,2})[oº°]?$`)
+	pdfYear    = regexp.MustCompile(`^(\d{4})[,:]?$`)
 )
 
 var pdfMonths = map[string]int{"jan": 1, "fev": 2, "mar": 3, "abr": 4, "mai": 5, "jun": 6, "jul": 7, "ago": 8, "set": 9, "out": 10, "nov": 11, "dez": 12,
@@ -270,4 +272,44 @@ func (r pdfRange) date(d pdfDay) (time.Time, bool) {
 		}
 	}
 	return found, !found.IsZero()
+}
+
+var pdfPageNumber = regexp.MustCompile(`^(?:.* )?(?:pagina|pag\.?|folha|fl\.?)[: ]*(\d{1,3}) ?(?:de|/) ?(\d{1,3})$`)
+
+// missingPage is the first page that is not in a file whose pages say "1 de 3", or zero. It
+// takes the number only from a line that has nothing else after it, and when each page has one,
+// so that "PAG 2/3" in a payment is not one.
+func missingPage(lines []pdfLine, pages int) int {
+	printed := map[int][2]int{}
+	for i, l := range lines {
+		if i > 0 && lines[i-1].Page == l.Page && l.Top-lines[i-1].Top < 1.9*l.Size {
+			continue // It is part of what is above it.
+		}
+		if i+1 < len(lines) && lines[i+1].Page == l.Page && lines[i+1].Top-l.Top < 1.9*l.Size {
+			continue // Or of what is under it.
+		}
+		if m := pdfPageNumber.FindStringSubmatch(l.plain); m != nil && len(l.amounts) == 0 && len(l.days) == 0 {
+			n, _ := strconv.Atoi(m[1])
+			of, _ := strconv.Atoi(m[2])
+			if n >= 1 && n <= of {
+				printed[l.Page] = [2]int{n, of}
+			}
+		}
+	}
+	if pages == 0 || len(printed) != pages {
+		return 0
+	}
+	have := map[int]bool{}
+	for _, p := range printed {
+		if p[1] != printed[1][1] {
+			return 0
+		}
+		have[p[0]] = true
+	}
+	for n := 1; n <= printed[1][1]; n++ {
+		if !have[n] {
+			return n
+		}
+	}
+	return 0
 }

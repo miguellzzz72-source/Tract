@@ -36,6 +36,13 @@ const (
 	PDFNoBalance PDFReason = "no_balance"
 	PDFMismatch  PDFReason = "balance_mismatch"
 	PDFLedger    PDFReason = "ledger"
+	// PDFPages is a file with a page missing, by the numbers printed on the others or because
+	// one is only a picture.
+	PDFPages PDFReason = "missing_page"
+	// PDFAccounts is a file with more than one account.
+	PDFAccounts PDFReason = "two_accounts"
+	// PDFCovered is a file with notes, stamps or filled fields over its pages.
+	PDFCovered PDFReason = "covered"
 	// PDFUnclear is a line with two amounts where there should be one, or with no date.
 	PDFUnclear PDFReason = "unclear_line"
 )
@@ -49,6 +56,12 @@ type PDFError struct {
 	Cents int64
 }
 
+// MaxPDFBytes is more than years of statements with text take.
+const MaxPDFBytes = 20 << 20
+
+// pdfReaders is how many are read at once. Each may hold tens of megabytes for a moment.
+var pdfReaders = make(chan struct{}, 2)
+
 var pdfReasons = map[PDFReason]string{
 	PDFInvalid:   "the file is broken or is not a PDF",
 	PDFPassword:  "the file asks for a password; save a copy without one",
@@ -57,6 +70,8 @@ var pdfReasons = map[PDFReason]string{
 	PDFNoTable:   "no dated movements were found",
 	PDFNoYear:    "the dates have no year and the file does not say the period",
 	PDFNoBalance: "the file has no opening and closing balances to check the movements against",
+	PDFAccounts:  "the file has more than one account; send one at a time",
+	PDFCovered:   "the file has notes, stamps or filled fields over its pages",
 	PDFLedger:    "a ledger in PDF cannot be checked; send it as CSV or Excel",
 }
 
@@ -66,6 +81,9 @@ func (e *PDFError) Error() string {
 	}
 	if e.Reason == PDFUnclear {
 		return fmt.Sprintf("pdf %s: page %d: a line has an amount that cannot be told apart, or no date; the file was refused whole", e.Reason, e.Page)
+	}
+	if e.Reason == PDFPages {
+		return fmt.Sprintf("pdf %s: page %d is missing or is only a picture; send the whole statement", e.Reason, e.Page)
 	}
 	return fmt.Sprintf("pdf %s: %s", e.Reason, pdfReasons[e.Reason])
 }
@@ -90,6 +108,12 @@ func (e *PDFError) explain() string {
 			"o arquivo foi recusado por inteiro; use OFX, CSV ou Excel", e.Page, e.Date.Format("02/01/2006"), brCents(e.Cents))
 	case PDFUnclear:
 		return fmt.Sprintf("uma linha da página %d tem um valor ou uma data que não dá para entender, e o arquivo foi recusado por inteiro; use OFX, CSV ou Excel", e.Page)
+	case PDFPages:
+		return fmt.Sprintf("falta a página %d, ou ela é só uma imagem; envie o extrato inteiro", e.Page)
+	case PDFAccounts:
+		return "o PDF tem mais de uma conta; baixe o extrato de uma conta por vez"
+	case PDFCovered:
+		return "o PDF tem anotação, carimbo ou campo preenchido por cima das páginas; baixe de novo o original no site do banco"
 	case PDFLedger:
 		return "o livro não pode vir em PDF, porque não há saldo do banco para conferir; use CSV ou Excel"
 	}
@@ -108,7 +132,7 @@ func brCents(c int64) string { return strings.Replace(plainCents(c), ".", ",", 1
 
 // ParsePDF reads a statement in PDF into records with the same conventions as ParseCSV.
 func ParsePDF(r io.Reader, opts ParseOptions) ([]*Record, []error) {
-	data, err := io.ReadAll(r)
+	data, err := io.ReadAll(io.LimitReader(r, MaxPDFBytes+1))
 	if err != nil {
 		return nil, []error{fmt.Errorf("read pdf: %w", err)}
 	}
@@ -130,7 +154,12 @@ func pdfCSV(data []byte, ledger bool) ([]byte, error) {
 	if ledger {
 		return nil, &PDFError{Reason: PDFLedger}
 	}
-	lines, err := pdftext.Read(data)
+	if len(data) > MaxPDFBytes {
+		return nil, &PDFError{Reason: PDFTooLarge}
+	}
+	pdfReaders <- struct{}{}
+	lines, pages, err := pdftext.Read(data)
+	<-pdfReaders
 	if err != nil {
 		reason := PDFInvalid
 		switch {
@@ -140,10 +169,12 @@ func pdfCSV(data []byte, ledger bool) ([]byte, error) {
 			reason = PDFPictures
 		case errors.Is(err, pdftext.ErrTooLarge):
 			reason = PDFTooLarge
+		case errors.Is(err, pdftext.ErrCovered):
+			reason = PDFCovered
 		}
 		return nil, &PDFError{Reason: reason}
 	}
-	moves, err := readPDFStatement(lines)
+	moves, err := readPDFStatement(lines, pages)
 	if err != nil {
 		return nil, err
 	}
@@ -160,16 +191,19 @@ func pdfCSV(data []byte, ledger bool) ([]byte, error) {
 
 // readPDFStatement tries the ways a statement is laid out, from the one that says more about
 // itself, and keeps the first that the balances prove.
-func readPDFStatement(lines []pdftext.Line) ([]pdfMove, error) {
-	return readPDFLines(pdfWords(lines))
+func readPDFStatement(lines []pdftext.Line, pages []pdftext.Page) ([]pdfMove, error) {
+	return readPDFLines(pdfWords(lines), pages)
 }
 
-func readPDFLines(words []pdfLine) ([]pdfMove, error) {
+func readPDFLines(words []pdfLine, pages []pdftext.Page) ([]pdfMove, error) {
+	if page := missingPage(words, len(pages)); page > 0 {
+		return nil, &PDFError{Reason: PDFPages, Page: page}
+	}
 	period := pdfPeriod(words)
 	var first error
-	for _, way := range []pdfReader{{named: true}, {named: true, dated: true}, {}, {dated: true}} {
+	for _, way := range []pdfReader{{named: true}, {}} {
 		r := way
-		r.period = period
+		r.period, r.pages = period, pages
 		for _, l := range words {
 			r.read(l)
 		}
@@ -183,7 +217,7 @@ func readPDFLines(words []pdfLine) ([]pdfMove, error) {
 		}
 		// The columns were there and the balances said no. A way that knows less about the
 		// file, and so checks less, does not get to say yes.
-		if way.dated && way.named && (isPDFReason(first, PDFMismatch) || isPDFReason(first, PDFUnclear)) {
+		if way.named && !isPDFReason(first, PDFNoTable) && !isPDFReason(first, PDFNoBalance) {
 			return nil, first
 		}
 	}

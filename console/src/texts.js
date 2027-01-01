@@ -200,6 +200,9 @@ const pdfReasons = {
   no_year: 'As datas deste PDF não têm ano, e o arquivo não diz o período. Baixe de novo escolhendo as datas, ou use OFX, CSV ou Excel.',
   no_balance: 'Este PDF não mostra o saldo inicial e o final. Sem eles não dá para provar que tudo foi lido certo, e o Tract prefere não arriscar. Use OFX, CSV ou Excel.',
   unclear_line: 'Uma linha deste PDF tem um valor ou uma data que não dá para entender com certeza. Nada foi aproveitado. Use OFX, CSV ou Excel.',
+  missing_page: 'Falta uma página neste PDF, ou uma delas é só uma imagem. Envie o extrato inteiro, baixado no site do banco.',
+  two_accounts: 'Este PDF tem mais de uma conta. Baixe o extrato de uma conta por vez.',
+  covered: 'Este PDF tem anotação, carimbo ou campo preenchido por cima das páginas. Baixe de novo o original no site do banco.',
   ledger: 'As vendas não podem vir em PDF, porque não há saldo do banco para conferir a leitura. Use CSV ou Excel.',
 }
 

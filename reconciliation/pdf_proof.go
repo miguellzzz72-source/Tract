@@ -5,11 +5,33 @@ import "slices"
 // prove checks the movements against the balances, and answers them only when every balance
 // is reached. The movements may be printed from the newest to the oldest.
 func (r *pdfReader) prove() ([]pdfMove, error) {
+	r.join(nil)
 	if len(r.moves) == 0 {
 		if r.noYear {
 			return nil, &PDFError{Reason: PDFNoYear}
 		}
 		return nil, &PDFError{Reason: PDFNoTable}
+	}
+	if r.two {
+		return nil, &PDFError{Reason: PDFAccounts}
+	}
+	// A page that is only a picture may have movements nobody read, unless the last balance
+	// came before it.
+	for i, p := range r.pages {
+		if p.Pictures > 0.4 && p.Letters < 300 && !slices.ContainsFunc(r.moves, func(m pdfMove) bool { return m.page == i+1 }) &&
+			!slices.ContainsFunc(r.points, func(b pdfPoint) bool { return b.last && b.page <= i+1 }) {
+			return nil, &PDFError{Reason: PDFPages, Page: i + 1}
+		}
+	}
+	// Where the same day is written on one line after the other, it is written on all of them,
+	// and a line without it lost its own.
+	repeats := false
+	for i := 1; i < len(r.moves); i++ {
+		a, b := r.moves[i-1], r.moves[i]
+		repeats = repeats || a.dated && b.dated && a.date.Equal(b.date)
+	}
+	if i := slices.IndexFunc(r.moves, func(m pdfMove) bool { return !m.dated }); repeats && i >= 0 {
+		r.unclear = append(r.unclear, pdfPoint{page: r.moves[i].page})
 	}
 	if len(r.unclear) > 0 {
 		return nil, &PDFError{Reason: PDFUnclear, Page: r.unclear[0].page, Date: r.unclear[0].day}

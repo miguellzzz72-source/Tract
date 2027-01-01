@@ -28,7 +28,7 @@ func sample(t testing.TB, name string) []byte {
 func TestTheSameTextWhoeverWroteTheFile(t *testing.T) {
 	for _, name := range []string{"browser.pdf", "packed.pdf", "turned.pdf", "own-font.pdf", "locked-rc4-40.pdf", "locked-rc4-128.pdf", "locked-aes-128.pdf", "locked-aes-256.pdf"} {
 		t.Run(name, func(t *testing.T) {
-			lines, err := Read(sample(t, name))
+			lines, _, err := Read(sample(t, name))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -51,12 +51,12 @@ func TestTheSameTextWhoeverWroteTheFile(t *testing.T) {
 
 func TestWhatIsRefused(t *testing.T) {
 	for name, want := range map[string]error{"picture.pdf": ErrNoText, "password.pdf": ErrPassword} {
-		if _, err := Read(sample(t, name)); !errors.Is(err, want) {
+		if _, _, err := Read(sample(t, name)); !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", name, err, want)
 		}
 	}
 	for _, text := range []string{"", "%PDF-", "%PDF-1.7\n1 0 obj", "PK\x03\x04", "%PDF-1.4\ntrailer <</Root 1 0 R>>", "%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 1 0 R/Kids[1 0 R]>> endobj trailer <</Root 1 0 R>>"} {
-		if _, err := Read([]byte(text)); err == nil {
+		if _, _, err := Read([]byte(text)); err == nil {
 			t.Errorf("%q was read", text)
 		}
 	}
@@ -76,7 +76,7 @@ func build(page string, extra ...string) []byte {
 }
 
 func TestWhereTheWordsAre(t *testing.T) {
-	lines, err := Read(build(`BT /F 10 Tf 1 0 0 1 50 700 Tm (Saldo) Tj 100 0 Td (1.234,56) Tj ET
+	lines, _, err := Read(build(`BT /F 10 Tf 1 0 0 1 50 700 Tm (Saldo) Tj 100 0 Td (1.234,56) Tj ET
 		q .5 0 0 .5 0 0 cm BT /F 10 Tf 100 1200 Td [(Me)-10(tade) -2000 (longe)] TJ ET Q
 		BT /F 10 Tf 14 TL 50 500 Td (um \(dois\) \101) Tj T* (tr\352s) Tj ET`))
 	if err != nil {
@@ -125,7 +125,7 @@ func TestHostileFilesAreRefusedFast(t *testing.T) {
 	for name, data := range files {
 		t.Run(name, func(t *testing.T) {
 			began := time.Now()
-			lines, err := Read(data)
+			lines, _, err := Read(data)
 			if took := time.Since(began); took > 5*time.Second {
 				t.Errorf("took %v", took)
 			}
@@ -150,7 +150,7 @@ func TestBrokenFiles(t *testing.T) {
 				data = data[:random.IntN(len(data))]
 			}
 			began := time.Now()
-			_, _ = Read(data)
+			_, _, _ = Read(data)
 			if took := time.Since(began); took > 5*time.Second {
 				t.Fatalf("%s took %v", name, took)
 			}
@@ -173,11 +173,11 @@ func FuzzRead(f *testing.F) {
 			return
 		}
 		for i, p := range pages {
-			marks, _, err := d.draw(p)
+			drawn, err := d.draw(p)
 			if err != nil {
 				return
 			}
-			group(marks, i+1)
+			group(drawn.marks, i+1)
 		}
 	})
 }

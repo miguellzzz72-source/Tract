@@ -14,6 +14,9 @@ var (
 	// ErrNoText is a file with pictures of text, like a scan, or whose letters have no
 	// meaning a program could know.
 	ErrNoText = errors.New("pdftext: the PDF has no text, only pictures")
+	// ErrCovered is a file with notes, stamps or filled fields over its pages, which a person
+	// sees and its text does not say.
+	ErrCovered = errors.New("pdftext: the PDF has notes or form fields over its pages")
 	// ErrTooLarge is a file that goes over one of the limits.
 	ErrTooLarge = errors.New("pdftext: the PDF is too large or too complex")
 )
@@ -22,7 +25,7 @@ const (
 	maxPages   = 200
 	maxObjects = 200_000
 	// maxDecoded is how much all the streams that are opened may unpack to.
-	maxDecoded = 96 << 20
+	maxDecoded = 64 << 20
 	// maxSteps counts the instructions of all pages, and the letters they draw.
 	maxSteps = 4_000_000
 )
@@ -264,6 +267,7 @@ type page struct {
 	dict
 	resources dict
 	box       [4]float64
+	crop      *[4]float64 // What is shown of the box, when it is not all of it.
 	rotate    int
 }
 
@@ -282,13 +286,19 @@ func (d *document) pages() ([]page, error) {
 		if node == nil || depth > maxNesting {
 			return nil
 		}
-		here := page{dict: node, resources: above.resources, box: above.box, rotate: above.rotate}
+		here := page{dict: node, resources: above.resources, box: above.box, crop: above.crop, rotate: above.rotate}
 		if r := d.dict(node["Resources"]); r != nil {
 			here.resources = r
 		}
 		if b := d.list(node["MediaBox"]); len(b) == 4 {
 			for i := range b {
 				here.box[i] = d.number(b[i], 0)
+			}
+		}
+		if b := d.list(node["CropBox"]); len(b) == 4 {
+			here.crop = &[4]float64{}
+			for i := range b {
+				here.crop[i] = d.number(b[i], 0)
 			}
 		}
 		if node["Rotate"] != nil {

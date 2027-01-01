@@ -1,6 +1,9 @@
 package pdftext
 
-import "errors"
+import (
+	"errors"
+	"math"
+)
 
 // matrix is how the page is moved, turned and scaled.
 type matrix [6]float64
@@ -26,6 +29,7 @@ type state struct {
 	size, leading  float64
 	spacing, words float64
 	stretch, rise  float64
+	hidden         bool
 }
 
 // mark is a letter on the page. Top and left are zero.
@@ -45,21 +49,61 @@ type painter struct {
 	marks      []mark
 	// unknown counts the letters the file does not say what are.
 	unknown int
+	// seen is the part of the page that shows.
+	seen [4]float64
+	// pictures is how much of the page its pictures take, from 0 to 1 or more.
+	pictures float64
 }
 
 const maxForms = 8
 
-func (d *document) draw(p page) ([]mark, int, error) {
-	marks, unknown, err := d.drawTurned(p)
-	if err == nil && len(marks) == 0 && p.rotate != 0 {
+func (d *document) draw(p page) (*painter, error) {
+	if d.covered(p) {
+		return nil, ErrCovered
+	}
+	pt, err := d.drawTurned(p)
+	if err == nil && len(pt.marks) == 0 && p.rotate != 0 {
 		p.rotate = 0 // Its text lies on its side. Read it as it was written.
 		return d.drawTurned(p)
 	}
-	return marks, unknown, err
+	return pt, err
 }
 
-func (d *document) drawTurned(p page) ([]mark, int, error) {
+// covered says whether a page has something written over it: a note, a stamp, or a field
+// that was filled in. A link and a signature say nothing about the movements.
+func (d *document) covered(p page) bool {
+	for _, v := range d.list(p.dict["Annots"]) {
+		note := d.dict(v)
+		switch d.resolve(note["Subtype"]) {
+		case name("FreeText"), name("Stamp"):
+			return true
+		case name("Widget"):
+			kind, value := d.resolve(note["FT"]), d.resolve(note["V"])
+			if above := d.dict(note["Parent"]); above != nil {
+				if kind == nil {
+					kind = d.resolve(above["FT"])
+				}
+				if value == nil {
+					value = d.resolve(above["V"])
+				}
+			}
+			if text, ok := value.(string); ok && kind != name("Sig") && text != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (d *document) drawTurned(p page) (*painter, error) {
 	pt := &painter{document: d, state: state{place: upright(p), stretch: 1}, text: still, line: still}
+	shown := p.box
+	if p.crop != nil {
+		shown = *p.crop
+	}
+	x0, y0 := pt.place.apply(shown[0], shown[1])
+	x1, y1 := pt.place.apply(shown[2], shown[3])
+	pt.seen = [4]float64{min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)}
 	var data []byte
 	parts := d.list(p.dict["Contents"])
 	if parts == nil {
@@ -68,16 +112,21 @@ func (d *document) drawTurned(p page) ([]mark, int, error) {
 	for _, v := range parts {
 		st, ok := d.resolve(v).(*stream)
 		if !ok {
-			continue
+			if v == nil {
+				continue // An empty page.
+			}
+			return nil, ErrInvalid
 		}
 		part, err := d.open(st)
 		if errors.Is(err, ErrTooLarge) {
-			return nil, 0, err
+			return nil, err
+		}
+		if err != nil {
+			return nil, ErrInvalid
 		}
 		data = append(append(data, part...), '\n')
 	}
-	err := pt.run(data, p.resources, 0)
-	return pt.marks, pt.unknown, err
+	return pt, pt.run(data, p.resources, 0)
 }
 
 // upright puts the top left corner at zero, with the page the way a person sees it.
@@ -154,6 +203,8 @@ func (p *painter) run(data []byte, resources dict, depth int) error {
 			p.stretch = number(0) / 100
 		case "TL":
 			p.leading = number(0)
+		case "Tr":
+			p.hidden = number(0) == 3 || number(0) == 7
 		case "Ts":
 			p.rise = number(0)
 		case "Td", "TD":
@@ -225,11 +276,19 @@ func (p *painter) form(v any, resources dict, depth int) error {
 	n, _ := v.(name)
 	st, ok := p.resolve(p.dict(resources["XObject"])[n]).(*stream)
 	if !ok || st.dict["Subtype"] != name("Form") || depth >= maxForms {
+		if ok && st.dict["Subtype"] == name("Image") {
+			if page := (p.seen[2] - p.seen[0]) * (p.seen[3] - p.seen[1]); page > 0 {
+				p.pictures += math.Abs(p.place[0]*p.place[3]-p.place[1]*p.place[2]) / page
+			}
+		}
 		return nil
 	}
 	data, err := p.open(st)
 	if errors.Is(err, ErrTooLarge) {
 		return err
+	}
+	if err != nil {
+		return ErrInvalid
 	}
 	before, text, line := p.state, p.text, p.line
 	if m := p.list(st.dict["Matrix"]); len(m) == 6 {
@@ -253,6 +312,12 @@ func (p *painter) newLine(x, y float64) {
 	p.text = p.line
 }
 
+// shows says whether a letter is on the page, and not past its edge.
+func (p *painter) shows(left, right, bottom, top float64) bool {
+	x, y := (left+right)/2, (bottom+top)/2
+	return x >= p.seen[0] && x <= p.seen[2] && y >= p.seen[1] && y <= p.seen[3]
+}
+
 func (p *painter) advance(x float64) { p.text = matrix{1, 0, 0, 1, x, 0}.times(p.text) }
 
 func (p *painter) show(s string) {
@@ -268,7 +333,7 @@ func (p *painter) show(s string) {
 		_, high := to.apply(0, p.rise+p.size)
 		// Only text that goes from left to right is read. What is written along the side
 		// of a page is not in its table.
-		if size := y0 - high; size > 0.5 && x1 >= x0 && y1-y0 < size/10 && y0-y1 < size/10 {
+		if size := y0 - high; !p.hidden && p.shows(x0, x1, y0, high) && size > 0.5 && x1 >= x0 && y1-y0 < size/10 && y0-y1 < size/10 {
 			if l.text == "" {
 				p.unknown++
 			} else {

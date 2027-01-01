@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"encoding/ascii85"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 )
@@ -72,20 +73,24 @@ func (d *document) spend(n int) error {
 	return nil
 }
 
+// inflate takes what was packed whole or not at all: half a page is a page with movements
+// missing.
 func (d *document) inflate(data []byte) ([]byte, error) {
-	read := func(r io.Reader) []byte {
-		out, _ := io.ReadAll(io.LimitReader(r, int64(maxDecoded-d.decoded)+1))
-		return out
+	read := func(r io.Reader) ([]byte, error) {
+		return io.ReadAll(io.LimitReader(r, int64(maxDecoded-d.decoded)+1))
 	}
 	var out []byte
-	if z, err := zlib.NewReader(bytes.NewReader(data)); err == nil {
-		out = read(z) // What came before an error in the file is still good.
+	z, err := zlib.NewReader(bytes.NewReader(data))
+	if err == nil {
+		if out, err = read(z); errors.Is(err, zlib.ErrChecksum) {
+			err = nil // All of it came, and only the sum at the end is wrong.
+		}
 	}
-	if len(out) == 0 && len(data) > 2 {
-		out = read(flate.NewReader(bytes.NewReader(data[2:]))) // The two bytes of the head are wrong.
+	if err != nil && len(out) == 0 && len(data) > 2 {
+		out, err = read(flate.NewReader(bytes.NewReader(data[2:]))) // The two bytes of the head are wrong.
 	}
-	if len(out) == 0 && len(data) > 0 {
-		return nil, errors.New("pdftext: broken stream")
+	if err != nil && len(data) > 0 {
+		return nil, fmt.Errorf("pdftext: broken stream: %w", err)
 	}
 	return out, d.spend(len(out))
 }

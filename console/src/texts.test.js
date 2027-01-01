@@ -120,7 +120,7 @@ test('a PDF that was refused says why, with the place where it stops adding up',
   const said = (detail, code = 'INGEST_FAILED') => errorText({ code, detail })
   assert.equal(said('pdf balance_mismatch: page 2, 2026-12-05: off by -1714.22; the file was refused whole'),
     'Os lançamentos que li neste PDF não fecham com o saldo impresso na página 2, em 05/12/2026: a diferença é de R$ 1.714,22. Para não arriscar um valor errado, nada foi aproveitado. Use OFX, CSV ou Excel.')
-  for (const reason of ['invalid', 'password', 'pictures', 'too_large', 'no_movements', 'no_year', 'no_balance', 'unclear_line', 'ledger']) {
+  for (const reason of ['invalid', 'password', 'pictures', 'too_large', 'no_movements', 'no_year', 'no_balance', 'unclear_line', 'missing_page', 'two_accounts', 'covered', 'ledger']) {
     assert.match(said(`pdf ${reason}: whatever the server says`), /PDF/, reason)
   }
   assert.doesNotMatch(said('no usable records: line 2'), /PDF/)

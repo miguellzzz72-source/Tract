@@ -37,13 +37,13 @@ func expectedPDF(t *testing.T) map[string][]pdfRow {
 	return want
 }
 
-func pdfLines(t *testing.T, name string) []pdftext.Line {
+func pdfLines(t *testing.T, name string) ([]pdftext.Line, []pdftext.Page) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata/pdf", name))
 	require.NoError(t, err)
-	lines, err := pdftext.Read(data)
+	lines, pages, err := pdftext.Read(data)
 	require.NoError(t, err)
-	return lines
+	return lines, pages
 }
 
 func rowsOf(moves []pdfMove) []pdfRow {
@@ -182,7 +182,8 @@ func TestNoMisreadPDFGoesIn(t *testing.T) {
 	}
 	refused, same := 0, 0
 	for name, want := range expectedPDF(t) {
-		want, good := sortedRows(want), pdfLines(t, name)
+		want := sortedRows(want)
+		good, pages := pdfLines(t, name)
 		apart := pdfWords(good)
 		for how, change := range spoil {
 			for i := range good {
@@ -193,7 +194,7 @@ func TestNoMisreadPDFGoesIn(t *testing.T) {
 				}
 				lines := slices.Clone(apart)
 				lines[i] = takeApart(line)
-				moves, err := readPDFLines(lines)
+				moves, err := readPDFLines(lines, pages)
 				var why *PDFError
 				switch {
 				case err != nil && errors.As(err, &why):

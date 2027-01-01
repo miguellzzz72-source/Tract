@@ -2,6 +2,7 @@ package reconciliation
 
 import (
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ type pdfMove struct {
 	doc      string
 	cents    int64
 	unsigned bool
+	dated    bool // It has a date of its own, and not the one above it.
 	balance  *int64
 	// What is needed to join the lines of a description.
 	bottom, left float64
@@ -64,18 +66,21 @@ type pdfColumn struct {
 type pdfReader struct {
 	period pdfRange
 	// named is set to read only under the names of the columns.
-	named bool
-	// dated is set to read only the lines with a date of their own. Most banks write it on
-	// every line, and some only on the first of the day.
-	dated   bool
+	named   bool
+	pages   []pdftext.Page
 	columns []pdfColumn
 	reading bool
 
 	day     time.Time
 	section int64 // The sign of the movements under "Total de entradas" and such.
 	noYear  bool
+	ended   bool // The last balance was read.
+	// accounts are the numbers of the accounts the file names over its tables.
+	accounts []string
+	two      bool
 
 	moves   []pdfMove
+	between []pdfLine // Lines of text since the last movement.
 	points  []pdfPoint
 	opening *int64
 	// unclear are the lines with two amounts where there should be one.
@@ -89,7 +94,18 @@ type pdfReader struct {
 var pdfOtherParts = []string{"lancamentos futuros", "lancamentos provisionados", "lancamentos programados", "lancamentos a debitar", "proximos lancamentos",
 	"resumo ", "saldos por", "saldo por", "aplicacoes", "investimentos", "limites", "informacoes", "central de atendimento", "ouvidoria"}
 
+// informs says whether a line with an amount is one of those a bank prints around the
+// movements: what it would lend, what its money costs, what the year added up to.
+func informs(l pdfLine) bool {
+	words := strings.Fields(pdfPlain(pdftext.Line{Words: l.rest}.Text()))
+	return slices.ContainsFunc(words, func(w string) bool { return pdfInforming[strings.Trim(w, ".,:;()-*%")] }) || len(words) == 0
+}
+
+var pdfInforming = wordSet("limite limites juros cet iof encargos taxa taxas tributos total totais subtotal saldo saldos ano mes a.m a.a contratado utilizado " +
+	"rendimento rendimentos provisao garantia disponivel bloqueado vencimento cheque especial")
+
 func (r *pdfReader) read(l pdfLine) {
+	r.account(l)
 	if columns := pdfColumns(l); columns != nil && r.named {
 		r.columns, r.reading = columns, true
 		return
@@ -108,6 +124,9 @@ func (r *pdfReader) read(l pdfLine) {
 	if r.named && !r.reading {
 		return
 	}
+	if len(l.rest) > 0 && pdfGlued.MatchString(l.rest[0].Text) {
+		r.unclear = append(r.unclear, pdfPoint{page: l.Page})
+	}
 	if hasDay {
 		r.day = day
 		// A line of the table with something like an amount that is not understood.
@@ -116,19 +135,50 @@ func (r *pdfReader) read(l pdfLine) {
 		}
 	}
 	if len(l.amounts) == 0 {
-		if !hasDay {
-			r.join(l)
+		if !hasDay && len(l.rest) > 0 {
+			r.between = append(r.between, l)
 		}
 		return
 	}
-	// An amount and its balance with no day over them are a movement that would be lost.
-	if r.day.IsZero() && !r.dated && (r.named || len(l.amounts) > 1) {
-		r.unclear = append(r.unclear, pdfPoint{page: l.Page})
+	if !hasDay && (r.ended || r.day.IsZero()) {
+		// An amount and its balance with no day over them, or an amount under the last
+		// balance, are a movement that would be lost, unless the bank is only informing.
+		if (r.ended || r.named || len(l.amounts) > 1) && !informs(l) {
+			r.unclear = append(r.unclear, pdfPoint{page: l.Page})
+		}
+		return
 	}
-	if r.day.IsZero() || !hasDay && (r.dated || len(l.rest) == 0) {
+	if !hasDay && len(l.rest) == 0 {
 		return
 	}
 	r.move(l)
+}
+
+var pdfAccount = regexp.MustCompile(`(?:conta(?: corrente)?|c/c|cc)[:.\s|nº°]*(\d[\d.]{3,}(?:-?[\dx])?)`)
+
+// account keeps the number of the account when a page or a table says it. The same one with
+// and without its last digit is one account.
+func (r *pdfReader) account(l pdfLine) {
+	if len(l.amounts) > 0 || len(r.moves) > 0 && r.moves[len(r.moves)-1].page == l.Page && !r.ended && r.reading && l.Top-r.moves[len(r.moves)-1].bottom < 2*l.Size {
+		return // It is part of a movement: a transfer says to which account it went.
+	}
+	m := pdfAccount.FindStringSubmatch(l.plain)
+	if m == nil || strings.Contains(l.plain, "doac") || strings.Contains(l.plain, "poupanca") {
+		return
+	}
+	number := strings.Map(func(c rune) rune {
+		if c == '.' || c == '-' {
+			return -1
+		}
+		return c
+	}, m[1])
+	for _, known := range r.accounts {
+		if strings.HasPrefix(known, number) || strings.HasPrefix(number, known) {
+			return
+		}
+	}
+	r.accounts = append(r.accounts, number)
+	r.two = r.two || len(r.accounts) > 1 && len(r.moves) > 0
 }
 
 func (r *pdfReader) dayOf(l pdfLine) (time.Time, bool) {
@@ -182,12 +232,12 @@ func (r *pdfReader) balanceLine(l pdfLine, day time.Time, hasDay bool) bool {
 	case starts("saldo anterior", "saldo inicial", "saldo de abertura", "saldo do periodo anterior", "saldo do mes anterior"):
 		if r.opening == nil {
 			r.opening = &cents
-		} else {
+		} else if *r.opening != cents { // The same again is the summary at the end.
 			// The balance carried to the next page.
 			r.points = append(r.points, pdfPoint{page: l.Page, after: len(r.moves), cents: cents})
 		}
 	case starts("saldo final", "saldo atual", "saldo de fechamento"):
-		r.points = append(r.points, pdfPoint{page: l.Page, last: true, cents: cents})
+		r.points, r.ended = append(r.points, pdfPoint{page: l.Page, last: true, cents: cents}), len(r.moves) > 0
 	case starts("saldo do dia", "saldo no dia", "saldo dia", "saldo final do dia", "saldo em", "saldo total do dia", "saldo total disponivel dia", "saldo total disponivel do dia"):
 		if label == "saldo em conta" || strings.HasPrefix(label, "saldo em conta ") && len(l.mentions) == 0 {
 			r.points = append(r.points, pdfPoint{page: l.Page, last: true, cents: cents})
@@ -236,7 +286,7 @@ func (r *pdfReader) total(l pdfLine, sign int64, day time.Time, hasDay bool) {
 
 // totalOfColumns keeps the line under the movements that adds each column up.
 func (r *pdfReader) totalOfColumns(l pdfLine) {
-	if !r.named || !r.reading || len(r.moves) == 0 {
+	if !r.named || !r.reading || len(r.moves) == 0 || len(l.amounts) < 2 {
 		return
 	}
 	for _, a := range l.amounts {
@@ -335,15 +385,18 @@ func (r *pdfReader) column(left, right float64, roles ...pdfRole) pdfRole {
 }
 
 func (r *pdfReader) move(l pdfLine) {
-	m := pdfMove{page: l.Page, date: r.day, bottom: l.Top}
+	m, money := pdfMove{page: l.Page, date: r.day, dated: len(l.days) > 0, bottom: l.Top}, false
 	for i, a := range l.amounts {
 		role := roleAmount
 		if r.named {
-			role = r.column(a.left, a.right, roleAmount, roleCredit, roleDebit, roleBalance)
+			if role = r.column(a.left, a.right); role == roleText || role == roleDoc || role == roleDate {
+				continue // "TARIFA 12,50 NO MES": it is only said.
+			}
 		} else if len(l.amounts) > 1 && i == len(l.amounts)-1 {
 			role = roleBalance
 		}
 		sign := a.sign
+		money = true
 		switch role {
 		case roleBalance:
 			cents := a.cents
@@ -370,6 +423,15 @@ func (r *pdfReader) move(l pdfLine) {
 		}
 		m.cents += sign * a.cents
 	}
+	if !money {
+		if len(l.days) > 0 {
+			r.unclear = append(r.unclear, pdfPoint{page: l.Page}) // A day and no amount in its place.
+		} else {
+			l.rest = l.Words // A piece of a description that says an amount.
+			r.between = append(r.between, l)
+		}
+		return
+	}
 	if m.cents == 0 {
 		// A line with a balance and no amount is a balance, whatever its name.
 		if m.balance != nil {
@@ -378,28 +440,53 @@ func (r *pdfReader) move(l pdfLine) {
 		return
 	}
 	var text, doc []string
-	for i, w := range l.rest {
-		if i == 0 {
-			m.left = w.Left
-		}
+	words := l.rest
+	if r.named {
+		words = slices.DeleteFunc(slices.Clone(l.Words), func(w pdftext.Word) bool {
+			return !slices.Contains(l.rest, w) && !slices.ContainsFunc(l.amounts, func(a pdfAmount) bool {
+				role := r.column(a.left, a.right)
+				return w.Left >= a.left && w.Right <= a.right && (role == roleText || role == roleDoc)
+			})
+		})
+	}
+	for _, w := range words {
 		if r.named && len(w.Text) > 2 && strings.ContainsAny(w.Text, "0123456789") && r.column(w.Left, w.Right) == roleDoc {
 			doc = append(doc, w.Text)
 			continue
 		}
+		if len(text) == 0 {
+			m.left = w.Left
+		}
 		text = append(text, w.Text)
 	}
 	m.text, m.doc = strings.Join(text, " "), strings.Join(doc, " ")
+	r.join(&m)
 	r.moves = append(r.moves, m)
 }
 
-// join adds a line with neither date nor amount to the description above it.
-func (r *pdfReader) join(l pdfLine) {
-	if len(r.moves) == 0 || len(l.rest) == 0 {
-		return
+// join gives the lines with neither date nor amount to the movement they are nearer to. Some
+// banks begin the description on the line of the date, and some put the date in the middle of
+// it. next is the movement that comes after them, or nil at the end.
+func (r *pdfReader) join(next *pdfMove) {
+	var before []string
+	for _, l := range r.between {
+		text := pdftext.Line{Words: l.rest}.Text()
+		if next != nil && next.page == l.Page && next.bottom-l.Top < 1.5*l.Size &&
+			(len(r.moves) == 0 || r.moves[len(r.moves)-1].page != l.Page || next.bottom-l.Top < l.Top-r.moves[len(r.moves)-1].bottom-0.5) {
+			before = append(before, text)
+			continue
+		}
+		if len(before) > 0 || len(r.moves) == 0 {
+			continue
+		}
+		m := &r.moves[len(r.moves)-1]
+		if l.Page == m.page && l.Top-m.bottom <= 2*l.Size && l.rest[0].Left >= m.left-l.Size && len(m.text) <= 200 {
+			m.text, m.bottom = strings.TrimSpace(m.text+" "+text), l.Top
+		}
 	}
-	m := &r.moves[len(r.moves)-1]
-	if l.Page != m.page || l.Top-m.bottom > 2*l.Size || l.rest[0].Left < m.left-l.Size || len(m.text) > 200 {
-		return
+	if next != nil && len(before) > 0 {
+		next.text = strings.TrimSpace(strings.Join(before, " ") + " " + next.text)
+		next.left = 0
 	}
-	m.text, m.bottom = strings.TrimSpace(m.text+" "+pdftext.Line{Words: l.rest}.Text()), l.Top
+	r.between = nil
 }

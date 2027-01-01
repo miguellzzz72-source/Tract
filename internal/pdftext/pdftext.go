@@ -31,35 +31,43 @@ func (l Line) Text() string {
 	return strings.Join(words, " ")
 }
 
+// Page is what a page has besides its text.
+type Page struct {
+	// Letters is how many it has, and Pictures how much of it they take, from 0 to 1 or more.
+	Letters  int
+	Pictures float64
+}
+
 // Read answers the lines of a PDF, page after page and from top to bottom.
-func Read(data []byte) (lines []Line, err error) {
+func Read(data []byte) (lines []Line, pages []Page, err error) {
 	// The limits are what protects from a hostile file. This is for a mistake in this code.
 	defer func() {
 		if recover() != nil {
-			lines, err = nil, ErrInvalid
+			lines, pages, err = nil, nil, ErrInvalid
 		}
 	}()
 	d, err := open(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	pages, err := d.pages()
+	found, err := d.pages()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	known, unknown := 0, 0
-	for i, p := range pages {
-		marks, lost, err := d.draw(p)
+	for i, p := range found {
+		drawn, err := d.draw(p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		known, unknown = known+len(marks), unknown+lost
-		lines = append(lines, group(marks, i+1)...)
+		known, unknown = known+len(drawn.marks), unknown+drawn.unknown
+		pages = append(pages, Page{Letters: len(drawn.marks), Pictures: drawn.pictures})
+		lines = append(lines, group(drawn.marks, i+1)...)
 	}
 	if len(lines) == 0 || unknown > known/4 {
-		return nil, ErrNoText
+		return nil, nil, ErrNoText
 	}
-	return lines, nil
+	return lines, pages, nil
 }
 
 // group puts the letters of a page in lines, and those in words.
