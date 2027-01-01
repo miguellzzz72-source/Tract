@@ -30,9 +30,14 @@ func run() error {
 		return fmt.Errorf("the Go library: %w", err)
 	}
 	for path, text := range map[string]string{
-		"sdk/typescript/src/generated.ts":    writeTS(api),
-		"sdk/python/src/tract/_generated.py": writePython(api),
-		"sdk/go/generated.go":                string(golang),
+		"sdk/typescript/src/generated.ts":                          writeTS(api),
+		"sdk/python/src/tract/_generated.py":                       writePython(api),
+		"sdk/go/generated.go":                                      string(golang),
+		"sdk/dotnet/src/Model.cs":                                  writeCSharpModel(api),
+		"sdk/dotnet/src/Groups.cs":                                 writeCSharpGroups(api),
+		"sdk/php/src/Generated.php":                                writePHP(api),
+		"sdk/java/src/main/java/dev/pages/tractledger/Model.java":  writeJavaModel(api),
+		"sdk/java/src/main/java/dev/pages/tractledger/Groups.java": writeJavaGroups(api),
 	} {
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			return err

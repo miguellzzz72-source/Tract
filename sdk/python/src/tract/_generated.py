@@ -161,7 +161,7 @@ class CreateBalance(TypedDict, total=False):
     ledger_id: str
     identity_id: str
     currency: str
-    precision: float
+    precision: int
     """Minor-unit scale, e.g. 100 for cents."""
     indicator: str
     """Symbolic name resolved by the ledger; only allowed on the general ledger."""
@@ -193,7 +193,7 @@ class Transaction(TypedDict, total=False):
     """Exact decimal string."""
     precise_amount: int
     """Minor units; arbitrary precision."""
-    precision: float
+    precision: int
     status: Literal["QUEUED", "APPLIED", "VOID", "REJECTED", "INFLIGHT", "COMMIT", "SCHEDULED"]
     source: str
     destination: str
@@ -221,7 +221,7 @@ class RecordTransaction(TypedDict, total=False):
     """Major units. Send this or precise_amount, not both."""
     precise_amount: int
     """Minor units, as cents are. The one to use for money."""
-    precision: float
+    precision: int
     currency: str
     reference: str
     """Must be unique across the deployment."""
@@ -453,7 +453,7 @@ class BalanceMonitor(TypedDict, total=False):
 
 
 class MonitorCondition(TypedDict, total=False):
-    precision: float
+    precision: int
     field: str
     operator: Literal[">", "<", ">=", "<=", "=", "!=", "=="]
     value: float

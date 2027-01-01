@@ -1,6 +1,6 @@
 {
   "name": "tract-ledger",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Client for the Tract API: a ledger, reconciliation of statements, and Pix plans",
   "type": "module",
   "license": "MIT",

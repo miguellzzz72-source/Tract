@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.pages.tractledger</groupId>
+  <artifactId>tract-ledger</artifactId>
+  <version>0.2.0</version>
+  <name>Tract</name>
+  <description>Client for the Tract API: a ledger, reconciliation of statements, and Pix plans</description>
+  <url>https://github.com/miguellzzz72-source/Tract</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://github.com/miguellzzz72-source/Tract/blob/main/sdk/java/LICENSE</url>
+    </license>
+  </licenses>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+</project>

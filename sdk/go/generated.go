@@ -80,7 +80,7 @@ type CreateBalance struct {
 	IdentityID string `json:"identity_id,omitempty"`
 	Currency   string `json:"currency"`
 	// Minor-unit scale, e.g. 100 for cents.
-	Precision float64 `json:"precision"`
+	Precision int64 `json:"precision"`
 	// Symbolic name resolved by the ledger; only allowed on the general ledger.
 	Indicator          string         `json:"indicator,omitempty"`
 	TrackFundLineage   bool           `json:"track_fund_lineage,omitempty"`
@@ -111,7 +111,7 @@ type Transaction struct {
 	AmountString string `json:"amount_string,omitempty"`
 	// Minor units; arbitrary precision.
 	PreciseAmount *big.Int `json:"precise_amount,omitempty"`
-	Precision     float64  `json:"precision"`
+	Precision     int64    `json:"precision"`
 	// One of QUEUED, APPLIED, VOID, REJECTED, INFLIGHT, COMMIT, SCHEDULED.
 	Status       string         `json:"status"`
 	Source       string         `json:"source,omitempty"`
@@ -140,7 +140,7 @@ type RecordTransaction struct {
 	Amount float64 `json:"amount,omitempty"`
 	// Minor units, as cents are. The one to use for money.
 	PreciseAmount *big.Int `json:"precise_amount,omitempty"`
-	Precision     float64  `json:"precision"`
+	Precision     int64    `json:"precision"`
 	Currency      string   `json:"currency"`
 	// Must be unique across the deployment.
 	Reference string `json:"reference"`
@@ -372,8 +372,8 @@ type BalanceMonitor struct {
 }
 
 type MonitorCondition struct {
-	Precision float64 `json:"precision,omitempty"`
-	Field     string  `json:"field,omitempty"`
+	Precision int64  `json:"precision,omitempty"`
+	Field     string `json:"field,omitempty"`
 	// One of >, <, >=, <=, =, !=, ==.
 	Operator     string  `json:"operator,omitempty"`
 	Value        float64 `json:"value,omitempty"`

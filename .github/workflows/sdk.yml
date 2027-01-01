@@ -89,12 +89,50 @@ jobs:
         working-directory: sdk/go
         run: go vet ./... && go test -count=1 -v ./...
 
+      # One language that fails does not hide the others.
+      - name: Java
+        if: ${{ !cancelled() }}
+        working-directory: sdk/java
+        run: |
+          mvn --batch-mode --quiet package
+          mkdir "$RUNNER_TEMP/java"
+          "$JAVA_HOME_17_X64/bin/javac" --release 17 -Xlint:all -Werror -encoding UTF-8 -cp target/tract-ledger-*.jar -d "$RUNNER_TEMP/java" src/test/java/dev/pages/tractledger/*.java
+          "$JAVA_HOME_17_X64/bin/java" -cp "$(echo target/tract-ledger-*.jar):$RUNNER_TEMP/java" dev.pages.tractledger.TractTest
+
+      - name: .NET
+        if: ${{ !cancelled() }}
+        working-directory: sdk/dotnet
+        run: |
+          dotnet run --project tests
+          dotnet pack src --configuration Release --output dist
+          mkdir "$RUNNER_TEMP/net" && cd "$RUNNER_TEMP/net" && dotnet new console > /dev/null
+          dotnet add package TractLedger --source "$GITHUB_WORKSPACE/sdk/dotnet/dist"
+          echo 'await new TractLedger.TractClient().Balances.ListAsync();' > Program.cs
+          dotnet run
+
+      - name: PHP
+        if: ${{ !cancelled() }}
+        working-directory: sdk/php
+        run: |
+          composer dump-autoload --quiet
+          php tests/run.php
+          composer global require --quiet phpstan/phpstan:^2
+          "$(composer global config bin-dir --absolute --quiet)/phpstan" analyse --no-progress
+          mkdir dist && zip -q -r dist/tract-ledger-php-0.2.0.zip composer.json LICENSE src
+          mkdir "$RUNNER_TEMP/php" && cd "$RUNNER_TEMP/php"
+          composer init --quiet --name=a/customer && composer config repositories.tract artifact "$GITHUB_WORKSPACE/sdk/php/dist"
+          composer require --quiet tract/ledger
+          php -r 'require "vendor/autoload.php"; (new Tract\Tract())->balances->list();'
+
       - uses: actions/upload-artifact@v4
         with:
           name: libraries
           path: |
             sdk/typescript/*.tgz
             sdk/python/dist/*
+            sdk/java/target/*.jar
+            sdk/dotnet/dist/*.nupkg
+            sdk/php/dist/*.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/sdk-v')
