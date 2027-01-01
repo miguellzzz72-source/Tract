@@ -3289,7 +3289,7 @@ paths:
               type: object
               required: [file]
               properties:
-                file: { type: string, format: binary, description: 'A statement in CSV, OFX, XLSX, XLS or JSON.' }
+                file: { type: string, format: binary, description: 'A statement in CSV, OFX, XLSX, XLS, JSON or PDF. A PDF goes in only when its movements add up to the balances printed in it.' }
       responses:
         '201':
           description: OK

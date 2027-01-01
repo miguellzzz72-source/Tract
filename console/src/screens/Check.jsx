@@ -88,7 +88,7 @@ function Compare({ accounts, places, preview }) {
       <form className="check-files" onSubmit={submit} noValidate>
         <Papers progress={compare.busy ? done : 0}>
           <Paper side="bank" title="Extrato do banco" value={statement} checked={checked}
-            hint="Baixe no site do banco, em exportar ou salvar. OFX é o melhor. Excel e CSV também servem." />
+            hint="Baixe no site do banco, em exportar ou salvar. OFX é o melhor. Excel, CSV e PDF também servem." />
           {place ? <PlacePaper places={places} value={place} onChange={setPlace} /> : (
             <Paper side="sales" title="Suas vendas" value={sales} checked={checked}
               hint="A planilha do seu sistema, com data e valor. O número do pedido ajuda muito."

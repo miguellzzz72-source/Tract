@@ -82,7 +82,13 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		records []*Record
 		errs    []error
 	)
-	if format == "xls" || format == "xlsx" {
+	if format == "pdf" {
+		records, errs = ParsePDF(bytes.NewReader(file.Data), parseOpts)
+		var refused *PDFError
+		if len(errs) == 1 && errors.As(errs[0], &refused) {
+			return nil, nil, fmt.Errorf("%s %s: %s", label, file.Name, refused.explain())
+		}
+	} else if format == "xls" || format == "xlsx" {
 		var (
 			csvData []byte
 			chosen  string
@@ -163,6 +169,9 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 }
 
 func detectLocalFormat(name string, data []byte) string {
+	if bytes.Contains(data[:min(len(data), 1024)], []byte("%PDF-")) || strings.EqualFold(filepath.Ext(name), ".pdf") {
+		return "pdf"
+	}
 	// ZIP and OLE containers are binary: check before decoding as text, so an
 	// .xlsx renamed to .bin or a .bin renamed to .xlsx still lands right.
 	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {

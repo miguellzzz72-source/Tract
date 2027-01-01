@@ -4,7 +4,7 @@ import { Button } from './parts.jsx'
 
 // FileForm asks for one file. onSend gets it and how it writes amounts, and answers whether
 // it worked.
-export function FileForm({ label, hint, submit, busyLabel, kind = 'solid', savedFormat = '', busy, onSend, children }) {
+export function FileForm({ label, hint, submit, busyLabel, kind = 'solid', savedFormat = '', busy, onSend, accept, children }) {
   const value = useFile(savedFormat)
   const [checked, setChecked] = useState(false)
 
@@ -19,7 +19,7 @@ export function FileForm({ label, hint, submit, busyLabel, kind = 'solid', saved
 
   return (
     <form className="form" onSubmit={send}>
-      <FileField label={label} hint={hint} value={value} checked={checked} />
+      <FileField label={label} hint={hint} value={value} checked={checked} accept={accept} />
       {children}
       <Button type="submit" kind={kind} busy={busy} busyLabel={busyLabel}>{submit}</Button>
     </form>

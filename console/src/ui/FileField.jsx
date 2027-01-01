@@ -3,7 +3,10 @@ import { amountFormats, formatProblem, needsFormat, sniffFile } from '../amounts
 import { peekFile } from '../peek.js'
 import { Field, FilePick } from './parts.jsx'
 
-const FILE_TYPES = '.csv,.txt,.tsv,.ofx,.qfx,.xlsx,.xls,.json'
+// A statement may come in PDF, because the bank's balances in it prove that it was read right.
+// A book has none, so it may not.
+export const BOOK_TYPES = '.csv,.txt,.tsv,.ofx,.qfx,.xlsx,.xls,.json'
+export const STATEMENT_TYPES = `.pdf,${BOOK_TYPES}`
 
 // useFile keeps a chosen file and how it writes amounts, which it reads from the file when
 // it can.
@@ -37,12 +40,12 @@ export function useFile(savedFormat = '') {
 }
 
 // FileField is the picker, and the question about amounts when the file leaves a doubt.
-export function FileField({ label, hint, value, checked }) {
+export function FileField({ label, hint, value, checked, accept = STATEMENT_TYPES }) {
   const { file, pick } = value
   return (
     <>
       <Field label={label} hint={hint} error={checked && !file && 'Escolha um arquivo.'}>
-        <FilePick file={file} onPick={pick} accept={FILE_TYPES} />
+        <FilePick file={file} onPick={pick} accept={accept} />
       </Field>
       {needsFormat(file) && <FormatField value={value} checked={checked} />}
     </>

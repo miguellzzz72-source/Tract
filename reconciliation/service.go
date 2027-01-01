@@ -69,8 +69,14 @@ func (s *Service) IngestFile(ctx context.Context, src *Source, r io.Reader, form
 		records, rowErrs = ParseXLSX(r, opts)
 	case "xls":
 		records, rowErrs = ParseXLS(r, opts)
+	case "pdf":
+		records, rowErrs = ParsePDF(r, opts)
+		var refused *PDFError
+		if len(rowErrs) == 1 && errors.As(rowErrs[0], &refused) {
+			return s.fail(ctx, ing, refused)
+		}
 	default:
-		return s.fail(ctx, ing, fmt.Errorf("%w: format must be csv, json, ofx, xlsx or xls", ErrInvalidSource))
+		return s.fail(ctx, ing, fmt.Errorf("%w: format must be csv, json, ofx, xlsx, xls or pdf", ErrInvalidSource))
 	}
 	return s.finish(ctx, ing, records, rowErrs)
 }

@@ -3,7 +3,7 @@
 // so a change of wording on the server never hides the evidence.
 
 import { entryName, withoutIds } from './entries.js'
-import { day, decimal } from './format.js'
+import { day, decimal, money } from './format.js'
 
 const span = (text) =>
   text.replace(/^(\d+)([smhd])$/, (_, n, unit) => {
@@ -148,7 +148,7 @@ const errors = {
   CONSOLE_WRONG_PASSWORD: 'A senha atual está incorreta.',
   RECON_NOT_FOUND: 'Este item não existe mais, ou não é desta conta.',
   RECON_UNAVAILABLE: 'A conciliação está indisponível neste servidor. Verifique a conexão com o banco de dados.',
-  RECON_UPLOAD_FAILED: 'O arquivo não pôde ser lido. Use CSV, OFX, XLSX, XLS ou JSON, com colunas de data e valor.',
+  RECON_UPLOAD_FAILED: 'O arquivo não pôde ser lido. Use OFX, CSV, Excel, PDF ou JSON, com data e valor em cada linha.',
   INGEST_FAILED: 'Nada foi aproveitado deste extrato. Veja o motivo abaixo, corrija e envie de novo.',
   RECON_SOURCE_INACTIVE: 'Esta fonte está desativada. Reative-a para receber extratos.',
   RECON_ALREADY_REVIEWED: 'Outra pessoa já decidiu isto. Recarregue para ver a decisão.',
@@ -190,7 +190,31 @@ const planLimits = {
   transactions: (n) => `O livro desta conta chegou às ${decimal(n)} transações do plano. Assine um plano maior para continuar.`,
 }
 
+// Why the server refused a statement in PDF, by the name it gives the reason.
+const pdfReasons = {
+  invalid: 'O arquivo está danificado ou não é um PDF. Baixe de novo no site do banco.',
+  password: 'O PDF pede senha. Abra com a senha, salve uma cópia sem ela e envie a cópia.',
+  pictures: 'O PDF é uma foto ou digitalização, sem texto para ler. Baixe o extrato no site do banco.',
+  too_large: 'O PDF é grande demais. Baixe um período menor.',
+  no_movements: 'Não encontrei lançamentos com data e valor neste PDF. Confira se é o extrato da conta, e não uma fatura ou um comprovante.',
+  no_year: 'As datas deste PDF não têm ano, e o arquivo não diz o período. Baixe de novo escolhendo as datas, ou use OFX, CSV ou Excel.',
+  no_balance: 'Este PDF não mostra o saldo inicial e o final. Sem eles não dá para provar que tudo foi lido certo, e o Tract prefere não arriscar. Use OFX, CSV ou Excel.',
+  unclear_line: 'Uma linha deste PDF tem um valor ou uma data que não dá para entender com certeza. Nada foi aproveitado. Use OFX, CSV ou Excel.',
+  ledger: 'As vendas não podem vir em PDF, porque não há saldo do banco para conferir a leitura. Use CSV ou Excel.',
+}
+
+function pdfText(detail) {
+  const why = /pdf (\w+):/.exec(detail)?.[1]
+  const off = /pdf balance_mismatch: page (\d+), (\d{4})-(\d\d)-(\d\d): off by (-?[\d.]+)/.exec(detail)
+  if (off) {
+    return `Os lançamentos que li neste PDF não fecham com o saldo impresso na página ${off[1]}, em ${off[4]}/${off[3]}/${off[2]}: a diferença é de ${money(off[5].replace('-', ''))}. Para não arriscar um valor errado, nada foi aproveitado. Use OFX, CSV ou Excel.`
+  }
+  return pdfReasons[why]
+}
+
 export function errorText(error) {
+  const pdf = ['INGEST_FAILED', 'RECON_UPLOAD_FAILED', 'RECON_INVALID_SOURCE', 'BILL_STATEMENT_UNREADABLE', 'GEN_VALIDATION'].includes(error?.code) && pdfText(error.detail)
+  if (pdf) return pdf
   if (error?.code === 'BILL_QUOTA_EXCEEDED' && /^lines unpaid/.test(error.detail)) {
     return 'Há uma cobrança de linhas a mais vencida, e por isso o plano parou no limite do mês. Pague em Plano e uso para continuar.'
   }

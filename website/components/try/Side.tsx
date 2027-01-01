@@ -17,6 +17,8 @@ type Props = {
 };
 
 const ACCEPT = ".csv,.tsv,.txt,.json,.ofx,.qfx,.xlsx,.xls";
+/** Only a statement: the balances the bank prints in it prove that a PDF was read right. */
+const STATEMENT_ACCEPT = `${ACCEPT},.pdf`;
 
 /** One side of the reconciliation. The file input covers the whole panel, so a drop lands anywhere on it. */
 export function Side({ ground, title, text, picked, missing, input, onPick }: Props) {
@@ -36,7 +38,7 @@ export function Side({ ground, title, text, picked, missing, input, onPick }: Pr
       <input
         ref={input}
         type="file"
-        accept={ACCEPT}
+        accept={ground === "paper" ? STATEMENT_ACCEPT : ACCEPT}
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
         aria-invalid={missing || undefined}
