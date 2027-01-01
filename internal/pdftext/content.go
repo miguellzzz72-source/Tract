@@ -190,7 +190,7 @@ func (p *painter) run(data []byte, resources dict, depth int) error {
 				if n, ok := args[0].(name); ok {
 					p.face = nil
 					if f := p.dict(resources["Font"])[n]; f != nil {
-						p.face = p.document.font(f)
+						p.face = p.font(f)
 					}
 				}
 				p.size = number(1)

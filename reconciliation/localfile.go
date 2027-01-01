@@ -82,13 +82,14 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		records []*Record
 		errs    []error
 	)
-	if format == "pdf" {
+	switch format {
+	case "pdf":
 		records, errs = ParsePDF(bytes.NewReader(file.Data), parseOpts)
 		var refused *PDFError
 		if len(errs) == 1 && errors.As(errs[0], &refused) {
 			return nil, nil, fmt.Errorf("%s %s: %s", label, file.Name, refused.explain())
 		}
-	} else if format == "xls" || format == "xlsx" {
+	case "xls", "xlsx":
 		var (
 			csvData []byte
 			chosen  string
@@ -109,7 +110,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		}
 		parseOpts.AmountFormat = chosen
 		records, errs = ParseCSV(bytes.NewReader(csvData), parseOpts)
-	} else {
+	default:
 		if amountFormat == "" || amountFormat == "auto" {
 			detected, derr := DetectAmountFormat(format, file.Data, parseOpts)
 			if derr != nil {

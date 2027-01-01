@@ -269,7 +269,7 @@ func fromUTF16(s string) string {
 // letters splits a string into its codes.
 func (f *font) letters(s string) []letter {
 	size := 1
-	if f.wide && !(f.codes[1] && !f.codes[2]) {
+	if f.wide && (!f.codes[1] || f.codes[2]) {
 		size = 2
 	}
 	out := make([]letter, 0, len(s)/size)
