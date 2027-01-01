@@ -1,2 +1,7 @@
 # Fake token in a test fixture, not a credential.
 21d09ba73ae1491ff27fb4693e5007b4e66ff34e:api/reconciliation_secret_api_test.go:generic-api-key:137
+# The example secret that the Standard Webhooks specification publishes, in the tests that
+# compare our signature with theirs. It opens nothing.
+0c7da232e7c4a2b297bbf1e40c2a15c9dc1e0ef9:sdk/dotnet/tests/Program.cs:generic-api-key:165
+0c7da232e7c4a2b297bbf1e40c2a15c9dc1e0ef9:sdk/java/src/test/java/dev/pages/tractledger/TractTest.java:generic-api-key:210
+0c7da232e7c4a2b297bbf1e40c2a15c9dc1e0ef9:sdk/typescript/test/client.test.mjs:generic-api-key:118
