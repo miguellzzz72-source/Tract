@@ -42,6 +42,7 @@ func (w *isolationWorld) fillLedger(t *testing.T, v *tenant, secret string) {
 func isolationRouteCases() map[string]routeCase {
 	cases := reconciliationRouteCases()
 	maps.Copy(cases, ledgerRouteCases())
+	maps.Copy(cases, webhookRouteCases())
 	return cases
 }
 
@@ -149,13 +150,29 @@ func ledgerRouteCases() map[string]routeCase {
 				{path: "/transactions", body: strings.Replace(send(b.balance, b.named), "{", `{"atomic":true,`, 1), want: http.StatusBadRequest},
 			}
 		},
-		"POST /refund-transaction/:id":            byID("/refund-transaction/:id", `{"skip_queue":true}`, transaction),
-		"PUT /transactions/inflight/:txID":        byID("/transactions/inflight/:id", `{"status":"void","skip_queue":true}`, transaction),
-		"POST /transactions/bulk":                 refused("/transactions/bulk", `{"transactions":[]}`),
-		"POST /transactions/inflight/bulk/void":   refused("/transactions/inflight/bulk/void", `{"transaction_ids":[]}`),
-		"POST /transactions/inflight/bulk/commit": refused("/transactions/inflight/bulk/commit", `{"transactions":[]}`),
-		"POST /transactions/recover":              refused("/transactions/recover", ""),
-		"GET /transactions/:id/lineage":           refusedOwn("/transactions/%s/lineage", "", transaction),
+		"POST /refund-transaction/:id":     byID("/refund-transaction/:id", `{"skip_queue":true}`, transaction),
+		"PUT /transactions/inflight/:txID": byID("/transactions/inflight/:id", `{"status":"void","skip_queue":true}`, transaction),
+		"POST /transactions/bulk": func(_ *isolationWorld, v, b *tenant) []attempt {
+			send := func(from, to string) string {
+				pay := `{"source":%q,"destination":%q,"reference":%q,"description":"d","amount":1,"precision":100,"currency":"BRL","allow_overdraft":true}`
+				return `{"skip_queue":true,"atomic":true,"transactions":[` + fmt.Sprintf(pay, b.balance, b.named, "r1") + "," + fmt.Sprintf(pay, from, to, "r2") + `]}`
+			}
+			return []attempt{
+				{path: "/transactions/bulk", body: send(v.balance, b.balance), want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions/bulk", body: send(b.balance, v.balance), want: http.StatusNotFound, foreign: v.balance},
+				{path: "/transactions/bulk", body: send(b.balance, "@"+v.owner+":caixa"), want: http.StatusBadRequest},
+			}
+		},
+		"POST /transactions/inflight/bulk/void": func(_ *isolationWorld, v, b *tenant) []attempt {
+			return []attempt{{path: "/transactions/inflight/bulk/void", body: `{"skip_queue":true,"transaction_ids":["` + b.transaction + `","` + v.transaction + `"]}`,
+				want: http.StatusNotFound, foreign: v.transaction}}
+		},
+		"POST /transactions/inflight/bulk/commit": func(_ *isolationWorld, v, b *tenant) []attempt {
+			return []attempt{{path: "/transactions/inflight/bulk/commit", body: `{"skip_queue":true,"transactions":[{"transaction_id":"` + b.transaction + `"},{"transaction_id":"` + v.transaction + `"}]}`,
+				want: http.StatusNotFound, foreign: v.transaction}}
+		},
+		"POST /transactions/recover":    refused("/transactions/recover", ""),
+		"GET /transactions/:id/lineage": refusedOwn("/transactions/%s/lineage", "", transaction),
 
 		"GET /identities":         reading("/identities", "identity_id", identity),
 		"POST /identities/filter": filtering("/identities", "identity_id", identity),

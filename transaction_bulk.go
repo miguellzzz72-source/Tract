@@ -164,8 +164,8 @@ func (l *Tract) logRollbackResult(batchID string, action string, err error) {
 }
 
 // sendBulkTransactionWebhook sends a webhook notification for a bulk transaction result
-func (l *Tract) sendBulkTransactionWebhook(batchID, status, errorMsg string, transactionCount int) {
-	err := l.SendWebhook(bulkTransactionWebhook(batchID, status, errorMsg, transactionCount))
+func (l *Tract) sendBulkTransactionWebhook(ctx context.Context, owner, batchID, status, errorMsg string, transactionCount int) {
+	err := l.reportBatch(ctx, owner, batchID, status, errorMsg, transactionCount)
 	if err != nil {
 		logrus.WithError(err).WithField("batch_id", batchID).Error("failed to send webhook notification")
 	}
@@ -198,7 +198,7 @@ func bulkTransactionWebhook(batchID, status, errorMsg string, transactionCount i
 
 // handleAsyncBulkTransactionFailure handles failures in asynchronous processing
 // and builds a detailed error message including rollback status
-func (l *Tract) handleAsyncBulkTransactionFailure(ctx context.Context, err error, batchID string, isAtomic bool, isInflight bool) {
+func (l *Tract) handleAsyncBulkTransactionFailure(ctx context.Context, err error, owner, batchID string, isAtomic bool, isInflight bool) {
 	logrus.WithError(err).WithField("batch_id", batchID).Error("async bulk transaction error")
 
 	var errorMessage string
@@ -212,7 +212,7 @@ func (l *Tract) handleAsyncBulkTransactionFailure(ctx context.Context, err error
 	}
 
 	// Send webhook with the complete error message including rollback status
-	l.sendBulkTransactionWebhook(batchID, "failed", errorMessage, 0) // 0 count for failed batch
+	l.sendBulkTransactionWebhook(ctx, owner, batchID, "failed", errorMessage, 0) // 0 count for failed batch
 }
 
 // ErrAtomicBatchFailed is the rejection reason of a queued item whose atomic
@@ -386,7 +386,7 @@ func (l *Tract) reportLandedQueuedAtomicBatch(ctx context.Context, batchID strin
 	if txn.Inflight {
 		status = "inflight"
 	}
-	if err := l.SendWebhook(bulkTransactionWebhook(batchID, status, "", progress.Size)); err != nil {
+	if err := l.reportBatch(ctx, batchOwner([]*model.Transaction{txn}), batchID, status, "", progress.Size); err != nil {
 		if delErr := l.redis.Del(ctx, reportedKey).Err(); delErr != nil {
 			logrus.WithError(delErr).WithField("batch_id", batchID).Error("failed to clear the report mark of atomic batch")
 		}
@@ -414,7 +414,7 @@ func (l *Tract) markQueuedAtomicBatchFailed(ctx context.Context, batchID string)
 // rollback (a retry, or the next item of the batch) finishes it. A rollback
 // error is returned, so the worker retries the item. The webhook goes out once
 // per batch, after the rollback is complete.
-func (l *Tract) failQueuedAtomicBatch(ctx context.Context, err error, batchID string, isInflight bool) error {
+func (l *Tract) failQueuedAtomicBatch(ctx context.Context, err error, owner, batchID string, isInflight bool) error {
 	// A batch is reported only once its rollback is complete, and no item is
 	// applied after the batch is marked, so a reported batch has nothing left
 	// to roll back.
@@ -445,8 +445,7 @@ func (l *Tract) failQueuedAtomicBatch(ctx context.Context, err error, batchID st
 		return nil
 	}
 	logrus.WithError(err).WithField("batch_id", batchID).Error("queued atomic bulk transaction rejected")
-	webhook := bulkTransactionWebhook(batchID, "failed", batchFailureMessage(err, isInflight, count, nil), 0)
-	if sendErr := l.SendWebhook(webhook); sendErr != nil {
+	if sendErr := l.reportBatch(ctx, owner, batchID, "failed", batchFailureMessage(err, isInflight, count, nil), 0); sendErr != nil {
 		// Leave the report to the retry.
 		if delErr := l.redis.Del(ctx, reportedKey).Err(); delErr != nil {
 			logrus.WithError(delErr).WithField("batch_id", batchID).Error("failed to clear the report mark of atomic batch")
@@ -502,7 +501,13 @@ func (l *Tract) CreateBulkTransactions(ctx context.Context, req *model.BulkTrans
 
 	// Check if this should be run asynchronously
 	if req.RunAsync {
+		owner := batchOwner(req.Transactions)
+		releaseAccount, err := startAccountBatch(owner)
+		if err != nil {
+			return nil, apierror.NewAPIError(apierror.ErrRateLimited, err.Error(), nil)
+		}
 		if !asyncBulkSemaphore.TryAcquire(1) {
+			releaseAccount()
 			return nil, apierror.NewAPIError(
 				apierror.ErrRateLimited,
 				"too many async bulk operations in progress, try again later",
@@ -518,6 +523,7 @@ func (l *Tract) CreateBulkTransactions(ctx context.Context, req *model.BulkTrans
 		// Start processing in background
 		go func() {
 			defer asyncBulkSemaphore.Release(1)
+			defer releaseAccount()
 
 			// Create a background context with timeout
 			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -531,7 +537,7 @@ func (l *Tract) CreateBulkTransactions(ctx context.Context, req *model.BulkTrans
 			queuedAtomic := req.Atomic && !req.SkipQueue
 			if queuedAtomic {
 				if err := l.trackQueuedAtomicBatch(bgCtx, batchID, len(asyncTxns)); err != nil {
-					l.handleAsyncBulkTransactionFailure(bgCtx, err, batchID, req.Atomic, req.Inflight)
+					l.handleAsyncBulkTransactionFailure(bgCtx, err, owner, batchID, req.Atomic, req.Inflight)
 					return
 				}
 			}
@@ -541,7 +547,7 @@ func (l *Tract) CreateBulkTransactions(ctx context.Context, req *model.BulkTrans
 
 			if err != nil {
 				// Handle failure (rollback if atomic, send webhook)
-				l.handleAsyncBulkTransactionFailure(bgCtx, err, batchID, req.Atomic, req.Inflight)
+				l.handleAsyncBulkTransactionFailure(bgCtx, err, owner, batchID, req.Atomic, req.Inflight)
 			} else if queuedAtomic {
 				logrus.Infof("Queued async bulk transaction batch %s", batchID)
 			} else {
@@ -550,7 +556,7 @@ func (l *Tract) CreateBulkTransactions(ctx context.Context, req *model.BulkTrans
 				if !req.Inflight {
 					status = "applied"
 				}
-				l.sendBulkTransactionWebhook(batchID, status, "", len(req.Transactions))
+				l.sendBulkTransactionWebhook(bgCtx, owner, batchID, status, "", len(asyncTxns))
 				logrus.Infof("Completed async bulk transaction batch %s successfully", batchID)
 			}
 		}()

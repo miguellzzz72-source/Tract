@@ -308,6 +308,11 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 					apiInstance = apiInstance.WithConsoleMail(mail, url)
 				}
 			}
+			if hooks, werr := accountWebhooks(cfg); werr != nil {
+				logrus.WithError(werr).Error("the systems of the accounts will not be told what happens")
+			} else {
+				apiInstance = apiInstance.WithWebhooks(hooks)
+			}
 			// Billing is opt-in: disabled deployments behave exactly as before,
 			// while an enabled one enforces the plan quota on ingest and match.
 			if billingSvc := billingServiceFromConfig(cfg, ds.Conn); billingSvc != nil {

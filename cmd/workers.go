@@ -28,6 +28,7 @@ import (
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
+	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"go.opentelemetry.io/otel/attribute"
@@ -179,12 +180,15 @@ func searchBackpressureRetryDelay(retryInterval time.Duration) asynq.RetryDelayF
 		if errors.Is(err, search.ErrMemoryBackpressure) {
 			return retryInterval
 		}
+		if errors.Is(err, webhooks.ErrBusy) {
+			return webhooks.BusyPause
+		}
 		return asynq.DefaultRetryDelayFunc(retryCount, err, task)
 	}
 }
 
 func isWorkerFailure(err error) bool {
-	return err != nil && !errors.Is(err, search.ErrMemoryBackpressure)
+	return err != nil && !errors.Is(err, search.ErrMemoryBackpressure) && !errors.Is(err, webhooks.ErrBusy)
 }
 
 func markWorkerSearchBackpressure(ctx context.Context, err error) error {
@@ -398,6 +402,7 @@ func initializeWebhookQueues() map[string]int {
 	queues := make(map[string]int)
 	queues[cfg.Queue.WebhookQueue] = 3
 	queues[cfg.Queue.IndexQueue] = 1
+	queues[accountWebhookQueue] = 2
 	queues[backgroundQueue] = 1
 
 	return queues
@@ -599,6 +604,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(accountPullTask, b.pullReconciliationAccount)
 	mux.HandleFunc(reconPullSourceQueue, b.pullReconciliationSource)
 	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
+	mux.HandleFunc(accountWebhookTask, b.sendAccountWebhook)
 	mux.HandleFunc(billingRenewalsTask, b.checkBillingRenewals)
 	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
 }
@@ -628,6 +634,7 @@ func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asyn
 	if err != nil || ds == nil {
 		return fmt.Errorf("reconciliation prune: no database: %w", err)
 	}
+	b.rescueAccountWebhooks(ctx)
 
 	deleted, err := pruneAllAccounts(ctx, reconciliation.NewPostgresStores(ds.Conn))
 	if err != nil {
@@ -814,6 +821,7 @@ func runWorkers(ctx context.Context, b *tractInstance, conf *config.Configuratio
 		return err
 	}
 	configureReconSecrets(conf)
+	b.startAccountWebhooks(conf)
 
 	phClient, shutdown, err := initializeTelemetryAndObservability(context.Background(), conf)
 	if err != nil {

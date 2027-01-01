@@ -27,6 +27,8 @@ type tenant struct {
 	ledger, balance         string
 	identity, transaction   string
 	reference, named        string
+	webhook, delivery       string
+	secret                  string // the description of everything fill wrote
 
 	// markers must never appear in an answer to anybody else.
 	markers []string
@@ -111,6 +113,9 @@ func (w *isolationWorld) fill(t *testing.T, v *tenant, name, amount string) {
 	}
 	w.tenants = append(w.tenants, v)
 	secret := "segredo-" + name + "-" + w.tag
+	v.secret = secret
+	hook := post("/webhooks", `{"url":"https://`+name+w.tag+`.example.com/x","description":"`+secret+`","events":["reconciliation.closed"]}`)
+	v.webhook = stringField(t, hook, "webhook_id")
 	w.fillLedger(t, v, secret)
 
 	v.source = w.createSource(t, v.key, secret)
@@ -143,9 +148,13 @@ func (w *isolationWorld) fill(t *testing.T, v *tenant, name, amount string) {
 		"["+entry("TX-4", "04", "2026-03-10", "DOC-4")+"]"), "ingest_id")
 	v.closedRun = stringField(t, post("/reconciliation/sources/"+v.source+"/match", `{"ingest_id":"`+march+`"}`), "run_id")
 	v.close = stringField(t, post("/reconciliation/runs/"+v.closedRun+"/close", `{"closed_by":"maria"}`), "close_id")
+	sent, err := w.webhooks.Deliveries(t.Context(), v.owner, v.webhook, "", "", 10)
+	require.NoError(t, err)
+	require.Len(t, sent, 1, "the close was announced")
+	v.delivery = sent[0].ID
 
 	v.markers = append(v.markers, secret, amount+".", v.source, v.ingest, v.record, v.run, v.pair,
-		v.exception, v.exceptionTwo, v.rule, v.draft, v.closedRun, v.close)
+		v.exception, v.exceptionTwo, v.rule, v.draft, v.closedRun, v.close, v.webhook, v.delivery)
 }
 
 func tenantRuleBody(name, source string) string {

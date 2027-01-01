@@ -3,6 +3,7 @@
 export const guides = {
   claude: {
     name: 'Claude',
+    place: 'conectores',
     plans: 'Funciona em qualquer plano do Claude. No grátis cabe um conector próprio. Nos planos Team e Enterprise, quem adiciona é um dono da organização.',
     steps: [
       'No Claude, abra Conectores e escolha Adicionar, Adicionar conector personalizado.',
@@ -14,6 +15,7 @@ export const guides = {
   },
   chatgpt: {
     name: 'ChatGPT',
+    place: 'plugins',
     plans: 'O ChatGPT só aceita um endereço próprio nos planos Business, Enterprise e Edu. Quem adiciona é um administrador do espaço de trabalho.',
     steps: [
       'No ChatGPT, abra Plugins, clique no sinal de mais e escolha Add custom MCP server.',

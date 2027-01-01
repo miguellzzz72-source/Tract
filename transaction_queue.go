@@ -264,7 +264,7 @@ func (l *Tract) processTxns(ctx context.Context, originalTxn *model.Transaction,
 				recorded, err := l.RecordTransaction(ctx, txn)
 				if err != nil {
 					if txn.Atomic {
-						l.handleAsyncBulkTransactionFailure(ctx, err, originalTxnID, true, txn.Inflight)
+						l.handleAsyncBulkTransactionFailure(ctx, err, batchOwner([]*model.Transaction{txn}), originalTxnID, true, txn.Inflight)
 					}
 					return nil, fmt.Errorf("failed to record split transaction %d: %w", i, err)
 				}

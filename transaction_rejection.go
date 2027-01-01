@@ -45,7 +45,7 @@ func (l *Tract) RejectTransaction(ctx context.Context, transaction *model.Transa
 			return nil, err
 		}
 		if recorded {
-			if err := l.failQueuedAtomicBatch(ctx, errors.New("transaction rejected"), batchID, transaction.Inflight); err != nil {
+			if err := l.failQueuedAtomicBatch(ctx, errors.New("transaction rejected"), batchOwner([]*model.Transaction{transaction}), batchID, transaction.Inflight); err != nil {
 				span.RecordError(err)
 				return nil, err
 			}
@@ -107,7 +107,7 @@ func (l *Tract) RejectTransaction(ctx context.Context, transaction *model.Transa
 
 	if batchID != "" {
 		logrus.Info(transaction.ParentTransaction, "parent transaction", transaction.Atomic, "atomic", transaction.Inflight, "inflight")
-		if err := l.failQueuedAtomicBatch(ctx, errors.New("transaction rejected"), batchID, transaction.Inflight); err != nil {
+		if err := l.failQueuedAtomicBatch(ctx, errors.New("transaction rejected"), batchOwner([]*model.Transaction{transaction}), batchID, transaction.Inflight); err != nil {
 			span.RecordError(err)
 			return nil, err
 		}

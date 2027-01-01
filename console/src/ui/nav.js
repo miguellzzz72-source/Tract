@@ -19,6 +19,7 @@ export function menu({ can, isOwner, deployment }) {
       isOwner && ['login-da-empresa', 'Login da empresa'],
       ['assistentes', 'Assistentes'],
       can('api-keys:read') && ['chaves', 'Chaves de API'],
+      can('webhooks:read') && ['avisos', 'Avisos ao sistema'],
       isOwner && ['atividade', 'Atividade'],
       sells && can('billing:read') && ['plano', 'Plano e uso'],
       sells && can('billing:write') && ['empresa', 'Sua empresa'],

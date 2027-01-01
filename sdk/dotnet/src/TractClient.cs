@@ -142,7 +142,7 @@ public static partial class Money
 public static class Webhooks
 {
     /// <summary>
-    /// Says whether a notice is from Tract and recent: at most five minutes old, unless told otherwise. Do not act on one
+    /// Says whether a notice of a server you run is from it and recent: at most five minutes old, unless told otherwise. Do not act on one
     /// that is not. payload is the body exactly as it came, and the other two are the headers
     /// X-Tract-Signature and X-Tract-Timestamp.
     /// </summary>
@@ -161,5 +161,32 @@ public static class Webhooks
         }
         var signed = Encoding.ASCII.GetBytes(timestamp + ".").Concat(payload).ToArray();
         return CryptographicOperations.FixedTimeEquals(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), signed), Convert.FromHexString(signature));
+    }
+
+    /// <summary>
+    /// Says whether an event sent to an address of your account is from Tract and recent: at most five minutes old, unless
+    /// told otherwise. Do not act on one that is not. payload is the body exactly as it came, the next three are the headers
+    /// webhook-id, webhook-timestamp and webhook-signature, and secret is what the address got when it was created.
+    /// </summary>
+    public static bool VerifyEvent(byte[] payload, string? id, string? timestamp, string? signature, string secret, TimeSpan? tolerance = null)
+    {
+        const string prefix = "whsec_";
+        if (secret is null || secret.Length == prefix.Length || !secret.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("VerifyEvent needs the secret of the address, which starts with whsec_", nameof(secret));
+        }
+        if (string.IsNullOrEmpty(id) || signature is null || timestamp is not { Length: > 0 and < 13 } || !timestamp.All(char.IsAsciiDigit))
+        {
+            return false;
+        }
+        var age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - long.Parse(timestamp, CultureInfo.InvariantCulture);
+        if (Math.Abs(age) > (tolerance ?? TimeSpan.FromMinutes(5)).TotalSeconds)
+        {
+            return false;
+        }
+        var signed = Encoding.UTF8.GetBytes($"{id}.{timestamp}.").Concat(payload).ToArray();
+        var expected = Encoding.UTF8.GetBytes("v1," + Convert.ToBase64String(HMACSHA256.HashData(Convert.FromBase64String(secret[prefix.Length..]), signed)));
+        // There may be more than one, as when a secret is being replaced.
+        return signature.Split(' ').Count(one => CryptographicOperations.FixedTimeEquals(expected, Encoding.UTF8.GetBytes(one))) > 0;
     }
 }

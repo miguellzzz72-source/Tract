@@ -6,6 +6,7 @@ package api
 // and an identifier that belongs to somebody else is simply not in it.
 
 import (
+	"context"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -45,6 +46,8 @@ func (a Api) recon(c *gin.Context) reconciliation.Store {
 func (a Api) accountService(c *gin.Context) *reconciliation.Service {
 	svc := a.reconService(a.recon(c), a.accountOwner(c))
 	svc.HideErrorDetail = !a.isOperator(c)
+	owner := a.accountOwner(c)
+	svc.Announce = func(ctx context.Context, event string, data any) { a.webhooks.Announce(ctx, owner, event, data) }
 	return svc
 }
 

@@ -401,7 +401,8 @@ func TestRoleScopes(t *testing.T) {
 		"api-keys:read", "api-keys:write", "api-keys:delete",
 		"ledgers:read", "ledgers:write", "balances:read", "balances:write",
 		"identities:read", "identities:write", "identities:delete",
-		"transactions:read", "transactions:write"}, RoleOwner.Scopes())
+		"transactions:read", "transactions:write",
+		"webhooks:read", "webhooks:write", "webhooks:delete"}, RoleOwner.Scopes())
 	assert.Equal(t, []string{"reconciliation:read", "reconciliation:write", "billing:read"}, RoleFinance.Scopes())
 	assert.Equal(t, []string{"reconciliation:read"}, RoleViewer.Scopes())
 	assert.Empty(t, Role("admin").Scopes())

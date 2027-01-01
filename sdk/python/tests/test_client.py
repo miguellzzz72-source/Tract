@@ -10,7 +10,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
-from tract import Tract, TractError, money, plain, verify_webhook
+from tract import Tract, TractError, money, plain, verify_event, verify_webhook
 
 
 class Fake:
@@ -132,6 +132,21 @@ class ClientTest(unittest.TestCase):
         self.assertFalse(verify_webhook('{"a":1}', "é", now, "chave"))
         with self.assertRaises(TypeError):
             verify_webhook("", "", now, "")
+
+    def test_an_event_is_believed_only_when_it_is_signed_and_recent(self) -> None:
+        # The example of standardwebhooks.com, which is old on purpose.
+        body, event, at = '{"test": 2432232314}', "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330"
+        good, secret = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+        self.assertTrue(verify_event(body, event, at, good, secret, 1e12))
+        self.assertTrue(verify_event(body.encode(), event, at, "v1,AAAA " + good, secret, 1e12))
+        self.assertFalse(verify_event(body, event, at, good, secret))
+        self.assertFalse(verify_event("{}", event, at, good, secret, 1e12))
+        self.assertFalse(verify_event(body, "msg_x", at, good, secret, 1e12))
+        self.assertFalse(verify_event(body, None, at, good, secret, 1e12))
+        self.assertFalse(verify_event(body, event, at, None, secret, 1e12))
+        self.assertFalse(verify_event(body, event, at, good, "whsec_AAAA", 1e12))
+        with self.assertRaises(TypeError):
+            verify_event(body, event, at, good, "chave")
 
 
 if __name__ == "__main__":

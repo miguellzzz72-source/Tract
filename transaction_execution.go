@@ -214,6 +214,8 @@ func (l *Tract) postTransactionActions(ctx context.Context, transaction *model.T
 		_, span := tracer.Start(ctx, "Post Transaction Actions")
 		defer span.End()
 
+		l.announceTransaction(context.WithoutCancel(ctx), transaction, sourceBalance, destinationBalance)
+
 		if l.belongsToAccount(ctx, transaction, sourceBalance, destinationBalance) {
 			return // The search index and the webhooks are the operator's.
 		}

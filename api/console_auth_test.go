@@ -363,7 +363,8 @@ func TestConsoleRoles(t *testing.T) {
 			"ledgers GET": true, "ledgers POST": true, "ledgers PUT": true,
 			"balances GET": true, "balances POST": true, "balances PUT": true,
 			"identities GET": true, "identities POST": true, "identities PUT": true, "identities DELETE": true,
-			"transactions GET": true, "transactions POST": true, "transactions PUT": true, "refund-transaction POST": true},
+			"transactions GET": true, "transactions POST": true, "transactions PUT": true, "refund-transaction POST": true,
+			"webhooks GET": true, "webhooks POST": true, "webhooks PUT": true, "webhooks DELETE": true},
 		consoleauth.RoleFinance: {
 			"reconciliation GET": true, "reconciliation POST": true, "reconciliation PUT": true,
 			"billing GET": true},

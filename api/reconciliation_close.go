@@ -76,7 +76,11 @@ func (a Api) CloseReconciliationRun(c *gin.Context) {
 		return
 	}
 	audited(c, id, src.Name, "signed_as", actor.Name)
-	c.JSON(http.StatusCreated, model2.NewCloseResponse(close))
+	answer := model2.NewCloseResponse(close)
+	a.announceClose(c, src, closeNews{CloseID: answer.CloseID, RunID: answer.RunID, SourceID: answer.SourceID, PeriodStart: answer.PeriodStart,
+		PeriodEnd: answer.PeriodEnd, Currency: answer.Currency, StatementTotal: answer.StatementTotal, LedgerTotal: answer.LedgerTotal,
+		Difference: answer.Difference, Residual: answer.Residual, Balanced: answer.Balanced, OpenFindings: answer.ExceptionsOpen, ClosedBy: answer.ClosedBy})
+	c.JSON(http.StatusCreated, answer)
 }
 
 // GetReconciliationRunClose returns the close of one run.

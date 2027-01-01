@@ -27,6 +27,8 @@ type Service struct {
 	// Notifier delivers the result of a scheduled run. Nil means the deployment
 	// does not notify, which is a valid configuration: the API is still there.
 	Notifier Notifier
+	// Announce tells the systems of the account what happened. Nil tells nobody.
+	Announce func(ctx context.Context, event string, data any)
 	// Balances is the account's own ledger, for the sources compared with one of its balances.
 	Balances BalanceCandidateSource
 	// ConnectTo is the balance that a source is compared with from its first pull on.

@@ -28,6 +28,7 @@ public class Groups
     public WorkflowRuns WorkflowRuns { get; }
     public Search Search { get; }
     public Billing Billing { get; }
+    public WebhookEndpoints WebhookEndpoints { get; }
 
     internal Groups(Caller api)
     {
@@ -53,6 +54,7 @@ public class Groups
         WorkflowRuns = new WorkflowRuns(api);
         Search = new Search(api);
         Billing = new Billing(api);
+        WebhookEndpoints = new WebhookEndpoints(api);
     }
 }
 
@@ -850,4 +852,52 @@ public class Billing
     /// <summary>Issue a signed offline license for the current plan or trial. Only for plans that include it. The others answer 402 BILL_PLAN_LIMIT.</summary>
     public Task<Dictionary<string, object?>> LicenseAsync(CancellationToken cancel = default) =>
         Api.CallAsync<Dictionary<string, object?>>("POST", "/billing/license", cancel: cancel);
+}
+
+/// <summary>The webhookEndpoints group of operations.</summary>
+public class WebhookEndpoints
+{
+    private protected readonly Caller Api;
+
+    internal WebhookEndpoints(Caller api) => Api = api;
+
+    /// <summary>List the webhooks of the account.</summary>
+    public Task<Dictionary<string, object?>> ListAsync(CancellationToken cancel = default) =>
+        Api.CallAsync<Dictionary<string, object?>>("GET", "/webhooks", cancel: cancel);
+
+    /// <summary>Add a webhook. Answers with the secret that signs what is sent. It is shown this once.</summary>
+    public Task<WebhookWithSecret> CreateAsync(WebhookInput body, CancellationToken cancel = default) =>
+        Api.CallAsync<WebhookWithSecret>("POST", "/webhooks", body: body, cancel: cancel);
+
+    /// <summary>Get a webhook.</summary>
+    public Task<Webhook> GetAsync(string id, CancellationToken cancel = default) =>
+        Api.CallAsync<Webhook>("GET", $"/webhooks/{Caller.Seg(id)}", cancel: cancel);
+
+    /// <summary>Change a webhook, or turn it on and off. What is left out stays as it is. Turning it off stops what was on its way.</summary>
+    public Task<Webhook> UpdateAsync(string id, WebhookInput body, CancellationToken cancel = default) =>
+        Api.CallAsync<Webhook>("PUT", $"/webhooks/{Caller.Seg(id)}", body: body, cancel: cancel);
+
+    /// <summary>Delete a webhook and what was sent to it.</summary>
+    public Task DeleteAsync(string id, CancellationToken cancel = default) =>
+        Api.CallAsync("DELETE", $"/webhooks/{Caller.Seg(id)}", cancel: cancel);
+
+    /// <summary>Replace the signing secret. The old one stops signing at once.</summary>
+    public Task<WebhookWithSecret> RenewSecretAsync(string id, CancellationToken cancel = default) =>
+        Api.CallAsync<WebhookWithSecret>("POST", $"/webhooks/{Caller.Seg(id)}/secret", cancel: cancel);
+
+    /// <summary>Send a test event.</summary>
+    public Task<WebhookDelivery> TestAsync(string id, CancellationToken cancel = default) =>
+        Api.CallAsync<WebhookDelivery>("POST", $"/webhooks/{Caller.Seg(id)}/test", cancel: cancel);
+
+    /// <summary>What was sent, the newest first. Kept for 30 days.</summary>
+    public Task<Dictionary<string, object?>> DeliveriesAsync(string id, WebhookEndpointsDeliveriesQuery? query = null, CancellationToken cancel = default) =>
+        Api.CallAsync<Dictionary<string, object?>>("GET", $"/webhooks/{Caller.Seg(id)}/deliveries", query: query, cancel: cancel);
+
+    /// <summary>One delivery, with what was sent.</summary>
+    public Task<WebhookDelivery> DeliveryAsync(string id, string delivery, CancellationToken cancel = default) =>
+        Api.CallAsync<WebhookDelivery>("GET", $"/webhooks/{Caller.Seg(id)}/deliveries/{Caller.Seg(delivery)}", cancel: cancel);
+
+    /// <summary>Send one again. The event keeps its id.</summary>
+    public Task<WebhookDelivery> ResendAsync(string id, string delivery, CancellationToken cancel = default) =>
+        Api.CallAsync<WebhookDelivery>("POST", $"/webhooks/{Caller.Seg(id)}/deliveries/{Caller.Seg(delivery)}/resend", cancel: cancel);
 }

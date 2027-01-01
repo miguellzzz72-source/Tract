@@ -158,6 +158,21 @@ await Test("a notice is believed only when it is signed and recent", async () =>
     Same(Webhooks.Verify(payload, null, now, "chave"), false);
     await Refused<ArgumentException>(() => Task.FromResult(Webhooks.Verify(payload, "", now, "")));
 });
+await Test("an event is believed only when it is signed and recent", async () =>
+{
+    // The example of standardwebhooks.com, which is old on purpose.
+    var body = "{\"test\": 2432232314}"u8.ToArray();
+    const string id = "msg_p5jXN8AQM9LWM0D4loKWxJek", at = "1614265330", good = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+    var ever = TimeSpan.FromDays(365_000);
+    Same(Webhooks.VerifyEvent(body, id, at, good, secret, ever), true);
+    Same(Webhooks.VerifyEvent(body, id, at, "v1,AAAA " + good, secret, ever), true);
+    Same(Webhooks.VerifyEvent(body, id, at, good, secret), false);
+    Same(Webhooks.VerifyEvent("{}"u8.ToArray(), id, at, good, secret, ever), false);
+    Same(Webhooks.VerifyEvent(body, "msg_x", at, good, secret, ever), false);
+    Same(Webhooks.VerifyEvent(body, id, at, null, secret, ever), false);
+    Same(Webhooks.VerifyEvent(body, id, at, good, "whsec_AAAA", ever), false);
+    await Refused<ArgumentException>(() => Task.FromResult(Webhooks.VerifyEvent(body, id, at, good, "chave", ever)));
+});
 
 if (Environment.GetEnvironmentVariable("TRACT_URL") is null)
 {

@@ -25,6 +25,7 @@ const (
 	ResourceTransactions    Resource = "transactions"
 	ResourceBalanceMonitors Resource = "balance-monitors"
 	ResourceHooks           Resource = "hooks"
+	ResourceWebhooks        Resource = "webhooks"
 	ResourceAPIKeys         Resource = "api-keys"
 	ResourceSearch          Resource = "search"
 	ResourceReconciliation  Resource = "reconciliation"

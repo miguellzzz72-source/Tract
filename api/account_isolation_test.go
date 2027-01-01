@@ -29,6 +29,7 @@ import (
 	"github.com/miguellzzz72-source/tract/config"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
+	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	coremodel "github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/stretchr/testify/assert"
@@ -129,6 +130,19 @@ func (p *isolationCheckout) ParseWebhook(http.Header, []byte) (billing.ProviderE
 	return billing.ProviderEvent{}, billing.ErrInvalidSignature
 }
 
+// toldQueue keeps what was to be sent, and sends nothing.
+type toldQueue struct {
+	mu   sync.Mutex
+	jobs [][2]string // the webhook and the delivery
+}
+
+func (q *toldQueue) add(_ context.Context, webhookID, deliveryID string, _ int, _ time.Duration) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.jobs = append(q.jobs, [2]string{webhookID, deliveryID})
+	return nil
+}
+
 // isolationWorld is one deployment with three accounts in it.
 type isolationWorld struct {
 	router   *gin.Engine
@@ -146,6 +160,9 @@ type isolationWorld struct {
 	redis    *miniredis.Miniredis
 	database bool
 	tenants  []*tenant
+	// webhooks is who tells the accounts, and told what it asked of the queue.
+	webhooks *webhooks.Service
+	told     *toldQueue
 	// dnsRecord is the one TXT record of a world with corporate sign-in.
 	dnsRecord *string
 }
@@ -193,7 +210,14 @@ func newIsolationWorld(t *testing.T, db *sql.DB, withBilling bool, adjust ...fun
 	}
 	w.ledger = &countedLedger{CandidateSource: reconciliation.ERPCandidates{Store: w.stores.For(reconciliation.DefaultOwner)}}
 
-	a := NewAPI(core).WithReconciliation(w.stores).WithReconciliationLedger(w.ledger).WithConsole(w.console)
+	var hookStore webhooks.Store = &webhooks.MemoryStore{}
+	if db != nil {
+		hookStore = webhooks.NewPostgresStore(db)
+	}
+	w.told = &toldQueue{}
+	w.webhooks = webhooks.NewService(hookStore, webhooks.Config{Enqueue: w.told.add})
+
+	a := NewAPI(core).WithReconciliation(w.stores).WithReconciliationLedger(w.ledger).WithConsole(w.console).WithWebhooks(w.webhooks)
 	a.reconWebhookSecret = func() string { return testWebhookSecret }
 	a.reconHTTP = &reconciliation.HTTPProvider{Client: &http.Client{Transport: refuseAll{}}}
 	if withBilling {
@@ -248,6 +272,7 @@ func (w *isolationWorld) snapshot(t *testing.T, v *tenant) string {
 		"/reconciliation/runs/" + v.run + "/exceptions", "/reconciliation/adjustments?run_id=" + v.run,
 		"/reconciliation/adjustment-rules", "/reconciliation/closes", "/reconciliation/pilot-report?from=2026-01-01&to=2026-12-31",
 		"/api-keys?owner=" + v.owner, "/billing/usage", "/billing/subscription",
+		"/webhooks", "/webhooks/" + v.webhook + "/deliveries/" + v.delivery,
 		"/ledgers/" + v.ledger, "/balances/" + v.balance, "/identities/" + v.identity,
 		"/transactions/" + v.transaction, "/transactions/reference/" + v.reference, "/balances/indicator/" + v.named + "/currency/BRL",
 	}
@@ -404,6 +429,7 @@ func TestPostgresEveryRouteIsolatesAccounts(t *testing.T) {
 				`DELETE FROM tract.reconciliation_candidates WHERE external_id LIKE $1`:  "%" + w.tag,
 				`DELETE FROM tract.reconciliation_sources WHERE id = $1`:                 v.source,
 				`DELETE FROM tract.billing_accounts WHERE account_id = $1`:               v.owner,
+				`DELETE FROM tract.account_webhooks WHERE owner_id = $1`:                 v.owner,
 				`DELETE FROM tract.billing_subscriptions WHERE owner_id = $1`:            v.owner,
 			} {
 				if _, err := db.Exec(query, arg); err != nil {
