@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/miguellzzz72-source/tract/internal/apierror"
+	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,7 +55,8 @@ func TestPostgresStatementAgainstOwnLedger(t *testing.T) {
 		return call(key, http.MethodPost, "/reconciliation/sources",
 			fmt.Sprintf(`{"name":"banco","kind":"file","currency":"BRL","precision":100,"config":{"balance_id":%q}}`, balance), "", want)
 	}
-	day := time.Now().UTC().Format(time.DateOnly)
+	// At night the bank is still on the day that has ended in UTC.
+	day := reconciliation.DayAtTheBank(time.Now()).Format(time.DateOnly)
 	compare := func(key, src, lines string) (run string, found []string) {
 		t.Helper()
 		body, kind := form("extrato.csv", "date;amount;reference;description\n"+strings.ReplaceAll(lines, "HOJE", day), nil)
