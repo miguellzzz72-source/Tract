@@ -1,24 +1,27 @@
-import cta from "@/components/home/FinalCta.module.css";
-import { Enter } from "@/components/motion/Enter";
 import { Button, TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
-import { order } from "@/lib/order";
 import { signInHref, signUpHref } from "@/site.config";
+import styles from "./Ending.module.css";
 
+/** The same object as the opening, now with every line paired: nothing on it is yellow. */
 export function Ending() {
   return (
-    <Section ground="mist" labelledBy="cta-title">
-      <Container>
-        <Enter className={cta.grid}>
-          <h2 id="cta-title" data-move="write">Comece pelo mês passado.</h2>
-          <div className={cta.action} data-move="right" style={order(0, 320)}>
-            <p>Você já tem o extrato e as vendas. Falta só colocar um do lado do outro.</p>
+    <Section ground="black" labelledBy="cta-title">
+      <Container className={styles.grid}>
+        <div className={styles.words}>
+          <h2 id="cta-title">Comece pelo mês passado.</h2>
+          <p>Você já tem o extrato e as vendas. Falta só colocar um do lado do outro.</p>
+          <div className={styles.action}>
             <Button href={signUpHref}>Criar conta grátis</Button>
             <p>
               Já tem conta? <TextLink href={signInHref}>Entrar</TextLink>
             </p>
           </div>
-        </Enter>
+        </div>
+        <picture className={styles.object}>
+          <source media="(max-width: 47.99rem)" srcSet="/objeto/fecho-menor.webp" />
+          <img src="/objeto/fecho.webp" width={1800} height={1181} alt="" loading="lazy" decoding="async" />
+        </picture>
       </Container>
     </Section>
   );

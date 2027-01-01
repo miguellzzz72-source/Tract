@@ -7,7 +7,7 @@
 .inner {
   display: flex;
   align-items: center;
-  gap: var(--s-7);
+  gap: clamp(1rem, 4.6vw - 1.75rem, 3rem);
   height: var(--nav-h);
   max-width: var(--page);
   margin-inline: auto;
@@ -46,6 +46,7 @@
   color: var(--ink-2);
   font-size: var(--t-small);
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
   transition: color var(--d-2) var(--e-land);
 }
@@ -86,15 +87,16 @@
   white-space: nowrap;
 }
 
-/* Between a phone and a laptop the bar is full; the footer has the same switch. */
-.motion {
-  display: none;
-}
+/* A small tablet held sideways: the same words, closer. */
+@media (max-width: 65.99rem) {
+  .links a,
+  .signIn {
+    padding-inline: 0.4375rem;
+  }
 
-@media (min-width: 76rem) {
-  .motion {
-    display: block;
-    margin-right: var(--s-2);
+  .links a::after,
+  .signIn::after {
+    inset-inline: 0.4375rem;
   }
 }
 

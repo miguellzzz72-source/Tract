@@ -18,7 +18,7 @@
   --w-entry: 84%;
 
   --t-hero: clamp(2.75rem, 1.35rem + 5vw, 6rem);
-  --t-1: clamp(2.25rem, 1.4rem + 3.4vw, 4.5rem);
+  --t-1: clamp(2.125rem, 1.45rem + 2.7vw, 3.75rem);
   --t-2: clamp(1.75rem, 1.35rem + 1.6vw, 2.75rem);
   --t-3: clamp(1.25rem, 1.15rem + 0.45vw, 1.5rem);
   --t-lead: clamp(1.125rem, 1.05rem + 0.35vw, 1.3125rem);
@@ -35,7 +35,7 @@
   --s-6: 2rem;
   --s-7: 3rem;
   --s-8: 4.5rem;
-  --s-section: clamp(6rem, 3.5rem + 9vw, 12rem);
+  --s-section: clamp(5rem, 3rem + 6.5vw, 9rem);
   --gutter: clamp(1.25rem, 0.5rem + 3.2vw, 4rem);
   --page: 90rem;
   --nav-h: 4rem;

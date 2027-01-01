@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Mark, Wordmark } from "@/components/brand/Mark";
-import { MotionSwitch } from "@/components/motion/MotionSwitch";
 import { Button } from "@/components/ui/Button";
 import { type Locale, shell } from "@/lib/shell";
 import { MobileMenu } from "./MobileMenu";
@@ -26,9 +25,6 @@ export function SiteNav({ locale }: { locale: Locale }) {
           </ul>
         </nav>
         <div className={styles.actions}>
-          <div className={styles.motion}>
-            <MotionSwitch label={text.motion} />
-          </div>
           <a href={text.signIn.href} className={styles.signIn}>
             {text.signIn.label}
           </a>

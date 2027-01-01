@@ -28,6 +28,7 @@ const email = { label: site.email, href: mailto("Tract") };
 const pt: Link[] = [
   { label: "Como funciona", href: "/#como-funciona" },
   { label: "O que ele acha", href: "/#o-que-acha" },
+  { label: "Assistentes", href: "/#assistentes" },
   { label: "Segurança", href: "/#seguranca" },
   { label: "Preços", href: "/precos/" },
 ];

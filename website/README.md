@@ -15,7 +15,7 @@ npm run dev        # http://localhost:3000
 
 The first build downloads the two fonts from Google and stores them in the site. Visitors never contact Google.
 
-If the site looks still, the system is asking for less motion (on Windows, Settings, Ease of Access, Display, "Show animations"). The Animations switch in the bar and footer overrides it and is remembered in that browser.
+If the site looks still, the system is asking for less motion (on Windows, Settings, Ease of Access, Display, "Show animations"). The Animations switch in the footer and the phone menu overrides it and is remembered in that browser.
 
 ## Check and build
 

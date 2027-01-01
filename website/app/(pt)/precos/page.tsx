@@ -2,7 +2,7 @@ import shared from "@/components/home/Shared.module.css";
 import { QuestionList, type Question } from "@/components/pricing/Faq";
 import { Calculator } from "@/components/pt/Calculator";
 import { Ending } from "@/components/pt/Ending";
-import { PlanList } from "@/components/pt/PlanList";
+import { PlanGrid } from "@/components/pt/PlanGrid";
 import { PlanTable } from "@/components/pt/PlanTable";
 import { providers } from "@/components/pt/text";
 import { TextLink } from "@/components/ui/Button";
@@ -82,7 +82,7 @@ export default function Prices() {
             <h1 id="prices-title">Pague pelo tamanho da sua operação.</h1>
             <p>Todos fazem a mesma conferência. Mudam o volume, a equipe e o que se liga ao seu sistema.</p>
           </div>
-          <PlanList heading="h2" />
+          <PlanGrid />
           <Calculator />
         </Container>
       </Section>
