@@ -113,4 +113,4 @@ The `sleep` is not decorative: the server exits on stdin EOF, so piping a file s
 
 - Any write, capture, refund or workflow start
 - Direct database access
-- HTTP/SSE transport (stdio only for now; a hosted transport needs its own auth story)
+- HTTP transport. The server answers MCP itself for the people of an account, who sign in and agree: see [assistants](assistants.md)

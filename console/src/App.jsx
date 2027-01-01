@@ -1,6 +1,7 @@
 import { Component, useEffect } from 'react'
 import { SessionProvider, useSession } from './session.jsx'
 import { BUY, fromParams, remember, remembered, toParams } from './intent.js'
+import { keep, kept } from './assistants.js'
 import { go, useRoute } from './router.js'
 import { Shell } from './ui/Shell.jsx'
 import { Button, Failure, LinkButton, Loading, Page } from './ui/parts.jsx'
@@ -19,6 +20,7 @@ import { Checkout } from './screens/Checkout.jsx'
 import { COMPANY, Company } from './screens/Company.jsx'
 import { Closes } from './screens/Closes.jsx'
 import { LEDGER, Ledger } from './screens/Ledger.jsx'
+import { ASSISTANTS, AUTHORIZE, Assistants, Authorize } from './screens/Assistants.jsx'
 import { Keys } from './screens/Keys.jsx'
 import { SSO, Sso } from './screens/Sso.jsx'
 import { Users } from './screens/Users.jsx'
@@ -38,6 +40,7 @@ const screens = {
   achados: ({ id }) => <Findings runId={id} />,
   fechamentos: Closes,
   [LEDGER]: ({ id }) => <Ledger id={id} />,
+  [ASSISTANTS]: Assistants,
   chaves: Keys,
   usuarios: Users,
   atividade: Activity,
@@ -59,12 +62,17 @@ function Router() {
   const session = useSession()
   const route = useRoute()
   const buying = route.screen === BUY
+  const asked = route.screen === AUTHORIZE
   // Somebody who came to buy and has no account yet goes back to it after signing up or in.
   useEffect(() => {
     if (session.status === 'out' && buying) remember(fromParams(route.params))
     const choice = session.status === 'in' && !buying && remembered()
     if (choice) go(BUY, null, toParams(choice))
-  }, [session.status, buying])
+    // And so does somebody an assistant sent here, who was not signed in.
+    if (session.status === 'out' && asked) keep(route.params)
+    const waiting = session.status === 'in' && !asked && kept()
+    if (waiting) go(AUTHORIZE, null, waiting)
+  }, [session.status, buying, asked])
   if (session.status === 'loading') return <div className="gate"><main><Loading label="Abrindo o console" rows={2} /></main></div>
   if (session.status === 'error') return <Gate title="O console não abriu"><Failure error={session.error} onRetry={session.load} /></Gate>
   // The links sent by email work whether or not somebody is signed in here.
@@ -74,9 +82,10 @@ function Router() {
   if (session.status === 'out') {
     if ((route.screen === SIGN_UP || buying) && session.signupEnabled) return <SignUp />
     if (route.screen === FORGOT && session.emailEnabled) return <Forgot />
-    return <SignIn />
+    return <SignIn asking={asked} />
   }
   if (buying) return <Checkout {...route} />
+  if (asked) return <Authorize />
   const Screen = Object.hasOwn(screens, route.screen) ? screens[route.screen] : NotFound
   return (
     <Shell screen={route.screen}>

@@ -4,6 +4,7 @@ import { localDate } from '../format.js'
 import { useSession } from '../session.jsx'
 import { domainOf, issuerFor, issuerProblem, providerOf, ssoReason } from '../sso.js'
 import { roles } from '../texts.js'
+import { Copyable } from '../ui/Copyable.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Button, Choice, Confirm, Denied, Failure, Field, Loaded, Notice, Page, PasswordInput, Section } from '../ui/parts.jsx'
 
@@ -42,22 +43,6 @@ function Manage() {
         )
       }}
     </Loaded>
-  )
-}
-
-function Copyable({ label, value }) {
-  const [copied, setCopied] = useState(false)
-  const copy = useAction(async () => {
-    await navigator.clipboard.writeText(value)
-    setCopied(true)
-  })
-  return (
-    <div className="copyable">
-      <span className="row-sub">{label}</span>
-      <code>{value}</code>
-      <Button kind="quiet" onClick={copy.run} aria-label={`Copiar ${label.toLowerCase()}`}>{copied ? 'Copiado' : 'Copiar'}</Button>
-      <Failure error={copy.error} />
-    </div>
   )
 }
 

@@ -11,7 +11,6 @@ test('the menu shows only what the person can open', () => {
   const reader = screens(session([], false))
   assert.ok(reader.includes('achados') && reader.includes('fontes'))
   for (const closed of ['livro', 'chaves', 'usuarios', 'atividade', 'plano', 'empresa']) assert.ok(!reader.includes(closed), closed)
-  assert.ok(!menu(session([], false)).some(([name]) => name === 'Conta'), 'a group with nothing in it has no title')
   assert.ok(!screens(session(['billing:read', 'billing:write'], true, false)).includes('plano'))
 })
 

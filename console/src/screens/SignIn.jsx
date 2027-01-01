@@ -51,7 +51,7 @@ function Side({ side, name, rows }) {
   )
 }
 
-export function SignIn() {
+export function SignIn({ asking }) {
   const { enter, message, canSetUp, signupEnabled, emailEnabled, ssoEnabled, setStatus } = useSession()
   const { screen, id } = useRoute()
   const address = useRef(null)
@@ -92,7 +92,8 @@ export function SignIn() {
   }
   return (
     <Gate title="Entrar">
-      {message && !failed && <Notice><p>{message}</p></Notice>}
+      {asking && !failed && <Notice><p>Um assistente quer ler a sua conta do Tract. Entre para ver quem é e decidir.</p></Notice>}
+      {message && !asking && !failed && <Notice><p>{message}</p></Notice>}
       {closed && !message && !failed && <Notice><p>O cadastro de contas novas ainda não está aberto. Se você já tem uma conta, entre abaixo.</p></Notice>}
       {refused && !failed && <Notice tone="error"><p>{refused}</p></Notice>}
       <form className="form" onSubmit={(e) => { e.preventDefault(); company.clear(); login.run() }}>

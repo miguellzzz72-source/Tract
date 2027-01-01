@@ -201,6 +201,11 @@ func updateLocked(ctx context.Context, tx *sql.Tx, updated *Updated, change Upda
 			return fmt.Errorf("console: end links: %w", err)
 		}
 	}
+	if change.endsAssistants() {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tract.console_assistants WHERE user_id = $1`, user.ID); err != nil {
+			return fmt.Errorf("console: end assistants: %w", err)
+		}
+	}
 	if change.revokesKeys() {
 		if updated.RevokedKeys, err = revokeKeys(ctx, tx, user.ID, change.At); err != nil {
 			return fmt.Errorf("console: revoke keys: %w", err)

@@ -88,6 +88,8 @@ type Api struct {
 	consoleMail *consoleMail
 	// audit keeps who did what in each account. Nil records nothing.
 	audit audit.Store
+	// assistants lets people connect Claude, ChatGPT and others. Nil lets none in.
+	assistants *assistants
 	// pager tells the operator's phone what waits for them. Nil tells nothing.
 	pager *pager.Pager
 }
@@ -228,6 +230,7 @@ func (a Api) Router() *gin.Engine {
 	a.registerBillingRoutes(router)
 	a.registerSignupRoutes(router)
 	a.registerConsoleRoutes(router)
+	a.registerAssistantRoutes(router)
 	// Metadata routes
 	router.POST("/:entity-id/metadata", a.UpdateMetadata)
 

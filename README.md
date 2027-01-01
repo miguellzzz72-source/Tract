@@ -117,6 +117,7 @@ To stop: `docker compose -f docker-compose.dev.yaml down`
 | [docs/metrics.md](docs/metrics.md) | metric names and labels |
 | [docs/metadata-webhooks.md](docs/metadata-webhooks.md) | metadata and webhook payloads |
 | [docs/mcp.md](docs/mcp.md) | read-only MCP server: let a model read and explain the ledger |
+| [docs/assistants.md](docs/assistants.md) | Claude and ChatGPT reading an account, with the consent of somebody in it |
 
 ## Repository layout
 
@@ -1199,6 +1200,7 @@ Entra, Okta, Auth0, Keycloak and the like. There is no SAML.
 | Setting | Environment | Example |
 |---|---|---|
 | `console.url` | `TRACT_CONSOLE_URL` | `https://app.example.com/app/` |
+| `console.assistant_hosts` | `TRACT_CONSOLE_ASSISTANT_HOSTS` | `claude.ai,chatgpt.com` |
 | `console.sso_allow_private` | `TRACT_CONSOLE_SSO_ALLOW_PRIVATE` | `false` |
 | `console.preview` | `TRACT_CONSOLE_PREVIEW` | `false`; `true` warns people that the deployment is only for trying Tract |
 

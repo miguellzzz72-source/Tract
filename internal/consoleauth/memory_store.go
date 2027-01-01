@@ -9,19 +9,20 @@ import (
 
 // MemoryStore keeps everything in the process. It is for tests.
 type MemoryStore struct {
-	mu       sync.Mutex
-	users    map[string]User
-	sessions map[string]Session
-	keys     map[string]string // API key to the user who created it
-	links    map[string]Link
-	codes    map[string]map[string]bool // user to the hashes of their recovery codes
-	sso      memorySSO
+	mu         sync.Mutex
+	users      map[string]User
+	sessions   map[string]Session
+	keys       map[string]string // API key to the user who created it
+	links      map[string]Link
+	codes      map[string]map[string]bool // user to the hashes of their recovery codes
+	sso        memorySSO
+	assistants memoryAssistants
 }
 
 // NewMemoryStore returns an empty store.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{users: map[string]User{}, sessions: map[string]Session{}, keys: map[string]string{}, links: map[string]Link{},
-		codes: map[string]map[string]bool{}, sso: newMemorySSO()}
+		codes: map[string]map[string]bool{}, sso: newMemorySSO(), assistants: newMemoryAssistants()}
 }
 
 func (m *MemoryStore) HasUsers(context.Context) (bool, error) {
@@ -57,6 +58,7 @@ func (m *MemoryStore) DeleteUser(_ context.Context, ownerID, userID string) erro
 	defer m.mu.Unlock()
 	if m.users[userID].OwnerID == ownerID {
 		delete(m.users, userID)
+		m.assistants.dropOf(userID)
 	}
 	return nil
 }
@@ -131,6 +133,9 @@ func (m *MemoryStore) update(user User, change Update) (*Updated, error) {
 				delete(m.links, hash)
 			}
 		}
+	}
+	if change.endsAssistants() {
+		m.assistants.dropOf(userID)
 	}
 	updated := &Updated{User: &user}
 	if change.revokesKeys() {

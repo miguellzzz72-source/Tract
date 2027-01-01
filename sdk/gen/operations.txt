@@ -162,6 +162,7 @@ billing license createBillingLicense
 
 - receives a provider's calls: receiveBillingWebhook receivePaymentWebhook receiveAbacatePayWebhook
 - is a page for a browser: getSignupPage func1
+- is how an assistant gets in, which its own program does: getAssistantResource getAssistantResourceAtPath getAssistantAuthorization askAssistantAccess tradeAssistantToken callAssistantTool refuseAssistantStream refuseAssistantSession
 - is for whoever runs the server: backupDB backupDBS3 listBillingReceipts settleBillingReceipt readBillingStatement confirmBillingReceipts
 - is what sources and runs replaced: startReconciliation instantReconciliation getReconciliation uploadExternalData createMatchingRule updateMatchingRule deleteMatchingRule
 - makes up data for a demonstration: generateMockAccount
