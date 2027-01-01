@@ -122,10 +122,26 @@ await Test("the key only travels safely, and only to Tract", async () =>
     await Refused<ArgumentException>(() => Client(fake).Ledgers.GetAsync(".."));
 
     // The real one, in front of a server that sends it somewhere else.
-    using var server = new HttpListener();
-    var port = Random.Shared.Next(20000, 60000);
-    server.Prefixes.Add($"http://localhost:{port}/");
-    server.Start();
+    // A port picked at random may be taken, so a busy one is not the end of it.
+    static (HttpListener, int) Listen()
+    {
+        for (var left = 20; ; left--)
+        {
+            var port = Random.Shared.Next(20000, 32000);
+            var server = new HttpListener();
+            server.Prefixes.Add($"http://localhost:{port}/");
+            try
+            {
+                server.Start();
+                return (server, port);
+            }
+            catch (HttpListenerException) when (left > 0)
+            {
+            }
+        }
+    }
+    var (listener, port) = Listen();
+    using var server = listener;
     var asked = 0;
     var serving = Task.Run(async () =>
     {
