@@ -16,7 +16,7 @@ export function Pair(props) {
 function Statement({ pair, record, currency }) {
   const title = lineTitle(record, pair.external_id)
   return (
-    <span className="side paper">
+    <span className="side light">
       <span className="visually-hidden">Extrato: </span>
       <span className="side-ref">{title}</span>
       <span className="side-text">{record?.description !== title && record?.description}</span>
@@ -59,7 +59,7 @@ function Matched({ pair, record, currency, canReview, onReview }) {
     <li className={`pair ${pair.status}`}>
       <button type="button" className="pair-face" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <Statement pair={pair} record={record} currency={currency} />
-        <span className="side carbon">
+        <span className="side dark">
           <span className="visually-hidden">Livro: </span>
           <span className="side-ref">{book.title}</span>
           <span className="side-text">{book.text !== book.title && book.text}</span>

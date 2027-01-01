@@ -255,10 +255,12 @@
 
 .places {
   display: grid;
+  overflow: hidden;
   grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
 }
 
 .places li {
+  margin: 0 -1px -1px 0;
   border: solid var(--line);
   border-width: 0 1px 1px 0;
 }

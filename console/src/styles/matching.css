@@ -29,13 +29,13 @@
   transition: transform var(--d-2) var(--e-land);
 }
 
-.side.paper {
+.side.light {
   background: var(--paper);
   color: var(--black);
   border-radius: 1.125rem 0.1875rem 0 0;
 }
 
-.side.carbon {
+.side.dark {
   background: var(--iron);
   border-radius: 0 0 1.125rem 0.1875rem;
 }
@@ -61,13 +61,13 @@
   overflow-wrap: anywhere;
 }
 
-.side.paper .side-text,
-.side.paper .side-date {
+.side.light .side-text,
+.side.light .side-date {
   color: var(--slate);
 }
 
-.side.carbon .side-text,
-.side.carbon .side-date {
+.side.dark .side-text,
+.side.dark .side-date {
   color: var(--silver);
 }
 
@@ -93,9 +93,9 @@
 }
 
 /* Undecided and rejected pairs come apart, like a fold that did not close. */
-.pair.review .side.carbon,
-.pair.ambiguous .side.carbon,
-.pair.rejected .side.carbon {
+.pair.review .side.dark,
+.pair.ambiguous .side.dark,
+.pair.rejected .side.dark {
   margin-top: 0.375rem;
 }
 
@@ -126,17 +126,17 @@
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 7rem;
   }
 
-  .side.paper {
+  .side.light {
     border-radius: 1.125rem 0 0 0.1875rem;
   }
 
-  .side.carbon {
+  .side.dark {
     border-radius: 0 0.1875rem 1.125rem 0;
   }
 
-  .pair.review .side.carbon,
-  .pair.ambiguous .side.carbon,
-  .pair.rejected .side.carbon {
+  .pair.review .side.dark,
+  .pair.ambiguous .side.dark,
+  .pair.rejected .side.dark {
     margin: 0 0 0 0.75rem;
   }
 
@@ -220,6 +220,10 @@
 
 .finding > * {
   max-width: 44rem;
+}
+
+.finding > .finding-head {
+  max-width: 60rem;
 }
 
 .finding-head {
@@ -375,6 +379,10 @@
 
 .case > * {
   max-width: 44rem;
+}
+
+.case > :is(.case-head, .case-sides) {
+  max-width: 60rem;
 }
 
 .case-head {
