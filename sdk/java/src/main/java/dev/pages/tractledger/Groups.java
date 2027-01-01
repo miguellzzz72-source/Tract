@@ -35,7 +35,7 @@ public class Groups {
     public final WorkflowRuns workflowRuns;
     public final Search search;
     public final Billing billing;
-    public final Webhooks webhooks;
+    public final WebhookEndpoints webhookEndpoints;
 
     Groups(Caller api) {
         ledgers = new Ledgers(api);
@@ -60,7 +60,7 @@ public class Groups {
         workflowRuns = new WorkflowRuns(api);
         search = new Search(api);
         billing = new Billing(api);
-        webhooks = new Webhooks(api);
+        webhookEndpoints = new WebhookEndpoints(api);
     }
 
     public static class Ledgers {
@@ -1154,10 +1154,10 @@ public class Groups {
         }
     }
 
-    public static class Webhooks {
+    public static class WebhookEndpoints {
         final Caller api;
 
-        Webhooks(Caller api) {
+        WebhookEndpoints(Caller api) {
             this.api = api;
         }
 
@@ -1197,13 +1197,13 @@ public class Groups {
         }
 
         /** What was sent, the newest first. Kept for 30 days. */
-        public Map<String, Object> deliveries(String id, WebhooksDeliveriesQuery query) {
+        public Map<String, Object> deliveries(String id, WebhookEndpointsDeliveriesQuery query) {
             return objectOf(api.call("GET", "/webhooks/" + Caller.seg(id) + "/deliveries", query, null, null, null));
         }
 
         /** The same, with nothing more to say. */
         public Map<String, Object> deliveries(String id) {
-            return deliveries(id, new WebhooksDeliveriesQuery());
+            return deliveries(id, new WebhookEndpointsDeliveriesQuery());
         }
 
         /** One delivery, with what was sent. */

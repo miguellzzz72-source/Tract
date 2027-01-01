@@ -53,6 +53,7 @@ function Connect({ address }) {
       <p className="note">{guide.plans}</p>
       <ol className="steps-to">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
       <Copyable label="Endereço do Tract" value={address} />
+      <p className="note">Cole o endereço na tela de {guide.place}. Numa conversa ele não funciona: o assistente responde que não tem acesso.</p>
       <div><LinkButton href={guide.url} target="_blank" rel="noreferrer">{guide.open}</LinkButton></div>
     </Section>
   )

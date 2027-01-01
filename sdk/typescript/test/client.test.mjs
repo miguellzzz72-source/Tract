@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
 import test from 'node:test'
-import { Tract, TractError, money, plain, verifyWebhook } from '../dist/index.js'
+import { Tract, TractError, money, plain, verifyEvent, verifyWebhook } from '../dist/index.js'
 
 // serve answers each request with the next of the answers, and keeps what was asked.
 async function serve(t, ...answers) {
@@ -111,4 +111,17 @@ test('a notice is believed only when it is signed and recent', async () => {
   const old = String(Number(at) - 600)
   assert.equal(await check({ timestamp: old, signature: sign('{"a":1}', old) }), false)
   await assert.rejects(check({ secret: '' }), TypeError)
+})
+
+test('an event is believed only when it is signed and recent', async () => {
+  // The example of standardwebhooks.com, which is old on purpose.
+  const example = { id: 'msg_p5jXN8AQM9LWM0D4loKWxJek', timestamp: '1614265330', payload: '{"test": 2432232314}', signature: 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=', secret: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw' }
+  const check = (more) => verifyEvent({ ...example, toleranceSeconds: 1e12, ...more })
+  assert.equal(await check(), true)
+  assert.equal(await check({ signature: 'v1,AAAA v2,x ' + example.signature }), true)
+  assert.equal(await check({ toleranceSeconds: undefined }), false)
+  for (const wrong of [{ payload: '{}' }, { id: 'msg_x' }, { id: null }, { timestamp: '1614265331' }, { signature: null }, { signature: 'v1,x' }, { secret: 'whsec_AAAA' }]) {
+    assert.equal(await check(wrong), false)
+  }
+  await assert.rejects(check({ secret: 'chave' }), TypeError)
 })

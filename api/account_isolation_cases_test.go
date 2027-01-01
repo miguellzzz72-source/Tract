@@ -28,6 +28,7 @@ type tenant struct {
 	identity, transaction   string
 	reference, named        string
 	webhook, delivery       string
+	secret                  string // the description of everything fill wrote
 
 	// markers must never appear in an answer to anybody else.
 	markers []string
@@ -112,6 +113,7 @@ func (w *isolationWorld) fill(t *testing.T, v *tenant, name, amount string) {
 	}
 	w.tenants = append(w.tenants, v)
 	secret := "segredo-" + name + "-" + w.tag
+	v.secret = secret
 	hook := post("/webhooks", `{"url":"https://`+name+w.tag+`.example.com/x","description":"`+secret+`","events":["reconciliation.closed"]}`)
 	v.webhook = stringField(t, hook, "webhook_id")
 	w.fillLedger(t, v, secret)

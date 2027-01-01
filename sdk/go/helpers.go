@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -30,7 +31,7 @@ func Money(decimal string, precision int64) (*big.Int, error) {
 	return minor, nil
 }
 
-// VerifyWebhook says whether a notice is from Tract and at most tolerance old, or five minutes
+// VerifyWebhook says whether a notice of a server you run is from it and at most tolerance old, or five minutes
 // when it is zero. payload is the body exactly as it came, and signature and timestamp are the
 // headers X-Tract-Signature and X-Tract-Timestamp. An empty secret verifies nothing.
 func VerifyWebhook(payload []byte, signature, timestamp, secret string, tolerance time.Duration) bool {
@@ -46,6 +47,32 @@ func VerifyWebhook(payload []byte, signature, timestamp, secret string, toleranc
 	mac.Write([]byte(timestamp + "."))
 	mac.Write(payload)
 	return hmac.Equal(given, mac.Sum(nil))
+}
+
+// VerifyEvent says whether an event sent to an address of your account is from Tract and at most
+// tolerance old, or five minutes when it is zero. payload is the body exactly as it came, id,
+// timestamp and signature are the headers webhook-id, webhook-timestamp and webhook-signature,
+// and secret is what the address got when it was created.
+func VerifyEvent(payload []byte, id, timestamp, signature, secret string, tolerance time.Duration) bool {
+	seconds, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil || id == "" || time.Since(time.Unix(seconds, 0)).Abs() > cmp.Or(tolerance, 5*time.Minute) {
+		return false
+	}
+	encoded, ok := strings.CutPrefix(secret, "whsec_")
+	key, err := base64.StdEncoding.DecodeString(encoded)
+	if !ok || err != nil || len(key) == 0 {
+		return false
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(id + "." + timestamp + "."))
+	mac.Write(payload)
+	expected := []byte("v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil)))
+	// There may be more than one, as when a secret is being replaced.
+	believed := false
+	for _, one := range strings.Split(signature, " ") {
+		believed = hmac.Equal(expected, []byte(one)) || believed
+	}
+	return believed
 }
 
 // CheckInput is what Check compares.

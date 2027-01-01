@@ -204,6 +204,20 @@ public final class TractTest {
             same(Webhooks.verify(payload, null, now, "chave"), false);
             wrong(() -> Webhooks.verify(payload, "", now, ""));
         });
+        test("an event is believed only when it is signed and recent", () -> {
+            // The example of standardwebhooks.com, which is old on purpose.
+            byte[] body = "{\"test\": 2432232314}".getBytes();
+            String id = "msg_p5jXN8AQM9LWM0D4loKWxJek", at = "1614265330", good = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+            java.time.Duration ever = java.time.Duration.ofDays(365_000);
+            same(Webhooks.verifyEvent(body, id, at, good, secret, ever), true);
+            same(Webhooks.verifyEvent(body, id, at, "v1,AAAA " + good, secret, ever), true);
+            same(Webhooks.verifyEvent(body, id, at, good, secret), false);
+            same(Webhooks.verifyEvent("{}".getBytes(), id, at, good, secret, ever), false);
+            same(Webhooks.verifyEvent(body, "msg_x", at, good, secret, ever), false);
+            same(Webhooks.verifyEvent(body, id, at, null, secret, ever), false);
+            same(Webhooks.verifyEvent(body, id, at, good, "whsec_AAAA", ever), false);
+            wrong(() -> Webhooks.verifyEvent(body, id, at, good, "chave", ever));
+        });
         if (System.getenv("TRACT_URL") != null) test("a real server", TractTest::live);
         else System.out.println("skip a real server: TRACT_URL is not set");
         if (failed > 0) System.exit(1);

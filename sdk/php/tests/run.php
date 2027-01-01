@@ -168,6 +168,20 @@ test('a notice is believed only when it is signed and recent', function (): void
     refused(InvalidArgumentException::class, fn () => Webhooks::verify('', '', $now, ''));
 });
 
+test('an event is believed only when it is signed and recent', function (): void {
+    // The example of standardwebhooks.com, which is old on purpose.
+    [$body, $id, $at] = ['{"test": 2432232314}', 'msg_p5jXN8AQM9LWM0D4loKWxJek', '1614265330'];
+    [$good, $secret, $ever] = ['v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=', 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', PHP_INT_MAX];
+    same(Webhooks::verifyEvent($body, $id, $at, $good, $secret, $ever), true);
+    same(Webhooks::verifyEvent($body, $id, $at, 'v1,AAAA ' . $good, $secret, $ever), true);
+    same(Webhooks::verifyEvent($body, $id, $at, $good, $secret), false);
+    same(Webhooks::verifyEvent('{}', $id, $at, $good, $secret, $ever), false);
+    same(Webhooks::verifyEvent($body, 'msg_x', $at, $good, $secret, $ever), false);
+    same(Webhooks::verifyEvent($body, $id, $at, null, $secret, $ever), false);
+    same(Webhooks::verifyEvent($body, $id, $at, $good, 'whsec_AAAA', $ever), false);
+    refused(InvalidArgumentException::class, fn () => Webhooks::verifyEvent($body, $id, $at, $good, 'chave', $ever));
+});
+
 if (getenv('TRACT_URL') === false) {
     echo "skip a real server: TRACT_URL is not set\n";
 } else {

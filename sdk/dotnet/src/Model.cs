@@ -3054,7 +3054,7 @@ public sealed class WorkflowRunsListQuery
     public long? Offset { get; set; }
 }
 
-public sealed class WebhooksDeliveriesQuery
+public sealed class WebhookEndpointsDeliveriesQuery
 {
     /// <summary>One of pending, delivered, failed.</summary>
     [JsonPropertyName("status")]

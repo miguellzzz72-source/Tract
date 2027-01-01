@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -189,6 +190,24 @@ func TestANoticeIsBelievedOnlyWhenSignedAndRecent(t *testing.T) {
 		"changed": VerifyWebhook([]byte("[]"), sign("{}", now), now, "chave", 0), "another key": VerifyWebhook([]byte("{}"), sign("{}", now), now, "outra", 0),
 		"old": VerifyWebhook([]byte("{}"), sign("{}", old), old, "chave", 0), "no key": VerifyWebhook([]byte("{}"), sign("{}", now), now, "", 0),
 		"no signature": VerifyWebhook([]byte("{}"), "", now, "chave", 0),
+	} {
+		if got {
+			t.Errorf("believed: %s", name)
+		}
+	}
+}
+
+// The example of standardwebhooks.com, which is old on purpose.
+func TestAnEventIsBelievedOnlyWhenSignedAndRecent(t *testing.T) {
+	const body, id, at, good, secret = `{"test": 2432232314}`, "msg_p5jXN8AQM9LWM0D4loKWxJek", "1614265330", "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=", "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+	ever := time.Duration(math.MaxInt64)
+	if !VerifyEvent([]byte(body), id, at, good, secret, ever) || !VerifyEvent([]byte(body), id, at, "v1,AAAA "+good, secret, ever) {
+		t.Error("a good one was refused")
+	}
+	for name, got := range map[string]bool{
+		"old": VerifyEvent([]byte(body), id, at, good, secret, 0), "changed": VerifyEvent([]byte("{}"), id, at, good, secret, ever),
+		"another id": VerifyEvent([]byte(body), "msg_x", at, good, secret, ever), "another secret": VerifyEvent([]byte(body), id, at, good, "whsec_AAAA", ever),
+		"no signature": VerifyEvent([]byte(body), id, at, "", secret, ever), "no secret": VerifyEvent([]byte(body), id, at, good, "", ever),
 	} {
 		if got {
 			t.Errorf("believed: %s", name)

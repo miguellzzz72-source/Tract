@@ -7638,10 +7638,10 @@ public final class Model {
         }
     }
 
-    public static final class WebhooksDeliveriesQuery extends Item {
-        public WebhooksDeliveriesQuery() {}
+    public static final class WebhookEndpointsDeliveriesQuery extends Item {
+        public WebhookEndpointsDeliveriesQuery() {}
 
-        WebhooksDeliveriesQuery(Map<String, Object> fields) {
+        WebhookEndpointsDeliveriesQuery(Map<String, Object> fields) {
             super(fields);
         }
 
@@ -7650,7 +7650,7 @@ public final class Model {
             return textOf(get("status"));
         }
 
-        public WebhooksDeliveriesQuery status(String value) {
+        public WebhookEndpointsDeliveriesQuery status(String value) {
             set("status", value);
             return this;
         }
@@ -7660,7 +7660,7 @@ public final class Model {
             return textOf(get("before"));
         }
 
-        public WebhooksDeliveriesQuery before(String value) {
+        public WebhookEndpointsDeliveriesQuery before(String value) {
             set("before", value);
             return this;
         }
@@ -7669,7 +7669,7 @@ public final class Model {
             return whole(get("limit"));
         }
 
-        public WebhooksDeliveriesQuery limit(Long value) {
+        public WebhookEndpointsDeliveriesQuery limit(Long value) {
             set("limit", value);
             return this;
         }

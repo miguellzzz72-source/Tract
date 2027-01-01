@@ -102,10 +102,9 @@ func (s *Service) Attempt(ctx context.Context, webhookID, deliveryID string, att
 	d.Response, d.Problem = s.post(ctx, d, w)
 	now := s.now().UTC()
 	d.LastAt, d.NextAt = &now, nil
-	switch {
-	case d.Problem == "":
+	if d.Problem == "" {
 		d.Status, w.FailingSince = Delivered, nil
-	default:
+	} else {
 		if w.FailingSince == nil {
 			w.FailingSince = &now
 		}
@@ -116,10 +115,10 @@ func (s *Service) Attempt(ctx context.Context, webhookID, deliveryID string, att
 		}
 		if d.Attempts > len(pauses) || !w.Active {
 			d.Status = Failed
-			break
+		} else {
+			next := now.Add(pauses[d.Attempts-1])
+			d.NextAt = &next
 		}
-		next := now.Add(pauses[d.Attempts-1])
-		d.NextAt = &next
 	}
 	// The worker may be stopping, and what happened has to be written all the same.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

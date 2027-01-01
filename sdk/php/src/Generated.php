@@ -3157,7 +3157,7 @@ class Billing
 }
 
 /**
- * The webhooks group of operations.
+ * The webhookEndpoints group of operations.
  *
  * @phpstan-import-type Webhook from Types
  *
@@ -3167,7 +3167,7 @@ class Billing
  *
  * @phpstan-import-type WebhookWithSecret from Types
  */
-class Webhooks
+class WebhookEndpoints
 {
     public function __construct(protected readonly Caller $api)
     {
@@ -3303,7 +3303,7 @@ class Groups
     public readonly WorkflowRuns $workflowRuns;
     public readonly Search $search;
     public readonly Billing $billing;
-    public readonly Webhooks $webhooks;
+    public readonly WebhookEndpoints $webhookEndpoints;
 
     public function __construct(Caller $api)
     {
@@ -3328,6 +3328,6 @@ class Groups
         $this->workflowRuns = new WorkflowRuns($api);
         $this->search = new Search($api);
         $this->billing = new Billing($api);
-        $this->webhooks = new Webhooks($api);
+        $this->webhookEndpoints = new WebhookEndpoints($api);
     }
 }

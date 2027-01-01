@@ -38,7 +38,7 @@ func newAssistantWorld(t *testing.T) (*isolationWorld, *httptest.Server) {
 	w := newIsolationWorld(t, nil, false)
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { w.router.ServeHTTP(rw, r) }))
 	t.Cleanup(srv.Close)
-	w.router = NewAPI(w.core).WithReconciliation(w.stores).WithReconciliationLedger(w.ledger).WithConsole(w.console).
+	w.router = NewAPI(w.core).WithReconciliation(w.stores).WithReconciliationLedger(w.ledger).WithConsole(w.console).WithWebhooks(w.webhooks).
 		WithBilling(billing.NewService(billing.NewMemoryStore(), billing.Config{DefaultOwner: "operator_" + w.tag, SignupEnabled: true})).
 		WithAudit(&audit.MemoryStore{}).WithAssistants(srv.URL+"/app/", "test", assistant.NewClients(nil, offline{})).Router()
 	return w, srv

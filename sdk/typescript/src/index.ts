@@ -4,7 +4,7 @@ import * as groups from './generated.js'
 export { HOSTED, TractError, type Config, type Options, type Upload } from './core.js'
 export * from './generated.js'
 export { money, plain } from './money.js'
-export { verifyWebhook, type WebhookCheck } from './webhooks.js'
+export { verifyEvent, verifyWebhook, type EventCheck, type WebhookCheck } from './webhooks.js'
 
 /** Transactions that can be sent again without moving the money twice. */
 export class SafeTransactions extends groups.Transactions {

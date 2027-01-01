@@ -159,18 +159,21 @@ As bibliotecas tentam de novo, com espera, só o que pode ser repetido: consulta
 
 ## Receber avisos
 
-Quem roda o próprio servidor recebe avisos assinados. Confira a assinatura antes de agir:
+Quando algo acontece na conta, o Tract chama um endereço seu. Crie o endereço com `tract.webhookEndpoints.create(...)` ou na tela **Avisos ao sistema**, guarde o segredo e confira cada aviso antes de agir:
 
 ```ts
-const ok = await verifyWebhook({
+const ok = await verifyEvent({
   payload: corpoComoChegou,
-  signature: req.headers['x-tract-signature'],
-  timestamp: req.headers['x-tract-timestamp'],
-  secret: process.env.TRACT_WEBHOOK_SECRET,
+  id: req.headers['webhook-id'],
+  timestamp: req.headers['webhook-timestamp'],
+  signature: req.headers['webhook-signature'],
+  secret: process.env.TRACT_WEBHOOK_SECRET, // começa com whsec_
 })
 ```
 
-`verify_webhook(...)` em Python, `VerifyWebhook(...)` em Go, `Webhooks.verify(...)` em Java, `Webhooks.Verify(...)` em C# e `Webhooks::verify(...)` em PHP fazem o mesmo.
+`verify_event(...)` em Python, `VerifyEvent(...)` em Go, `Webhooks.verifyEvent(...)` em Java, `Webhooks.VerifyEvent(...)` em C# e `Webhooks::verifyEvent(...)` em PHP fazem o mesmo. O formato é o do [Standard Webhooks](https://www.standardwebhooks.com). Os eventos estão em [docs/webhooks.md](../docs/webhooks.md).
+
+Quem roda o próprio servidor também recebe os avisos do operador, com outro formato e a chave do servidor. Para esses, use `verifyWebhook`, com os cabeçalhos `x-tract-signature` e `x-tract-timestamp`.
 
 ## Licença
 

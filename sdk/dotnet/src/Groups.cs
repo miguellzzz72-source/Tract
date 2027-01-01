@@ -28,7 +28,7 @@ public class Groups
     public WorkflowRuns WorkflowRuns { get; }
     public Search Search { get; }
     public Billing Billing { get; }
-    public Webhooks Webhooks { get; }
+    public WebhookEndpoints WebhookEndpoints { get; }
 
     internal Groups(Caller api)
     {
@@ -54,7 +54,7 @@ public class Groups
         WorkflowRuns = new WorkflowRuns(api);
         Search = new Search(api);
         Billing = new Billing(api);
-        Webhooks = new Webhooks(api);
+        WebhookEndpoints = new WebhookEndpoints(api);
     }
 }
 
@@ -854,12 +854,12 @@ public class Billing
         Api.CallAsync<Dictionary<string, object?>>("POST", "/billing/license", cancel: cancel);
 }
 
-/// <summary>The webhooks group of operations.</summary>
-public class Webhooks
+/// <summary>The webhookEndpoints group of operations.</summary>
+public class WebhookEndpoints
 {
     private protected readonly Caller Api;
 
-    internal Webhooks(Caller api) => Api = api;
+    internal WebhookEndpoints(Caller api) => Api = api;
 
     /// <summary>List the webhooks of the account.</summary>
     public Task<Dictionary<string, object?>> ListAsync(CancellationToken cancel = default) =>
@@ -890,7 +890,7 @@ public class Webhooks
         Api.CallAsync<WebhookDelivery>("POST", $"/webhooks/{Caller.Seg(id)}/test", cancel: cancel);
 
     /// <summary>What was sent, the newest first. Kept for 30 days.</summary>
-    public Task<Dictionary<string, object?>> DeliveriesAsync(string id, WebhooksDeliveriesQuery? query = null, CancellationToken cancel = default) =>
+    public Task<Dictionary<string, object?>> DeliveriesAsync(string id, WebhookEndpointsDeliveriesQuery? query = null, CancellationToken cancel = default) =>
         Api.CallAsync<Dictionary<string, object?>>("GET", $"/webhooks/{Caller.Seg(id)}/deliveries", query: query, cancel: cancel);
 
     /// <summary>One delivery, with what was sent.</summary>

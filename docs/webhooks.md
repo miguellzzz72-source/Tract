@@ -37,7 +37,7 @@ This is for the systems of an account. The operator of a server also has `/hooks
 
 ## Checking that it was Tract
 
-Each address has a secret, shown when it is created. The format is [Standard Webhooks](https://www.standardwebhooks.com), which has libraries for most languages:
+Each address has a secret, shown when it is created. Our [libraries](../sdk/README.md) check it with `verifyEvent`. The format is [Standard Webhooks](https://www.standardwebhooks.com), so its own libraries work too:
 
 ```js
 import { Webhook } from 'standardwebhooks'

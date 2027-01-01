@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/miguellzzz72-source/tract/internal/apierror"
@@ -87,8 +86,7 @@ func TestPairsAndFindingsNameTheirEntries(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			return rec.Body.Bytes()
 		}
-		mine := v.markers[len(v.markers)-13] // the description of everything fill wrote
-		require.True(t, strings.HasPrefix(mine, "segredo-"), mine)
+		mine := v.secret
 
 		pairs := readJSON[[]namedSide](t, get("/reconciliation/runs/"+v.run+"/pairs?status=matched"))
 		require.Len(t, pairs, 1)

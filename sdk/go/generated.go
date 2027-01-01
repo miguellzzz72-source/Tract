@@ -2725,11 +2725,11 @@ func (s *BillingService) License(ctx context.Context) (map[string]any, error) {
 	return out, nil
 }
 
-// WebhooksService is the webhooks group of operations.
-type WebhooksService struct{ api *Client }
+// WebhookEndpointsService is the webhookEndpoints group of operations.
+type WebhookEndpointsService struct{ api *Client }
 
 // List: List the webhooks of the account.
-func (s *WebhooksService) List(ctx context.Context) (map[string]any, error) {
+func (s *WebhookEndpointsService) List(ctx context.Context) (map[string]any, error) {
 	var out map[string]any
 	if err := s.api.call(ctx, http.MethodGet, "/webhooks", request{}, &out); err != nil {
 		return nil, err
@@ -2738,7 +2738,7 @@ func (s *WebhooksService) List(ctx context.Context) (map[string]any, error) {
 }
 
 // Create: Add a webhook. Answers with the secret that signs what is sent. It is shown this once.
-func (s *WebhooksService) Create(ctx context.Context, body WebhookInput) (*WebhookWithSecret, error) {
+func (s *WebhookEndpointsService) Create(ctx context.Context, body WebhookInput) (*WebhookWithSecret, error) {
 	var out WebhookWithSecret
 	if err := s.api.call(ctx, http.MethodPost, "/webhooks", request{body: body}, &out); err != nil {
 		return nil, err
@@ -2747,7 +2747,7 @@ func (s *WebhooksService) Create(ctx context.Context, body WebhookInput) (*Webho
 }
 
 // Get: Get a webhook.
-func (s *WebhooksService) Get(ctx context.Context, id string) (*Webhook, error) {
+func (s *WebhookEndpointsService) Get(ctx context.Context, id string) (*Webhook, error) {
 	var out Webhook
 	if err := s.api.call(ctx, http.MethodGet, "/webhooks/"+seg(id), request{}, &out); err != nil {
 		return nil, err
@@ -2756,7 +2756,7 @@ func (s *WebhooksService) Get(ctx context.Context, id string) (*Webhook, error) 
 }
 
 // Update: Change a webhook, or turn it on and off. What is left out stays as it is. Turning it off stops what was on its way.
-func (s *WebhooksService) Update(ctx context.Context, id string, body WebhookInput) (*Webhook, error) {
+func (s *WebhookEndpointsService) Update(ctx context.Context, id string, body WebhookInput) (*Webhook, error) {
 	var out Webhook
 	if err := s.api.call(ctx, http.MethodPut, "/webhooks/"+seg(id), request{body: body}, &out); err != nil {
 		return nil, err
@@ -2765,12 +2765,12 @@ func (s *WebhooksService) Update(ctx context.Context, id string, body WebhookInp
 }
 
 // Delete: Delete a webhook and what was sent to it.
-func (s *WebhooksService) Delete(ctx context.Context, id string) error {
+func (s *WebhookEndpointsService) Delete(ctx context.Context, id string) error {
 	return s.api.call(ctx, http.MethodDelete, "/webhooks/"+seg(id), request{}, nil)
 }
 
 // RenewSecret: Replace the signing secret. The old one stops signing at once.
-func (s *WebhooksService) RenewSecret(ctx context.Context, id string) (*WebhookWithSecret, error) {
+func (s *WebhookEndpointsService) RenewSecret(ctx context.Context, id string) (*WebhookWithSecret, error) {
 	var out WebhookWithSecret
 	if err := s.api.call(ctx, http.MethodPost, "/webhooks/"+seg(id)+"/secret", request{}, &out); err != nil {
 		return nil, err
@@ -2779,7 +2779,7 @@ func (s *WebhooksService) RenewSecret(ctx context.Context, id string) (*WebhookW
 }
 
 // Test: Send a test event.
-func (s *WebhooksService) Test(ctx context.Context, id string) (*WebhookDelivery, error) {
+func (s *WebhookEndpointsService) Test(ctx context.Context, id string) (*WebhookDelivery, error) {
 	var out WebhookDelivery
 	if err := s.api.call(ctx, http.MethodPost, "/webhooks/"+seg(id)+"/test", request{}, &out); err != nil {
 		return nil, err
@@ -2787,8 +2787,8 @@ func (s *WebhooksService) Test(ctx context.Context, id string) (*WebhookDelivery
 	return &out, nil
 }
 
-// WebhooksDeliveriesQuery has what Deliveries takes besides its first arguments. Zero values are left out.
-type WebhooksDeliveriesQuery struct {
+// WebhookEndpointsDeliveriesQuery has what Deliveries takes besides its first arguments. Zero values are left out.
+type WebhookEndpointsDeliveriesQuery struct {
 	// One of pending, delivered, failed.
 	Status string `json:"status,omitempty"`
 	// The last delivery_id already seen.
@@ -2797,7 +2797,7 @@ type WebhooksDeliveriesQuery struct {
 }
 
 // Deliveries: What was sent, the newest first. Kept for 30 days.
-func (s *WebhooksService) Deliveries(ctx context.Context, id string, query WebhooksDeliveriesQuery) (map[string]any, error) {
+func (s *WebhookEndpointsService) Deliveries(ctx context.Context, id string, query WebhookEndpointsDeliveriesQuery) (map[string]any, error) {
 	var out map[string]any
 	if err := s.api.call(ctx, http.MethodGet, "/webhooks/"+seg(id)+"/deliveries", request{query: query}, &out); err != nil {
 		return nil, err
@@ -2806,7 +2806,7 @@ func (s *WebhooksService) Deliveries(ctx context.Context, id string, query Webho
 }
 
 // Delivery: One delivery, with what was sent.
-func (s *WebhooksService) Delivery(ctx context.Context, id string, delivery string) (*WebhookDelivery, error) {
+func (s *WebhookEndpointsService) Delivery(ctx context.Context, id string, delivery string) (*WebhookDelivery, error) {
 	var out WebhookDelivery
 	if err := s.api.call(ctx, http.MethodGet, "/webhooks/"+seg(id)+"/deliveries/"+seg(delivery), request{}, &out); err != nil {
 		return nil, err
@@ -2815,7 +2815,7 @@ func (s *WebhooksService) Delivery(ctx context.Context, id string, delivery stri
 }
 
 // Resend: Send one again. The event keeps its id.
-func (s *WebhooksService) Resend(ctx context.Context, id string, delivery string) (*WebhookDelivery, error) {
+func (s *WebhookEndpointsService) Resend(ctx context.Context, id string, delivery string) (*WebhookDelivery, error) {
 	var out WebhookDelivery
 	if err := s.api.call(ctx, http.MethodPost, "/webhooks/"+seg(id)+"/deliveries/"+seg(delivery)+"/resend", request{}, &out); err != nil {
 		return nil, err
@@ -2825,55 +2825,55 @@ func (s *WebhooksService) Resend(ctx context.Context, id string, delivery string
 
 // Groups has every group of operations.
 type Groups struct {
-	Ledgers      *LedgersService
-	Balances     *BalancesService
-	Transactions *TransactionsService
-	Identities   *IdentitiesService
-	Accounts     *AccountsService
-	Monitors     *MonitorsService
-	Hooks        *HooksService
-	Metadata     *MetadataService
-	ApiKeys      *ApiKeysService
-	Sources      *SourcesService
-	Statements   *StatementsService
-	Book         *BookService
-	Runs         *RunsService
-	Pairs        *PairsService
-	Findings     *FindingsService
-	Adjustments  *AdjustmentsService
-	Closes       *ClosesService
-	Payments     *PaymentsService
-	Workflows    *WorkflowsService
-	WorkflowRuns *WorkflowRunsService
-	Search       *SearchService
-	Billing      *BillingService
-	Webhooks     *WebhooksService
+	Ledgers          *LedgersService
+	Balances         *BalancesService
+	Transactions     *TransactionsService
+	Identities       *IdentitiesService
+	Accounts         *AccountsService
+	Monitors         *MonitorsService
+	Hooks            *HooksService
+	Metadata         *MetadataService
+	ApiKeys          *ApiKeysService
+	Sources          *SourcesService
+	Statements       *StatementsService
+	Book             *BookService
+	Runs             *RunsService
+	Pairs            *PairsService
+	Findings         *FindingsService
+	Adjustments      *AdjustmentsService
+	Closes           *ClosesService
+	Payments         *PaymentsService
+	Workflows        *WorkflowsService
+	WorkflowRuns     *WorkflowRunsService
+	Search           *SearchService
+	Billing          *BillingService
+	WebhookEndpoints *WebhookEndpointsService
 }
 
 func newGroups(c *Client) Groups {
 	return Groups{
-		Ledgers:      &LedgersService{c},
-		Balances:     &BalancesService{c},
-		Transactions: &TransactionsService{c},
-		Identities:   &IdentitiesService{c},
-		Accounts:     &AccountsService{c},
-		Monitors:     &MonitorsService{c},
-		Hooks:        &HooksService{c},
-		Metadata:     &MetadataService{c},
-		ApiKeys:      &ApiKeysService{c},
-		Sources:      &SourcesService{c},
-		Statements:   &StatementsService{c},
-		Book:         &BookService{c},
-		Runs:         &RunsService{c},
-		Pairs:        &PairsService{c},
-		Findings:     &FindingsService{c},
-		Adjustments:  &AdjustmentsService{c},
-		Closes:       &ClosesService{c},
-		Payments:     &PaymentsService{c},
-		Workflows:    &WorkflowsService{c},
-		WorkflowRuns: &WorkflowRunsService{c},
-		Search:       &SearchService{c},
-		Billing:      &BillingService{c},
-		Webhooks:     &WebhooksService{c},
+		Ledgers:          &LedgersService{c},
+		Balances:         &BalancesService{c},
+		Transactions:     &TransactionsService{c},
+		Identities:       &IdentitiesService{c},
+		Accounts:         &AccountsService{c},
+		Monitors:         &MonitorsService{c},
+		Hooks:            &HooksService{c},
+		Metadata:         &MetadataService{c},
+		ApiKeys:          &ApiKeysService{c},
+		Sources:          &SourcesService{c},
+		Statements:       &StatementsService{c},
+		Book:             &BookService{c},
+		Runs:             &RunsService{c},
+		Pairs:            &PairsService{c},
+		Findings:         &FindingsService{c},
+		Adjustments:      &AdjustmentsService{c},
+		Closes:           &ClosesService{c},
+		Payments:         &PaymentsService{c},
+		Workflows:        &WorkflowsService{c},
+		WorkflowRuns:     &WorkflowRunsService{c},
+		Search:           &SearchService{c},
+		Billing:          &BillingService{c},
+		WebhookEndpoints: &WebhookEndpointsService{c},
 	}
 }

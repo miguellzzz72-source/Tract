@@ -127,6 +127,7 @@ func TestSignupCreatesAccountKeyAndTrial(t *testing.T) {
 		"reconciliation:read", "reconciliation:write",
 		"billing:read", "billing:write",
 		"api-keys:read", "api-keys:write", "api-keys:delete",
+		"webhooks:read", "webhooks:write", "webhooks:delete",
 		"ledgers:read", "ledgers:write", "balances:read", "balances:write",
 		"identities:read", "identities:write", "identities:delete",
 		"transactions:read", "transactions:write",

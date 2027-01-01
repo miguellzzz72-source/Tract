@@ -1810,7 +1810,7 @@ class Billing:
         return cast("dict[str, Any]", self._api.call("POST", "/billing/license"))
 
 
-class Webhooks:
+class WebhookEndpoints:
     def __init__(self, api: Caller) -> None:
         self._api = api
 
@@ -1881,4 +1881,4 @@ class Groups:
         self.workflow_runs = WorkflowRuns(api)
         self.search = Search(api)
         self.billing = Billing(api)
-        self.webhooks = Webhooks(api)
+        self.webhook_endpoints = WebhookEndpoints(api)

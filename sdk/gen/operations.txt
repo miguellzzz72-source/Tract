@@ -160,16 +160,16 @@ billing claimPaid claimBillingInvoice
 billing cancel cancelBillingRenewal
 billing license createBillingLicense
 
-webhooks list listWebhooks
-webhooks create createWebhook
-webhooks get getWebhook
-webhooks update updateWebhook
-webhooks delete deleteWebhook
-webhooks renewSecret renewWebhookSecret
-webhooks test testWebhook
-webhooks deliveries listWebhookDeliveries
-webhooks delivery getWebhookDelivery
-webhooks resend resendWebhookDelivery
+webhookEndpoints list listWebhooks
+webhookEndpoints create createWebhook
+webhookEndpoints get getWebhook
+webhookEndpoints update updateWebhook
+webhookEndpoints delete deleteWebhook
+webhookEndpoints renewSecret renewWebhookSecret
+webhookEndpoints test testWebhook
+webhookEndpoints deliveries listWebhookDeliveries
+webhookEndpoints delivery getWebhookDelivery
+webhookEndpoints resend resendWebhookDelivery
 
 - receives a provider's calls: receiveBillingWebhook receivePaymentWebhook receiveAbacatePayWebhook
 - is a page for a browser: getSignupPage func1

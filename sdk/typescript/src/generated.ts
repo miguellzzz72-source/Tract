@@ -2078,14 +2078,14 @@ export class Billing {
   }
 }
 
-export interface WebhooksDeliveriesQuery {
+export interface WebhookEndpointsDeliveriesQuery {
   status?: 'pending' | 'delivered' | 'failed'
   /** The last delivery_id already seen. */
   before?: string
   limit?: number
 }
 
-export class Webhooks {
+export class WebhookEndpoints {
   constructor(protected readonly api: Caller) {}
 
   /** List the webhooks of the account. */
@@ -2124,7 +2124,7 @@ export class Webhooks {
   }
 
   /** What was sent, the newest first. Kept for 30 days. */
-  deliveries(id: string, query: WebhooksDeliveriesQuery = {}, options?: Options): Promise<Fields> {
+  deliveries(id: string, query: WebhookEndpointsDeliveriesQuery = {}, options?: Options): Promise<Fields> {
     return this.api.call('GET', `/webhooks/${seg(id)}/deliveries`, { query }, options)
   }
 
@@ -2163,7 +2163,7 @@ export class Groups {
   readonly workflowRuns: WorkflowRuns
   readonly search: Search
   readonly billing: Billing
-  readonly webhooks: Webhooks
+  readonly webhookEndpoints: WebhookEndpoints
 
   constructor(api: Caller) {
     this.ledgers = new Ledgers(api)
@@ -2188,6 +2188,6 @@ export class Groups {
     this.workflowRuns = new WorkflowRuns(api)
     this.search = new Search(api)
     this.billing = new Billing(api)
-    this.webhooks = new Webhooks(api)
+    this.webhookEndpoints = new WebhookEndpoints(api)
   }
 }
