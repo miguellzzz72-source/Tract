@@ -1,9 +1,10 @@
 import { TextLink } from "@/components/ui/Button";
 import { Container, Section } from "@/components/ui/Section";
+import { docsHome } from "@/lib/docs/nav";
 import { site } from "@/site.config";
 import styles from "./Systems.module.css";
 
-/** One strip for whoever writes the code. The long version is the English site. */
+/** One strip for whoever writes the code. The long version is the documentation. */
 export function Systems() {
   return (
     <Section ground="paper" labelledBy="systems-title">
@@ -15,7 +16,7 @@ export function Systems() {
             conferência termina. Há bibliotecas para TypeScript, Python, Go, Java, PHP e C#.
           </p>
           <p className={styles.links}>
-            <TextLink href="/en/">Ver o site para desenvolvedores</TextLink> <TextLink href={site.repo}>Abrir no GitHub</TextLink>
+            <TextLink href={docsHome}>Ler a documentação</TextLink> <TextLink href={site.repo}>Abrir no GitHub</TextLink>
           </p>
         </div>
       </Container>

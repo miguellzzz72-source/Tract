@@ -1,9 +1,10 @@
+import { docsHome } from "@/lib/docs/nav";
 import { appUrl, mailto, pricingHref, repoFile, signInHref, signUpHref, site, startHref, tryHref } from "@/site.config";
 
 /** Portuguese is for whoever runs a business. English is for whoever reads the code. */
 export type Locale = "pt" | "en";
 
-type Link = { label: string; href: string };
+type Link = { label: string; href: string; within?: boolean };
 
 type ShellText = {
   lang: string;
@@ -27,10 +28,10 @@ const email = { label: site.email, href: mailto("Tract") };
 
 const pt: Link[] = [
   { label: "Como funciona", href: "/#como-funciona" },
-  { label: "O que ele acha", href: "/#o-que-acha" },
   { label: "Assistentes", href: "/#assistentes" },
   { label: "Segurança", href: "/#seguranca" },
   { label: "Preços", href: "/precos/" },
+  { label: "Desenvolvedores", href: docsHome, within: true },
 ];
 
 const en: Link[] = [
@@ -56,11 +57,12 @@ export const shell: Record<Locale, ShellText> = {
     menu: { name: "Menu", open: "Abrir menu", close: "Fechar menu", note: "Sem cartão. Grátis até 300 linhas de extrato por mês." },
     footerLabel: "Rodapé",
     footer: [
-      { title: "Tract", links: [...pt, { label: "Privacidade", href: "/privacidade/" }] },
+      { title: "Tract", links: [...pt.filter((l) => l.href !== docsHome), { label: "O que ele acha", href: "/#o-que-acha" }, { label: "Privacidade", href: "/privacidade/" }] },
       { title: "Sua conta", links: [{ label: "Entrar", href: signInHref }, { label: "Criar conta", href: signUpHref }, email] },
       {
         title: "Para desenvolvedores",
         links: [
+          { label: "Documentação", href: docsHome },
           { label: "Site em inglês", href: "/en/" },
           { label: "Código no GitHub", href: site.repo },
           { label: "Licença", href: repoFile("LICENSE.md") },

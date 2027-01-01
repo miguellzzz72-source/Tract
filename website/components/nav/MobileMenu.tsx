@@ -70,7 +70,7 @@ export function MobileMenu({ locale }: { locale: Locale }) {
           <ul>
             {text.nav.map((l) => (
               <li key={l.href}>
-                <NavLink href={l.href} onClick={hide}>
+                <NavLink href={l.href} within={l.within} onClick={hide}>
                   {l.label}
                 </NavLink>
               </li>

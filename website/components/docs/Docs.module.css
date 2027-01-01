@@ -1,0 +1,406 @@
+/* Three columns ruled like an open ledger: the index, the page, and its margin. */
+.docs {
+  max-width: var(--page);
+  margin-inline: auto;
+}
+
+.side {
+  display: none;
+}
+
+.main {
+  min-width: 0;
+}
+
+.page {
+  padding: var(--s-6) var(--gutter) var(--s-8);
+}
+
+.article {
+  min-width: 0;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.group {
+  display: none;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.top h1 {
+  font-size: clamp(2rem, 1.6rem + 1.6vw, 2.75rem);
+  letter-spacing: -0.035em;
+}
+
+.lead {
+  max-width: 36rem;
+  margin-top: 0.875rem;
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+.body {
+  margin-top: var(--s-6);
+  color: #d6d7d8;
+  line-height: 1.65;
+}
+
+.body :is(h2, h3) {
+  position: relative;
+  color: var(--ink);
+  scroll-margin-top: calc(var(--nav-h) + 2rem);
+}
+
+.body h2 {
+  margin-top: var(--s-7);
+  margin-bottom: 1rem;
+  font-size: 1.625rem;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.body h3 {
+  margin-bottom: 0.625rem;
+  font-size: 1.125rem;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+
+.body p {
+  margin-block: 0.875rem;
+}
+
+.body > p:first-child {
+  margin-top: 0;
+}
+
+.body strong {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.body ul {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+
+.body ul > li {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+.body ul > li::before {
+  content: "";
+  position: absolute;
+  top: 0.8em;
+  left: 0;
+  width: 0.5rem;
+  height: 1px;
+  background: var(--steel);
+}
+
+/* Code inside a sentence. The blocks have their own. */
+.body :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 0.3125rem 0.0625rem;
+  background: #1c1e20;
+  color: #eceded;
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+}
+
+.body summary code {
+  padding: 0;
+  background: none;
+  font-size: 0.875rem;
+}
+
+.turn {
+  display: grid;
+  margin-top: var(--s-8);
+  border-block: 1px solid var(--line);
+}
+
+.turn a {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 1.25rem;
+  text-decoration: none;
+}
+
+.turn a + a {
+  border-top: 1px solid var(--line);
+}
+
+.turn span {
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.turn b {
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+.turn a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.aside {
+  max-width: 46rem;
+  margin: var(--s-5) auto 0;
+}
+
+.aside > nav {
+  display: none;
+}
+
+.copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  font-size: var(--t-fine);
+}
+
+.copy :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.copy :is(button, a):hover {
+  color: var(--ink);
+}
+
+.copy button {
+  display: none;
+}
+
+:global(html[data-js]) .copy button {
+  display: inline-flex;
+}
+
+/* Phone: one bar under the site's own, always in reach. */
+.phone {
+  position: sticky;
+  top: var(--nav-h);
+  z-index: 20;
+  border-block: 1px solid var(--line);
+  background: var(--black);
+}
+
+.phone > button {
+  display: none;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3rem;
+  padding-inline: var(--gutter);
+  font-size: var(--t-small);
+  text-align: left;
+}
+
+:global(html[data-js]) .phone > button {
+  display: grid;
+}
+
+.phone > button span {
+  color: var(--ink-2);
+}
+
+.phone > button b {
+  overflow: hidden;
+  font-weight: 520;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone > button::after {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border: solid var(--ink-2);
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+}
+
+.sheet {
+  width: 100%;
+  max-width: none;
+  max-height: 84dvh;
+  margin: auto 0 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 1.5rem 0.25rem 0 0;
+  background: var(--carbon);
+  color: var(--paper);
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.66);
+}
+
+.sheet > div {
+  padding: 0 calc(var(--gutter) - 0.75rem) max(2rem, env(safe-area-inset-bottom));
+}
+
+.sheetHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.75rem;
+  margin-bottom: 0.5rem;
+  padding-left: 0.75rem;
+  background: var(--carbon);
+}
+
+.sheetHead button {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  color: #a5a8ac;
+  font-size: var(--t-small);
+}
+
+@media (min-width: 40rem) {
+  .turn {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .turn a + a {
+    padding-left: 1.5rem;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .turn a[rel="next"] {
+    justify-items: end;
+    text-align: right;
+  }
+
+  .turn a[rel="next"]:only-child {
+    grid-column: 2;
+  }
+}
+
+@media (min-width: 60rem) {
+  .docs {
+    display: grid;
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+    border-top: 1px solid var(--line);
+  }
+
+  .side {
+    position: sticky;
+    top: var(--nav-h);
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--nav-h));
+    padding-left: calc(var(--gutter) - 0.75rem);
+    border-right: 1px solid var(--line);
+  }
+
+  .find {
+    padding: 1.25rem 1rem 1rem 0.75rem;
+  }
+
+  .side nav {
+    flex: 1;
+    min-height: 0;
+    padding: 0.25rem 1rem 2.5rem 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .side nav:hover,
+  .side nav:focus-within {
+    scrollbar-color: var(--line) transparent;
+  }
+
+  .phone {
+    display: none;
+  }
+
+  .group {
+    display: block;
+    margin-bottom: 0.625rem;
+  }
+
+  .page {
+    padding-top: var(--s-7);
+  }
+}
+
+@media (max-width: 59.99rem) {
+  .find {
+    padding: 0.75rem var(--gutter);
+  }
+
+  .side {
+    display: block;
+  }
+
+  .side nav {
+    display: none;
+  }
+
+  /* Without JavaScript the bar cannot open, so the index is on the page. */
+  :global(html:not([data-js])) .side nav {
+    display: block;
+    padding: var(--s-5) calc(var(--gutter) - 0.75rem);
+  }
+}
+
+@media (min-width: 76rem) {
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 46rem) 13rem;
+    justify-content: center;
+    gap: clamp(2.5rem, 5vw, 5rem);
+  }
+
+  .article {
+    width: 100%;
+  }
+
+  .aside {
+    position: sticky;
+    top: calc(var(--nav-h) + var(--s-7));
+    align-self: start;
+    max-height: calc(100dvh - var(--nav-h) - 5rem);
+    margin: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .aside > nav {
+    display: block;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .copy {
+    display: grid;
+    justify-items: start;
+  }
+}

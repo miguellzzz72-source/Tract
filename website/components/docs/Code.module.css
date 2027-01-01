@@ -1,0 +1,145 @@
+.block {
+  --strong: #fff;
+  --soft: #8d9196;
+  min-width: 0;
+  margin-block: var(--s-5);
+  overflow: hidden;
+  border-radius: 1rem 0.1875rem;
+}
+
+/* An answer right under its request joins it: two papers with one fold between them. */
+.block:has(+ .block[data-answer]) {
+  margin-bottom: 0.1875rem;
+  border-radius: 1rem 0.1875rem 0 0;
+}
+
+.block + .block[data-answer] {
+  margin-top: 0;
+  border-radius: 0 0 1rem 0.1875rem;
+}
+
+.block[data-answer] {
+  --strong: #000;
+  --soft: #6a6d71;
+  --ink: #33363a;
+  --ink-2: #5b5e63;
+  --line: #e3e2de;
+  background: #fff;
+  color: var(--ink);
+}
+
+.head {
+  display: flex;
+  align-items: stretch;
+  min-height: 2.75rem;
+  padding-left: 1.125rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+  font-weight: 520;
+}
+
+.head > span {
+  align-self: center;
+}
+
+.status {
+  margin-left: 0.625rem;
+  color: var(--strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.head button {
+  min-width: 4.75rem;
+  min-height: 2.75rem;
+  margin-left: auto;
+  font-size: var(--t-fine);
+}
+
+.tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs button {
+  position: relative;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding-inline: 0.75rem;
+  color: var(--ink-2);
+  font-weight: 520;
+  white-space: nowrap;
+  transition: color var(--d-2) var(--e-land);
+}
+
+.tabs button:first-child {
+  margin-left: -0.75rem;
+}
+
+.tabs button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0;
+  height: 2px;
+  background: var(--strong);
+  transform: scaleX(0);
+  transition: transform var(--d-3) var(--e-land);
+}
+
+.tabs button:hover,
+.tabs button[aria-selected="true"] {
+  color: var(--strong);
+}
+
+.tabs button[aria-selected="true"]::after {
+  transform: none;
+}
+
+.tabs button:focus-visible {
+  outline-offset: -4px;
+}
+
+.panel {
+  display: none;
+}
+
+.panel[data-active] {
+  display: block;
+}
+
+.lines {
+  overflow-x: auto;
+  padding: 1rem 1.125rem 1.125rem;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  line-height: 1.75;
+  tab-size: 2;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.lines:focus-visible {
+  outline-offset: -4px;
+}
+
+.lines [data-k="note"],
+.lines [data-k="mark"],
+.lines [data-k="key"] {
+  color: var(--soft);
+}
+
+.lines [data-k="text"] {
+  color: var(--strong);
+}
+
+/* Without JavaScript nobody can change the tab, so each language shows, one after the other. */
+:global(html:not([data-js])) .panel {
+  display: block;
+}
+
+:global(html:not([data-js])) .panel + .panel {
+  border-top: 1px solid var(--line);
+}

@@ -15,6 +15,8 @@ npm run dev        # http://localhost:3000
 
 The first build downloads the two fonts from Google and stores them in the site. Visitors never contact Google.
 
+The documentation (`/docs/`) is Markdown in `content/docs/`. Its three blocks (`:::abas`, `:::passos`, `:::nota`) are explained in `lib/docs/parse.ts`. The reference pages come from `../openapi/tract.yaml` and `../sdk/gen/operations.txt`; what each call does is written in `lib/docs/says.ts`, and a call without a sentence there stays out. Each page is also plain text, at `/docs/md/`.
+
 If the site looks still, the system is asking for less motion (on Windows, Settings, Ease of Access, Display, "Show animations"). The Animations switch in the footer and the phone menu overrides it and is remembered in that browser.
 
 ## Check and build

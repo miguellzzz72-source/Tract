@@ -19,7 +19,7 @@ export function SiteNav({ locale }: { locale: Locale }) {
           <ul>
             {text.nav.map((l) => (
               <li key={l.href}>
-                <NavLink href={l.href}>{l.label}</NavLink>
+                <NavLink href={l.href} within={l.within}>{l.label}</NavLink>
               </li>
             ))}
           </ul>

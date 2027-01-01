@@ -117,6 +117,16 @@ One family, Mona Sans. Its **width axis sets the role**:
 - `lib/sample-day.ts`: the main sample data. Reuse it so the whole site tells one day.
 - Links and routes come from `site.config.ts`.
 
+### The documentation (`components/docs`)
+
+Ruled like an open ledger: the index on the left, the page, and its margin with what is on it. All on `--black`, for reading.
+
+- **What is sent is on graphite and what comes back is on white paper**, joined when one follows the other. It is the same pair as the bank and the sales, and it is the one bright thing on the page. In a guide, a fence marked `resposta` is the paper.
+- Code is in one ink. What a person writes is white, names and punctuation step back. Nothing is yellow: an error there is an answer like any other.
+- The open page is a sheet of paper on the index. A call that reads is an outline and one that writes is filled.
+- The language chosen in one block is the language of every block of every page.
+- The name of the group over the title says where the page is in the index. It is the one label above a heading on the site.
+
 ### The object
 
 The opening and the end show the mark as a real thing: a statement folded over the list of sales. In the opening it is open and two lines are yellow. At the end it is closed and nothing is yellow. Those two pictures are the only decoration on the page, and the values printed on them are the ones in `lib/sample-proof.ts`.

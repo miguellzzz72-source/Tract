@@ -1,0 +1,129 @@
+.anchor {
+  text-decoration: none;
+}
+
+/* The mark of a link to this part, in the margin, where it moves nothing. */
+.anchor::before {
+  content: "#";
+  position: absolute;
+  margin-left: -1.1em;
+  color: var(--ink-2);
+  font-weight: 400;
+  opacity: 0;
+  transition: opacity var(--d-2) var(--e-land);
+}
+
+.anchor:hover::before,
+.anchor:focus-visible::before {
+  opacity: 1;
+}
+
+.table {
+  margin-block: var(--s-5);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-small);
+  line-height: 1.45;
+  text-align: left;
+}
+
+.table :is(th, td) {
+  padding: 0.75rem 1.25rem 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.table th {
+  padding-block: 0 0.625rem;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.table td:first-child {
+  min-width: 9rem;
+}
+
+.table td:not(:first-child) {
+  color: var(--ink-2);
+}
+
+/* The thread that ties the steps is the binding of a book: it stops at the last one. */
+.steps {
+  counter-reset: step;
+  margin-block: var(--s-6);
+}
+
+.steps > li {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 var(--s-6) 3.25rem;
+  counter-increment: step;
+}
+
+.steps > li:last-child {
+  padding-bottom: 0;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  top: -0.1875rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem 0.125rem;
+  background: var(--paper);
+  color: var(--black);
+  font-size: var(--t-small);
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 2.375rem;
+  bottom: 0.5rem;
+  left: 1rem;
+  width: 1px;
+  background: var(--line);
+}
+
+.note {
+  margin-block: var(--s-6);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem 0.1875rem;
+  font-size: var(--t-small);
+}
+
+.note p {
+  margin: 0;
+}
+
+@media (max-width: 47.99rem) {
+  .steps > li {
+    padding-left: 0;
+  }
+
+  .steps > li > h3 {
+    min-height: 2rem;
+    padding-left: 2.75rem;
+  }
+
+  .steps > li::after {
+    display: none;
+  }
+
+  .anchor::before {
+    display: none;
+  }
+}
