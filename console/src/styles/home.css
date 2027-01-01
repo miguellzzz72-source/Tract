@@ -1,33 +1,88 @@
 /* The first screen, and the search box that reaches the others. */
 
-.plan-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3) var(--s-5);
-  padding-block: var(--s-4);
-  border-block: 1px solid var(--line);
+/* The first screen in two columns: what needs doing, and what else there is. */
+.columns {
+  display: grid;
+  gap: var(--s-5);
 }
 
-.plan-line p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--s-5);
+.columns > div {
+  display: grid;
+  align-content: start;
+  gap: var(--s-5);
+  min-width: 0;
 }
 
-.plan-line b {
-  font-weight: 560;
+@media (min-width: 80rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
 }
 
-.plan-line span {
+/* One line of figures, ruled like a statement. */
+.figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--line);
+  gap: 1px;
+}
+
+.figures a {
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  height: 100%;
+  padding: var(--s-4) var(--pad);
+  background: var(--panel);
+  text-decoration: none;
+  transition: background-color var(--d-1);
+}
+
+.figures a:hover {
+  background: var(--carbon);
+}
+
+.figures a:focus-visible {
+  outline-offset: -3px;
+}
+
+.figures span,
+.figures small {
   color: var(--ink-2);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.figures b {
+  font-size: clamp(1.25rem, 1rem + 0.9vw, 1.75rem);
+  font-stretch: var(--w-display);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+
+.figures .flagged {
+  padding: 0 0.3em;
+  color: var(--black);
+  font-size: inherit;
+  line-height: 1.2;
+}
+
+@media (min-width: 64rem) {
+  .figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .doors .paper {
-  gap: var(--s-3);
-  align-content: end;
-  min-height: 13rem;
+  gap: var(--s-5);
+  align-content: space-between;
+  min-height: 0;
+  padding-top: 0;
+  overflow: hidden;
   text-decoration: none;
   transition: border-radius var(--d-2) var(--e-land);
 }
@@ -40,6 +95,10 @@
   border-radius: 1.75rem 0.25rem;
 }
 
+.doors .paper h2 {
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
+}
+
 .doors .paper:hover h2 {
   text-decoration: underline;
   text-decoration-thickness: 2px;
@@ -48,98 +107,90 @@
 
 .doors .paper p {
   max-width: 26rem;
+  margin-top: var(--s-2);
   color: var(--on-2);
 }
 
-.doors.quiet .paper {
-  min-height: 0;
+.door-lines {
+  display: none;
+  margin-inline: calc(clamp(1.25rem, 2.4vw, 2rem) * -1);
+  font-size: var(--t-small);
+  font-stretch: var(--w-entry);
+  font-variant-numeric: tabular-nums;
 }
 
-.explore {
-  display: grid;
-  gap: 0 var(--s-7);
+.door-lines > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.5rem;
+  padding-inline: clamp(1.25rem, 2.4vw, 2rem);
+  border-bottom: 1px solid var(--rule);
+  color: var(--on-2);
+}
+
+.door-lines b {
+  font-weight: 520;
+}
+
+.door-lines .odd {
+  background: var(--flag);
+  color: var(--black);
+}
+
+@media (min-width: 48rem) {
+  .door-lines {
+    display: block;
+  }
+}
+
+.explore li + li {
+  border-top: 1px solid var(--line);
 }
 
 .explore a {
   display: grid;
-  gap: var(--s-1);
-  height: 100%;
-  padding: var(--s-4) 0;
-  border-top: 1px solid var(--line);
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.875rem var(--pad);
   text-decoration: none;
+  transition: background-color var(--d-1);
 }
 
-.explore a:hover h3 {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.explore a:hover {
+  background: var(--carbon);
+}
+
+.explore .icon {
+  margin-top: 0.125rem;
+  color: var(--steel);
+}
+
+.explore a:hover .icon {
+  color: var(--ink);
+}
+
+.explore h3 {
+  font-size: var(--t-body);
+  font-weight: 520;
 }
 
 .explore p {
   color: var(--ink-2);
-  max-width: 34rem;
+  font-size: var(--t-small);
 }
 
-@media (min-width: 48rem) {
-  .explore {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.rail-search {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  min-height: 2.75rem;
-  margin-left: auto;
-  margin-right: var(--s-5);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: 500 var(--t-small) / 1 var(--font);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.rail-search kbd {
-  display: none;
-}
-
-@media (min-width: 60rem) {
-  .rail-search {
-    margin: 0;
-    padding: 0 var(--s-3);
-    border: 1px solid var(--iron);
-    border-radius: var(--r-s);
-    background: var(--carbon);
-    color: var(--ink-2);
-    font-weight: 400;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-
-  .rail-search:hover {
-    border-color: var(--edge);
-    color: var(--ink);
-  }
-
-  .rail-search kbd {
-    display: inline;
-    font: inherit;
-    font-size: var(--t-fine);
-  }
-}
+/* The search box */
 
 .palette {
   width: min(36rem, calc(100vw - 2rem));
   max-width: none;
   margin: min(18vh, 9rem) auto auto;
   padding: 0;
-  border: 1px solid var(--edge);
-  border-radius: 1.125rem 0.1875rem;
-  background: var(--carbon);
+  border: 1px solid #3a3d41;
+  border-radius: var(--r-l);
+  background: var(--panel);
+  box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.7);
   color: var(--ink);
   overflow: hidden;
 }
@@ -168,11 +219,14 @@
   overflow-y: auto;
 }
 
+.palette small {
+  margin-left: auto;
+}
+
 .palette li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s-4);
+  gap: var(--s-3);
   min-height: 2.75rem;
   padding: 0 var(--s-5);
   cursor: pointer;
@@ -201,8 +255,14 @@
 
 .places {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0 var(--s-6);
+  overflow: hidden;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+}
+
+.places li {
+  margin: 0 -1px -1px 0;
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
 }
 
 .places a {
@@ -210,14 +270,13 @@
   gap: var(--s-1);
   height: 100%;
   align-content: start;
-  padding: var(--s-4) 0;
-  border-top: 1px solid var(--line);
+  padding: var(--s-4) var(--pad);
   text-decoration: none;
+  transition: background-color var(--d-1);
 }
 
-.places a:hover span {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.places a:hover {
+  background: var(--carbon);
 }
 
 .places span,

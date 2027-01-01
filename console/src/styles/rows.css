@@ -1,0 +1,199 @@
+/* Rows: every list in the console is lines, like the statements it talks about. */
+
+.rows > li {
+  position: relative;
+  display: grid;
+  gap: var(--s-2) var(--s-5);
+  padding: 0.875rem var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.rows:first-child > li:first-child {
+  border-top: 0;
+}
+
+.row-link {
+  transition: background-color var(--d-1);
+}
+
+.row-link:hover {
+  background: var(--carbon);
+}
+
+/* The whole line opens it. What else is in the line stays above. */
+.row-link > a:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.row-link .row-end a {
+  position: relative;
+}
+
+.row-title {
+  display: block;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.row-sub {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.row-link > a:first-child {
+  text-decoration: none;
+}
+
+.row-end {
+  font-size: var(--t-small);
+}
+
+.row div.row-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.row .button.quiet {
+  padding-inline: var(--s-2);
+}
+
+.row select {
+  width: auto;
+}
+
+.row > .form,
+.person > .confirm,
+.person > div:not([class]):nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 48rem) {
+  .row-link,
+  .row {
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .row-link:has(.balance, > span:empty) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 10.5rem;
+  }
+
+  .row-end {
+    text-align: right;
+    justify-content: flex-end;
+  }
+}
+
+/* What was left out of a file. It can be long, and the file is what matters. */
+
+.rejected {
+  display: grid;
+  gap: var(--s-1);
+  max-height: 16rem;
+  overflow: auto;
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+/* Balance: the two bands of the mark, as wide as the lines they stand for. */
+
+.balance {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.balance-bands {
+  display: grid;
+  gap: 2px;
+}
+
+.balance-band {
+  display: flex;
+  gap: 2px;
+}
+
+.balance-band i {
+  flex-basis: 0;
+  min-width: 0.5rem;
+  height: 0.5rem;
+  background: var(--paper);
+  transform-origin: left;
+  animation: draw var(--d-3) var(--e-land);
+}
+
+.balance-band.statement i {
+  border-radius: 0.5rem 0 0;
+}
+
+.balance-band.book i:last-child {
+  border-radius: 0 0 0.5rem;
+}
+
+.balance-band.book .matched {
+  background: var(--steel);
+}
+
+.balance-band.book .review {
+  background: repeating-linear-gradient(135deg, var(--steel) 0 2px, var(--iron) 2px 5px);
+}
+
+.balance-band.book .unmatched {
+  background: var(--flag);
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.balance-note {
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.page-body > .balance .balance-band i {
+  height: 1.5rem;
+}
+
+.page-body > .balance .statement i {
+  border-top-left-radius: 1.5rem;
+}
+
+.page-body > .balance .book i:last-child {
+  border-bottom-right-radius: 1.5rem;
+}
+
+.balance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  font-size: var(--t-small);
+}
+
+.balance-legend li::before {
+  content: '';
+  display: inline-block;
+  width: 1rem;
+  height: 0.5rem;
+  margin-right: 0.5rem;
+  background: var(--paper);
+}
+
+.balance-legend .matched::before {
+  background: var(--steel);
+}
+
+.balance-legend .review::before {
+  background: repeating-linear-gradient(135deg, var(--steel) 0 2px, var(--iron) 2px 5px);
+}
+
+.balance-legend .unmatched::before {
+  background: var(--flag);
+}

@@ -1,0 +1,149 @@
+/* A screen: its head, a line from side to side, and framed panels under it. */
+
+:root {
+  --gutter: clamp(1rem, 0.25rem + 2.6vw, 2.5rem);
+}
+
+.page {
+  min-width: 0;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
+  padding: clamp(1.25rem, 0.75rem + 1.4vw, 2rem) var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+
+.page-head > .emblem {
+  align-self: start;
+}
+
+.page-name {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.page-name h1 {
+  overflow-wrap: anywhere;
+}
+
+.page-name .lead {
+  max-width: 46rem;
+  margin-top: 0.1875rem;
+}
+
+.page-back {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  text-decoration: none;
+}
+
+.page-back:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.page-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.page-body {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 112rem;
+  padding: clamp(1.25rem, 0.75rem + 1.4vw, 2rem) var(--gutter) var(--s-8);
+}
+
+.page-body > *,
+.section-body > * {
+  min-width: 0;
+}
+
+/* Panels */
+
+.section {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--panel);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
+  padding: var(--s-4) var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.section-head > div {
+  flex: 1 1 14rem;
+}
+
+.section-head h2 {
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: 0;
+}
+
+.section-head p {
+  max-width: 46rem;
+  margin-top: 0.125rem;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.section-head > a:not(.button) {
+  font-size: var(--t-small);
+}
+
+.section-body {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--pad);
+}
+
+/* Lists reach both sides of the panel, and their lines do too. */
+.section-body > :is(.rows, .closes, .findings, .cases, .steps, .explore, .places, .filters) {
+  margin-inline: calc(var(--pad) * -1);
+}
+
+.section-body > :is(.rows, .closes, .findings, .cases, .steps, .explore, .places):first-child {
+  margin-top: calc(var(--pad) * -1);
+}
+
+.section-body > :is(.rows, .closes, .findings, .cases, .steps, .explore, .places):last-child {
+  margin-bottom: calc(var(--pad) * -1);
+}
+
+.section-body > .filters {
+  padding-inline: var(--pad);
+}
+
+@media (min-width: 72rem) {
+  .section.split {
+    display: grid;
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.6fr);
+  }
+
+  .split > .section-head {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: start;
+    justify-content: start;
+    padding: var(--pad);
+    border: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .split > .section-head > div {
+    flex: none;
+  }
+}

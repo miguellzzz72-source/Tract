@@ -1,74 +1,66 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { auth, recon } from '../api.js'
+import { auth, billing, recon } from '../api.js'
+import { BUY } from '../intent.js'
 import { roles } from '../texts.js'
 import { href } from '../router.js'
 import { useSession } from '../session.jsx'
-import { CHECK } from '../screens/Check.jsx'
-import { COMPANY } from '../screens/Company.jsx'
-import { LEDGER } from '../screens/Ledger.jsx'
-import { SSO } from '../screens/Sso.jsx'
 import { things } from '../search.js'
+import { Emblem, Icon, initial } from './Icon.jsx'
+import { Menu } from './Menu.jsx'
 import { Palette } from './Palette.jsx'
+import { PlanCard } from './PlanCard.jsx'
 import { Brand } from './Mark.jsx'
-import { Button, Failure, Notice } from './parts.jsx'
-import { useAction } from './hooks.js'
+import { Failure, Notice } from './parts.jsx'
+import { menu, thumbs } from './nav.js'
+import { useAction, useLoad } from './hooks.js'
 
-const daily = [
-  ['inicio', 'Início'],
-  [CHECK, 'Conferir'],
-  ['fontes', 'Fontes', 'wide-only'],
-  ['pagamentos', 'Pagamentos'],
-  ['conciliacoes', 'Conciliações'],
-  ['achados', 'Achados'],
-  ['fechamentos', 'Fechamentos', 'wide-only'],
-]
-// A phone has room for five at the thumb, so there the others are in the menu.
-const tucked = daily.filter(([, , only]) => only).map(([screen, label]) => [screen, label, 'narrow-only'])
-
-function settings({ can, isOwner, deployment }) {
-  return [
-    can('transactions:read') && [LEDGER, 'Livro próprio'],
-    can('api-keys:read') && ['chaves', 'Chaves de API'],
-    isOwner && ['usuarios', 'Usuários'],
-    isOwner && [SSO, 'Login da empresa'],
-    isOwner && ['atividade', 'Atividade'],
-    deployment.billing_enabled && can('billing:read') && ['plano', 'Plano e uso'],
-    deployment.billing_enabled && can('billing:write') && [COMPANY, 'Sua empresa'],
-    ['conta', 'Minha conta'],
-  ].filter(Boolean)
+const FOLDED = 'tract:menu-recolhido'
+const wasFolded = () => {
+  try { return localStorage.getItem(FOLDED) === '1' } catch { return false }
 }
 
-function Links({ items, current }) {
+function Item({ to: [screen, label], current }) {
   return (
-    <ul>
-      {items.map(([screen, label, only]) => (
-        <li key={screen} className={only}>
-          <a href={href(screen)} aria-current={current === screen ? 'page' : undefined}>{label}</a>
-        </li>
-      ))}
-    </ul>
+    <li>
+      <a href={href(screen)} title={label} aria-current={current === screen ? 'page' : undefined}><Icon name={screen} /><span>{label}</span></a>
+    </li>
   )
+}
+
+// useAccount is what the frame shows about the account. None of it is worth an error there.
+function useAccount(screen) {
+  const { can, deployment, user } = useSession()
+  const shows = deployment.billing_enabled && can('billing:read') && user.owner_id !== 'default'
+  const state = useLoad(async () => {
+    if (!shows) return null
+    const [plan, billed, company] = await Promise.all([
+      billing.subscription(), billing.invoices().catch(() => null), billing.profile().catch(() => null),
+    ])
+    return { plan: { ...plan, billed }, name: company?.profile.company }
+  }, [shows, ['inicio', 'conciliacoes', 'plano', 'empresa', BUY].includes(screen) ? screen : ''])
+  const kept = useRef(null)
+  if (state.data) kept.current = state.data
+  return { plan: kept.current?.plan, name: kept.current?.name || user.name || user.email }
 }
 
 export function Shell({ screen, children }) {
   const session = useSession()
   const [open, setOpen] = useState(false)
+  const [folded, setFolded] = useState(wasFolded)
   const [searching, setSearching] = useState(false)
   const main = useRef(null)
-  const first = useRef(true)
+  const account = useAccount(screen)
   const logout = useAction(async () => {
     await auth.logout()
     session.leave('Você saiu.')
   })
 
-  // A new screen starts at its top, for the eyes and for the screen reader.
+  // A new screen starts at its top, for the eyes and for the screen reader. On a wide screen
+  // it is the sheet that scrolls, so it has the focus from the start.
   useEffect(() => {
     setOpen(false)
-    if (first.current) {
-      first.current = false
-      return
-    }
     window.scrollTo(0, 0)
+    main.current?.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
   }, [screen])
 
@@ -80,43 +72,80 @@ export function Shell({ screen, children }) {
   }, [open])
 
   useEffect(() => {
-    const search = (e) => {
+    const onKey = (e) => {
       if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       e.preventDefault()
       setSearching((was) => !was)
     }
-    window.addEventListener('keydown', search)
+    const show = () => setSearching(true)
+    window.addEventListener('keydown', onKey)
     window.addEventListener(SEARCH, show)
     return () => {
-      window.removeEventListener('keydown', search)
+      window.removeEventListener('keydown', onKey)
       window.removeEventListener(SEARCH, show)
     }
-    function show() { setSearching(true) }
   }, [])
 
+  function fold() {
+    try { localStorage.setItem(FOLDED, folded ? '0' : '1') } catch { /* It folds all the same. */ }
+    setFolded(!folded)
+  }
+
   const { user } = session
+  const create = things(session).filter((t) => t.group === 'Fazer')
+  const person = user.name || user.email
+  const leave = (
+    <>
+      <button type="button" disabled={logout.busy} onClick={logout.run}><Icon name="sair" />{logout.busy ? 'Saindo…' : 'Sair'}</button>
+      <Failure error={logout.error} />
+    </>
+  )
   return (
-    <div className="shell">
+    <div className={`frame${folded ? ' folded' : ''}`}>
       <a className="skip" href="#conteudo" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Ir para o conteúdo</a>
-      <header className="rail">
-        <a className="rail-brand" href="#/"><Brand /></a>
-        <button type="button" className="rail-search" aria-keyshortcuts="Control+K Meta+K" onClick={search}><span>Buscar ou criar</span><kbd>{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd></button>
-        <nav className="daily" aria-label="Conciliação"><Links items={daily} current={screen} /></nav>
-        <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
-          {open ? 'Fechar' : 'Menu'}
+      <header className="top">
+        <a className="top-brand" href="#/"><Brand /></a>
+        <p className="top-account"><Emblem letter={initial(account.name)} /><span>{account.name}</span></p>
+        <button type="button" className="top-search" aria-keyshortcuts="Control+K Meta+K" onClick={search}>
+          <Icon name="buscar" /><span>Buscar</span><kbd>{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
         </button>
-        <div id="menu" className={`menu${open ? ' open' : ''}`}>
-          <nav aria-label="Configurações"><Links items={[...tucked, ...settings(session)]} current={screen} /></nav>
-          <div className="who">
-            <p className="who-name">{user.name || user.email}</p>
-            <p>{roles[user.role]?.name}</p>
-            <Button kind="quiet" busy={logout.busy} onClick={logout.run}>Sair</Button>
-            <Failure error={logout.error} />
-          </div>
-        </div>
+        {create.length > 0 && (
+          <Menu className="button solid top-new" button={<><Icon name="mais" />Novo</>}>
+            <ul>{create.map((t) => <li key={t.name}><a href={href(...t.to)}><Icon name={t.icon || t.to[0]} />{t.name}</a></li>)}</ul>
+          </Menu>
+        )}
+        <Menu className="top-person" label={`Sua conta, ${person}`} button={<span aria-hidden="true">{initial(person)}</span>}>
+          <div className="drop-who"><b>{person}</b><span>{user.name ? user.email : ''}</span><span>{roles[user.role]?.name}</span></div>
+          <ul>
+            <li><a href={href('conta')}><Icon name="conta" />Minha conta</a></li>
+            <li>{leave}</li>
+          </ul>
+        </Menu>
+        <button type="button" className="top-menu" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'fechar' : 'menu'} /><span className="visually-hidden">{open ? 'Fechar o menu' : 'Abrir o menu'}</span>
+        </button>
       </header>
+      <div id="menu" className={`side-menu${open ? ' open' : ''}`}>
+        <nav aria-label="Telas">
+          {menu(session).map(([name, items]) => (
+            <div key={name} className="side-group">
+              {name && <h2>{name}</h2>}
+              <ul>{items.map((to) => <Item key={to[0]} to={to} current={screen} />)}</ul>
+            </div>
+          ))}
+        </nav>
+        <PlanCard plan={account.plan} />
+        <div className="side-who">
+          <p>{person}</p>
+          <a href={href('conta')}><Icon name="conta" />Minha conta</a>
+          {leave}
+        </div>
+        <button type="button" className="side-fold" aria-pressed={folded} title={folded ? 'Abrir o menu' : undefined} onClick={fold}>
+          <Icon name="painel" /><span>{folded ? 'Abrir o menu' : 'Recolher o menu'}</span>
+        </button>
+      </div>
       {searching && <Search onClose={() => setSearching(false)} />}
-      <main id="conteudo" ref={main} tabIndex={-1}>
+      <main id="conteudo" className="sheet" ref={main} tabIndex={-1}>
         {session.deployment.auth_disabled && (
           <Notice title="A autenticação da API está desligada">
             <p>
@@ -128,6 +157,7 @@ export function Shell({ screen, children }) {
         <Unconfirmed />
         {children}
       </main>
+      <nav className="thumbs" aria-label="Telas mais usadas"><ul>{thumbs.map((to) => <Item key={to[0]} to={to} current={screen} />)}</ul></nav>
     </div>
   )
 }

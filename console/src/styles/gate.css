@@ -1,0 +1,153 @@
+/* Before signing in */
+
+.gate {
+  display: grid;
+  gap: var(--s-7);
+  align-content: start;
+  min-height: 100dvh;
+  padding: var(--s-6) 1.25rem;
+}
+
+.gate main {
+  display: grid;
+  gap: var(--s-5);
+  width: 100%;
+  max-width: 24rem;
+}
+
+.gate h1 {
+  font-size: var(--t-0);
+}
+
+.gate .form {
+  justify-items: stretch;
+}
+
+.bands {
+  display: none;
+}
+
+@media (min-width: 60rem) {
+  .gate {
+    grid-template: auto 1fr / minmax(26rem, 5fr) 7fr;
+    padding: 0;
+  }
+
+  .gate > header {
+    padding: var(--s-6) var(--s-7) 0;
+  }
+
+  .gate > main {
+    align-self: center;
+    align-content: center;
+    padding: var(--s-5) var(--s-7) var(--s-8);
+    max-width: 30rem;
+  }
+
+  .bands {
+    grid-area: 1 / 2 / 3 / 3;
+    display: grid;
+    grid-template-columns: minmax(19rem, 1fr) minmax(19rem, 1fr);
+    align-content: center;
+    padding-block: var(--s-7);
+    overflow: hidden;
+    font-stretch: var(--w-entry);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .band {
+    background: #fff;
+    border-radius: 2.25rem 0 0 0.25rem;
+    color: var(--black);
+    animation: land-left 900ms var(--e-land);
+  }
+
+  .band.sales {
+    background: #1b1d1f;
+    border-radius: 0;
+    color: var(--paper);
+    animation-name: land-right;
+  }
+
+  .band p {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    height: clamp(2.5rem, 6.4vh, 3.5rem);
+    padding-inline: clamp(1rem, 2.4vw, 2.25rem);
+    white-space: nowrap;
+  }
+
+  .band p > * {
+    opacity: 0.55;
+  }
+
+  .band .band-head {
+    height: clamp(4.5rem, 11vh, 6.5rem);
+    border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  }
+
+  .band .band-head > * {
+    opacity: 1;
+  }
+
+  .band-head b {
+    font-size: clamp(1.375rem, 2.1vw, 2.25rem);
+    font-stretch: var(--w-display);
+    font-weight: 560;
+    letter-spacing: -0.035em;
+  }
+
+  .band .odd {
+    background: linear-gradient(var(--flag) 0 0) 0 0 / 100% 100% no-repeat;
+    color: var(--black);
+    animation: mark 480ms calc(700ms + var(--i) * 60ms) var(--e-land) backwards;
+  }
+
+  .band .odd > * {
+    opacity: 1;
+  }
+
+  @keyframes mark {
+    from {
+      background-size: 0 100%;
+      color: inherit;
+    }
+  }
+
+  @keyframes land-left {
+    from {
+      transform: translateX(-3rem);
+      opacity: 0;
+    }
+  }
+
+  @keyframes land-right {
+    from {
+      transform: translateX(6rem);
+      opacity: 0;
+    }
+  }
+}
+
+/* The second factor: a code for the camera, and codes for a drawer. */
+.qr {
+  width: 13rem;
+  max-width: 100%;
+}
+
+.factor-key {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--s-2) var(--s-5);
+  max-width: 32rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -72,7 +72,7 @@ const credentials = {
 function NewSource({ connecting }) {
   const [way, setWay] = useState(connecting ? 'provider' : 'file')
   return (
-    <Section title="Nova fonte">
+    <Section split title="Nova fonte">
       <Choice label="Como o extrato chega" value={way} onChange={setWay} options={[['file', 'Subir arquivo'], ['provider', 'Conectar provedor']]} />
       {way === 'file' ? <FileSource /> : <ProviderSource />}
     </Section>

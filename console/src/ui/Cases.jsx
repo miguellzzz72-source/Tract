@@ -103,8 +103,8 @@ function Case({ item, canWrite, onDecide }) {
       </div>
       <p>{item.explanation}</p>
       <div className="case-sides">
-        <Side name="Extrato" tone="paper" rows={item.statement} count={item.statement_count} title={lineTitle} />
-        <Side name="Livro" tone="carbon" rows={item.ledger} count={item.ledger_count} title={entryTitle} />
+        <Side name="Extrato" tone="light" rows={item.statement} count={item.statement_count} title={lineTitle} />
+        <Side name="Livro" tone="dark" rows={item.ledger} count={item.ledger_count} title={entryTitle} />
       </div>
       {item.status === 'open' && (
         <p className="note">{item.suggestion}{item.severity === 'high' && ' Enquanto estiver aberto, o fechamento não pode ser assinado.'}</p>
@@ -122,7 +122,7 @@ function Side({ name, tone, rows, count, title }) {
   return (
     <div className="case-side">
       <h4>{name}</h4>
-      {count === 0 && <p className="side gap"><span className="flagged">Nada {tone === 'paper' ? 'no extrato' : 'no livro'}</span></p>}
+      {count === 0 && <p className="side gap"><span className="flagged">Nada {tone === 'light' ? 'no extrato' : 'no livro'}</span></p>}
       {rows.length > 0 && (
         <ul>
           {rows.map((row) => {

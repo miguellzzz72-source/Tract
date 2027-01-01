@@ -80,7 +80,10 @@ function Buying({ data, step: asked, choice, reload }) {
     reload()
   })
 
-  useEffect(() => { window.scrollTo(0, 0) }, [step])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.querySelector('.checkout main')?.scrollTo(0, 0)
+  }, [step])
 
   return (
     <>

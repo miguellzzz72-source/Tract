@@ -1,13 +1,13 @@
-import { billing, recon } from '../api.js'
+import { recon } from '../api.js'
 import { hasCases } from '../cases.js'
 import { day, localDate, money, moment, number, plural } from '../format.js'
-import { BUY } from '../intent.js'
-import { daysLeft } from '../plans.js'
+import { bank, sales } from '../proof.js'
 import { go, href } from '../router.js'
 import { SAMPLE_NAME, SAMPLE_PERIOD, loadSample } from '../sample.js'
 import { useSession } from '../session.jsx'
 import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
+import { Icon } from '../ui/Icon.jsx'
 import { BookWarning } from '../ui/Shell.jsx'
 import { Button, Failure, LinkButton, Loaded, Page, Section } from '../ui/parts.jsx'
 import { Balance } from '../ui/Balance.jsx'
@@ -59,15 +59,22 @@ export function Home() {
       title={`${greeting(now.getHours())}${first ? `, ${first}` : ''}`}
       lead={today.format(now).replace(/^./, (c) => c.toUpperCase())}
     >
-      {session.deployment.billing_enabled && session.can('billing:read') && session.user.owner_id !== 'default' && <PlanLine />}
       <Loaded state={state} rows={5}>
         {(data) => (
           <>
-            {session.canWrite && !usesLedger && <Doors quiet={data.latest.length > 0} />}
-            {data.sources.length > 0 && <Accounts data={data} />}
-            <FirstSteps own={data.own} hasSample={data.hasSample} />
-            {data.close && <LastClose close={data.close} sources={data.sources} />}
-            <Explore />
+            {data.latest.length > 0 && <Figures data={data} />}
+            <div className="columns">
+              <div>
+                {session.canWrite && !usesLedger && data.latest.length === 0 && <Doors />}
+                {data.sources.length > 0 && <Accounts data={data} />}
+                <FirstSteps own={data.own} />
+                {data.close && <LastClose close={data.close} sources={data.sources} />}
+              </div>
+              <div>
+                {session.canWrite && !data.hasSample && <Sample />}
+                <Explore />
+              </div>
+            </div>
           </>
         )}
       </Loaded>
@@ -75,46 +82,53 @@ export function Home() {
   )
 }
 
-// PlanLine says how much of the plan is used and, during the trial, how long it lasts.
-function PlanLine() {
-  const { can } = useSession()
-  const state = useLoad(async () => ({ ...(await billing.subscription()), billed: await billing.invoices().catch(() => null) }), [])
-  const ent = state.data?.entitlement
-  if (!ent) return null // Not worth an error on the first screen. "Plano e uso" shows it.
-  const trial = ent.status === 'trialing'
-  const days = trial ? daysLeft(ent.trial_ends_at) : 0
-  const unlimited = ent.included_lines < 0
-  const pix = state.data.billed?.invoices.find((i) => i.status === 'open')
+// Figures is how things stand today, on one line: what is open, what was checked, how much
+// of the statements found its pair and when the last period was signed.
+function Figures({ data: { sources, latest, close } }) {
+  const open = latest.reduce((n, { summary, cases }) => n + (hasCases(cases) ? cases.open : summary.open), 0)
+  const lines = latest.reduce((n, { run }) => n + run.record_count, 0)
+  const matched = latest.reduce((n, { run }) => n + run.matched, 0)
+  const figures = [
+    ['Em aberto', open > 0 ? <span className="flagged">{number(open)}</span> : 'Nada', open > 0 ? 'para decidir' : 'tudo decidido', href('achados')],
+    ['Linhas com par', lines ? `${Math.floor((matched / lines) * 100)}%` : '0%', `${number(matched)} de ${number(lines)}`, href('conciliacoes')],
+    ['Contas conferidas', number(latest.length), `de ${number(sources.length)}`, href('fontes')],
+    ['Último fechamento', close ? localDate(close.closed_at) : 'Nenhum', close ? `por ${close.closed_by}` : 'assine quando fechar o mês', href('fechamentos')],
+  ]
   return (
-    <div className="plan-line">
-      <p>
-        <b>{trial ? `Teste do ${ent.plan_name}: ${days === 1 ? 'último dia' : `faltam ${days} dias`}` : `Plano ${ent.plan_name}`}</b>
-        <span>{unlimited ? plural(ent.used_lines, 'linha neste mês', 'linhas neste mês') : `${number(ent.used_lines)} de ${number(ent.included_lines)} linhas neste mês`}</span>
-      </p>
-      {pix?.claimed_at
-        ? <p>Pix em conferência</p>
-        : can('billing:write') && (pix
-          ? <LinkButton href={href(BUY, 'pagamento')}>Pagar por Pix</LinkButton>
-          : ['trialing', 'free', 'expired'].includes(ent.status) && <LinkButton href={href(BUY)}>Ver planos</LinkButton>)}
+    <ul className="figures">
+      {figures.map(([name, value, text, to]) => <li key={name}><a href={to}><span>{name}</span><b>{value}</b><small>{text}</small></a></li>)}
+    </ul>
+  )
+}
+
+// Doors are the two ways in, on the two papers: files on one, a provider on the other. The
+// lines on them are the drawing of the sign-in page, cut short.
+function Doors() {
+  return (
+    <div className="papers doors">
+      <a className="paper bank" href={href(CHECK)}>
+        <Lines rows={bank.slice(3, 7)} />
+        <div>
+          <h2>Conferir dois arquivos</h2>
+          <p>O extrato do banco e a planilha de vendas. O resultado sai na hora.</p>
+        </div>
+      </a>
+      <a className="paper sales" href={href('fontes', null, { nova: 'conexao' })}>
+        <Lines rows={[...sales.slice(3, 5), null, sales.at(-1)]} />
+        <div>
+          <h2>Conectar meio de pagamento</h2>
+          <p>Asaas, Mercado Pago, Stripe, Pagar.me ou AbacatePay. O Tract busca todo dia.</p>
+        </div>
+      </a>
     </div>
   )
 }
 
-// Doors are the two ways in, on the two papers: files on one, a provider on the other.
-function Doors({ quiet }) {
-  return (
-    <div className={`papers doors${quiet ? ' quiet' : ''}`}>
-      <a className="paper bank" href={href(CHECK)}>
-        <h2>Conferir dois arquivos</h2>
-        <p>O extrato do banco e a planilha de vendas. O resultado sai na hora.</p>
-      </a>
-      <a className="paper sales" href={href('fontes', null, { nova: 'conexao' })}>
-        <h2>Conectar meio de pagamento</h2>
-        <p>Asaas, Mercado Pago, Stripe, Pagar.me ou AbacatePay. O Tract busca todo dia.</p>
-      </a>
-    </div>
-  )
-}
+const Lines = ({ rows }) => (
+  <span className="door-lines" aria-hidden="true">
+    {rows.map((row, i) => <span key={i} className={row?.[2] ? 'odd' : ''}>{row && <><span>{row[0]}</span><b>{row[1]}</b></>}</span>)}
+  </span>
+)
 
 // Accounts are the sources, each with how its last reconciliation stands.
 function Accounts({ data: { sources, latest } }) {
@@ -150,29 +164,24 @@ function Standing({ run, summary, cases }) {
 function Explore() {
   const { can, isOwner, canWrite } = useSession()
   const more = [
-    canWrite && ['Conferir as tarifas do contrato', 'Diga quanto foi combinado com o meio de pagamento, e o Tract mostra cada cobrança acima disso.', href('fontes')],
-    isOwner && ['Trazer a equipe', 'O financeiro confere e assina. O contador só consulta.', href('usuarios')],
-    can('api-keys:write') && ['Ligar ao seu sistema', 'Uma chave de API envia as vendas sozinha e lê os resultados.', href('chaves')],
-    isOwner && ['Ver quem fez o quê', 'Cada decisão fica registrada com nome, dia e hora.', href('atividade')],
+    canWrite && ['pagamentos', 'Conferir as tarifas do contrato', 'Diga quanto foi combinado com o meio de pagamento, e o Tract mostra cada cobrança acima disso.', href('fontes')],
+    isOwner && ['usuarios', 'Trazer a equipe', 'O financeiro confere e assina. O contador só consulta.', href('usuarios')],
+    can('api-keys:write') && ['chaves', 'Ligar ao seu sistema', 'Uma chave de API envia as vendas sozinha e lê os resultados.', href('chaves')],
+    isOwner && ['atividade', 'Ver quem fez o quê', 'Cada decisão fica registrada com nome, dia e hora.', href('atividade')],
   ].filter(Boolean)
   if (!more.length) return null
   return (
     <Section title="O que mais dá para fazer">
       <ul className="explore">
-        {more.map(([name, text, to]) => <li key={name}><a href={to}><h3>{name}</h3><p>{text}</p></a></li>)}
+        {more.map(([icon, name, text, to]) => <li key={name}><a href={to}><Icon name={icon} /><div><h3>{name}</h3><p>{text}</p></div></a></li>)}
       </ul>
     </Section>
   )
 }
 
-function FirstSteps({ own, hasSample }) {
+function FirstSteps({ own }) {
   const { deployment, canWrite } = useSession()
   const usesLedger = deployment.candidate_source === 'ledger'
-  const sample = useAction(async () => {
-    const run = await loadSample()
-    go('conciliacoes', run.run_id)
-  })
-
   const steps = [
     {
       done: own.ingests.some((i) => i.record_count > 0),
@@ -211,7 +220,7 @@ function FirstSteps({ own, hasSample }) {
       <ol className="steps">
         {steps.map((step, i) => (
           <li key={step.name} className={step.done ? 'done' : i === next ? 'next' : ''}>
-            <span className="step-state">{step.done ? 'Feito' : i === next ? 'Agora' : 'Depois'}</span>
+            <span className="step-state">{step.done ? <Icon name="feito" /> : i + 1}<span className="visually-hidden">{step.done ? 'Feito' : i === next ? 'Agora' : 'Depois'}</span></span>
             <div>
               <h3>{step.name}</h3>
               <p>{step.text}</p>
@@ -220,22 +229,29 @@ function FirstSteps({ own, hasSample }) {
           </li>
         ))}
       </ol>
-      {canWrite && !hasSample && (
-        <div className="sample">
-          <div>
-            <h3>Quer ver antes de usar os seus dados?</h3>
-            <p>
-              {usesLedger
-                ? 'O exemplo precisa do livro importado, que este servidor não usa hoje.'
-                : `O exemplo cria uma fonte com sete linhas de ${SAMPLE_PERIOD} e já roda a conciliação. A data antiga evita que se misturem aos seus lançamentos.`}
-              {deployment.billing_enabled && !usesLedger && ' As sete linhas contam no uso do mês.'}
-            </p>
-          </div>
-          <Button busy={sample.busy} busyLabel="Preparando…" disabled={usesLedger} onClick={sample.run}>Usar dados de exemplo</Button>
-          <Failure error={sample.error} />
-        </div>
-      )}
       {!canWrite && <p className="note">Seu papel é só de leitura. Um dono ou alguém do financeiro faz estes passos.</p>}
+    </Section>
+  )
+}
+
+// Sample is for who wants to see a result before bringing anything.
+function Sample() {
+  const { deployment } = useSession()
+  const usesLedger = deployment.candidate_source === 'ledger'
+  const sample = useAction(async () => {
+    const run = await loadSample()
+    go('conciliacoes', run.run_id)
+  })
+  return (
+    <Section title="Quer ver antes de usar os seus dados?">
+      <p className="note">
+        {usesLedger
+          ? 'O exemplo precisa do livro importado, que este servidor não usa hoje.'
+          : `O exemplo cria uma fonte com sete linhas de ${SAMPLE_PERIOD} e já roda a conciliação. A data antiga evita que se misturem aos seus lançamentos.`}
+        {deployment.billing_enabled && !usesLedger && ' As sete linhas contam no uso do mês.'}
+      </p>
+      <Button busy={sample.busy} busyLabel="Preparando…" disabled={usesLedger} onClick={sample.run}>Usar dados de exemplo</Button>
+      <Failure error={sample.error} />
     </Section>
   )
 }

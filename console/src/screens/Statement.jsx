@@ -39,7 +39,7 @@ export function Statement({ onChange }) {
   const other = result?.suggestions.filter((s) => s.confidence === 'wrong_amount') || []
 
   return (
-    <div className="statement">
+    <div className="sending">
       <form className="form" onSubmit={(e) => { e.preventDefault(); read.run() }}>
         <Field label="Extrato do seu banco" hint="OFX, CSV ou Excel. O Tract lê, sugere e não guarda o arquivo.">
           <FilePick key={file ? 'chosen' : 'empty'} file={file} onPick={setFile} accept=".ofx,.csv,.xlsx,.xls,.json,.txt" />

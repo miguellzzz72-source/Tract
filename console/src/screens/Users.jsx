@@ -57,7 +57,7 @@ function Create({ onCreate, domain }) {
     onCreate({ ...user, password: form.password !== '' })
   })
   return (
-    <Section title="Novo usuário">
+    <Section split title="Novo usuário">
       <form className="form" autoComplete="off" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (!problem) create.run() }}>
         <Field label="Nome" hint="Assina os achados resolvidos e os fechamentos.">
           <input required maxLength={120} autoComplete="off" value={form.name} onChange={set('name')} />

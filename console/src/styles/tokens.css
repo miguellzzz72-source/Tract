@@ -10,9 +10,11 @@
 }
 
 :root {
-  --black: #000;
-  --carbon: #131415;
-  --iron: #2a2c2f;
+  --black: #000; /* the frame of the app, and text on paper */
+  --sheet: #0b0c0d; /* where the work is */
+  --panel: #101112; /* a framed part of the sheet */
+  --carbon: #17191a; /* controls, and the row under the pointer */
+  --iron: #292b2e;
   --edge: #6b6e73; /* control borders, 3:1 on black */
   --steel: #94979c;
   --silver: #c5c7ca;
@@ -30,11 +32,12 @@
   --w-text: 100%;
   --w-entry: 84%; /* statement and book rows only */
 
-  --t-1: clamp(1.75rem, 1.5rem + 1.2vw, 2.5rem);
-  --t-2: 1.375rem;
-  --t-3: 1.0625rem;
-  --t-body: 1rem;
-  --t-small: 0.9375rem;
+  --t-0: clamp(1.75rem, 1.5rem + 1.2vw, 2.5rem); /* before signing in, and when buying */
+  --t-1: clamp(1.5rem, 1.35rem + 0.5vw, 1.875rem);
+  --t-2: 1.1875rem;
+  --t-3: 1rem;
+  --t-body: 0.9375rem;
+  --t-small: 0.875rem;
   --t-fine: 0.8125rem;
 
   --s-1: 0.25rem;
@@ -47,14 +50,24 @@
   --s-8: 4.5rem;
 
   /* The mark rounds two opposite corners and leaves two sharp. */
-  --r-s: 0.625rem 0.125rem;
-  --r-m: 1.125rem 0.1875rem;
+  --r-s: 0.5rem 0.125rem;
+  --r-m: 0.875rem 0.1875rem;
+  --r-l: 1.25rem 0.25rem;
+
+  --tap: 2.75rem; /* a thumb. A mouse needs less, below. */
+  --pad: clamp(1rem, 0.75rem + 0.8vw, 1.5rem);
 
   /* Travel, land, hold. No bounce. */
   --d-1: 120ms;
   --d-2: 220ms;
   --d-3: 480ms;
   --e-land: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 60rem) and (pointer: fine) {
+  :root {
+    --tap: 2.25rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

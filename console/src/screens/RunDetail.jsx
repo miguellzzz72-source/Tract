@@ -116,7 +116,7 @@ function Close({ run, source, summary, cases, close }) {
 
   if (close) {
     return (
-      <Section title="Fechamento">
+      <Section split title="Fechamento">
         <p>Assinado por {close.closed_by} em {moment(close.closed_at)}. O retrato não muda mais.</p>
         <LinkButton href={href('fechamentos', close.close_id)}>Ver fechamento</LinkButton>
       </Section>
@@ -129,7 +129,7 @@ function Close({ run, source, summary, cases, close }) {
   ].filter(Boolean)
 
   return (
-    <Section title="Fechar o período">
+    <Section split title="Fechar o período">
       {!canWrite ? <p className="note">Seu papel é só de leitura. Alguém do financeiro assina o fechamento.</p>
         : pending.loading ? <Loading rows={1} />
           : blocked.length > 0 ? (
