@@ -76,7 +76,7 @@ function Progress({ connection, record, onChange }) {
 
   if (!connection.domain_verified_at) {
     return (
-      <Section title={`Prove que ${connection.domain} é da empresa`} note="Enquanto isso não for feito, ninguém entra por aqui. É o que impede outra empresa de usar o seu domínio.">
+      <Section split title={`Prove que ${connection.domain} é da empresa`} note="Enquanto isso não for feito, ninguém entra por aqui. É o que impede outra empresa de usar o seu domínio.">
         <p>No site onde o domínio foi comprado, abra a zona de DNS e crie este registro do tipo {record.type}:</p>
         <Copyable label="Nome" value={record.name} />
         <Copyable label="Valor" value={record.value} />
@@ -89,7 +89,7 @@ function Progress({ connection, record, onChange }) {
   if (!connection.tested_at) {
     const mine = domainOf(user.email) === connection.domain
     return (
-      <Section title="Teste uma vez" note={`O domínio ${connection.domain} está confirmado.`}>
+      <Section split title="Teste uma vez" note={`O domínio ${connection.domain} está confirmado.`}>
         {mine ? (
           <>
             <p>Você vai ao login da empresa com {user.email} e volta já dentro do Tract. Sua senha continua valendo.</p>
@@ -103,7 +103,7 @@ function Progress({ connection, record, onChange }) {
     )
   }
   return (
-    <Section title="Funcionando" note={`Quem tem e-mail @${connection.domain} já pode entrar. O primeiro login foi em ${localDate(connection.tested_at)}.`}>
+    <Section split title="Funcionando" note={`Quem tem e-mail @${connection.domain} já pode entrar. O primeiro login foi em ${localDate(connection.tested_at)}.`}>
       <p>{connection.required
         ? 'A senha está desligada para todos, menos para os donos da conta. Eles mantêm a senha para o caso de o login da empresa sair do ar.'
         : 'Por enquanto a senha também funciona. Se desligar, só os donos da conta continuam com ela, para o caso de o login da empresa sair do ar.'}</p>
@@ -146,7 +146,7 @@ function Setup({ connection, returnUrl, onChange }) {
     onChange()
   })
   return (
-    <Section title={connection ? 'Configuração' : 'Escolha onde a empresa tem as contas'}>
+    <Section split title={connection ? 'Configuração' : 'Escolha onde a empresa tem as contas'}>
       <form className="form" autoComplete="off" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (!problem) save.run() }}>
         <Choice label="Onde a empresa tem as contas" options={Object.entries(providers)} value={form.provider} onChange={(provider) => setForm({ ...form, provider, value: provider === saved.provider ? saved.value : '' })} />
         <p className="note">{help[form.provider]}</p>
@@ -191,7 +191,7 @@ function Remove({ onChange }) {
     onChange()
   })
   return (
-    <Section title="Parar de usar">
+    <Section split title="Parar de usar">
       <Failure error={remove.error} />
       <div>
         <Confirm

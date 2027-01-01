@@ -3,7 +3,7 @@ import { billing } from '../api.js'
 import { countries, customers, phone, segments, taxId } from '../company.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { Button, Denied, Failure, Field, Loaded, Page } from '../ui/parts.jsx'
+import { Button, Denied, Failure, Field, Loaded, Page, Section } from '../ui/parts.jsx'
 
 export const COMPANY = 'empresa'
 
@@ -67,7 +67,11 @@ export function Company() {
   return (
     <Page title="Sua empresa" lead="Aparece na cobrança do plano. Não muda nada na conferência.">
       <Loaded state={state}>
-        {({ profile }) => <CompanyForm profile={profile} label="Salvar" onSaved={() => setSaved(true)}>{saved && <p role="status">Salvo.</p>}</CompanyForm>}
+        {({ profile }) => (
+          <Section split title="Dados da cobrança" note="Usamos para emitir a cobrança e para falar com você.">
+            <CompanyForm profile={profile} label="Salvar" onSaved={() => setSaved(true)}>{saved && <p role="status">Salvo.</p>}</CompanyForm>
+          </Section>
+        )}
       </Loaded>
     </Page>
   )

@@ -120,6 +120,18 @@ One family, Mona Sans. Its **width axis sets the role**:
 
 The seven lines are invented. Score 97, its signal points (60, 20, 14, 3), the six matches, the single high-severity finding and the totals were produced by running `tract reconcile` on them (default settings). The CLI report is in Portuguese; the English wording comes from the server's strings in `reconciliation/match.go` and `exceptions.go`. The adjustment and close were derived from `adjustment.go` and `close.go`, not from a run. `lib/sample-findings.ts` holds one line for each kind of finding and was checked the same way (that run also reports the unused candidate of the ambiguous pair as an orphan). `lib/chain.ts` hashes its entries at build time with the formula in `model/chain.go`. The five payloads in `components/integrations/providers.ts` are invented; each was run through its connector's own parser and the records through `tract reconcile` (payment matched with 95, fee `missing_in_ledger`, for all five). If you change a line, run it again. Always show the words "Illustrative data" or "Dados inventados" (or say so in the text) near it.
 
+## The app (`console/`)
+
+The same material, set for work: smaller, denser and ruled. Its tokens are in `console/src/styles/tokens.css`.
+
+- **A black frame and one sheet.** The bar on top and the menu are on `--black` and stay. The work is on `--sheet`, round at two opposite corners, and on a wide screen it is the sheet that scrolls. Buying a plan uses the same frame. On a phone there is no frame: five screens at the thumb, the rest behind the menu button.
+- **Four steps of dark, each with one job**: `--black` frame, `--sheet` work, `--panel` a framed part, `--carbon` what is selected or under the pointer. Separate with a 1px `--line`, never with a shadow. Only what floats over the page (the menus of the bar, the search box) has one.
+- **Panels are allowed here**, unlike on the site: `Section` is a panel with a head. Lists reach both of its sides. Do not put a panel inside another. Forms use `split`, with the name and the reason beside the fields.
+- **White paper is for the answer**: the bank's file, the sums, the bill. Nothing else on a screen is white except the main button and the emblem of the account.
+- Every screen has an icon with the name of its address (`ui/Icon.jsx`, a grid of 20, line of 1.5). The menu, the head of the page, the empty state and the search box all read it from there. An icon never stands alone without its name, except in the folded menu, where the name is in the title.
+- `--flag` keeps its one meaning. A count of open cases is yellow; a badge, a selected item or a button never is.
+- The head of a page has one main button. What can be created from anywhere is under "Novo".
+
 ## Motion
 
 **Travel, land, hold.** Things move along one axis at a time, arrive with a firm deceleration, then stay still. No bounce, no floating, no parallax, no endless loops. Every sequence ends.

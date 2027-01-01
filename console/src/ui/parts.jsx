@@ -1,35 +1,48 @@
 import { cloneElement, useEffect, useId, useRef, useState } from 'react'
+import { href, useRoute } from '../router.js'
 import { errorDetail, errorText } from '../texts.js'
+import { Emblem } from './Icon.jsx'
 
+// Lists are the screens that have a page for each of their items, and so a way back.
+const lists = { fontes: 'Fontes', conciliacoes: 'Conciliações', livro: 'Livro próprio' }
+
+// Page is the head of a screen, with its icon, and the body under it.
 export function Page({ title, lead, action, children }) {
+  const { screen, id } = useRoute()
   useEffect(() => {
     document.title = `${title} · Tract`
   }, [title])
   return (
     <div className="page">
       <header className="page-head">
-        <div>
+        <Emblem name={screen} />
+        <div className="page-name">
+          {id && lists[screen] && <a className="page-back" href={href(screen)}>{lists[screen]}</a>}
           <h1>{title}</h1>
           {lead && <p className="lead">{lead}</p>}
         </div>
-        {action}
+        {action && <div className="page-action">{action}</div>}
       </header>
-      {children}
+      <div className="page-body">{children}</div>
     </div>
   )
 }
 
-export function Section({ title, note, action, children }) {
+// Section is a framed panel: a head with its name and what to do there, and a body. With
+// split the head is beside the body, for what is filled in and not read.
+export function Section({ title, note, action, split, children }) {
   return (
-    <section className="section">
-      {title && (
+    <section className={`section${split ? ' split' : ''}`}>
+      {(title || note || action) && (
         <div className="section-head">
-          <h2>{title}</h2>
+          <div>
+            {title && <h2>{title}</h2>}
+            {note && <p>{note}</p>}
+          </div>
           {action}
         </div>
       )}
-      {note && <p className="note">{note}</p>}
-      {children}
+      <div className="section-body">{children}</div>
     </section>
   )
 }
@@ -121,9 +134,11 @@ export function Loading({ label = 'Carregando', rows = 4 }) {
   )
 }
 
-export function Empty({ title, children, action }) {
+export function Empty({ title, children, action, icon }) {
+  const { screen } = useRoute()
   return (
     <div className="empty">
+      <Emblem name={icon || screen} />
       <h2>{title}</h2>
       <p>{children}</p>
       {action && <div className="actions">{action}</div>}

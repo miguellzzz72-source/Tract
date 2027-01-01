@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { find } from '../search.js'
 import { go } from '../router.js'
+import { Icon } from './Icon.jsx'
 
 // Palette finds a screen, a source or something to do, by typing part of its name.
 export function Palette({ items, onClose }) {
@@ -46,7 +47,7 @@ export function Palette({ items, onClose }) {
         <ul id={`${id}-list`} role="listbox" aria-label="Resultados">
           {found.map((item, i) => (
             <li key={`${item.group}${item.name}`} id={`${id}-${i}`} role="option" aria-selected={i === at} onPointerMove={() => i !== at && setAt(i)} onClick={() => open(item)}>
-              <span>{item.name}</span><small>{item.group}</small>
+              <Icon name={item.icon || item.to[0]} /><span>{item.name}</span><small>{item.group}</small>
             </li>
           ))}
         </ul>

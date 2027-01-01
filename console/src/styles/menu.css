@@ -1,0 +1,83 @@
+/* What the plan allows, at the foot of the menu */
+
+.plan-card {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+.plan-card-name {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.plan-card-name a {
+  color: var(--ink);
+  font-weight: 560;
+  text-decoration: none;
+}
+
+.plan-card-name a:hover {
+  text-decoration: underline;
+}
+
+.plan-card-state {
+  color: var(--ink);
+}
+
+.plan-card .meter {
+  height: 0.25rem;
+}
+
+.plan-card .button {
+  margin-top: var(--s-1);
+}
+
+/* The panel under a button */
+
+.drop {
+  position: relative;
+}
+
+.drop-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  min-width: 17rem;
+  padding: 0.375rem;
+  border: 1px solid #3a3d41;
+  border-radius: var(--r-m);
+  background: var(--panel);
+  box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 0.6);
+  transform-origin: 100% 0;
+  animation: drop var(--d-2) var(--e-land);
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem) scale(0.985);
+  }
+}
+
+.drop-who {
+  display: grid;
+  padding: var(--s-2) 0.625rem var(--s-3);
+  margin-bottom: 0.375rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.drop-who b {
+  color: var(--ink);
+  font-weight: 560;
+}

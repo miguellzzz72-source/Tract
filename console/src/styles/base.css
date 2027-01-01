@@ -8,6 +8,7 @@ html {
   background: var(--black);
   color: var(--ink);
   color-scheme: dark;
+  scrollbar-color: #3a3d41 transparent;
   font: 400 var(--t-body) / 1.5 var(--font);
   font-stretch: var(--w-text);
   -webkit-text-size-adjust: 100%;
@@ -76,6 +77,32 @@ main:focus {
   outline: none;
 }
 
+.icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--iron);
+  border-radius: 0.75rem 0.1875rem;
+  background: var(--carbon);
+  color: var(--paper);
+}
+
+.emblem.lettered {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--black);
+  font: 600 1.25rem / 1 var(--font);
+  font-stretch: var(--w-display);
+}
+
 ::selection {
   background: var(--silver);
   color: var(--black);
@@ -131,9 +158,10 @@ a.flagged::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.5rem 1.125rem;
-  border: 1px solid var(--edge);
+  min-height: var(--tap);
+  gap: 0.5rem;
+  padding: 0.375rem 1rem;
+  border: 1px solid #4a4d51;
   border-radius: var(--r-s);
   background: transparent;
   color: var(--ink);
@@ -164,6 +192,8 @@ a.flagged::after {
   border-color: transparent;
   color: var(--ink-2);
   text-decoration: underline;
+  text-decoration-color: #4a4d51;
+  text-underline-offset: 0.25em;
 }
 
 .button.quiet:hover {
@@ -183,7 +213,7 @@ a.flagged::after {
 }
 
 button.text {
-  min-height: 2.75rem;
+  min-height: var(--tap);
   padding: 0;
   border: 0;
   background: none;
@@ -208,9 +238,13 @@ button.text {
   max-width: 32rem;
 }
 
+.form > .choice {
+  width: auto;
+}
+
 .form > .field,
 .form > details,
-.form > div {
+.form > div:not(.choice) {
   width: 100%;
 }
 
@@ -229,11 +263,11 @@ input:not([type='checkbox'], [type='file']),
 select,
 textarea {
   width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
+  min-height: var(--tap);
+  padding: 0.375rem 0.75rem;
   border: 1px solid var(--edge);
   border-radius: var(--r-s);
-  background: var(--carbon);
+  background: var(--sheet);
   color: var(--ink);
   font: inherit;
 }
@@ -302,7 +336,7 @@ select option {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  min-height: 2.75rem;
+  min-height: var(--tap);
 }
 
 .check input {
@@ -341,17 +375,23 @@ select option {
   outline-offset: 3px;
 }
 
+/* One of a few: joined, like the two bands of the mark. */
 .choice {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
+  justify-self: start;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  background: var(--sheet);
 }
 
 .choice button {
-  min-height: 2.75rem;
-  padding: 0;
+  min-height: calc(var(--tap) - 0.25rem);
+  padding: 0 var(--s-4);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: 0.375rem 0.0625rem;
   background: none;
   color: var(--ink-2);
   font: 500 var(--t-small) / 1.2 var(--font);
@@ -363,8 +403,8 @@ select option {
 }
 
 .choice button[aria-pressed='true'] {
+  background: var(--iron);
   color: var(--ink);
-  border-bottom-color: var(--paper);
 }
 
 .confirm {
@@ -375,7 +415,7 @@ select option {
 }
 
 summary {
-  min-height: 2.75rem;
+  min-height: var(--tap);
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -387,74 +427,11 @@ summary::-webkit-details-marker {
   display: none;
 }
 
-/* States */
-
-.notice {
-  display: grid;
-  gap: var(--s-3);
-  justify-items: start;
-  padding: var(--s-4) var(--s-5);
-  border-left: 3px solid var(--silver);
-  background: var(--carbon);
-  max-width: 48rem;
-}
-
-.notice > p {
-  max-width: 42rem;
-}
-
-.notice-title {
-  font-weight: 600;
-  font-size: var(--t-3);
-}
-
-.notice.error {
-  border-left-color: var(--paper);
-}
-
-.notice.flag {
-  border-left-color: var(--flag);
-}
-
-.empty {
-  display: grid;
-  gap: var(--s-3);
-  justify-items: start;
-  padding: var(--s-5) 0;
-  max-width: 36rem;
-}
-
-.empty > p {
-  color: var(--ink-2);
-}
-
-.empty .actions {
-  margin-top: var(--s-3);
-}
-
-.loading {
-  display: grid;
-  gap: var(--s-4);
-  max-width: 44rem;
-}
-
-.loading-row {
-  height: 1.25rem;
-  background: var(--iron);
-  border-radius: 0.375rem 0.125rem;
-  animation: wait 1.4s ease-in-out infinite alternate;
-}
-
-.loading-row:nth-child(3n) {
-  width: 62%;
-}
-
-.loading-row:nth-child(3n + 1) {
-  width: 84%;
-}
-
-@keyframes wait {
-  from {
-    opacity: 0.45;
+/* A phone zooms the page into a field with smaller text. */
+@media (max-width: 59.99rem) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem !important;
   }
 }

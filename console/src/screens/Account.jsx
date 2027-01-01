@@ -18,7 +18,7 @@ export function Account() {
         </dl>
       </Section>
       {hasPassword ? <ChangePassword /> : (
-        <Section title="Senha">
+        <Section split title="Senha">
           <p>Você entra pelo login da empresa e não tem senha no Tract. O segundo fator também fica por conta dele.</p>
         </Section>
       )}
@@ -38,7 +38,7 @@ function ChangePassword() {
     leave('Senha trocada. Entre com a nova.')
   })
   return (
-    <Section title="Trocar senha" note="Encerra todas as suas sessões, inclusive esta. As chaves de API que você criou continuam valendo.">
+    <Section split title="Trocar senha" note="Encerra todas as suas sessões, inclusive esta. As chaves de API que você criou continuam valendo.">
       <form className="form" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (!problem) change.run() }}>
         <input type="hidden" name="username" autoComplete="username" value={user.email} readOnly />
         <Field label="Senha atual">

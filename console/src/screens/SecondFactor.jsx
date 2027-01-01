@@ -11,7 +11,7 @@ export function SecondFactor() {
   const { user } = useSession()
   const [codes, setCodes] = useState(null)
   return (
-    <Section title="Segundo fator" note={note}>
+    <Section split title="Segundo fator" note={note}>
       {codes && <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />}
       {!codes && (user.second_factor_at ? <TurnOff since={user.second_factor_at} /> : <TurnOn onCodes={setCodes} />)}
     </Section>

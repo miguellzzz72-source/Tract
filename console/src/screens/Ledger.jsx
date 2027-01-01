@@ -5,7 +5,7 @@ import { amount, balance, parseAmount, place, placeName, precisions, refundable,
 import { href } from '../router.js'
 import { useSession } from '../session.jsx'
 import { useAction, useLoad } from '../ui/hooks.js'
-import { Button, Confirm, Denied, Empty, Failure, Field, Loaded, Page, Section } from '../ui/parts.jsx'
+import { Button, Confirm, Denied, Empty, Failure, Field, LinkButton, Loaded, Page, Section } from '../ui/parts.jsx'
 
 export const LEDGER = 'livro'
 const PAGE = 50
@@ -41,7 +41,7 @@ function Book({ only, version, write, adding, onDone, onChange }) {
     <>
       {adding && <Record places={places} onDone={onDone} onRecorded={() => { onDone(); onChange() }} />}
       {empty && !adding && (
-        <Empty title="O livro está vazio" action={<a href={href('chaves')}>Criar uma chave para o seu sistema</a>}>
+        <Empty title="O livro está vazio" action={<LinkButton href={href('chaves')}>Criar uma chave para o seu sistema</LinkButton>}>
           Registre a primeira transação aqui, ou deixe o seu sistema registrar pela API. Uma venda, por exemplo, sai de “clientes” e entra em “caixa”.
         </Empty>
       )}
@@ -141,7 +141,7 @@ function Record({ places, onDone, onRecorded }) {
     onRecorded(done)
   })
   return (
-    <Section title="Nova transação">
+    <Section split title="Nova transação">
       <form className="form" onSubmit={(e) => { e.preventDefault(); setChecked(true); if (value) save.run() }}>
         <datalist id="places">{places.filter((b) => b.indicator).map((b) => <option key={b.balance_id} value={b.indicator.slice(1)} />)}</datalist>
         <div className="pair-fields">

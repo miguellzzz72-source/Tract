@@ -22,11 +22,11 @@ export function things({ can, canWrite, isOwner, deployment }, sources = []) {
   const sells = deployment.billing_enabled
   return [
     canWrite && { name: 'Conferir um período', also: 'comparar extrato vendas arquivo', group: 'Fazer', to: ['conferir'] },
-    canWrite && { name: 'Conectar meio de pagamento', also: 'asaas mercado pago stripe pagarme abacatepay provedor', group: 'Fazer', to: ['fontes', null, { nova: 'conexao' }] },
+    canWrite && { name: 'Conectar meio de pagamento', also: 'asaas mercado pago stripe pagarme abacatepay provedor', group: 'Fazer', icon: 'conectar', to: ['fontes', null, { nova: 'conexao' }] },
     canWrite && { name: 'Criar uma fonte', also: 'conta banco extrato', group: 'Fazer', to: ['fontes', null, { nova: '1' }] },
     can('api-keys:write') && { name: 'Criar chave de API', also: 'integracao token programador', group: 'Fazer', to: ['chaves'] },
     isOwner && { name: 'Convidar uma pessoa', also: 'usuario equipe funcionario', group: 'Fazer', to: ['usuarios'] },
-    sells && can('billing:write') && { name: 'Mudar de plano', also: 'assinar pagar pix preco starter pro', group: 'Fazer', to: ['assinar'] },
+    sells && can('billing:write') && { name: 'Mudar de plano', also: 'assinar pagar pix preco starter pro', group: 'Fazer', icon: 'plano', to: ['assinar'] },
     ...sources.map((s) => ({ name: s.name, also: 'fonte conta', group: 'Fonte', to: ['fontes', s.source_id] })),
     { name: 'Achados', also: 'diferencas erros casos', group: 'Ver', to: ['achados'] },
     { name: 'Conciliações', also: 'resultados relatorio', group: 'Ver', to: ['conciliacoes'] },

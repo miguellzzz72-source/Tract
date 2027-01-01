@@ -44,7 +44,7 @@
 }
 
 .paper h2 {
-  font-size: clamp(1.375rem, 1.1rem + 0.9vw, 1.875rem);
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.625rem);
 }
 
 .paper .hint {

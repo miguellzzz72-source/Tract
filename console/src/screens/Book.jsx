@@ -41,7 +41,7 @@ export function Book() {
   })
 
   return (
-    <Section title="Livro" note="Os lançamentos que você registrou no seu sistema. Todas as fontes são comparadas com ele.">
+    <Section split title="Livro" note="Os lançamentos que você registrou no seu sistema. Todas as fontes são comparadas com ele.">
       <BookWarning />
       {canWrite ? (
         <FileForm

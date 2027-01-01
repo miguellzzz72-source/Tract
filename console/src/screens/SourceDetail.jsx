@@ -61,7 +61,7 @@ function Against({ source, places, onChange }) {
     onChange()
   })
   return (
-    <Section title="Comparar com">
+    <Section split title="Comparar com">
       <form className="form" onSubmit={(e) => { e.preventDefault(); save.run() }}>
         <PlaceField places={places} value={place} onChange={setPlace} disabled={!canWrite} />
         <Failure error={save.error} />
@@ -106,13 +106,13 @@ function Bring({ source, onArrive }) {
   if (!canWrite) return null
   if (source.kind === 'push') {
     return (
-      <Section title="Receber extrato">
+      <Section split title="Receber extrato">
         <p>O seu sistema envia as linhas para <code>POST /reconciliation/sources/{source.source_id}/records</code>, com uma chave de API.</p>
       </Section>
     )
   }
   return (
-    <Section title="Trazer extrato">
+    <Section split title="Trazer extrato">
       {pullable.includes(source.kind) ? (
         <div className="actions">
           <Button kind="solid" busy={pull.busy} busyLabel="Buscando…" onClick={pull.run}>Buscar agora</Button>
@@ -170,7 +170,7 @@ function Match({ source, ingests }) {
   if (!canWrite) return null
 
   return (
-    <Section title="Conciliar">
+    <Section split title="Conciliar">
       <BookWarning />
       <form className="form" onSubmit={(e) => { e.preventDefault(); run.run() }}>
         <Field label="Quais linhas">

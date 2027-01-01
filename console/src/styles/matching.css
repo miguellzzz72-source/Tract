@@ -200,7 +200,7 @@
   display: grid;
   gap: var(--s-2);
   justify-items: start;
-  padding: var(--s-5) 0 var(--s-5) var(--s-5);
+  padding: var(--s-5) var(--pad) var(--s-5) calc(var(--pad) + 1.125rem);
   border-top: 1px solid var(--line);
   position: relative;
 }
@@ -208,7 +208,7 @@
 .finding::before {
   content: '';
   position: absolute;
-  inset: var(--s-5) auto var(--s-5) 0;
+  inset: var(--s-5) auto var(--s-5) var(--pad);
   width: 0.375rem;
   border-radius: 0.375rem 0.0625rem;
   background: var(--edge);
@@ -278,19 +278,15 @@
 
 /* Closes */
 
-.close {
+.closes > li + li .close {
   border-top: 1px solid var(--line);
-}
-
-.closes > li:last-child .close {
-  border-bottom: 1px solid var(--line);
 }
 
 .close > summary {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--s-2) var(--s-5);
-  padding: var(--s-4) 0;
+  padding: 0.875rem var(--pad);
   text-decoration: none;
 }
 
@@ -298,7 +294,7 @@
   display: grid;
   gap: var(--s-4);
   justify-items: start;
-  padding-bottom: var(--s-5);
+  padding: 0 var(--pad) var(--s-5);
 }
 
 .sums {
@@ -373,7 +369,7 @@
   display: grid;
   gap: var(--s-3);
   justify-items: start;
-  padding: var(--s-6) 0;
+  padding: var(--s-5) var(--pad) var(--s-6);
   border-top: 1px solid var(--line);
 }
 

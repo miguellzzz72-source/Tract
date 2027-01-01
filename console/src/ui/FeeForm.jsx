@@ -25,7 +25,7 @@ export function FeeForm({ source, onSave }) {
 
   const refused = contractMessage(save.error?.detail)
   return (
-    <Section title="Taxas contratadas" note="O que foi combinado com este provedor. Cada conciliação desta fonte é conferida com estas taxas.">
+    <Section split title="Taxas contratadas" note="O que foi combinado com este provedor. Cada conciliação desta fonte é conferida com estas taxas.">
       <details className="options" open={Boolean(saved) || undefined}>
         <summary>{saved ? 'Ver e editar' : 'Cadastrar taxas'}</summary>
         <form className="form" onSubmit={(e) => { e.preventDefault(); save.run(toContract(form)) }}>
