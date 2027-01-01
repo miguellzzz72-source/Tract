@@ -98,6 +98,8 @@ func (s *Service) ImportLedgerEntries(ctx context.Context, r io.Reader, format s
 		records, rowErrs = ParseXLSX(r, parseOpts)
 	case "xls":
 		records, rowErrs = ParseXLS(r, parseOpts)
+	case "pdf":
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSource, &PDFError{Reason: PDFLedger})
 	default:
 		return nil, fmt.Errorf("%w: format must be csv, json, ofx, xlsx or xls", ErrInvalidSource)
 	}

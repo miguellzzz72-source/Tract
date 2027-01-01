@@ -122,7 +122,7 @@ function Bring({ source, onArrive }) {
         <FileForm
           label="Arquivo do extrato" submit="Subir extrato" busyLabel="Enviando…" busy={upload.busy} onSend={upload.run}
           savedFormat={source.config.amount_format}
-          hint="CSV, OFX, XLSX, XLS ou JSON. Subir o mesmo arquivo de novo não duplica nada."
+          hint="OFX, CSV, Excel, PDF ou JSON. Subir o mesmo arquivo de novo não duplica nada."
         />
       )}
       <Failure error={upload.error || pull.error} />

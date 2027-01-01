@@ -41,8 +41,8 @@ export function Statement({ onChange }) {
   return (
     <div className="sending">
       <form className="form" onSubmit={(e) => { e.preventDefault(); read.run() }}>
-        <Field label="Extrato do seu banco" hint="OFX, CSV ou Excel. O Tract lê, sugere e não guarda o arquivo.">
-          <FilePick key={file ? 'chosen' : 'empty'} file={file} onPick={setFile} accept=".ofx,.csv,.xlsx,.xls,.json,.txt" />
+        <Field label="Extrato do seu banco" hint="OFX, CSV, Excel ou PDF. O Tract lê, sugere e não guarda o arquivo.">
+          <FilePick key={file ? 'chosen' : 'empty'} file={file} onPick={setFile} accept=".ofx,.csv,.xlsx,.xls,.json,.txt,.pdf" />
         </Field>
         <Failure error={read.error} />
         <Button type="submit" disabled={!file} busy={read.busy} busyLabel="Lendo…">Procurar pagamentos</Button>

@@ -380,10 +380,10 @@ func TestReconUploadRejectsUnsupportedExtension(t *testing.T) {
 	router := reconTestRouter(reconciliation.NewMemoryStore())
 	id := createReconSource(t, router, fileSourceBody)
 
-	body, contentType := reconUpload(t, "extrato.pdf", "not really a pdf")
+	body, contentType := reconUpload(t, "extrato.docx", "not a statement")
 	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, contentType)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx, .xlsx or .xls")
+	assert.Contains(t, rec.Body.String(), ".csv, .json, .ofx, .xlsx, .xls or .pdf")
 }
 
 // TestUploadToInactiveSourceIsRefused covers the 409. It is a distinct code

@@ -42,7 +42,7 @@ test('findings are told in Portuguese', () => {
 test('a book with debit and credit columns is refused with the way out', () => {
   const said = 'reconciliation: the ledger file has debit and credit columns'
   assert.match(errorText({ code: 'RECON_UPLOAD_FAILED', detail: `${said}, whose sign ...` }), /Débito e Crédito.*coluna de valor com sinal/)
-  assert.match(errorText({ code: 'RECON_UPLOAD_FAILED', detail: 'currency is required' }), /colunas de data e valor/)
+  assert.match(errorText({ code: 'RECON_UPLOAD_FAILED', detail: 'currency is required' }), /data e valor em cada linha/)
   assert.ok(readFileSync(new URL('../../reconciliation/model.go', import.meta.url), 'utf8').includes(said))
 })
 
@@ -114,4 +114,14 @@ test('a plan stopped by a late payment says so, and not that the lines are over'
   const late = errorText({ code: 'BILL_QUOTA_EXCEEDED', detail: 'lines unpaid: the lines over the plan wait for a late payment' })
   assert.match(late, /vencida/)
   assert.doesNotMatch(errorText({ code: 'BILL_QUOTA_EXCEEDED', detail: 'quota exhausted: 300 of 300 lines used in 2027-01; upgrade' }), /vencida/)
+})
+
+test('a PDF that was refused says why, with the place where it stops adding up', () => {
+  const said = (detail, code = 'INGEST_FAILED') => errorText({ code, detail })
+  assert.equal(said('pdf balance_mismatch: page 2, 2026-12-05: off by -1714.22; the file was refused whole'),
+    'Os lançamentos que li neste PDF não fecham com o saldo impresso na página 2, em 05/12/2026: a diferença é de R$ 1.714,22. Para não arriscar um valor errado, nada foi aproveitado. Use OFX, CSV ou Excel.')
+  for (const reason of ['invalid', 'password', 'pictures', 'too_large', 'no_movements', 'no_year', 'no_balance', 'unclear_line', 'missing_page', 'two_accounts', 'covered', 'ledger']) {
+    assert.match(said(`pdf ${reason}: whatever the server says`), /PDF/, reason)
+  }
+  assert.doesNotMatch(said('no usable records: line 2'), /PDF/)
 })

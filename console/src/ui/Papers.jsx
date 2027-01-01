@@ -1,9 +1,7 @@
 import { useId, useState } from 'react'
 import { amountFormats, needsFormat } from '../amounts.js'
-import { FormatField } from './FileField.jsx'
+import { BOOK_TYPES, FormatField, STATEMENT_TYPES } from './FileField.jsx'
 import { FilePick } from './parts.jsx'
-
-export const FILE_TYPES = '.csv,.txt,.tsv,.ofx,.qfx,.xlsx,.xls,.json'
 
 // Papers holds the two files side by side. While they are compared, the seam between them
 // fills as the steps go by.
@@ -52,7 +50,7 @@ export function Paper({ side, title, hint, value, checked, aside }) {
         </div>
       ) : (
         <>
-          <FilePick key={replacing} file={null} onPick={pick} accept={FILE_TYPES} aria-labelledby={`${id}-title`}
+          <FilePick key={replacing} file={null} onPick={pick} accept={side === 'bank' ? STATEMENT_TYPES : BOOK_TYPES} aria-labelledby={`${id}-title`}
             aria-describedby={`${id}-hint${missing ? ` ${id}-error` : ''}`} aria-invalid={missing || undefined} />
           {missing && <p id={`${id}-error`} className="field-error">Escolha um arquivo.</p>}
           <p id={`${id}-hint`} className="hint">{hint}</p>

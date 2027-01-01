@@ -52,8 +52,8 @@ export function sniffAmounts(text, isJson = false) {
 
 const extension = (file) => (/\.([a-z]+)$/i.exec(file.name)?.[1] || '').toLowerCase()
 
-// OFX has its own convention, which the server knows.
-export const needsFormat = (file) => Boolean(file) && !['ofx', 'qfx'].includes(extension(file))
+// OFX has its own convention, which the server knows, and a PDF is from a Brazilian bank.
+export const needsFormat = (file) => Boolean(file) && !['ofx', 'qfx', 'pdf'].includes(extension(file))
 
 export async function sniffFile(file) {
   const kind = extension(file)
