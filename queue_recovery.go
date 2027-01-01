@@ -103,6 +103,10 @@ func (p *QueuedTransactionRecoveryProcessor) run(ctx context.Context) {
 			logrus.Info("Queued transaction recovery processor stop signal received")
 			return
 		case <-ticker.C:
+			// Half an hour between passes could miss every moment of use, so this one waits.
+			if !p.tract.Idle().Wait(ctx, p.stopCh) {
+				continue
+			}
 			p.processBatch(ctx)
 		}
 	}

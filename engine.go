@@ -13,6 +13,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/cache"
 	"github.com/miguellzzz72-source/tract/internal/hooks"
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
+	"github.com/miguellzzz72-source/tract/internal/idle"
 	"github.com/miguellzzz72-source/tract/internal/netguard"
 	"github.com/miguellzzz72-source/tract/internal/notification"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
@@ -37,6 +38,7 @@ type Tract struct {
 	config      *config.Configuration
 	cache       cache.Cache
 	hotPairs    *hotpairs.Manager
+	idle        *idle.Watch
 }
 
 const (
@@ -150,6 +152,7 @@ func NewTract(db database.IDataSource) (*Tract, error) {
 		config:      configuration,
 		cache:       newCache,
 		hotPairs:    hotPairManager,
+		idle:        idle.New(redisClient, configuration.IdleAfter),
 	}
 
 	notification.RegisterWebhookSender(func(event string, payload interface{}) error {
@@ -203,4 +206,13 @@ func (b *Tract) GetSearchClient() *search.TypesenseClient {
 
 func (b *Tract) GetDataSource() database.IDataSource {
 	return b.datasource
+}
+
+// Idle knows whether anybody is using Tract. It is nil, which means always in use, unless
+// TRACT_IDLE_AFTER is set.
+func (b *Tract) Idle() *idle.Watch {
+	if b == nil {
+		return nil
+	}
+	return b.idle
 }

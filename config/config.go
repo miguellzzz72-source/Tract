@@ -380,6 +380,11 @@ type Configuration struct {
 	Console                 ConsoleConfig                 `json:"console"`
 	Email                   EmailConfig                   `json:"email"`
 	Queue                   QueueConfig                   `json:"queue"`
+	// IdleAfter lets the database sleep when Tract was not used for this long: the
+	// background loops stop asking it for work until the next request or task. For a
+	// database that bills the hours it is up, like Neon's free plan. Zero, the default,
+	// never stops.
+	IdleAfter time.Duration `json:"idle_after" envconfig:"TRACT_IDLE_AFTER"`
 }
 
 // BillingConfig enables the commercial layer: plans, monthly usage metering,

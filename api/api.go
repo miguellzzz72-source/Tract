@@ -171,6 +171,7 @@ func (a *Api) WithReconciliationLedger(src reconciliation.CandidateSource) *Api 
 func (a Api) Router() *gin.Engine {
 	router := a.router
 
+	router.Use(a.marksUse)
 	// Apply auth middleware to all routes
 	router.Use(a.auth.Authenticate())
 	router.Use(a.recordActions)
