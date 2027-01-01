@@ -5,6 +5,7 @@ import { bank, sales } from '../proof.js'
 import { go, href } from '../router.js'
 import { SAMPLE_NAME, SAMPLE_PERIOD, loadSample } from '../sample.js'
 import { useSession } from '../session.jsx'
+import { standing } from '../standing.js'
 import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Icon } from '../ui/Icon.jsx'
@@ -15,21 +16,23 @@ import { bookWasImported } from './Book.jsx'
 import { CHECK } from './Check.jsx'
 
 const SOURCES_SHOWN = 6
+// How many older statements are looked at for what was left open in them.
+const OLDER_READ = 18
 
 async function loadHome() {
   const [sources, ingests, runs, closes] = await Promise.all([
-    recon.sources(), recon.ingests({ status: 'completed' }), recon.runs(), recon.closes(),
+    recon.sources(), recon.ingests({ status: 'completed' }), recon.runs({ limit: 200 }), recon.closes(),
   ])
   // The latest pass of each source is the one that says how things stand.
   const latest = []
-  for (const run of runs) {
-    if (run.status === 'completed' && !latest.some((r) => r.source_id === run.source_id)) latest.push(run)
-  }
+  const older = []
+  for (const run of standing(runs)) (latest.some((r) => r.source_id === run.source_id) ? older : latest).push(run)
   const shown = latest.slice(0, SOURCES_SHOWN)
   // The steps are about somebody's own data, so the sample does not tick them.
   const samples = sources.filter((s) => s.name === SAMPLE_NAME).map((s) => s.source_id)
   const own = (list) => list.filter((item) => !samples.includes(item.source_id))
-  const [summaries, cases, resolved] = await Promise.all([
+  const [before, summaries, cases, resolved] = await Promise.all([
+    Promise.all(older.slice(0, OLDER_READ).map(async (run) => ({ run, open: await openIn(run) }))),
     Promise.all(shown.map((run) => recon.findingSummary(run.run_id))),
     Promise.all(shown.map((run) => recon.caseSummary(run.run_id))),
     own(closes).length
@@ -39,10 +42,17 @@ async function loadHome() {
   return {
     sources,
     close: closes[0],
+    before: before.filter(({ open }) => open > 0),
     latest: shown.map((run, i) => ({ run, summary: summaries[i], cases: cases[i], source: sources.find((s) => s.source_id === run.source_id) })),
     own: { ingests: own(ingests), runs: own(runs), closes: own(closes), usesLedger: sources.some((s) => s.config?.balance_id), resolvedOne: resolved.some(Boolean) },
     hasSample: samples.length > 0,
   }
+}
+
+// openIn counts what a run still has to decide. One from before cases were kept has findings only.
+async function openIn({ run_id: id }) {
+  const cases = await recon.caseSummary(id)
+  return hasCases(cases) ? cases.open : (await recon.findingSummary(id)).open
 }
 
 const greeting = (hour) => (hour < 5 || hour >= 18 ? 'Boa noite' : hour < 12 ? 'Bom dia' : 'Boa tarde')
@@ -84,12 +94,15 @@ export function Home() {
 
 // Figures is how things stand today, on one line: what is open, what was checked, how much
 // of the statements found its pair and when the last period was signed.
-function Figures({ data: { sources, latest, close } }) {
+function Figures({ data: { sources, latest, before, close } }) {
   const open = latest.reduce((n, { summary, cases }) => n + (hasCases(cases) ? cases.open : summary.open), 0)
+    + before.reduce((n, one) => n + one.open, 0)
+  // The list opens on the newest one, so it opens where there is something when only an older has it.
+  const where = latest.find(({ summary }) => summary.open > 0)?.run.run_id || before[0]?.run.run_id
   const lines = latest.reduce((n, { run }) => n + run.record_count, 0)
   const matched = latest.reduce((n, { run }) => n + run.matched, 0)
   const figures = [
-    ['Em aberto', open > 0 ? <span className="flagged">{number(open)}</span> : 'Nada', open > 0 ? 'para decidir' : 'tudo decidido', href('achados')],
+    ['Em aberto', open > 0 ? <span className="flagged">{number(open)}</span> : 'Nada', open > 0 ? 'para decidir' : 'tudo decidido', href('achados', where)],
     ['Linhas com par', lines ? `${Math.floor((matched / lines) * 100)}%` : '0%', `${number(matched)} de ${number(lines)}`, href('conciliacoes')],
     ['Contas conferidas', number(latest.length), `de ${number(sources.length)}`, href('fontes')],
     ['Último fechamento', close ? localDate(close.closed_at) : 'Nenhum', close ? `por ${close.closed_by}` : 'assine quando fechar o mês', href('fechamentos')],
@@ -131,7 +144,7 @@ const Lines = ({ rows }) => (
 )
 
 // Accounts are the sources, each with how its last reconciliation stands.
-function Accounts({ data: { sources, latest } }) {
+function Accounts({ data: { sources, latest, before } }) {
   const { canWrite } = useSession()
   return (
     <Section title="Suas contas" action={canWrite && <LinkButton href={href('fontes', null, { nova: '1' })}>Nova conta</LinkButton>}>
@@ -145,7 +158,7 @@ function Accounts({ data: { sources, latest } }) {
                 <span className="row-sub">{last ? `Conferida em ${moment(last.run.finished_at || last.run.created_at)}` : kinds[source.kind] || source.kind}</span>
               </a>
               {last ? <Balance run={last.run} open={last.summary.open} /> : <span />}
-              <p className="row-end">{last ? <Standing {...last} /> : 'Ainda não conferida'}</p>
+              <div className="row-end">{last ? <Standing {...last} before={before.filter(({ run }) => run.source_id === source.source_id)} /> : 'Ainda não conferida'}</div>
             </li>
           )
         })}
@@ -155,9 +168,16 @@ function Accounts({ data: { sources, latest } }) {
   )
 }
 
-function Standing({ run, summary, cases }) {
-  if (summary.open === 0) return 'Nada em aberto'
-  return <a className="flagged" href={href('achados', run.run_id)}>{hasCases(cases) ? plural(cases.open, 'caso aberto', 'casos abertos') : plural(summary.open, 'achado aberto', 'achados abertos')}</a>
+function Standing({ run, summary, cases, before }) {
+  const left = before.reduce((n, { open }) => n + open, 0)
+  return (
+    <>
+      {summary.open > 0
+        ? <a className="flagged" href={href('achados', run.run_id)}>{hasCases(cases) ? plural(cases.open, 'caso aberto', 'casos abertos') : plural(summary.open, 'achado aberto', 'achados abertos')}</a>
+        : left === 0 && 'Nada em aberto'}
+      {left > 0 && <a className="flagged" href={href('achados', before[0].run.run_id)}>{left} em {before.length === 1 ? 'extrato anterior' : 'extratos anteriores'}</a>}
+    </>
+  )
 }
 
 // Explore is what else there is, for who can use it.
@@ -165,11 +185,11 @@ function Explore() {
   const { can, isOwner, canWrite } = useSession()
   const more = [
     canWrite && ['pagamentos', 'Conferir as tarifas do contrato', 'Diga quanto foi combinado com o meio de pagamento, e o Tract mostra cada cobrança acima disso.', href('fontes')],
+    ['assistentes', 'Perguntar ao Claude ou ao ChatGPT', 'Ligue um deles à conta e pergunte o que não bateu este mês.', href('assistentes')],
     isOwner && ['usuarios', 'Trazer a equipe', 'O financeiro confere e assina. O contador só consulta.', href('usuarios')],
     can('api-keys:write') && ['chaves', 'Ligar ao seu sistema', 'Uma chave de API envia as vendas sozinha e lê os resultados.', href('chaves')],
     isOwner && ['atividade', 'Ver quem fez o quê', 'Cada decisão fica registrada com nome, dia e hora.', href('atividade')],
   ].filter(Boolean)
-  if (!more.length) return null
   return (
     <Section title="O que mais dá para fazer">
       <ul className="explore">
