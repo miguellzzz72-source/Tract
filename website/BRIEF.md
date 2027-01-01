@@ -53,6 +53,7 @@ Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j
 - `/` (Portuguese): the claim beside the mark made of paper, the scroll scene that proves it, the app in three steps, the five things it finds, a question to Claude and a request that tidies a spreadsheet, what keeps the money safe, plans, a strip for developers, the last call.
 - `/precos/`: the plans with a way in, a calculator by lines of statement, and plain questions.
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
+- `/docs/`: the documentation in Portuguese, for whoever writes the code. Text in `content/docs/`, the list of pages in `lib/docs/nav.ts`. Every example was run against a real server; run it again when you change one.
 - `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
 - `/pricing/`, `/start/`, `/try/` (English).
 - `404`, in Portuguese.
