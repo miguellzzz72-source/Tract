@@ -8,25 +8,25 @@ Crie uma chave em **Chaves de API** no aplicativo e guarde em `TRACT_API_KEY`. S
 
 ```sh
 # TypeScript ou JavaScript: Node 20.3 ou mais novo, Deno, Bun
-npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.2.0/tract-ledger-0.2.0.tgz
+npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.3.0/tract-ledger-0.3.0.tgz
 
 # Python 3.10 ou mais novo
-pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.2.0#subdirectory=sdk/python"
+pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.3.0#subdirectory=sdk/python"
 
 # Go 1.24 ou mais novo
-go get github.com/miguellzzz72-source/tract/sdk/go@v0.2.0
+go get github.com/miguellzzz72-source/tract/sdk/go@v0.3.0
 ```
 
-As outras três são um arquivo da [página de versões](https://github.com/miguellzzz72-source/Tract/releases/tag/sdk-v0.2.0). Baixe para uma pasta do seu projeto, aqui chamada `pacotes`:
+As outras três são um arquivo da [página de versões](https://github.com/miguellzzz72-source/Tract/releases/tag/sdk-v0.3.0). Baixe para uma pasta do seu projeto, aqui chamada `pacotes`:
 
 ```sh
-# Java 17 ou mais novo: tract-ledger-0.2.0.jar. Com Maven:
-mvn install:install-file -Dfile=pacotes/tract-ledger-0.2.0.jar
+# Java 17 ou mais novo: tract-ledger-0.3.0.jar. Com Maven:
+mvn install:install-file -Dfile=pacotes/tract-ledger-0.3.0.jar
 
-# .NET 8 ou mais novo: TractLedger.0.2.0.nupkg
+# .NET 8 ou mais novo: TractLedger.0.3.0.nupkg
 dotnet add package TractLedger --source "$PWD/pacotes"
 
-# PHP 8.2 ou mais novo: tract-ledger-php-0.2.0.zip
+# PHP 8.2 ou mais novo: tract-ledger-php-0.3.0.zip
 composer config repositories.tract artifact pacotes
 composer require tract/ledger
 ```

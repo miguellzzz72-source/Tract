@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>dev.pages.tractledger</groupId>
   <artifactId>tract-ledger</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <name>Tract</name>
   <description>Client for the Tract API: a ledger, reconciliation of statements, and Pix plans</description>
   <url>https://github.com/miguellzzz72-source/Tract</url>
