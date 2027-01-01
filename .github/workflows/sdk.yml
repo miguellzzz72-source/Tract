@@ -118,7 +118,7 @@ jobs:
           php tests/run.php
           composer global require --quiet phpstan/phpstan:^2
           "$(composer global config bin-dir --absolute --quiet)/phpstan" analyse --no-progress
-          mkdir dist && zip -q -r dist/tract-ledger-php-0.2.0.zip composer.json LICENSE src
+          mkdir dist && zip -q -r dist/tract-ledger-php-0.3.0.zip composer.json LICENSE src
           mkdir "$RUNNER_TEMP/php" && cd "$RUNNER_TEMP/php"
           composer init --quiet --name=a/customer && composer config repositories.tract artifact "$GITHUB_WORKSPACE/sdk/php/dist"
           composer require --quiet tract/ledger
