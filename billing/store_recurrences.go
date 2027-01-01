@@ -12,7 +12,7 @@ import (
 
 const (
 	recurrenceColumns = `r.recurrence_id, r.owner_id, r.plan_id, r.interval, r.amount_cents, r.payer_name, r.payer_email, r.first_due, r.created_at, r.ended_at, r.extra_users, r.extra_connections`
-	chargeColumns     = `c.charge_id, c.recurrence_id, c.due, c.status, c.claimed_at, c.settled_at, c.settled_by, c.reminded_at, c.bank_line`
+	chargeColumns     = `c.charge_id, c.recurrence_id, c.due, c.status, c.claimed_at, c.settled_at, c.settled_by, c.reminded_at, c.bank_line, c.kind, c.amount_cents, c.lines`
 	receiptQuery      = `SELECT ` + chargeColumns + `, ` + recurrenceColumns + `
 		FROM tract.billing_charges c JOIN tract.billing_recurrences r ON r.recurrence_id = c.recurrence_id `
 )
@@ -24,7 +24,7 @@ func recurrenceFields(r *Recurrence) []any {
 }
 
 func chargeFields(c *Charge) []any {
-	return []any{&c.ID, &c.RecurrenceID, utc{&c.Due}, &c.Status, &c.ClaimedAt, &c.SettledAt, &c.SettledBy, &c.RemindedAt, &c.BankLine}
+	return []any{&c.ID, &c.RecurrenceID, utc{&c.Due}, &c.Status, &c.ClaimedAt, &c.SettledAt, &c.SettledBy, &c.RemindedAt, &c.BankLine, &c.Kind, &c.AmountCents, &c.Lines}
 }
 
 type utc struct{ at *time.Time }
@@ -69,8 +69,8 @@ func addCharge(ctx context.Context, db interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }, c *Charge) error {
 	if _, err := db.ExecContext(ctx, `
-		INSERT INTO tract.billing_charges (charge_id, recurrence_id, due) VALUES ($1, $2, $3)
-		ON CONFLICT (recurrence_id, due) DO NOTHING`, c.ID, c.RecurrenceID, c.Due); err != nil {
+		INSERT INTO tract.billing_charges (charge_id, recurrence_id, due, amount_cents) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (recurrence_id, due) WHERE kind = 'plan' DO NOTHING`, c.ID, c.RecurrenceID, c.Due, c.AmountCents); err != nil {
 		return fmt.Errorf("add charge: %w", err)
 	}
 	return nil
@@ -128,7 +128,7 @@ func (s *PostgresStore) EndRecurrence(ctx context.Context, id string, at time.Ti
 		WITH ended AS (
 			UPDATE tract.billing_recurrences SET ended_at = COALESCE(ended_at, $2) WHERE recurrence_id = $1
 		)
-		DELETE FROM tract.billing_charges WHERE recurrence_id = $1 AND status = 'open' AND claimed_at IS NULL`, id, at); err != nil {
+		DELETE FROM tract.billing_charges WHERE recurrence_id = $1 AND kind = 'plan' AND status = 'open' AND claimed_at IS NULL`, id, at); err != nil {
 		return fmt.Errorf("end recurrence: %w", err)
 	}
 	return nil
@@ -136,7 +136,7 @@ func (s *PostgresStore) EndRecurrence(ctx context.Context, id string, at time.Ti
 
 func (s *PostgresStore) Charges(ctx context.Context, recurrenceID string) ([]Charge, error) {
 	return listRows(ctx, s.db, chargeFields,
-		`SELECT `+chargeColumns+` FROM tract.billing_charges c WHERE c.recurrence_id = $1 ORDER BY c.due DESC`, recurrenceID)
+		`SELECT `+chargeColumns+` FROM tract.billing_charges c WHERE c.recurrence_id = $1 AND c.kind = 'plan' ORDER BY c.due DESC`, recurrenceID)
 }
 
 func receiptFields(r *Receipt) []any {

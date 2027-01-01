@@ -24,7 +24,11 @@ func (a Api) pageClaim(r *billing.Receipt) {
 	if p, ok := billing.PlanByID(plan); ok {
 		plan = p.Name
 	}
-	a.pager.Send("Pix para conferir", fmt.Sprintf("Um cliente diz que pagou %s pelo plano %s. Veja no banco e confirme em Plano e uso.", reais(r.Recurrence.AmountCents), plan), "plano")
+	what := "pelo plano " + plan
+	if r.Kind == billing.KindLines {
+		what = "pelas linhas acima do plano " + plan
+	}
+	a.pager.Send("Pix para conferir", fmt.Sprintf("Um cliente diz que pagou %s %s. Veja no banco e confirme em Plano e uso.", reais(r.AmountCents), what), "plano")
 }
 
 // reais writes the price of a plan as people read it: R$ 1.497,00.

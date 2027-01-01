@@ -12,7 +12,7 @@ import { PlanCard } from './PlanCard.jsx'
 import { Brand } from './Mark.jsx'
 import { Failure, Notice } from './parts.jsx'
 import { menu, thumbs } from './nav.js'
-import { useAction, useLoad } from './hooks.js'
+import { useAction, useLoad, useWhenPlanChanges } from './hooks.js'
 
 const FOLDED = 'tract:menu-recolhido'
 const wasFolded = () => {
@@ -38,6 +38,7 @@ function useAccount(screen) {
     ])
     return { plan: { ...plan, billed }, name: company?.profile.company }
   }, [shows, ['inicio', 'conciliacoes', 'plano', 'empresa', BUY].includes(screen) ? screen : ''])
+  useWhenPlanChanges(state.reload)
   const kept = useRef(null)
   if (state.data) kept.current = state.data
   return { plan: kept.current?.plan, name: kept.current?.name || user.name || user.email }

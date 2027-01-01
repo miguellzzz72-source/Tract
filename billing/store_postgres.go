@@ -191,13 +191,25 @@ func nullTime(t *time.Time) any {
 	return t.UTC()
 }
 
+const (
+	usageColumns = `owner_id, period, lines, updated_at, before_plan, over_lines, over_cents, over_charge`
+	// overNow is Allowance.over for the lines that arrive now, in the same statement that
+	// counts them, so that two files at once do not both find the plan with room.
+	overNow = `CASE WHEN $7::bigint <= 0 THEN 0 ELSE GREATEST(0, u.lines - u.before_plan + EXCLUDED.lines - $6::bigint)
+				- GREATEST(0, u.lines - u.before_plan - $6::bigint) END`
+)
+
+func usageFields(u *Usage) []any {
+	return []any{&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt, &u.BeforePlan, &u.OverLines, &u.OverCents, &u.OverCharge}
+}
+
 func (s *PostgresStore) Usage(ctx context.Context, ownerID, period string) (Usage, error) {
 	var u Usage
 	err := s.db.QueryRowContext(ctx, `
-		SELECT owner_id, period, lines, updated_at
+		SELECT `+usageColumns+`
 		FROM tract.billing_usage
 		WHERE owner_id = $1 AND period = $2`, ownerID, period).
-		Scan(&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt)
+		Scan(usageFields(&u)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Usage{OwnerID: ownerID, Period: period}, nil
 	}
@@ -208,20 +220,22 @@ func (s *PostgresStore) Usage(ctx context.Context, ownerID, period string) (Usag
 	return u, nil
 }
 
-func (s *PostgresStore) AddUsage(ctx context.Context, ownerID, period string, lines int64, at time.Time) (Usage, error) {
+func (s *PostgresStore) AddUsage(ctx context.Context, ownerID, period string, lines int64, allowance Allowance, at time.Time) (Usage, error) {
 	if lines < 0 {
 		lines = 0
 	}
 	var u Usage
 	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO tract.billing_usage (owner_id, period, lines, updated_at)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO tract.billing_usage AS u (owner_id, period, lines, updated_at, over_lines, over_cents)
+		VALUES ($1, $2, $3, $4, $5, $5 * $7::bigint)
 		ON CONFLICT (owner_id, period) DO UPDATE SET
-			lines = tract.billing_usage.lines + EXCLUDED.lines,
-			updated_at = EXCLUDED.updated_at
-		RETURNING owner_id, period, lines, updated_at`,
-		ownerID, period, lines, at.UTC()).
-		Scan(&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt)
+			lines = u.lines + EXCLUDED.lines,
+			updated_at = EXCLUDED.updated_at,
+			over_lines = u.over_lines + `+overNow+`,
+			over_cents = u.over_cents + `+overNow+` * $7::bigint
+		RETURNING `+usageColumns,
+		ownerID, period, lines, at.UTC(), allowance.over(0, lines), allowance.Included, allowance.PerLineCents).
+		Scan(usageFields(&u)...)
 	if err != nil {
 		return Usage{}, fmt.Errorf("record usage: %w", err)
 	}
@@ -231,7 +245,7 @@ func (s *PostgresStore) AddUsage(ctx context.Context, ownerID, period string, li
 
 func (s *PostgresStore) UsageHistory(ctx context.Context, ownerID string, limit int) ([]Usage, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT owner_id, period, lines, updated_at
+		SELECT `+usageColumns+`
 		FROM tract.billing_usage
 		WHERE owner_id = $1
 		ORDER BY period DESC
@@ -244,7 +258,7 @@ func (s *PostgresStore) UsageHistory(ctx context.Context, ownerID string, limit 
 	var out []Usage
 	for rows.Next() {
 		var u Usage
-		if err := rows.Scan(&u.OwnerID, &u.Period, &u.Lines, &u.UpdatedAt); err != nil {
+		if err := rows.Scan(usageFields(&u)...); err != nil {
 			return nil, fmt.Errorf("scan usage: %w", err)
 		}
 		u.UpdatedAt = u.UpdatedAt.UTC()

@@ -69,7 +69,7 @@ export function Statement({ onChange }) {
                     <label className="pick">
                       <input type="checkbox" checked={Boolean(picked[receipt.charge_id])} onChange={(e) => setPicked({ ...picked, [receipt.charge_id]: e.target.checked })} />
                       <span>
-                        <span className="row-title">{cents(receipt.recurrence.amount_cents)} de {receipt.recurrence.payer.name}</span>
+                        <span className="row-title">{cents(receipt.amount_cents)} de {receipt.recurrence.payer.name}</span>
                         <span className="row-sub">{why[confidence]}</span>
                         <span className="row-sub">No banco, em {day(line.day)}: {line.text || 'sem descrição'}</span>
                       </span>
@@ -79,13 +79,13 @@ export function Statement({ onChange }) {
               </ul>
               <Failure error={confirm.error} />
               <Button type="submit" kind="solid" disabled={chosen.length === 0} busy={confirm.busy} busyLabel="Confirmando…">
-                {chosen.length === 0 ? 'Marque o que confirmar' : `Confirmar ${plural(chosen.length, 'pagamento', 'pagamentos')}, ${cents(chosen.reduce((sum, s) => sum + s.receipt.recurrence.amount_cents, 0))}`}
+                {chosen.length === 0 ? 'Marque o que confirmar' : `Confirmar ${plural(chosen.length, 'pagamento', 'pagamentos')}, ${cents(chosen.reduce((sum, s) => sum + s.receipt.amount_cents, 0))}`}
               </Button>
             </form>
           )}
           {other.map(({ line, receipt }) => (
             <Notice key={receipt.charge_id} tone="error" title={`${receipt.recurrence.payer.name} pagou outro valor`}>
-              <p>A cobrança é de {cents(receipt.recurrence.amount_cents)}, e em {day(line.day)} entraram {cents(line.amount_cents)}. Fale com o cliente antes de confirmar na lista abaixo.</p>
+              <p>A cobrança é de {cents(receipt.amount_cents)}, e em {day(line.day)} entraram {cents(line.amount_cents)}. Fale com o cliente antes de confirmar na lista abaixo.</p>
             </Notice>
           ))}
           {result.unsure.length > 0 && (

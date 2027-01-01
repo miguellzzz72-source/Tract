@@ -2637,7 +2637,7 @@ func (s *BillingService) Subscribe(ctx context.Context, body map[string]any) (ma
 	return out, nil
 }
 
-// Invoices: The account's charges, with the Pix code of the open ones.
+// Invoices: The account's charges, with the Pix code of the open ones. Lines over a paid plan are counted as they arrive, at the price of that moment, and charged apart once the month ends, with ten days to pay. Less than R$ 10.00 waits for the next month. While one of these charges is more than ten days late, the plan stops at its limit.
 func (s *BillingService) Invoices(ctx context.Context) (map[string]any, error) {
 	var out map[string]any
 	if err := s.api.call(ctx, http.MethodGet, "/billing/invoices", request{}, &out); err != nil {
@@ -2660,7 +2660,7 @@ func (s *BillingService) Cancel(ctx context.Context) (map[string]any, error) {
 	return out, nil
 }
 
-// License: Issue a signed offline license for the current plan or trial.
+// License: Issue a signed offline license for the current plan or trial. Only for plans that include it. The others answer 402 BILL_PLAN_LIMIT.
 func (s *BillingService) License(ctx context.Context) (map[string]any, error) {
 	var out map[string]any
 	if err := s.api.call(ctx, http.MethodPost, "/billing/license", request{}, &out); err != nil {

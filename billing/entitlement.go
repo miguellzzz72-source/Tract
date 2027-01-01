@@ -33,6 +33,10 @@ const (
 // billable work until the period rolls over or the plan changes.
 const BlockReasonQuotaExceeded = "quota_exceeded"
 
+// BlockReasonLinesUnpaid is set when a charge for lines over the plan is late, and the plan
+// stops at its limit until it is paid.
+const BlockReasonLinesUnpaid = "lines_unpaid"
+
 // Subscription is one account's billing relationship.
 //
 // SubscriptionID is the internal identifier; ProviderRef is the provider's own
@@ -92,15 +96,18 @@ func PeriodOf(t time.Time) string {
 // resolveEntitlement is the pure rule table. Every edge a customer notices -
 // trial expiry, renewal lag, past-due grace, cancel at period end, overage -
 // is decided here and nowhere else, so it can be tested without a store.
-func resolveEntitlement(ownerID string, sub *Subscription, period string, used int64, now time.Time, trialDays int) Entitlement {
+func resolveEntitlement(ownerID string, sub *Subscription, usage Usage, now time.Time, trialDays int) Entitlement {
 	now = now.UTC()
 	free := MustPlan(PlanFree)
 	ent := Entitlement{
-		OwnerID:       ownerID,
-		Period:        period,
-		UsedLines:     used,
-		TrialDays:     trialDays,
-		CanStartTrial: sub == nil,
+		OwnerID:   ownerID,
+		Period:    PeriodOf(now),
+		UsedLines: usage.Lines,
+		// What went over a plan is owed, whatever became of the plan since.
+		OverageLines:          usage.OverLines,
+		EstimatedOverageCents: usage.OverCents,
+		TrialDays:             trialDays,
+		CanStartTrial:         sub == nil,
 	}
 	if sub == nil {
 		return finishEntitlement(ent, free, EffectiveFree)
@@ -141,6 +148,9 @@ func resolveEntitlement(ownerID string, sub *Subscription, period string, used i
 			}
 			if plan.ID == PlanFree {
 				status = EffectiveFree
+			}
+			if status != EffectiveFree {
+				ent.UsedLines = usage.Lines - usage.BeforePlan
 			}
 			ent = finishEntitlement(ent, plan, status)
 			ent.Limits = plan.Limits.with(sub.Extras)
@@ -186,12 +196,9 @@ func finishEntitlement(ent Entitlement, plan Plan, status string) Entitlement {
 		return ent
 	}
 
-	// Paid, active or in grace: overage is allowed and estimated, never blocked.
+	// Paid, active or in grace: overage is allowed and charged later, never blocked here.
 	ent.RemainingLines = -1
 	ent.OverageAllowed = plan.OveragePerLineCents > 0
-	if ent.UsedLines > plan.IncludedLines {
-		ent.OverageLines = ent.UsedLines - plan.IncludedLines
-		ent.EstimatedOverageCents = ent.OverageLines * plan.OveragePerLineCents
-	}
+	ent.OveragePerLineCents = plan.OveragePerLineCents
 	return ent
 }

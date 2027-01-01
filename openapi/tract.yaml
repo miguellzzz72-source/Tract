@@ -694,6 +694,11 @@ paths:
     get:
       tags: [Billing]
       summary: The account's charges, with the Pix code of the open ones
+      description: |
+        Lines over a paid plan are counted as they arrive, at the price of that moment, and
+        charged apart once the month ends, with ten days to pay. Less than R$ 10.00 waits for
+        the next month. While one of these charges is more than ten days late, the plan stops
+        at its limit.
       operationId: getBillingInvoices
       responses:
         '200':
@@ -710,6 +715,9 @@ paths:
                       type: object
                       properties:
                         charge_id: { type: string }
+                        kind: { type: string, enum: [plan, lines], description: 'For the plan, or for the lines over it in the months before.' }
+                        amount_cents: { type: integer, format: int64 }
+                        lines: { type: integer, format: int64, description: How many lines over the plan it is for. }
                         due: { type: string, format: date-time, description: 'A day, at midnight UTC.' }
                         status: { type: string, enum: [open, paid, returned] }
                         claimed_at: { type: string, format: date-time, description: When the customer said they paid. }
@@ -870,6 +878,7 @@ paths:
     post:
       tags: [Billing]
       summary: Issue a signed offline license for the current plan or trial
+      description: Only for plans that include it. The others answer 402 BILL_PLAN_LIMIT.
       operationId: createBillingLicense
       responses:
         '200':

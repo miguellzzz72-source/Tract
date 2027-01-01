@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bill, daysLeft, included, sellable } from './plans.js'
+import { bill, cheaper, daysLeft, included, sellable } from './plans.js'
 
 const starter = { id: 'starter', name: 'Starter', monthly_price_cents: 49700, yearly_price_cents: 497000, included_lines: 5000,
   overage_per_line_cents: 5, extra_user_cents: 2900, extra_connection_cents: 4900,
-  limits: { users: 5, connections: 3, transactions: 20000, activity_days: 365, company_login: false } }
+  limits: { users: 5, connections: 3, transactions: 20000, activity_days: 365, company_login: false, license: false } }
 const pro = { ...starter, id: 'pro', name: 'Pro', extra_connection_cents: 0,
-  limits: { users: 15, connections: -1, transactions: 100000, activity_days: 1825, company_login: true } }
+  limits: { users: 15, connections: -1, transactions: 100000, activity_days: 1825, company_login: true, license: true } }
 
 // The same cases as TestPlanPriceWithExtras on the server.
 test('what is shown is what the server charges', () => {
@@ -37,4 +37,13 @@ test('the last day still counts', () => {
   assert.equal(daysLeft('2027-01-10T18:00:00Z', now), 1)
   assert.equal(daysLeft('2027-01-12T12:00:00Z', now), 2)
   assert.equal(daysLeft('2027-01-01T00:00:00Z', now), 0)
+})
+
+test('a bigger plan is suggested only when it costs less', () => {
+  const plans = [starter, { ...pro, self_serve: true, monthly_price_cents: 149700, included_lines: 50000 }]
+  const using = (lines) => ({ plan_id: 'starter', used_lines: lines, overage_lines: Math.max(0, lines - 5000), estimated_overage_cents: Math.max(0, lines - 5000) * 5 })
+  assert.equal(cheaper(plans, using(4000)), undefined)
+  assert.equal(cheaper(plans, using(25000)), undefined, 'the same price is not cheaper')
+  assert.equal(cheaper(plans, using(25001)).id, 'pro')
+  assert.equal(cheaper(plans, using(90000)), undefined, 'it would go over that one too')
 })

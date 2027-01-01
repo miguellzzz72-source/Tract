@@ -185,9 +185,13 @@ func billingReminder(cfg *config.Configuration) func(context.Context, *billing.R
 	}
 	return func(ctx context.Context, rec *billing.Recurrence, charge billing.Charge) error {
 		plan, _ := billing.PlanByID(rec.PlanID)
+		what := "do plano " + plan.Name
+		if charge.Kind == billing.KindLines {
+			what = fmt.Sprintf("das %d linhas acima do plano %s", charge.Lines, plan.Name)
+		}
 		return mail.Send(ctx, rec.Payer.Email, "Sua cobrança do Tract", fmt.Sprintf("Olá, %s!\n\n"+
-			"A cobrança do plano %s, de R$ %d,%02d, vence em %s. Para pagar por Pix, entre no Tract e abra Plano e uso:\n\n%s#/plano\n\n"+
+			"A cobrança %s, de R$ %d,%02d, vence em %s. Para pagar por Pix, entre no Tract e abra Plano e uso:\n\n%s#/plano\n\n"+
 			"Nunca mandamos código Pix por e-mail.\n",
-			rec.Payer.Name, plan.Name, rec.AmountCents/100, rec.AmountCents%100, charge.Due.Format("02/01/2006"), console))
+			rec.Payer.Name, what, charge.AmountCents/100, charge.AmountCents%100, charge.Due.Format("02/01/2006"), console))
 	}
 }

@@ -20,6 +20,13 @@ type Usage struct {
 	Period    string    `json:"period"`
 	Lines     int64     `json:"lines"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// BeforePlan are the lines of the month from before the current plan began.
+	BeforePlan int64 `json:"-"`
+	// OverLines and OverCents are what went over the plan, at the price of that moment, and
+	// OverCharge the charge they went to.
+	OverLines  int64  `json:"over_lines"`
+	OverCents  int64  `json:"over_cents"`
+	OverCharge string `json:"-"`
 }
 
 // WebhookEvent is one provider delivery remembered for idempotency. Providers
@@ -34,6 +41,7 @@ type WebhookEvent struct {
 // Store is the persistence boundary of billing.
 type Store interface {
 	RecurrenceStore
+	LinesStore
 	ProfileStore
 
 	// Subscription returns the owner's subscription or (nil, nil) when none
@@ -44,9 +52,9 @@ type Store interface {
 
 	// Usage returns consumption for one period; a missing row is zero lines.
 	Usage(ctx context.Context, ownerID, period string) (Usage, error)
-	// AddUsage atomically increments the period counter and returns the new
-	// total.
-	AddUsage(ctx context.Context, ownerID, period string, lines int64, at time.Time) (Usage, error)
+	// AddUsage atomically increments the period counter, and what went over the allowance,
+	// and returns the new total.
+	AddUsage(ctx context.Context, ownerID, period string, lines int64, allowance Allowance, at time.Time) (Usage, error)
 	// UsageHistory lists the most recent periods first.
 	UsageHistory(ctx context.Context, ownerID string, limit int) ([]Usage, error)
 

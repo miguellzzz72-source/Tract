@@ -36,14 +36,21 @@ func (a Api) GetBillingInvoices(c *gin.Context) {
 	if !a.requireBilling(c) {
 		return
 	}
-	rec, charges, err := a.billing.Invoices(c.Request.Context(), a.billingAccount(c))
+	owner := a.billingAccount(c)
+	rec, charges, err := a.billing.Invoices(c.Request.Context(), owner)
+	if err != nil {
+		a.respondBillingError(c, err)
+		return
+	}
+	// What is owed for lines is owed with or without a plan that renews.
+	lines, err := a.billing.LineCharges(c.Request.Context(), owner)
 	if err != nil {
 		a.respondBillingError(c, err)
 		return
 	}
 	invoices := []invoice{}
-	for _, charge := range charges {
-		item := invoice{Charge: charge, PixCode: a.billing.PixCode(rec, charge)}
+	for _, charge := range append(charges, lines...) {
+		item := invoice{Charge: charge, PixCode: a.billing.PixCode(charge)}
 		if item.PixCode != "" {
 			size, path, err := qrPath(item.PixCode)
 			if err != nil {
@@ -153,7 +160,7 @@ func (a Api) chargeSettled(c *gin.Context, receipt *billing.Receipt, by string) 
 	rec := receipt.Recurrence
 	logrus.WithFields(logrus.Fields{"by": by, "charge_id": receipt.ID, "owner_id": rec.OwnerID, "status": receipt.Status}).
 		Info("billing: charge settled")
-	amount := fmt.Sprintf("%d.%02d", rec.AmountCents/100, rec.AmountCents%100)
+	amount := fmt.Sprintf("%d.%02d", receipt.AmountCents/100, receipt.AmountCents%100)
 	if rec.OwnerID != a.accountOwner(c) {
 		a.recordAudit(c.Request.Context(), audit.Event{OwnerID: rec.OwnerID, Action: "billing.payment_settled", Actor: audit.Actor{Kind: audit.Operator},
 			TargetID: receipt.ID, Details: map[string]string{"status": string(receipt.Status), "amount": amount, "plan": rec.PlanID}})

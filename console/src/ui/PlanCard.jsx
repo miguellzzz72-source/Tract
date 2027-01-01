@@ -1,4 +1,4 @@
-import { number, plural } from '../format.js'
+import { cents, number, plural } from '../format.js'
 import { BUY } from '../intent.js'
 import { daysLeft } from '../plans.js'
 import { href } from '../router.js'
@@ -15,7 +15,7 @@ export function PlanCard({ plan }) {
   const share = unlimited || !ent.included_lines ? 0 : Math.min(1, ent.used_lines / ent.included_lines)
   const pix = plan.billed?.invoices.find((i) => i.status === 'open')
   const offer = can('billing:write') && (pix
-    ? [href(BUY, 'pagamento'), 'Pagar por Pix']
+    ? [pix.kind === 'lines' ? href('plano') : href(BUY, 'pagamento'), 'Pagar por Pix']
     : ['trialing', 'free', 'expired'].includes(ent.status) && [href(BUY), 'Ver planos'])
   return (
     <div className="plan-card">
@@ -25,6 +25,7 @@ export function PlanCard({ plan }) {
       </p>
       {!unlimited && <div className="meter" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>}
       <p>{unlimited ? plural(ent.used_lines, 'linha neste mês', 'linhas neste mês') : `${number(ent.used_lines)} de ${number(ent.included_lines)} linhas`}</p>
+      {ent.overage_lines > 0 && <p>A mais: {cents(ent.estimated_overage_cents)}</p>}
       {pix?.claimed_at ? <p className="plan-card-state">Pix em conferência</p> : offer && <a className="button" href={offer[0]}>{offer[1]}</a>}
     </div>
   )
