@@ -113,7 +113,7 @@ func (m *MemoryStore) Usage(_ context.Context, ownerID, period string) (Usage, e
 	return Usage{OwnerID: ownerID, Period: period}, nil
 }
 
-func (m *MemoryStore) AddUsage(_ context.Context, ownerID, period string, lines int64, at time.Time) (Usage, error) {
+func (m *MemoryStore) AddUsage(_ context.Context, ownerID, period string, lines int64, allowance Allowance, at time.Time) (Usage, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if lines < 0 {
@@ -129,7 +129,8 @@ func (m *MemoryStore) AddUsage(_ context.Context, ownerID, period string, lines 
 		u = &Usage{OwnerID: ownerID, Period: period}
 		byPeriod[period] = u
 	}
-	u.Lines += lines
+	over := allowance.over(u.Lines-u.BeforePlan, lines)
+	u.Lines, u.OverLines, u.OverCents = u.Lines+lines, u.OverLines+over, u.OverCents+over*allowance.PerLineCents
 	u.UpdatedAt = at.UTC()
 	return *u, nil
 }

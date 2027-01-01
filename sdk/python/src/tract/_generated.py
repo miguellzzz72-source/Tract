@@ -1736,7 +1736,7 @@ class Billing:
         return cast("dict[str, Any]", self._api.call("POST", "/billing/checkout", body=body))
 
     def invoices(self) -> dict[str, Any]:
-        """The account's charges, with the Pix code of the open ones."""
+        """The account's charges, with the Pix code of the open ones. Lines over a paid plan are counted as they arrive, at the price of that moment, and charged apart once the month ends, with ten days to pay. Less than R$ 10.00 waits for the next month. While one of these charges is more than ten days late, the plan stops at its limit."""
         return cast("dict[str, Any]", self._api.call("GET", "/billing/invoices"))
 
     def claim_paid(self, id: str) -> None:
@@ -1748,7 +1748,7 @@ class Billing:
         return cast("dict[str, Any]", self._api.call("POST", "/billing/cancel"))
 
     def license(self) -> dict[str, Any]:
-        """Issue a signed offline license for the current plan or trial."""
+        """Issue a signed offline license for the current plan or trial. Only for plans that include it. The others answer 402 BILL_PLAN_LIMIT."""
         return cast("dict[str, Any]", self._api.call("POST", "/billing/license"))
 
 

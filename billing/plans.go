@@ -124,7 +124,7 @@ var catalog = []Plan{
 		IncludedLines:       50000,
 		OveragePerLineCents: 3,
 		ExtraUserCents:      2900,
-		Limits:              Limits{Users: 15, Connections: Unlimited, Transactions: 100_000, ActivityDays: 5 * 365, CompanyLogin: true},
+		Limits:              Limits{Users: 15, Connections: Unlimited, Transactions: 100_000, ActivityDays: 5 * 365, CompanyLogin: true, License: true},
 		SelfServe:           true,
 		Features: []string{
 			"50.000 linhas de extrato por mês",
@@ -148,7 +148,7 @@ var catalog = []Plan{
 		IncludedLines:       0,
 		Unlimited:           true,
 		OveragePerLineCents: 0,
-		Limits:              Limits{Users: Unlimited, Connections: Unlimited, Transactions: Unlimited, ActivityDays: Unlimited, CompanyLogin: true},
+		Limits:              Limits{Users: Unlimited, Connections: Unlimited, Transactions: Unlimited, ActivityDays: Unlimited, CompanyLogin: true, License: true},
 		SelfServe:           false,
 		ContactSales:        true,
 		Features: []string{

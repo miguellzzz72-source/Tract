@@ -3,9 +3,9 @@ import { billing } from '../api.js'
 import { cents, lastDay, number, plural } from '../format.js'
 import { BUY, toParams } from '../intent.js'
 import { href } from '../router.js'
-import { included, intervals } from '../plans.js'
+import { cheaper, included, intervals } from '../plans.js'
 import { useSession } from '../session.jsx'
-import { useAction, useLoad } from '../ui/hooks.js'
+import { planChanged, useAction, useLoad } from '../ui/hooks.js'
 import { Button, Choice, Denied, Empty, Failure, LinkButton, Loaded, Notice, Page, Section } from '../ui/parts.jsx'
 import { Charges, Receipts } from './Charges.jsx'
 
@@ -46,8 +46,9 @@ function Details({ data, onChange }) {
   const unlimited = ent.included_lines < 0
   const share = unlimited || !ent.included_lines ? 0 : Math.min(1, ent.used_lines / ent.included_lines)
   const manage = can('billing:write')
+  const bigger = cheaper(data.plans, ent)
   const ends = Boolean(subscription?.cancel_at_period_end)
-  const trial = useAction(async () => { await billing.trial(); onChange() })
+  const trial = useAction(async () => { await billing.trial(); planChanged(); onChange() })
   const license = useAction(async () => save(await billing.license(), ent.owner_id))
 
   return (
@@ -62,15 +63,29 @@ function Details({ data, onChange }) {
               <i style={{ width: `${share * 100}%` }} />
             </div>
           )}
-          {ent.overage_lines > 0 && <p>{plural(ent.overage_lines, 'linha excedente', 'linhas excedentes')}, cerca de {cents(ent.estimated_overage_cents)}.</p>}
+          {ent.overage_lines > 0 && (
+            <p>
+              {plural(ent.overage_lines, 'linha', 'linhas')} acima do plano até agora: {cents(ent.estimated_overage_cents)}.
+              {ent.estimated_overage_cents >= 1000 ? ` A cobrança chega no começo de ${nextMonth()}, com 10 dias para pagar.` : ' Menos de R$ 10,00 fica para somar com o mês seguinte.'}
+              {bigger && ` No ${bigger.name}, sairia por menos.`}
+            </p>
+          )}
         </div>
-        {ent.blocked
+        {ent.block_reason === 'lines_unpaid' ? (
+          <Notice title="O plano parou no limite do mês">
+            <p>Há uma cobrança de linhas a mais vencida. Pague abaixo, e novos extratos voltam assim que o Pix for confirmado.</p>
+          </Notice>
+        ) : ent.blocked
           ? <Notice title="O limite do mês acabou"><p>Novos extratos e conciliações voltam no próximo mês, ou agora com um plano maior. O que já existe continua disponível.</p></Notice>
-          : share >= 0.8 && !ent.overage_allowed && <Notice title={`${Math.floor(share * 100)}% do limite usado`}><p>Ao chegar a 100%, novos extratos ficam bloqueados até o próximo mês.</p></Notice>}
+          : share >= 0.8 && ent.overage_lines === 0 && (ent.overage_allowed ? (
+            <Notice title={`${Math.floor(share * 100)}% do limite usado`}>
+              <p>O Tract não para em 100%. Cada linha a mais custa {cents(ent.overage_per_line_cents)}, cobrada no mês que vem.</p>
+            </Notice>
+          ) : <Notice title={`${Math.floor(share * 100)}% do limite usado`}><p>Ao chegar a 100%, novos extratos ficam bloqueados até o próximo mês.</p></Notice>)}
         {manage ? (
           <div className="actions">
             {ent.can_start_trial && !billed.recurrence && <Button kind="solid" busy={trial.busy} onClick={trial.run}>Testar o Pro por {ent.trial_days} dias</Button>}
-            {['trialing', 'active', 'grace'].includes(ent.status) && data.license_public_key && <Button busy={license.busy} onClick={license.run}>Baixar licença</Button>}
+            {ent.limits.license && ['trialing', 'active', 'grace'].includes(ent.status) && data.license_public_key && <Button busy={license.busy} onClick={license.run}>Baixar licença</Button>}
             {/^https:\/\//.test(subscription?.manage_url || '') && <a className="button outline" href={subscription.manage_url} target="_blank" rel="noopener noreferrer">Gerenciar assinatura</a>}
           </div>
         ) : <p className="note">Só donos da conta mudam o plano.</p>}
@@ -89,6 +104,9 @@ function Details({ data, onChange }) {
     </>
   )
 }
+
+const month = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
+const nextMonth = (now = new Date()) => month.format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)))
 
 function dates(ent, ends) {
   const parts = [statuses[ent.status] || ent.status]

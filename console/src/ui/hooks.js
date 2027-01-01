@@ -28,6 +28,16 @@ export function useLoad(load, deps) {
   return { ...state, reload: useCallback(() => run(false), [run]), retry: useCallback(() => run(true), [run]) }
 }
 
+// The frame shows the plan on every screen, and a screen that changes it says so.
+const PLAN = 'tract:plano'
+export const planChanged = () => window.dispatchEvent(new Event(PLAN))
+export function useWhenPlanChanges(run) {
+  useEffect(() => {
+    window.addEventListener(PLAN, run)
+    return () => window.removeEventListener(PLAN, run)
+  }, [run])
+}
+
 // useAction wraps something a button does: one at a time, with its error kept.
 export function useAction(action) {
   const [busy, setBusy] = useState(false)

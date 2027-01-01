@@ -53,10 +53,18 @@ export function included(plan) {
     { title: 'Ligar ao seu sistema', items: [
       'API completa, com chaves separadas por permissão',
       l.transactions < 0 ? 'Livro próprio, sem limite de transações' : `Livro próprio, com até ${number(l.transactions)} transações`,
-      ['pro', 'enterprise'].includes(plan.id) && 'Licença para rodar nos seus servidores',
+      l.license && 'Licença para rodar nos seus servidores',
     ] },
   ].map((group) => ({ ...group, items: group.items.filter(Boolean) }))
 }
 
 // daysLeft counts the days until something ends, today included.
 export const daysLeft = (end, now = Date.now()) => Math.max(0, Math.ceil((new Date(end).getTime() - now) / 86400000))
+
+// cheaper is a plan that would cost less this month than the one they have with its lines over it.
+export function cheaper(plans, ent) {
+  const mine = plans.find((p) => p.id === ent.plan_id)
+  if (!mine || !(ent.overage_lines > 0)) return undefined
+  return plans.find((p) => p.self_serve && p.monthly_price_cents > mine.monthly_price_cents
+    && p.included_lines >= ent.used_lines && p.monthly_price_cents < mine.monthly_price_cents + ent.estimated_overage_cents)
+}

@@ -101,6 +101,8 @@ func (a Api) respondBillingError(c *gin.Context, err error) {
 		respondCode(c, apierror.ErrBillWebhookUnauthorized, err.Error(), nil)
 	case errors.Is(err, billing.ErrInvalidWebhook), errors.Is(err, billing.ErrWebhookEventMismatch):
 		respondCode(c, apierror.ErrBillWebhookInvalid, err.Error(), nil)
+	case errors.Is(err, billing.ErrLicenseNotInPlan):
+		respondPlanLimit(c, "license", 0)
 	case errors.Is(err, billing.ErrLicenseNotActive):
 		respondCode(c, apierror.ErrBillLicenseNotActive, err.Error(), nil)
 	default:
@@ -295,6 +297,11 @@ func (a Api) requireBillableAction(c *gin.Context) bool {
 	ent, err := a.billing.Entitlement(c.Request.Context(), a.billingAccount(c))
 	if err != nil {
 		a.respondBillingError(c, err)
+		return false
+	}
+	if ent.BlockReason == billing.BlockReasonLinesUnpaid {
+		respondCode(c, apierror.ErrBillQuotaExceeded,
+			"lines unpaid: the lines over the plan wait for a late payment", gin.H{"entitlement": ent, "upgrade_url": "/reconciliation/ui#billing"})
 		return false
 	}
 	if ent.Blocked {

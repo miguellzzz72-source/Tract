@@ -64,7 +64,7 @@ function Buying({ data, step: asked, choice, reload }) {
   const [company, setCompany] = useState(data.company)
   const [extras, setExtras] = useState(data.billed.recurrence?.extras || { users: 0, connections: 0 })
   const [email, setEmail] = useState(data.billed.recurrence?.payer.email || user.email)
-  const open = data.billed.invoices.find((i) => i.status === 'open')
+  const open = data.billed.invoices.find((i) => i.status === 'open' && i.kind === 'plan')
   const first = !company.complete ? 'empresa' : 'plano'
   const paid = data.billed.recurrence && !open && data.entitlement.status === 'active'
   const step = asked === 'pagamento' && (open || paid) ? asked : asked === 'empresa' || !company.complete ? 'empresa' : asked === 'plano' ? asked : first
@@ -230,7 +230,7 @@ function Payment({ open, data, onChange, back }) {
   const plan = data.plans.find((p) => p.id === recurrence.plan_id)
   return (
     <section>
-      <h1>{open.claimed_at ? 'Estamos conferindo o seu Pix' : `Pague ${cents(recurrence.amount_cents)} por Pix`}</h1>
+      <h1>{open.claimed_at ? 'Estamos conferindo o seu Pix' : `Pague ${cents(open.amount_cents)} por Pix`}</h1>
       {open.claimed_at
         ? (
           <>
@@ -240,7 +240,7 @@ function Payment({ open, data, onChange, back }) {
         )
         : (
           <>
-            <Pay invoice={open} amount={recurrence.amount_cents} plan={plan.name} onChange={onChange} />
+            <Pay invoice={open} plan={plan.name} onChange={onChange} />
             <p className="note">Quer pagar depois? A cobrança fica guardada em <a href={href('plano')}>Plano e uso</a>. <button type="button" className="text" onClick={back}>Mudar o plano</button></p>
           </>
         )}

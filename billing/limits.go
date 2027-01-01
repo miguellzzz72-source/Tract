@@ -19,6 +19,8 @@ type Limits struct {
 	ActivityDays int `json:"activity_days"`
 	// CompanyLogin is sign-in through the company's own provider.
 	CompanyLogin bool `json:"company_login"`
+	// License is running Tract in production on one's own servers.
+	License bool `json:"license"`
 }
 
 // Extras is what an account pays for on top of its plan, each month.

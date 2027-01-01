@@ -1029,8 +1029,15 @@ enforces the account's plan on those routes and on matching.
 Every account gets one 14-day Pro trial with no card (`POST /billing/trial`).
 Free and trial plans are hard caps: a blocked request answers `402` with
 `BILL_QUOTA_EXCEEDED` and the entitlement in `error_detail.details`. Paid plans
-never block; usage over the included lines is priced at the plan's overage rate
-and reported as `estimated_overage_cents`.
+do not stop at the limit. Each line over it is priced as it arrives, at the plan's
+overage rate, and shown in `overage_lines` and `estimated_overage_cents`. What was used
+in a trial, or under another plan, in the same month is not counted.
+
+With Pix, the lines over the plan become a charge of their own when the month ends, with
+ten days to pay, whether the plan is paid by the month or by the year. Less than R$ 10,00
+waits to be added to the next month. While one of these charges is more than ten days
+late the plan stops at its limit, and goes on again when it is paid or the customer says
+they paid.
 
 Endpoints:
 
@@ -1041,7 +1048,7 @@ Endpoints:
 - `GET /billing/invoices`, `POST /billing/invoices/:id/claim`, `POST /billing/cancel` — the account's Pix charges.
 - `GET /billing/receipts`, `PUT /billing/receipts/:id` — the operator confirms payments.
 - `GET /billing/usage` — current period and recent history.
-- `POST /billing/license` — signed offline license token for a trial or active plan.
+- `POST /billing/license` — signed offline license token, for plans that include it (Pro and Enterprise) and trials.
 - `POST /billing/webhooks/:provider` — provider webhook; `paddle` verifies the
   `Paddle-Signature` HMAC over `ts:body`, applies `subscription.*` events
   idempotently and ignores the rest.
@@ -1059,7 +1066,9 @@ Configuration (`tract.json` → `billing` or `TRACT_BILLING_*` env vars):
 - `pix_key`, `pix_name`, `pix_city` — sell by Pix, straight to a key of yours.
 - `license_private_key`, `license_public_key` — hex Ed25519 keys. The private
   key stays on the issuing deployment; self-hosted installs verify with the
-  public key.
+  public key. Without one, the server makes its own and keeps it in the database,
+  sealed with `TRACT_RECON_SECRET_KEY`. If that secret changes, no more licenses
+  are issued until it is back, and the ones already issued stay good.
 
 Paddle setup: create the BRL prices in Paddle, register a webhook destination
 pointing at `https://<your-api>/billing/webhooks/paddle` subscribed to

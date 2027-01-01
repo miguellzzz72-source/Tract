@@ -24,6 +24,7 @@ var (
 	ErrInvalidSignature     = errors.New("billing: invalid webhook signature")
 	ErrLicenseUnavailable   = errors.New("billing: license signing key is not configured")
 	ErrLicenseNotActive     = errors.New("billing: an active plan is required to issue a license")
+	ErrLicenseNotInPlan     = errors.New("billing: the plan does not include a license")
 	ErrLicenseInvalid       = errors.New("billing: invalid license")
 	ErrLicenseExpired       = errors.New("billing: license expired")
 	ErrLicenseWrongKey      = errors.New("billing: license was not signed by this key")

@@ -63,15 +63,29 @@ type Recurrence struct {
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
 }
 
-// Charge is one period of a recurrence. Due is a day, at midnight UTC.
+// ChargeKind is what a charge is for.
+type ChargeKind string
+
+const (
+	KindPlan ChargeKind = "plan"
+	// KindLines is for the lines over the plan. It gives and takes nothing by itself.
+	KindLines ChargeKind = "lines"
+)
+
+// Charge is one period of a recurrence, or the lines over the plan of a month. Due is a day,
+// at midnight UTC.
 type Charge struct {
-	ID           string       `json:"charge_id"`
-	RecurrenceID string       `json:"-"`
-	Due          time.Time    `json:"due"`
-	Status       ChargeStatus `json:"status"`
-	ClaimedAt    *time.Time   `json:"claimed_at,omitempty"`
-	SettledAt    *time.Time   `json:"settled_at,omitempty"`
-	SettledBy    string       `json:"-"`
+	ID           string     `json:"charge_id"`
+	RecurrenceID string     `json:"-"`
+	Kind         ChargeKind `json:"kind"`
+	AmountCents  int64      `json:"amount_cents"`
+	// Lines is how many lines over the plan it is for.
+	Lines     int64        `json:"lines,omitempty"`
+	Due       time.Time    `json:"due"`
+	Status    ChargeStatus `json:"status"`
+	ClaimedAt *time.Time   `json:"claimed_at,omitempty"`
+	SettledAt *time.Time   `json:"settled_at,omitempty"`
+	SettledBy string       `json:"-"`
 	// BankLine is the fingerprint of the statement line that paid it, if one was named.
 	BankLine   string     `json:"-"`
 	RemindedAt *time.Time `json:"-"`
@@ -96,11 +110,11 @@ type RecurrenceStore interface {
 	// OpenRecurrence answers nil when the account has none.
 	OpenRecurrence(ctx context.Context, ownerID string) (*Recurrence, error)
 	OpenRecurrences(ctx context.Context) ([]*Recurrence, error)
-	// EndRecurrence closes it and forgets the charges nobody said they paid.
+	// EndRecurrence closes it and forgets the charges of the plan nobody said they paid.
 	EndRecurrence(ctx context.Context, id string, at time.Time) error
-	// AddCharge stores a charge once: another for the same day changes nothing.
+	// AddCharge stores a charge of the plan once: another for the same day changes nothing.
 	AddCharge(ctx context.Context, charge *Charge) error
-	// Charges lists the charges of a recurrence, the newest first.
+	// Charges lists the charges of the plan of a recurrence, the newest first.
 	Charges(ctx context.Context, recurrenceID string) ([]Charge, error)
 	// Receipt finds a charge of any account, or answers ErrNoCharge.
 	Receipt(ctx context.Context, chargeID string) (*Receipt, error)
@@ -123,11 +137,11 @@ type RecurrenceStore interface {
 func (s *Service) SellsByPix() bool { return s.cfg.Pix != nil }
 
 // PixCode is what the customer pastes in their bank to pay a charge.
-func (s *Service) PixCode(rec *Recurrence, charge Charge) string {
+func (s *Service) PixCode(charge Charge) string {
 	if s.cfg.Pix == nil || charge.Status != ChargeOpen {
 		return ""
 	}
-	return s.cfg.Pix.BRCode(charge.ID, rec.AmountCents)
+	return s.cfg.Pix.BRCode(charge.ID, charge.AmountCents)
 }
 
 // subscribe starts charging for a plan. The first charge is due when what the account
@@ -184,7 +198,7 @@ func (s *Service) subscribe(ctx context.Context, ownerID string, plan Plan, inte
 
 // newCharge names a charge with 20 random letters and digits, which fit in a Pix code.
 func newCharge(rec *Recurrence, due time.Time) *Charge {
-	return &Charge{ID: "TRACT" + rand.Text()[:20], RecurrenceID: rec.ID, Due: due, Status: ChargeOpen}
+	return &Charge{ID: "TRACT" + rand.Text()[:20], RecurrenceID: rec.ID, Kind: KindPlan, AmountCents: rec.AmountCents, Due: due, Status: ChargeOpen}
 }
 
 // Invoices reads the charges of the account's current recurrence, which is nil when there is
@@ -253,8 +267,9 @@ func (s *Service) settle(ctx context.Context, chargeID string, status ChargeStat
 		return nil, ErrNoCharge // Somebody settled it since the statement was read.
 	}
 	rec, now := &receipt.Recurrence, s.now()
+	plan := receipt.Kind != KindLines
 	var due *time.Time
-	if today := dayOf(now); status == ChargePaid && receipt.Status == ChargeOpen && receipt.Due.Equal(rec.FirstDue) && receipt.Due.Before(today) {
+	if today := dayOf(now); plan && status == ChargePaid && receipt.Status == ChargeOpen && receipt.Due.Equal(rec.FirstDue) && receipt.Due.Before(today) {
 		// They had no plan until now, so the days it took to confirm are not theirs to lose.
 		due, rec.FirstDue = &today, today
 	}
@@ -264,9 +279,11 @@ func (s *Service) settle(ctx context.Context, chargeID string, status ChargeStat
 	if err := s.store.SettleCharge(ctx, Charge{ID: chargeID, Status: status, SettledBy: by, SettledAt: &now, BankLine: line}, due); err != nil {
 		return nil, err
 	}
-	if status == ChargeReturned && rec.EndedAt == nil {
+	switch {
+	case !plan: // It changes nothing in the plan.
+	case status == ChargeReturned && rec.EndedAt == nil:
 		err = s.end(ctx, rec) // Giving the money back is not something to charge again for.
-	} else {
+	default:
 		_, err = s.sync(ctx, rec)
 	}
 	if err != nil {
@@ -381,11 +398,15 @@ func (s *Service) apply(ctx context.Context, rec *Recurrence, through *time.Time
 		existing.CurrentPeriodEnd != nil && !existing.CurrentPeriodEnd.Before(*through):
 		return nil // An old recurrence does not take over what came after it.
 	}
-	return s.store.SaveSubscription(ctx, &next)
+	if err := s.store.SaveSubscription(ctx, &next); err != nil || mine {
+		return err
+	}
+	// What was used in a trial, or under another plan, is not charged as if it were this one's.
+	return s.store.StartCounting(ctx, rec.OwnerID, PeriodOf(now), now)
 }
 
-// CheckRenewals issues the charges that are near, sends each one once and ends the
-// recurrences nobody pays. It returns how many ended. One that fails does not stop the others.
+// CheckRenewals issues the charges that are near and those for lines over the plan, sends each
+// one once and ends the recurrences nobody pays. It returns how many ended. One that fails does not stop the others.
 func (s *Service) CheckRenewals(ctx context.Context) (ended int, err error) {
 	open, err := s.store.OpenRecurrences(ctx)
 	if err != nil {
@@ -401,6 +422,7 @@ func (s *Service) CheckRenewals(ctx context.Context) (ended int, err error) {
 			ended++
 		}
 	}
+	failures = append(failures, s.checkLines(ctx))
 	return ended, errors.Join(failures...)
 }
 

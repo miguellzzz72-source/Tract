@@ -186,10 +186,14 @@ const planLimits = {
   users: (n) => `O seu plano vai até ${n === '1' ? 'uma pessoa' : `${n} pessoas`}. Desative alguém, ou assine um plano com mais.`,
   connections: (n) => `O seu plano vai até ${n === '1' ? 'um meio de pagamento conectado' : `${n} meios de pagamento conectados`}. Desative um, ou assine um plano com mais.`,
   company_login: () => 'O login da empresa vem no plano Pro.',
+  license: () => 'A licença para rodar nos seus servidores vem no plano Pro.',
   transactions: (n) => `O livro desta conta chegou às ${decimal(n)} transações do plano. Assine um plano maior para continuar.`,
 }
 
 export function errorText(error) {
+  if (error?.code === 'BILL_QUOTA_EXCEEDED' && /^lines unpaid/.test(error.detail)) {
+    return 'Há uma cobrança de linhas a mais vencida, e por isso o plano parou no limite do mês. Pague em Plano e uso para continuar.'
+  }
   const limit = error?.code === 'BILL_PLAN_LIMIT' && /: (\w+): (\d+)$/.exec(error.detail)
   if (limit && planLimits[limit[1]]) return planLimits[limit[1]](limit[2])
   const residual = error?.code === 'RECON_CLOSE_NEEDS_NOTE' && /: (-?[\d.]+) is still unexplained/.exec(error.detail)

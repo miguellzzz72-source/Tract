@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -98,6 +99,12 @@ func (s *Service) ProviderNames() []string {
 // HasSigningKey reports whether this deployment can issue license tokens.
 func (s *Service) HasSigningKey() bool { return len(s.cfg.SigningKey) == ed25519.PrivateKeySize }
 
+// SignWith sets the key that signs licences. Call it before serving.
+func (s *Service) SignWith(key ed25519.PrivateKey) {
+	s.cfg.SigningKey = key
+	s.cfg.VerifyKey, _ = key.Public().(ed25519.PublicKey)
+}
+
 // LicensePublicKeyHex returns the configured verification key as hex, or "".
 func (s *Service) LicensePublicKeyHex() string {
 	if len(s.cfg.VerifyKey) != ed25519.PublicKeySize {
@@ -131,7 +138,7 @@ func (s *Service) Entitlement(ctx context.Context, ownerID string) (Entitlement,
 	if err != nil {
 		return Entitlement{}, err
 	}
-	return resolveEntitlement(ownerID, sub, period, usage.Lines, now, s.cfg.TrialDays), nil
+	return s.stopUnpaid(ctx, resolveEntitlement(ownerID, sub, usage, now, s.cfg.TrialDays))
 }
 
 // StartTrial opens the one-time cardless trial. A second call, even after the
@@ -381,7 +388,29 @@ func (s *Service) RecordUsage(ctx context.Context, ownerID string, lines int64) 
 	if lines <= 0 {
 		return s.store.Usage(ctx, ownerID, PeriodOf(now))
 	}
-	return s.store.AddUsage(ctx, ownerID, PeriodOf(now), lines, now)
+	// The lines are counted even when the plan cannot be read, and then nobody pays for them.
+	ent, entErr := s.Entitlement(ctx, ownerID)
+	var allowance Allowance
+	if entErr == nil && ent.OverageAllowed {
+		allowance = Allowance{Included: ent.IncludedLines, PerLineCents: ent.OveragePerLineCents}
+	}
+	usage, err := s.store.AddUsage(ctx, ownerID, PeriodOf(now), lines, allowance, now)
+	return usage, errors.Join(entErr, err)
+}
+
+// stopUnpaid makes the plan stop at its limit while a charge for lines is late.
+func (s *Service) stopUnpaid(ctx context.Context, ent Entitlement) (Entitlement, error) {
+	if !ent.OverageAllowed || ent.UsedLines < ent.IncludedLines {
+		return ent, nil // Nothing to stop, and nothing to ask the database for.
+	}
+	late, err := s.linesLate(ctx, ent.OwnerID)
+	if err != nil {
+		return Entitlement{}, err
+	}
+	if late {
+		ent.OverageAllowed, ent.Blocked, ent.BlockReason, ent.RemainingLines = false, true, BlockReasonLinesUnpaid, 0
+	}
+	return ent, nil
 }
 
 // Usage returns the current period and recent history.
@@ -404,8 +433,8 @@ func (s *Service) Usage(ctx context.Context, ownerID string, historyLimit int) (
 
 // IssueLicense signs a license token for the owner's current entitlement.
 // Trials get a token until the trial ends; paid plans get one until the period
-// end plus the grace window. Free accounts cannot be licensed - a self-hosted
-// production install is what a license is for.
+// end plus the grace window. Accounts on a plan without it cannot be licensed - a
+// self-hosted production install is what a license is for.
 func (s *Service) IssueLicense(ctx context.Context, ownerID string) (string, LicenseClaims, error) {
 	if !s.HasSigningKey() {
 		return "", LicenseClaims{}, ErrLicenseUnavailable
@@ -430,6 +459,9 @@ func (s *Service) IssueLicense(ctx context.Context, ownerID string) (string, Lic
 	}
 	if !expires.After(now) {
 		return "", LicenseClaims{}, ErrLicenseNotActive
+	}
+	if !ent.Limits.License {
+		return "", LicenseClaims{}, ErrLicenseNotInPlan
 	}
 	plan, _ := PlanByID(ent.PlanID)
 	claims := LicenseClaims{

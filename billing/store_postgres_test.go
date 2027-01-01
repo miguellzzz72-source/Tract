@@ -20,8 +20,8 @@ func testPostgresStore(t *testing.T) *PostgresStore {
 		t.Fatal(err)
 	}
 	clean := func() {
-		for _, table := range []string{"billing_recurrences", "billing_subscriptions", "billing_profiles"} {
-			if _, err := db.Exec(`DELETE FROM tract.` + table + ` WHERE owner_id IN ('acct_a', 'acct_b', 'acct_never', 'acct_paid')`); err != nil {
+		for _, table := range []string{"billing_recurrences", "billing_subscriptions", "billing_profiles", "billing_usage"} {
+			if _, err := db.Exec(`DELETE FROM tract.` + table + ` WHERE owner_id IN ('acct_a', 'acct_b', 'acct_never', 'acct_paid', 'acct_trial', 'acct_free')`); err != nil {
 				t.Fatal(err)
 			}
 		}

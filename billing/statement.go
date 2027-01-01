@@ -92,9 +92,9 @@ func (s *Service) SuggestPayments(ctx context.Context, lines []BankLine) (found 
 	}
 	names := func(l BankLine, r Receipt) bool { return strings.Contains(plainText(l.Text), r.ID) }
 	pays := func(l BankLine, r Receipt) bool {
-		return l.AmountCents == r.Recurrence.AmountCents && !l.Day.Before(r.issued())
+		return l.AmountCents == r.AmountCents && !l.Day.Before(r.issued())
 	}
-	take(Certain, func(l BankLine, r Receipt) bool { return names(l, r) && l.AmountCents == r.Recurrence.AmountCents }, false)
+	take(Certain, func(l BankLine, r Receipt) bool { return names(l, r) && l.AmountCents == r.AmountCents }, false)
 	take(WrongAmount, names, false)
 	take(Likely, func(l BankLine, r Receipt) bool { return pays(l, r) && sameName(l.Text, r.Recurrence.Payer.Name) }, true)
 	take(Possible, pays, true)
@@ -117,6 +117,9 @@ func count[T any](items []T, match func(T) bool) (n int) {
 
 // issued is the first day the charge could have been paid.
 func (r Receipt) issued() time.Time {
+	if r.Kind == KindLines {
+		return r.Due.Add(-linesDueIn)
+	}
 	if r.Due.Equal(r.Recurrence.FirstDue) {
 		return dayOf(r.Recurrence.CreatedAt)
 	}

@@ -185,12 +185,22 @@ func TestServicePaddleWebhookActivatesAndIsIdempotent(t *testing.T) {
 		t.Fatalf("late retry rewrote the period: %+v", sub.CurrentPeriodEnd)
 	}
 
+	// The license comes with Pro.
+	if _, _, err := svc.IssueLicense(ctx, "acct_1"); !errors.Is(err, ErrLicenseNotInPlan) {
+		t.Fatalf("starter license err = %v", err)
+	}
+	pro := *sub
+	pro.PlanID = PlanPro
+	if err := svc.store.SaveSubscription(ctx, &pro); err != nil {
+		t.Fatal(err)
+	}
+
 	// License issuance for the active period, verifiable with the public key.
 	token, claims, err := svc.IssueLicense(ctx, "acct_1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.PlanID != PlanStarter || claims.IncludedLines != 5000 || claims.OwnerID != "acct_1" {
+	if claims.PlanID != PlanPro || claims.IncludedLines != 50000 || claims.OwnerID != "acct_1" {
 		t.Fatalf("license claims = %+v", claims)
 	}
 	wantExpiry := sub.CurrentPeriodEnd.Add(GraceWindow)

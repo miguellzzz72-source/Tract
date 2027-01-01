@@ -109,3 +109,9 @@ test('routes', () => {
   assert.equal(parse('').screen, 'inicio')
   assert.equal(parse('#/achados/%E0%A4%A').id, '%E0%A4%A')
 })
+
+test('a plan stopped by a late payment says so, and not that the lines are over', () => {
+  const late = errorText({ code: 'BILL_QUOTA_EXCEEDED', detail: 'lines unpaid: the lines over the plan wait for a late payment' })
+  assert.match(late, /vencida/)
+  assert.doesNotMatch(errorText({ code: 'BILL_QUOTA_EXCEEDED', detail: 'quota exhausted: 300 of 300 lines used in 2027-01; upgrade' }), /vencida/)
+})

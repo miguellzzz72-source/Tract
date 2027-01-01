@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { billing } from '../api.js'
 import { phone, taxId } from '../company.js'
-import { cents, day, localDate } from '../format.js'
-import { useAction, useLoad } from '../ui/hooks.js'
+import { cents, day, localDate, plural } from '../format.js'
+import { planChanged, useAction, useLoad } from '../ui/hooks.js'
 import { Button, Confirm, Empty, Failure, Loaded, Notice, QR, Section } from '../ui/parts.jsx'
 import { Statement } from './Statement.jsx'
 
@@ -13,34 +13,42 @@ function standing({ status, claimed_at: claimed, due }) {
   return Date.now() > new Date(due).getTime() + 27 * 3600 * 1000 ? 'Vencida' : 'Em aberto'
 }
 
-// Charges are the Pix charges of the plan, for who pays them.
+// what says what a charge is for.
+const what = (charge, plan) => (charge.kind === 'lines' ? `${plural(charge.lines, 'linha', 'linhas')} acima do plano` : `Plano ${plan}`)
+
+// Charges are the Pix charges of the plan and of the lines over it, for who pays them.
 export function Charges({ billed, plans, canPay, onChange }) {
   const cancel = useAction(async () => {
     await billing.cancel()
+    planChanged()
     onChange()
   })
   const { recurrence, invoices, error } = billed
   if (error) return <Section title="Cobranças"><Failure error={error} onRetry={onChange} /></Section>
-  if (!recurrence) return null
-  const plan = plans.find((p) => p.id === recurrence.plan_id)?.name || recurrence.plan_id
-  const open = invoices.find((i) => i.status === 'open')
+  if (!recurrence && invoices.length === 0) return null
+  const plan = recurrence && (plans.find((p) => p.id === recurrence.plan_id)?.name || recurrence.plan_id)
+  const open = invoices.filter((i) => i.status === 'open')
   return (
-    <Section title="Cobranças" note={open ? undefined : `Plano ${plan}. A próxima cobrança aparece aqui 10 dias antes de vencer.`}>
-      {open && (open.claimed_at
-        ? <Notice title="Pagamento em conferência"><p>Assim que o Pix for confirmado, o plano {plan} é liberado. Você não precisa fazer mais nada.</p></Notice>
-        : canPay && <Pay invoice={open} amount={recurrence.amount_cents} plan={plan} onChange={onChange} />)}
+    <Section title="Cobranças" note={open.length > 0 || !recurrence ? undefined : `Plano ${plan}. A próxima cobrança aparece aqui 10 dias antes de vencer.`}>
+      {open.map((i) => (i.claimed_at
+        ? (
+          <Notice key={i.charge_id} title="Pagamento em conferência">
+            <p>{i.kind === 'lines' ? `Estamos conferindo o Pix de ${cents(i.amount_cents)} das linhas a mais.` : `Assim que o Pix for confirmado, o plano ${plan} é liberado.`} Você não precisa fazer mais nada.</p>
+          </Notice>
+        )
+        : canPay && <Pay key={i.charge_id} invoice={i} plan={plan} onChange={onChange} />))}
       <ul className="rows">
         {invoices.map((i) => (
           <li key={i.charge_id} className="row">
             <div>
-              <span className="row-title">{cents(recurrence.amount_cents)}</span>
-              <span className="row-sub">Vencimento em {day(i.due)}</span>
+              <span className="row-title">{cents(i.amount_cents)}</span>
+              <span className="row-sub">{what(i, plan)}, vencimento em {day(i.due)}</span>
             </div>
             <div className="row-end"><p>{standing(i)}</p></div>
           </li>
         ))}
       </ul>
-      {canPay && (
+      {canPay && recurrence && (
         <div>
           <Confirm
             kind="outline" label="Cancelar renovação" confirmLabel="Cancelar renovação" busy={cancel.busy} onConfirm={cancel.run}
@@ -54,7 +62,7 @@ export function Charges({ billed, plans, canPay, onChange }) {
 }
 
 // Pay is one open charge, ready for the bank's app.
-export function Pay({ invoice, amount, plan, onChange }) {
+export function Pay({ invoice, plan, onChange }) {
   const [copied, setCopied] = useState(false)
   const copy = useAction(async () => {
     await navigator.clipboard.writeText(invoice.pix_code)
@@ -62,13 +70,14 @@ export function Pay({ invoice, amount, plan, onChange }) {
   })
   const claim = useAction(async () => {
     await billing.claim(invoice.charge_id)
+    planChanged()
     onChange()
   })
   return (
     <div className="pay">
       {invoice.qr && <QR {...invoice.qr} label="Código QR do Pix" />}
       <div>
-        <p className="row-title">{cents(amount)} pelo plano {plan}, até {day(invoice.due)}</p>
+        <p className="row-title">{cents(invoice.amount_cents)} {invoice.kind === 'lines' ? `por ${plural(invoice.lines, 'linha', 'linhas')} acima do plano` : `pelo plano ${plan}`}, até {day(invoice.due)}</p>
         <p>Aponte a câmera do aplicativo do banco para o código, ou copie e cole. O valor já vem preenchido.</p>
         <div className="ways">
           <Button onClick={copy.run}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
@@ -106,8 +115,8 @@ function Receipt({ receipt, plans, canConfirm, onChange }) {
   return (
     <li className="row">
       <div>
-        <span className="row-title">{cents(rec.amount_cents)} de {rec.payer.name}</span>
-        <span className="row-sub">Plano {plan}, vencimento em {day(receipt.due)}. {rec.payer.email}</span>
+        <span className="row-title">{cents(receipt.amount_cents)} de {rec.payer.name}</span>
+        <span className="row-sub">{what(receipt, plan)}{receipt.kind === 'lines' && ` ${plan}`}, vencimento em {day(receipt.due)}. {rec.payer.email}</span>
         {customer && <span className="row-sub">{customer.company}, {customer.country === 'BR' ? taxId(customer.tax_id) : customer.tax_id}, {phone(customer.phone, customer.country)}</span>}
         <span className="row-sub">Identificador no Pix: <code>{id}</code></span>
         {status === 'open' && claimed && <span className="row-sub">Avisou que pagou em {localDate(claimed)}</span>}
@@ -116,11 +125,11 @@ function Receipt({ receipt, plans, canConfirm, onChange }) {
       <div className="row-end">
         <p>{status === 'open' && claimed ? 'Conferir no banco' : standing(receipt)}</p>
         {canConfirm && status === 'open' && (
-          <Confirm label="Recebi" question={`O Pix de ${cents(rec.amount_cents)} caiu na sua conta?`} confirmLabel="Sim, recebi" busy={settle.busy} onConfirm={() => settle.run('paid')} />
+          <Confirm label="Recebi" question={`O Pix de ${cents(receipt.amount_cents)} caiu na sua conta?`} confirmLabel="Sim, recebi" busy={settle.busy} onConfirm={() => settle.run('paid')} />
         )}
         {canConfirm && status === 'open' && claimed && <Button kind="quiet" busy={settle.busy} onClick={() => settle.run('open')}>Não caiu</Button>}
         {canConfirm && status === 'paid' && (
-          <Confirm label="Devolvi" question="O cliente perde o período que esta cobrança pagou, e as próximas param." confirmLabel="Registrar devolução" busy={settle.busy} onConfirm={() => settle.run('returned')} />
+          <Confirm label="Devolvi" question={receipt.kind === 'lines' ? 'O plano do cliente não muda.' : 'O cliente perde o período que esta cobrança pagou, e as próximas param.'} confirmLabel="Registrar devolução" busy={settle.busy} onConfirm={() => settle.run('returned')} />
         )}
       </div>
       <Failure error={settle.error} />

@@ -64,7 +64,7 @@ func (m *MemoryStore) EndRecurrence(_ context.Context, id string, at time.Time) 
 		r.EndedAt = &at
 	}
 	m.charges = slices.DeleteFunc(m.charges, func(c *Charge) bool {
-		return c.RecurrenceID == id && c.Status == ChargeOpen && c.ClaimedAt == nil
+		return c.RecurrenceID == id && c.Kind != KindLines && c.Status == ChargeOpen && c.ClaimedAt == nil
 	})
 	return nil
 }
@@ -72,7 +72,9 @@ func (m *MemoryStore) EndRecurrence(_ context.Context, id string, at time.Time) 
 func (m *MemoryStore) AddCharge(_ context.Context, charge *Charge) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !slices.ContainsFunc(m.charges, func(c *Charge) bool { return c.RecurrenceID == charge.RecurrenceID && c.Due.Equal(charge.Due) }) {
+	if !slices.ContainsFunc(m.charges, func(c *Charge) bool {
+		return c.RecurrenceID == charge.RecurrenceID && c.Kind != KindLines && c.Due.Equal(charge.Due)
+	}) {
 		cp := *charge
 		m.charges = append(m.charges, &cp)
 	}
@@ -84,7 +86,7 @@ func (m *MemoryStore) Charges(_ context.Context, recurrenceID string) ([]Charge,
 	defer m.mu.Unlock()
 	out := []Charge{}
 	for _, c := range m.charges {
-		if c.RecurrenceID == recurrenceID {
+		if c.RecurrenceID == recurrenceID && c.Kind != KindLines {
 			out = append(out, *c)
 		}
 	}

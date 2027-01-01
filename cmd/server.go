@@ -307,6 +307,7 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			// Billing is opt-in: disabled deployments behave exactly as before,
 			// while an enabled one enforces the plan quota on ingest and match.
 			if billingSvc := billingServiceFromConfig(cfg, ds.Conn); billingSvc != nil {
+				giveLicenseKey(context.Background(), billingSvc, ds.Conn, cfg)
 				apiInstance = apiInstance.WithBilling(billingSvc)
 				logrus.WithFields(logrus.Fields{
 					"providers": billingSvc.ProviderNames(),
