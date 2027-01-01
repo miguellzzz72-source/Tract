@@ -11,14 +11,14 @@ final class Caller
 
     private readonly string $key;
 
-    /** @var \Closure(non-empty-string, non-empty-string, list<string>, ?string): array{int, array<string, string>, string} */
+    /** @var \Closure(non-empty-string, string, list<string>, ?string): array{int, array<string, string>, string} */
     private readonly \Closure $send;
 
     /** @var \Closure(float): void */
     private readonly \Closure $sleep;
 
     /**
-     * @param (\Closure(non-empty-string, non-empty-string, list<string>, ?string): array{int, array<string, string>, string})|null $send makes a request, for tests
+     * @param (\Closure(non-empty-string, string, list<string>, ?string): array{int, array<string, string>, string})|null $send makes a request, for tests
      * @param (\Closure(float): void)|null $sleep
      */
     public function __construct(
@@ -146,13 +146,15 @@ final class Caller
 
     /**
      * @param non-empty-string $method
-     * @param non-empty-string $url
      * @param list<string> $headers
      *
      * @return array{int, array<string, string>, string}
      */
     private function curl(string $method, string $url, array $headers, ?string $data): array
     {
+        if ($url === '') {
+            throw new \LogicException('no address to ask');
+        }
         $answered = [];
         $curl = curl_init();
         curl_setopt_array($curl, [

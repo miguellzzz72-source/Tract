@@ -1,6 +1,6 @@
 # Bibliotecas do Tract
 
-Para o seu sistema registrar dinheiro e conferir extratos em TypeScript, Python ou Go. As três fazem o mesmo, não dependem de nenhum outro pacote e são testadas a cada mudança contra um servidor de verdade.
+Para o seu sistema registrar dinheiro e conferir extratos em TypeScript, Python, Go, Java, .NET ou PHP. Todas fazem o mesmo, não dependem de nenhum outro pacote e são testadas a cada mudança contra um servidor de verdade.
 
 Crie uma chave em **Chaves de API** no aplicativo e guarde em `TRACT_API_KEY`. Sem outro endereço em `TRACT_URL`, as bibliotecas falam com https://tractledger.onrender.com.
 
@@ -8,13 +8,27 @@ Crie uma chave em **Chaves de API** no aplicativo e guarde em `TRACT_API_KEY`. S
 
 ```sh
 # TypeScript ou JavaScript: Node 20.3 ou mais novo, Deno, Bun
-npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.1.1/tract-ledger-0.1.1.tgz
+npm install https://github.com/miguellzzz72-source/Tract/releases/download/sdk-v0.2.0/tract-ledger-0.2.0.tgz
 
 # Python 3.10 ou mais novo
-pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.1.1#subdirectory=sdk/python"
+pip install "tract-ledger @ git+https://github.com/miguellzzz72-source/Tract@sdk-v0.2.0#subdirectory=sdk/python"
 
 # Go 1.24 ou mais novo
-go get github.com/miguellzzz72-source/tract/sdk/go@v0.1.1
+go get github.com/miguellzzz72-source/tract/sdk/go@v0.2.0
+```
+
+As outras três são um arquivo da [página de versões](https://github.com/miguellzzz72-source/Tract/releases/tag/sdk-v0.2.0). Baixe para uma pasta do seu projeto, aqui chamada `pacotes`:
+
+```sh
+# Java 17 ou mais novo: tract-ledger-0.2.0.jar. Com Maven:
+mvn install:install-file -Dfile=pacotes/tract-ledger-0.2.0.jar
+
+# .NET 8 ou mais novo: TractLedger.0.2.0.nupkg
+dotnet add package TractLedger --source "$PWD/pacotes"
+
+# PHP 8.2 ou mais novo: tract-ledger-php-0.2.0.zip
+composer config repositories.tract artifact pacotes
+composer require tract/ledger
 ```
 
 ## Registrar uma venda
@@ -55,6 +69,43 @@ sale, err := client.Transactions.Create(ctx, tract.RecordTransaction{
 })
 ```
 
+```java
+import dev.pages.tractledger.*;
+import dev.pages.tractledger.Model.*;
+
+Tract tract = new Tract();
+tract.transactions.create(new RecordTransaction()
+    .preciseAmount(Money.minor("150.00", 100)).precision(100L).currency("BRL")
+    .source("@clientes").destination("@caixa")
+    .reference("pedido-1001").description("Venda 1001")
+    .allowOverdraft(true));
+```
+
+```csharp
+using TractLedger;
+
+var tract = new TractClient();
+await tract.Transactions.CreateAsync(new RecordTransaction
+{
+    PreciseAmount = Money.Minor("150.00"), Precision = 100, Currency = "BRL",
+    Source = "@clientes", Destination = "@caixa",
+    Reference = "pedido-1001", Description = "Venda 1001",
+    AllowOverdraft = true,
+});
+```
+
+```php
+use Tract\{Money, Tract};
+
+$tract = new Tract();
+$tract->transactions->create([
+    ...Money::of('150.00', 'BRL'),
+    'source' => '@clientes', 'destination' => '@caixa',
+    'reference' => 'pedido-1001', 'description' => 'Venda 1001',
+    'allow_overdraft' => true,
+]);
+```
+
 **A mesma referência só entra uma vez.** Se a internet cair no meio, a biblioteca envia de novo; se a primeira já tinha chegado, ela devolve a primeira. O dinheiro não anda duas vezes.
 
 **Use texto para valores**, como `"150.00"`. Um número quebrado erra centavos: `0.1 + 0.2` não dá `0.3`.
@@ -71,7 +122,9 @@ const { balanced, findings } = await tract.check({
 for (const f of findings) console.log(f.severity, f.amount, f.explanation)
 ```
 
-Em Python, `tract.check("extrato.ofx", "vendas.csv", "Itaú conta movimento", amount_format="br")`. Em Go, `client.Check(ctx, tract.CheckInput{...})`. Enviar os mesmos arquivos de novo não duplica nada.
+Em Python, `tract.check("extrato.ofx", "vendas.csv", "Itaú conta movimento", amount_format="br")`. Em Go, `client.Check(ctx, tract.CheckInput{...})`. Em Java, `tract.check(Upload.of(Path.of("extrato.ofx")), Upload.of(Path.of("vendas.csv")), "Itaú conta movimento", "br")`. Em C#, `await tract.CheckAsync(Upload.From("extrato.ofx"), Upload.From("vendas.csv"), "Itaú conta movimento", "br")`. Em PHP, `$tract->check(Upload::from('extrato.ofx'), Upload::from('vendas.csv'), 'Itaú conta movimento', 'br')`.
+
+Se você já registra as vendas no Tract, não envie planilha: crie a fonte com `config.balance_id`, o saldo que é aquela conta do banco, e mande só o extrato com `sources.upload` e `sources.match`. Enviar os mesmos arquivos de novo não duplica nada.
 
 ## Percorrer uma lista
 
@@ -87,7 +140,7 @@ for t in tract.transactions.list_all(status_eq="APPLIED"): ...
 for t, err := range client.Transactions.ListAll(ctx, tract.TransactionsListQuery{Filters: map[string]string{"status_eq": "APPLIED"}}) { }
 ```
 
-As páginas são pedidas conforme você avança.
+Em Java, `tract.transactions.listAll(new TransactionsListQuery().filter("status_eq", "APPLIED"))`. Em C#, `await foreach` sobre `tract.Transactions.ListAllAsync(...)`. Em PHP, `foreach` sobre `$tract->transactions->listAll(['status_eq' => 'APPLIED'])`. As páginas são pedidas conforme você avança.
 
 ## Quando algo dá errado
 
@@ -99,6 +152,8 @@ try { … } catch (e) {
   else throw e
 }
 ```
+
+Em Java e C#, a exceção é `TractException`, com `code()` e `Code`. Em PHP, `TractException` com `errorCode`. Em Go, `tract.IsCode(err, "...")`.
 
 As bibliotecas tentam de novo, com espera, só o que pode ser repetido: consultas, transações com referência, e qualquer pedido que o servidor avisou não ter feito. Um estorno que ficou sem resposta não é repetido: consulte antes.
 
@@ -115,11 +170,11 @@ const ok = await verifyWebhook({
 })
 ```
 
-`verify_webhook(...)` em Python e `VerifyWebhook(...)` em Go fazem o mesmo.
+`verify_webhook(...)` em Python, `VerifyWebhook(...)` em Go, `Webhooks.verify(...)` em Java, `Webhooks.Verify(...)` em C# e `Webhooks::verify(...)` em PHP fazem o mesmo.
 
 ## Licença
 
-As três bibliotecas têm licença MIT: use, mude e distribua dentro do seu produto. O servidor do Tract, que é o resto deste repositório, continua com a [licença dele](../LICENSE.md).
+As bibliotecas têm licença MIT: use, mude e distribua dentro do seu produto. O servidor do Tract, que é o resto deste repositório, continua com a [licença dele](../LICENSE.md).
 
 ## Mudar as bibliotecas
 
