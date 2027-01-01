@@ -318,6 +318,13 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 		}
 	}
 
+	if cfg, err := config.Fetch(); err == nil {
+		phone := pagerFromConfig(cfg)
+		apiInstance = apiInstance.WithPager(phone)
+		// It is also how the operator sees that the address they configured is right.
+		phone.Send("Tract no ar", "Os avisos estão ligados. Você vai saber aqui quando alguém criar conta ou disser que pagou.", "")
+	}
+
 	router := apiInstance.Router()
 	router.GET("/health", healthUnlessIdle(b.tract.Idle()))
 

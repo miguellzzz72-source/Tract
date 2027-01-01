@@ -199,9 +199,20 @@ func (s *Service) Invoices(ctx context.Context, ownerID string) (*Recurrence, []
 }
 
 // ClaimPaid records that the customer says they paid. It changes nothing in the plan; it
-// puts the charge first in the operator's list and keeps it from expiring.
-func (s *Service) ClaimPaid(ctx context.Context, ownerID, chargeID string) error {
-	return s.store.ClaimCharge(ctx, strings.TrimSpace(ownerID), chargeID, s.now())
+// puts the charge first in the operator's list and keeps it from expiring. It answers the
+// receipt the first time, for the operator to be told, and nil when they said it before.
+func (s *Service) ClaimPaid(ctx context.Context, ownerID, chargeID string) (*Receipt, error) {
+	before, err := s.store.Receipt(ctx, chargeID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.ClaimCharge(ctx, strings.TrimSpace(ownerID), chargeID, s.now()); err != nil {
+		return nil, err
+	}
+	if before.ClaimedAt != nil {
+		return nil, nil
+	}
+	return before, nil
 }
 
 // Receipts lists the charges of every account, for the operator.

@@ -200,6 +200,10 @@ type Notification struct {
 	// leaving it on in production reopens the SSRF path that the public-address
 	// check closes.
 	AllowPrivateTargets bool `json:"allow_private_targets" envconfig:"TRACT_NOTIFICATION_ALLOW_PRIVATE_TARGETS"`
+	// OperatorURL is an ntfy topic that tells the operator's phone of a new account and of a
+	// customer who says they paid, like https://ntfy.sh/a-long-secret-name. Whoever knows it
+	// reads the messages, so they name nobody. Empty tells nothing.
+	OperatorURL string `json:"operator_url" envconfig:"TRACT_NOTIFICATION_OPERATOR_URL"`
 }
 
 type TransactionConfig struct {

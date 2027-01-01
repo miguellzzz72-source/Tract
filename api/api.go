@@ -17,6 +17,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/audit"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
+	"github.com/miguellzzz72-source/tract/internal/pager"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/providers"
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -87,6 +88,8 @@ type Api struct {
 	consoleMail *consoleMail
 	// audit keeps who did what in each account. Nil records nothing.
 	audit audit.Store
+	// pager tells the operator's phone what waits for them. Nil tells nothing.
+	pager *pager.Pager
 }
 
 // WithConsole attaches the console's users and sessions, and lets a session

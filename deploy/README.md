@@ -50,6 +50,7 @@ Bom saber:
 - **Para ele não dormir**, ponha [`acordado.js`](acordado.js) num Worker da Cloudflare, com o agendamento `*/5 * * * *`. O plano grátis basta. Um monitor como o UptimeRobot, chamando `/health` a cada 5 minutos, faz o mesmo. Duas condições:
   - Um serviço só por conta do Render: são 750 horas grátis por mês, e ele sozinho gasta 744.
   - Não mude `TRACT_IDLE_AFTER`. O Neon grátis dá 400 horas de banco por mês, e é essa opção que deixa o banco dormir quando ninguém usa o Tract. O `/health` não acorda o banco.
+- **Avisos no celular:** instale o aplicativo gratuito [ntfy](https://ntfy.sh), toque em **+** e assine um nome longo que ninguém adivinhe, como `tract-` e mais 16 letras e números. No Render, crie a variável `TRACT_NOTIFICATION_OPERATOR_URL` com `https://ntfy.sh/` e esse nome. Quando o serviço reiniciar, chega "Tract no ar". Depois disso, você sabe na hora quando alguém cria conta ou diz que pagou. Quem souber o nome lê os avisos, então não o publique. Eles nunca dizem quem é o cliente.
 - **Versão nova:** no Render, **Manual Deploy → Deploy latest reference**.
 - **E-mail:** o Render grátis bloqueia a porta 587. Com o Resend, use `smtp.resend.com:2587`.
 - **Cópias:** o Neon grátis só volta até 6 horas atrás. É mais um motivo para não pôr clientes aqui.
