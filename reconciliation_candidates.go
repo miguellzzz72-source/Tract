@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/miguellzzz72-source/tract/model"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 )
 
@@ -17,12 +18,8 @@ const candidatePageSize = 1000
 // ReconciliationCandidates returns the ledger transactions a reconciliation pass
 // may pair with, with every amount expressed in minor units at targetPrecision.
 //
-// The conversion is the reason this function exists. Tract stores
-// precise_amount as amount × precision, while an external record's amount is
-// minor units at the source's precision. The two are not the same scale, and
-// comparing them directly is a silent factor-of-a-hundred error: a 100.00
-// statement line would never match its own 100.00 ledger entry, and would
-// happily match a 1.00 one instead.
+// precise_amount is minor units at the transaction's own precision, which may not be the
+// source's: a transaction kept in thousandths is not in the unit of a statement in cents.
 //
 // A transaction whose amount cannot be represented exactly at the target
 // precision is skipped rather than rounded: the matcher's job is to compare
@@ -78,6 +75,11 @@ func (s *Tract) ReconciliationCandidatesForLedger(ctx context.Context, ledgerID,
 		}
 
 		for _, txn := range txns {
+			// One that is waiting has another row once it is done, and one that was refused
+			// moved nothing. The bank knows of neither.
+			if txn.Status != StatusApplied {
+				continue
+			}
 			minor, ok := transactionMinor(txn.PreciseAmount, txn.Precision, targetPrecision)
 			if !ok {
 				continue
@@ -109,26 +111,58 @@ func (s *Tract) ReconciliationCandidatesForLedger(ctx context.Context, ledgerID,
 }
 
 // ReconciliationLedgerEntries names the ledger transactions a pair or a finding points at.
-func (s *Tract) ReconciliationLedgerEntries(ctx context.Context, ids []string) ([]*reconciliation.LedgerEntry, error) {
-	txns, err := s.datasource.GetTransactionLabels(ctx, ids)
+func (s *Tract) ReconciliationLedgerEntries(ctx context.Context, owner string, ids []string) ([]*reconciliation.LedgerEntry, error) {
+	txns, err := s.datasource.GetTransactionLabels(ctx, owner, ids)
 	if err != nil {
 		return nil, fmt.Errorf("load ledger transactions: %w", err)
 	}
 	out := make([]*reconciliation.LedgerEntry, 0, len(txns))
 	for _, txn := range txns {
-		out = append(out, &reconciliation.LedgerEntry{ID: txn.TransactionID, Reference: txn.Reference,
+		out = append(out, &reconciliation.LedgerEntry{ID: txn.TransactionID, Reference: plainReference(owner, txn.Reference, ""),
 			Description: txn.Description, OccurredAt: txn.CreatedAt})
 	}
 	return out, nil
 }
 
-// transactionMinor converts a stored transaction amount into minor units at
-// targetPrecision.
-//
-// Two steps, because Tract's representation carries the precision twice:
-// precise_amount is the amount scaled by its own precision, so dividing by that
-// precision gives the amount in minor units, which is then rescaled to the
-// target.
+// maxMovements is one more than a reconciliation pass takes, so that a pass that has too many
+// says so and does not compare a part.
+const maxMovements = 200_001
+
+// ReconciliationMovements returns what entered (positive) and left (negative) one balance of
+// an account, as the statement of that balance would have it.
+func (s *Tract) ReconciliationMovements(ctx context.Context, owner, balanceID, currency string, targetPrecision int, from, to time.Time) ([]*reconciliation.Candidate, error) {
+	txns, err := s.datasource.MovementsOfBalance(ctx, owner, balanceID, currency, from, to, maxMovements)
+	if err != nil {
+		return nil, fmt.Errorf("load the movements of a balance: %w", err)
+	}
+	out := make([]*reconciliation.Candidate, 0, len(txns))
+	for _, txn := range txns {
+		minor, ok := transactionMinor(txn.PreciseAmount, txn.Precision, targetPrecision)
+		if !ok {
+			continue
+		}
+		if txn.Source == balanceID {
+			minor.Neg(minor)
+		}
+		first, _ := txn.MetaData["parent_reference"].(string)
+		out = append(out, &reconciliation.Candidate{ID: txn.TransactionID, Amount: minor, Currency: txn.Currency,
+			OccurredAt: txn.GetEffectiveDate(), Reference: plainReference(owner, txn.Reference, first), Description: txn.Description})
+	}
+	return out, nil
+}
+
+// plainReference is the reference somebody gave, without the account's name. What the server
+// made to settle or refund another transaction goes by the reference of that one, which is
+// what a statement may have.
+func plainReference(owner, reference, parent string) string {
+	if parent != "" && (model.IsGeneratedReference(reference) || strings.HasSuffix(reference, "_q")) {
+		reference = strings.TrimSuffix(parent, "_q")
+	}
+	return strings.TrimPrefix(reference, owner+":")
+}
+
+// transactionMinor converts a stored amount, which is minor units at the transaction's own
+// precision, into minor units at targetPrecision. It refuses to round.
 func transactionMinor(precise *big.Int, precision float64, targetPrecision int) (*big.Int, bool) {
 	if precise == nil {
 		return nil, false
@@ -136,7 +170,6 @@ func transactionMinor(precise *big.Int, precision float64, targetPrecision int) 
 	if targetPrecision <= 0 {
 		targetPrecision = 100
 	}
-
 	own := int64(math.Round(precision))
 	if own <= 0 {
 		own = 1
@@ -144,14 +177,5 @@ func transactionMinor(precise *big.Int, precision float64, targetPrecision int) 
 	if own > math.MaxInt32 {
 		return nil, false
 	}
-
-	// amount (minor units at `own`) = precise_amount / own
-	minor, remainder := new(big.Int).QuoRem(precise, big.NewInt(own), new(big.Int))
-	if remainder.Sign() != 0 {
-		// The stored amount is finer than its own declared precision. Refusing
-		// it is better than truncating a digit the ledger actually holds.
-		return nil, false
-	}
-
-	return reconciliation.NormalizeMinor(minor, int(own), targetPrecision)
+	return reconciliation.NormalizeMinor(precise, int(own), targetPrecision)
 }

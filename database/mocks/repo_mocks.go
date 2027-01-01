@@ -626,11 +626,13 @@ func (m *MockDataSource) UpdateBalanceIdentity(balanceID string, identityID stri
 	return args.Error(0)
 }
 
-func (m *MockDataSource) GetTransactionLabels(ctx context.Context, ids []string) ([]*model.Transaction, error) {
-	args := m.Called(ctx, ids)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
+func (m *MockDataSource) GetTransactionLabels(ctx context.Context, owner string, ids []string) ([]*model.Transaction, error) {
+	args := m.Called(ctx, owner, ids)
+	return args.Get(0).([]*model.Transaction), args.Error(1)
+}
+
+func (m *MockDataSource) MovementsOfBalance(ctx context.Context, owner, balanceID, currency string, from, to time.Time, limit int) ([]*model.Transaction, error) {
+	args := m.Called(ctx, owner, balanceID, currency, from, to, limit)
 	return args.Get(0).([]*model.Transaction), args.Error(1)
 }
 

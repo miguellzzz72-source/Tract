@@ -3,8 +3,8 @@ package main
 // Background reconciliation, one account at a time.
 //
 // The operator's account keeps what a deployment configures: the ledger and the
-// notification channels. No other account touches either of them. It
-// matches against the book it imported and nobody is told, because the only
+// notification channels. No other account touches either of them. It matches against the
+// book it imported, or a balance of its own ledger, and nobody is told, because the only
 // destination a deployment has is the operator's.
 
 import (
@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/miguellzzz72-source/tract"
+	"github.com/miguellzzz72-source/tract/api"
 	"github.com/miguellzzz72-source/tract/billing"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 )
@@ -22,6 +24,8 @@ type reconPullDeps struct {
 	HTTP     *reconciliation.HTTPProvider
 	Notifier reconciliation.Notifier
 	Ledger   reconciliation.CandidateSource
+	// Core is where the balances of every account are. Each is given its own.
+	Core *tract.Tract
 }
 
 // reconPullDeps builds them from the configuration.
@@ -36,6 +40,7 @@ func (b *tractInstance) reconPullDeps(stores reconciliation.Stores) reconPullDep
 		},
 		Notifier: reconNotifier(b.cnf),
 		Ledger:   reconCandidateSource(b.cnf, b.tract, stores.For(reconciliation.DefaultOwner)),
+		Core:     b.tract,
 	}
 }
 
@@ -43,6 +48,9 @@ func (b *tractInstance) reconPullDeps(stores reconciliation.Stores) reconPullDep
 func (d reconPullDeps) forOwner(stores reconciliation.Stores, owner string) (*reconciliation.Service, reconciliation.CandidateSource) {
 	store := stores.For(owner)
 	svc := &reconciliation.Service{Store: store, HTTP: d.HTTP}
+	if d.Core != nil {
+		svc.Balances = api.BalanceCandidates{Ledger: d.Core, Owner: owner}
+	}
 	if owner != reconciliation.DefaultOwner {
 		svc.HideErrorDetail = true
 		return svc, reconciliation.ERPCandidates{Store: store}

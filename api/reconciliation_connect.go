@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
@@ -37,7 +38,16 @@ func (a Api) connectProvider(c *gin.Context, connect func(context.Context, *reco
 		return
 	}
 
-	src, notice, err := connect(c.Request.Context(), a.accountService(c), req, a.reconCandidates(c))
+	currency := strings.ToUpper(strings.TrimSpace(req.Currency))
+	if currency == "" {
+		currency = "BRL"
+	}
+	svc, ok := a.accountService(c), false
+	if svc.ConnectTo, ok = a.ownBalance(c, req.BalanceID, currency); !ok {
+		return
+	}
+
+	src, notice, err := connect(c.Request.Context(), svc, req, a.reconCandidates(c))
 	if notice != nil {
 		// Before the error: lines that were stored are charged even if matching them
 		// failed.

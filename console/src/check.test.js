@@ -52,6 +52,21 @@ test('sales nobody could read stop before a comparison that would say everything
   assert.ok(!calls.some(([name]) => name === 'match'))
 })
 
+test('with the own ledger there is no second file, and the account remembers it', async () => {
+  const { api, calls } = fake()
+  assert.deepEqual(await go(api, { balance: 'bln_1', sales: undefined }), { run: { run_id: 'run_1' } })
+  assert.deepEqual(calls.map(([name]) => name), ['create', 'update', 'upload', 'match'])
+  assert.deepEqual(calls[1][2].config, { balance_id: 'bln_1', amount_format: 'br' })
+})
+
+test('going back to a file leaves the ledger, and changes nothing else', async () => {
+  const { api, calls } = fake()
+  const account = { source_id: 'src_9', name: 'Itaú', kind: 'file', active: true, config: { amount_format: 'br', balance_id: 'bln_1', window_days: 3 } }
+  await go(api, { account })
+  assert.deepEqual(calls[0][2].config, { amount_format: 'br', balance_id: '', window_days: 3 })
+  assert.deepEqual(calls.map(([name]) => name), ['update', 'upload', 'book', 'match'])
+})
+
 test('the template is read the way it is written', () => {
   assert.equal(sniffAmounts(TEMPLATE)?.format, 'br')
 })

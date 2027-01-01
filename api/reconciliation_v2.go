@@ -61,7 +61,7 @@ func (a Api) requireReconStore(c *gin.Context) bool {
 }
 
 // reconService builds the ingestion service on top of one account's store.
-func (a Api) reconService(store reconciliation.Store) *reconciliation.Service {
+func (a Api) reconService(store reconciliation.Store, owner string) *reconciliation.Service {
 	// The connector is injectable, and its endpoint is configurable, so a test or a
 	// sandbox can stand in for production without changing what the code asks for.
 	// Dropping this back to a bare provider silently sends every call to the real
@@ -88,7 +88,11 @@ func (a Api) reconService(store reconciliation.Store) *reconciliation.Service {
 			provider.AsaasBaseURL = conf.Reconciliation.AsaasBaseURL
 		}
 	}
-	return &reconciliation.Service{Store: store, HTTP: provider}
+	svc := &reconciliation.Service{Store: store, HTTP: provider}
+	if a.tract != nil {
+		svc.Balances = BalanceCandidates{Ledger: a.tract, Owner: owner}
+	}
+	return svc
 }
 
 // respondReconError maps domain errors to catalog codes.
@@ -209,6 +213,10 @@ func (a Api) CreateReconciliationSource(c *gin.Context) {
 	}
 
 	src := req.ToSource()
+	var ok bool
+	if src.Config.BalanceID, ok = a.ownBalance(c, src.Config.BalanceID, src.Currency); !ok {
+		return
+	}
 	if err := src.Validate(); err != nil {
 		a.respondReconError(c, err)
 		return
@@ -308,6 +316,9 @@ func (a Api) UpdateReconciliationSource(c *gin.Context) {
 	}
 
 	updated := req.ToSource()
+	if updated.Config.BalanceID, ok = a.ownBalance(c, updated.Config.BalanceID, updated.Currency); !ok {
+		return
+	}
 	updated.ID = existing.ID
 	updated.Config.FeeContract = existing.Config.FeeContract
 

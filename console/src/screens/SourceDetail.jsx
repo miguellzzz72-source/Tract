@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { recon } from '../api.js'
+import { ledger, recon } from '../api.js'
+import { settingsOf } from '../check.js'
 import { lineTitle } from '../entries.js'
 import { day, moment, money, plural } from '../format.js'
 import { go } from '../router.js'
@@ -7,6 +8,7 @@ import { useSession } from '../session.jsx'
 import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { BookWarning } from '../ui/Shell.jsx'
+import { PlaceField } from '../ui/Place.jsx'
 import { FeeForm } from '../ui/FeeForm.jsx'
 import { FileForm } from '../ui/FileForm.jsx'
 import { Rejected } from '../ui/Rejected.jsx'
@@ -16,22 +18,25 @@ import { RunList } from './Runs.jsx'
 const pullable = ['http', 'abacatepay', 'stripe', 'mercadopago', 'pagarme', 'asaas']
 
 export function SourceDetail({ id }) {
+  const { can } = useSession()
   const state = useLoad(async () => {
-    const [source, ingests, runs] = await Promise.all([
+    const [source, ingests, runs, places] = await Promise.all([
       recon.source(id), recon.ingests({ source_id: id }), recon.runs({ source_id: id, limit: 10 }),
+      can('transactions:read') ? ledger.balances().catch(() => []) : [],
     ])
-    return { source, ingests, runs }
+    return { source, ingests, runs, places: places.filter((b) => b.currency === source.currency) }
   }, [id])
   const [arrived, setArrived] = useState(null)
 
   if (state.loading || state.error) return <Page title="Fonte"><Loaded state={state}>{() => null}</Loaded></Page>
-  const { source, ingests, runs } = state.data
+  const { source, ingests, runs, places } = state.data
   const done = (ingest, records) => { setArrived({ ingest, records }); state.reload() }
 
   return (
     <Page title={source.name} lead={`${kinds[source.kind] || source.kind}, em ${source.currency}${source.active ? '' : '. Desativada'}`} action={<Activate source={source} onChange={state.reload} />}>
       {source.active && <Bring source={source} onArrive={done} />}
       {arrived && <Arrived {...arrived} />}
+      {(places.length > 0 || source.config.balance_id) && <Against key={source.updated_at} source={source} places={places} onChange={state.reload} />}
       {ingests.some((i) => i.record_count > 0) && source.active && <Match source={source} ingests={ingests} />}
       <FeeForm source={source} />
       <Section title="Conciliações desta fonte">
@@ -43,6 +48,26 @@ export function SourceDetail({ id }) {
         )}
       </Section>
     </Page>
+  )
+}
+
+// Against is what the statement of this source is compared with.
+function Against({ source, places, onChange }) {
+  const { canWrite } = useSession()
+  const now = source.config.balance_id || ''
+  const [place, setPlace] = useState(now)
+  const save = useAction(async () => {
+    await recon.updateSource(source.source_id, { ...settingsOf(source), config: { ...source.config, balance_id: place } })
+    onChange()
+  })
+  return (
+    <Section title="Comparar com">
+      <form className="form" onSubmit={(e) => { e.preventDefault(); save.run() }}>
+        <PlaceField places={places} value={place} onChange={setPlace} disabled={!canWrite} />
+        <Failure error={save.error} />
+        {place !== now && <Button type="submit" kind="solid" busy={save.busy} busyLabel="Salvando…">Salvar</Button>}
+      </form>
+    </Section>
   )
 }
 

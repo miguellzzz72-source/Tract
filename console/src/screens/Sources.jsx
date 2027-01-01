@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { recon } from '../api.js'
+import { ledger, recon } from '../api.js'
 import { moment, plural } from '../format.js'
 import { go, href } from '../router.js'
 import { useSession } from '../session.jsx'
 import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Button, Choice, Empty, Failure, Field, LinkButton, Loaded, Page, PasswordInput, Section } from '../ui/parts.jsx'
+import { PlaceField } from '../ui/Place.jsx'
 import { Book } from './Book.jsx'
 
 const load = async () => {
@@ -108,10 +109,13 @@ function FileSource() {
 
 function ProviderSource() {
   const [provider, setProvider] = useState('asaas')
+  const { can } = useSession()
   const [token, setToken] = useState('')
+  const [place, setPlace] = useState('')
+  const { data: places = [] } = useLoad(async () => (can('transactions:read') ? (await ledger.balances()).filter((b) => b.currency === 'BRL') : []), [])
   const [name, setName] = useState('')
   const connect = useAction(async () => {
-    const { source, first_pull: notice } = await recon.connect(provider, { token: token.trim(), name: name.trim() })
+    const { source, first_pull: notice } = await recon.connect(provider, { token: token.trim(), name: name.trim(), balance_id: place })
     setToken('')
     if (notice?.run_id) go('conciliacoes', notice.run_id)
     else go('fontes', source.source_id)
@@ -129,6 +133,7 @@ function ProviderSource() {
       <Field label="Nome da fonte (opcional)">
         <input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
+      {places.length > 0 && <PlaceField label="Comparar com" places={places} value={place} onChange={setPlace} />}
       <Failure error={connect.error} />
       <div className="actions">
         <Button type="submit" kind="solid" busy={connect.busy} busyLabel="Buscando os primeiros dados…">Conectar e buscar</Button>

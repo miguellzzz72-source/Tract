@@ -72,7 +72,7 @@ func (a Api) ReceiveAbacatePayWebhook(c *gin.Context) {
 		return
 	}
 
-	svc := a.reconService(store)
+	svc := a.reconService(store, reconciliation.DefaultOwner)
 	outcome, err := svc.HandleWebhook(ctx, src, reconciliation.WebhookRequest{
 		Body:         body,
 		SecretHeader: c.GetHeader("X-Webhook-Secret"),

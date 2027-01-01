@@ -866,7 +866,7 @@ Nothing in the matching path touches the ledger. `POST /reconciliation/pairs/:id
 
 ### Precision is part of the contract
 
-Tract stores `precise_amount` as `amount × precision`, while a record's amount is minor units at the source's precision. The two are **not** the same scale, and comparing them directly is a silent factor-of-a-hundred error — a 100.00 statement line would never match its own ledger entry and would happily match a 1.00 one instead. `NormalizeMinor` converts explicitly and refuses to round: an amount that cannot be represented at the target precision is skipped rather than approximated.
+`precise_amount` is minor units at the transaction's own precision, and a record's amount is minor units at the source's. The two may differ: a ledger may keep thousandths and a statement cents. `NormalizeMinor` converts explicitly and refuses to round: an amount that cannot be represented at the target precision is skipped rather than approximated.
 
 ### Exceptions are findings, not counts
 
@@ -1110,6 +1110,12 @@ It is the account's alone. The operator's keys neither read it nor move money in
 what happens in it goes to neither the search index, the webhooks nor the hooks of the
 operator. In PostgreSQL, a transaction between two accounts is refused whatever the code
 above asks for.
+
+A statement can be compared with that ledger instead of an imported file of sales: give the
+source `config.balance_id`, the balance that is this account at the bank (`@banco`). What
+entered the balance is positive and what left it is negative, only what is `APPLIED` counts,
+and the date is `effective_date`. It works for the operator too, whatever
+`TRACT_RECONCILIATION_CANDIDATE_SOURCE` says.
 
 Two accounts may both have an order `1001` and a balance `@caixa`. They are stored as
 `acct_a:1001` and `@acct_a:caixa`, and the API puts the name on and takes it off, so an

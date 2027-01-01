@@ -43,7 +43,7 @@ func (a Api) recon(c *gin.Context) reconciliation.Store {
 
 // accountService builds the reconciliation service of the caller's account.
 func (a Api) accountService(c *gin.Context) *reconciliation.Service {
-	svc := a.reconService(a.recon(c))
+	svc := a.reconService(a.recon(c), a.accountOwner(c))
 	svc.HideErrorDetail = !a.isOperator(c)
 	return svc
 }
@@ -58,8 +58,9 @@ func (a Api) logHiddenError(c *gin.Context, err error) {
 }
 
 // reconCandidates returns the ledger side the caller may match against, or nil when
-// the deployment has none. The ledger is the operator's: an account only ever
-// matches against the book it imported.
+// the deployment has none. What the deployment is configured with is the operator's: an
+// account matches against the book it imported, or against a balance of its own ledger when
+// the source names one (see BalanceCandidates).
 func (a Api) reconCandidates(c *gin.Context) reconciliation.CandidateSource {
 	if a.isOperator(c) {
 		return a.reconLedger
@@ -74,7 +75,7 @@ func (a Api) requireOwnLedger(c *gin.Context, cfg reconciliation.SourceConfig) b
 		return true
 	}
 	respondCode(c, apierror.ErrGenValidation,
-		"config.ledger_id is not available to this account: it reconciles against its imported entries", nil)
+		"config.ledger_id is not available to this account: use config.balance_id to compare with a balance of its own ledger", nil)
 	return false
 }
 

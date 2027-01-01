@@ -422,6 +422,8 @@ export interface SourceConfig {
   window_days?: number
   /** Required for kind http; every hop is checked. */
   allowed_hosts?: string[]
+  /** The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported. */
+  balance_id?: string
 }
 
 export interface Source {
@@ -451,6 +453,8 @@ export interface ConnectProviderRequest {
   name?: string
   /** Used by multi-currency connectors (Stripe, Mercado Pago); defaults to the provider's own currency. */
   currency?: string
+  /** The balance of your ledger to compare with, by its id or a name like @banco. */
+  balance_id?: string
 }
 
 export interface ConnectProviderResponse {
