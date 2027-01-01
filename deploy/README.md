@@ -47,7 +47,9 @@ Use esse caminho, e não o **Blueprint** do Render, que pode pedir cartão. Se a
 
 Bom saber:
 
-- **Antes de uma demonstração**, abra o endereço dois minutos antes, para ele acordar.
+- **Para ele não dormir**, ponha [`acordado.js`](acordado.js) num Worker da Cloudflare, com o agendamento `*/5 * * * *`. O plano grátis basta. Um monitor como o UptimeRobot, chamando `/health` a cada 5 minutos, faz o mesmo. Duas condições:
+  - Um serviço só por conta do Render: são 750 horas grátis por mês, e ele sozinho gasta 744.
+  - Não mude `TRACT_IDLE_AFTER`. O Neon grátis dá 400 horas de banco por mês, e é essa opção que deixa o banco dormir quando ninguém usa o Tract. O `/health` não acorda o banco.
 - **Versão nova:** no Render, **Manual Deploy → Deploy latest reference**.
 - **E-mail:** o Render grátis bloqueia a porta 587. Com o Resend, use `smtp.resend.com:2587`.
 - **Cópias:** o Neon grátis só volta até 6 horas atrás. É mais um motivo para não pôr clientes aqui.

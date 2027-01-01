@@ -138,6 +138,9 @@ func (p *LineageOutboxProcessor) run(ctx context.Context) {
 			logrus.Info("Lineage outbox processor stop signal received")
 			return
 		case <-ticker.C:
+			if p.tract.Idle().Asleep(ctx) {
+				continue
+			}
 			p.processBatch(ctx)
 		}
 	}

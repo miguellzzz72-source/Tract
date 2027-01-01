@@ -23,6 +23,7 @@ import (
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/audit"
 	"github.com/miguellzzz72-source/tract/internal/consoleauth"
+	"github.com/miguellzzz72-source/tract/internal/idle"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/search"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
@@ -191,6 +192,18 @@ func sendHeartbeat(ctx context.Context, client posthog.Client, heartbeatID strin
 	}()
 }
 
+// healthUnlessIdle answers without the database while nobody uses Tract. Platforms and
+// monitors ask all day, and each question would keep the database awake.
+func healthUnlessIdle(watch *idle.Watch) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if watch.Asleep(c.Request.Context()) {
+			c.JSON(http.StatusOK, gin.H{"status": "UP", "database": "idle"})
+			return
+		}
+		healthCheckHandler(c)
+	}
+}
+
 func healthCheckHandler(c *gin.Context) {
 	cfg, err := config.Fetch()
 	if err != nil {
@@ -306,7 +319,7 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 	}
 
 	router := apiInstance.Router()
-	router.GET("/health", healthCheckHandler)
+	router.GET("/health", healthUnlessIdle(b.tract.Idle()))
 
 	mountStaticApp(router, studioApp)
 	mountStaticApp(router, consoleApp)

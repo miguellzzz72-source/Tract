@@ -603,6 +603,20 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
 }
 
+// marksUse says that Tract is in use before and after each task, since a task leaves work
+// for the other loops. The projection of payments does not count: it runs each minute to
+// look for work, and there is none while nobody uses Tract.
+func (b *tractInstance) marksUse(next asynq.Handler) asynq.Handler {
+	return asynq.HandlerFunc(func(ctx context.Context, task *asynq.Task) error {
+		if b.cnf != nil && task.Type() == b.cnf.Queue.PaymentsProjectionQueue {
+			return next.ProcessTask(ctx, task)
+		}
+		b.tract.Idle().Touch(ctx)
+		defer b.tract.Idle().Touch(ctx)
+		return next.ProcessTask(ctx, task)
+	})
+}
+
 // pruneReconciliationWebhooks forgets old webhook deliveries.
 //
 // Without it the table grows with every payment forever. A prune that fails is
@@ -637,6 +651,9 @@ func (b *tractInstance) pruneReconciliationWebhooks(ctx context.Context, _ *asyn
 // failure to read the queue returns an error, because that is the queue's
 // problem, not one event's.
 func (b *tractInstance) projectPaymentEvents(ctx context.Context, _ *asynq.Task) error {
+	if b.tract.Idle().Asleep(ctx) {
+		return nil // Nothing arrived since the last run.
+	}
 	ds, err := database.GetDBConnection(b.cnf)
 	if err != nil || ds == nil {
 		return fmt.Errorf("payment projection: no database: %w", err)
@@ -912,9 +929,11 @@ func setupWorkerServers(b *tractInstance, conf *config.Configuration) (*asynq.Se
 	}
 
 	mux := asynq.NewServeMux()
+	mux.Use(b.marksUse)
 	initializeTaskHandlers(b, mux)
 
 	webhookMux := asynq.NewServeMux()
+	webhookMux.Use(b.marksUse)
 	initializeWebhookTaskHandlers(b, webhookMux)
 
 	return srv, hotSrv, webhookSrv, mux, webhookMux, nil

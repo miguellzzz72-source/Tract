@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 )
@@ -33,6 +34,13 @@ func main() {
 	defer server.Close()
 
 	log.Printf("devredis: listening on %s (in-memory, discarded on exit)", server.Addr())
+
+	// The clock of miniredis stands still, so a key with a lifetime would never go away.
+	go func() {
+		for range time.Tick(time.Second) {
+			server.FastForward(time.Second)
+		}
+	}()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

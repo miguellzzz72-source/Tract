@@ -17,6 +17,10 @@ export TRACT_BILLING_ENABLED="${TRACT_BILLING_ENABLED:-true}"
 # Two processes share the few connections of a free database.
 export TRACT_DATABASE_MAX_OPEN_CONNS="${TRACT_DATABASE_MAX_OPEN_CONNS:-15}"
 export TRACT_DATABASE_MAX_IDLE_CONNS="${TRACT_DATABASE_MAX_IDLE_CONNS:-5}"
+# A free database sleeps after five minutes without a query and bills the hours it is up. Let
+# it sleep when nobody uses Tract, and drop the connections before it does.
+export TRACT_IDLE_AFTER="${TRACT_IDLE_AFTER:-3m}"
+export TRACT_DATABASE_CONN_MAX_IDLE_TIME="${TRACT_DATABASE_CONN_MAX_IDLE_TIME:-2m}"
 # And a free Redis takes 50 connections, while the defaults keep 20 idle for each client.
 export TRACT_REDIS_POOL_SIZE="${TRACT_REDIS_POOL_SIZE:-5}"
 export TRACT_REDIS_MIN_IDLE_CONNS="${TRACT_REDIS_MIN_IDLE_CONNS:-1}"

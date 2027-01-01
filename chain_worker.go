@@ -106,6 +106,9 @@ func (p *ChainProcessor) run(ctx context.Context) {
 		case <-p.stopCh:
 			return
 		case <-ticker.C:
+			if p.tract.Idle().Asleep(ctx) {
+				continue
+			}
 			p.processTick(ctx)
 		}
 	}
