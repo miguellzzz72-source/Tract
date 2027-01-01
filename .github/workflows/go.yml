@@ -174,11 +174,24 @@ jobs:
           set -o pipefail
           go test -count=1 -v ./internal/consoleauth/ | tee "$RUNNER_TEMP/console.log"
           for name in TestBootstrap TestLastOwnerStays TestWhatEndsSessions TestPasswordChangeBeatsALoginInFlight \
-            TestKeysGoWithTheirCreator/deactivated TestSSOSignsIn TestSSORefusesOtherAccounts TestSSOStolenCode TestSSORequired TestSSOKeepsAWayIn; do
+            TestKeysGoWithTheirCreator/deactivated TestSSOSignsIn TestSSORefusesOtherAccounts TestSSOStolenCode TestSSORequired TestSSOKeepsAWayIn \
+            TestAssistantCodeUsedTwiceEndsTheConnection TestAssistantDisconnects TestAssistantFollowsTheCompanySignIn; do
             grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/console.log"
           done
           for name in TestPostgresFirstUserWaitsForAnother TestPostgresKeyWaitsForADeactivation; do
             grep -q -- "--- PASS: $name " "$RUNNER_TEMP/console.log"
+          done
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
+
+      # And these, that one event is sent once whoever asks, and that no account reaches the
+      # webhooks of another.
+      - name: Webhooks of the accounts against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -v ./internal/webhooks/ | tee "$RUNNER_TEMP/webhooks.log"
+          for name in TestAnEventArrivesSigned TestOneAttemptIsMadeOnce TestWhatDoesNotArriveIsTriedAgain TestEachAccountHasItsOwn TestWhatAnAddressMayBe; do
+            grep -q -- "--- PASS: $name/postgres " "$RUNNER_TEMP/webhooks.log"
           done
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
