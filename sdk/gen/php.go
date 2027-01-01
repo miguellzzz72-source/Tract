@@ -177,6 +177,17 @@ func phpMethod(b *strings.Builder, o operation) {
 	docs[len(docs)-1] = "@return \\Generator<int, " + phpType(*o.Out.Of) + ">"
 	block("The same as "+o.Method+", one after the other, page after page.", docs)
 	ask := strings.Join(append(append([]string{}, names[:len(names)-1]...), "$page + $query"), ", ")
-	fmt.Fprintf(b, "    public function %sAll(%s): \\Generator\n    {\n        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->%s(%s));\n    }\n",
+	fmt.Fprintf(b, `    public function %sAll(%s): \Generator
+    {
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->%s(%s);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
+    }
+`,
 		o.Method, strings.Join(params, ", "), o.Method, ask)
 }

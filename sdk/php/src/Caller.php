@@ -11,14 +11,14 @@ final class Caller
 
     private readonly string $key;
 
-    /** @var \Closure(string, string, list<string>, ?string): array{int, array<string, string>, string} */
+    /** @var \Closure(non-empty-string, non-empty-string, list<string>, ?string): array{int, array<string, string>, string} */
     private readonly \Closure $send;
 
     /** @var \Closure(float): void */
     private readonly \Closure $sleep;
 
     /**
-     * @param (\Closure(string, string, list<string>, ?string): array{int, array<string, string>, string})|null $send makes a request, for tests
+     * @param (\Closure(non-empty-string, non-empty-string, list<string>, ?string): array{int, array<string, string>, string})|null $send makes a request, for tests
      * @param (\Closure(float): void)|null $sleep
      */
     public function __construct(
@@ -62,6 +62,7 @@ final class Caller
     }
 
     /**
+     * @param non-empty-string $method
      * @param array<array-key, mixed>|null $body
      * @param array<string, mixed> $form
      * @param array<string, mixed> $query
@@ -98,6 +99,7 @@ final class Caller
     }
 
     /**
+     * @param non-empty-string $method
      * @param array<array-key, mixed>|null $body
      * @param array<string, mixed> $form
      * @param array<string, mixed> $query
@@ -143,6 +145,8 @@ final class Caller
     }
 
     /**
+     * @param non-empty-string $method
+     * @param non-empty-string $url
      * @param list<string> $headers
      *
      * @return array{int, array<string, string>, string}
@@ -218,26 +222,9 @@ final class Caller
         return $out . "--{$edge}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{$name}\"\r\nContent-Type: application/octet-stream\r\n\r\n{$file->data}\r\n--{$edge}--\r\n";
     }
 
-    /**
-     * Asks for one page after the other until one comes short.
-     *
-     * @template T
-     *
-     * @param \Closure(array{limit: int, offset: int}): list<T> $ask
-     *
-     * @return \Generator<int, T>
-     */
-    public static function pages(mixed $limit, \Closure $ask): \Generator
+    /** How many of a list are asked for at a time. */
+    public static function size(mixed $limit): int
     {
-        $size = is_int($limit) && $limit > 0 ? $limit : 100;
-        for ($offset = 0;; $offset += $size) {
-            $page = $ask(['limit' => $size, 'offset' => $offset]);
-            foreach ($page as $one) {
-                yield $one;
-            }
-            if (count($page) < $size) {
-                return;
-            }
-        }
+        return is_int($limit) && $limit > 0 ? $limit : 100;
     }
 }

@@ -93,11 +93,11 @@ final class SafeTransactions extends Transactions
     public function create(array $body): array
     {
         $unsure = false;
-
-        return $this->api->repeat(true, function () use ($body, &$unsure): array {
+        $once = function () use ($body, &$unsure): mixed {
             try {
-                return $this->api->once('POST', '/transactions', body: $body) ?? [];
+                return $this->api->once('POST', '/transactions', body: $body);
             } catch (TractException $e) {
+                /** @var bool $unsure it is another one that changes it, in the try before */
                 if ($unsure && $e->errorCode === 'TXN_DUPLICATE_REFERENCE' && !($body['dry_run'] ?? false)) {
                     return $this->byReference($body['reference']);
                 }
@@ -105,6 +105,8 @@ final class SafeTransactions extends Transactions
 
                 throw $e;
             }
-        });
+        };
+
+        return $this->api->repeat(true, $once);
     }
 }

@@ -274,16 +274,19 @@ internal sealed class Caller
         return fields.Count == 0 ? "" : "?" + string.Join('&', fields.Select(f => $"{Uri.EscapeDataString(f.Name)}={Uri.EscapeDataString(f.Value)}"));
     }
 
-    private static MultipartFormDataContent Multipart(Upload file, object? form)
+    /// <summary>Written by hand, because .NET puts quotes inside the file's name that others do not take off.</summary>
+    private static ByteArrayContent Multipart(Upload file, object? form)
     {
-        var content = new MultipartFormDataContent();
+        var edge = Guid.NewGuid().ToString("N");
+        var head = new StringBuilder();
         foreach (var (name, value) in Fields(form))
         {
-            content.Add(new StringContent(value), $"\"{name}\"");
+            head.Append(CultureInfo.InvariantCulture, $"--{edge}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");
         }
-        var data = new ByteArrayContent(file.Data);
-        data.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        content.Add(data, "\"file\"", $"\"{new string(file.Name.Select(c => c is '"' or '\\' or '\r' or '\n' ? '_' : c).ToArray())}\"");
+        var safe = new string(file.Name.Select(c => c is '"' or '\\' or '\r' or '\n' ? '_' : c).ToArray());
+        head.Append(CultureInfo.InvariantCulture, $"--{edge}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe}\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+        var content = new ByteArrayContent([.. Encoding.UTF8.GetBytes(head.ToString()), .. file.Data, .. Encoding.UTF8.GetBytes($"\r\n--{edge}--\r\n")]);
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse($"multipart/form-data; boundary={edge}");
         return content;
     }
 

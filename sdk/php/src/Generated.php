@@ -814,7 +814,14 @@ class Ledgers
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -899,7 +906,14 @@ class Balances
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -1044,7 +1058,14 @@ class Transactions
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -1209,7 +1230,14 @@ class Identities
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -1355,7 +1383,14 @@ class Accounts
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -1662,7 +1697,14 @@ class Sources
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -1860,7 +1902,14 @@ class Statements
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -1898,7 +1947,14 @@ class Statements
      */
     public function linesAll(string $id, array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->lines($id, $page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->lines($id, $page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 }
 
@@ -2000,7 +2056,14 @@ class Runs
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2040,7 +2103,14 @@ class Runs
      */
     public function pairsAll(string $id, array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->pairs($id, $page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->pairs($id, $page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2072,7 +2142,14 @@ class Runs
      */
     public function findingsAll(string $id, array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->findings($id, $page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->findings($id, $page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2112,7 +2189,14 @@ class Runs
      */
     public function casesAll(string $id, array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->cases($id, $page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->cases($id, $page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2311,7 +2395,14 @@ class Adjustments
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2377,7 +2468,14 @@ class Adjustments
      */
     public function rulesAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->rules($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->rules($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2451,7 +2549,14 @@ class Closes
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2515,7 +2620,14 @@ class Payments
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2599,7 +2711,14 @@ class Workflows
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
@@ -2755,7 +2874,14 @@ class WorkflowRuns
      */
     public function listAll(array $query = []): \Generator
     {
-        return Caller::pages($query['limit'] ?? null, fn (array $page): array => $this->list($page + $query));
+        $page = ['limit' => Caller::size($query['limit'] ?? null), 'offset' => 0];
+        do {
+            $found = $this->list($page + $query);
+            foreach ($found as $one) {
+                yield $one;
+            }
+            $page['offset'] += $page['limit'];
+        } while (count($found) >= $page['limit']);
     }
 
     /**
