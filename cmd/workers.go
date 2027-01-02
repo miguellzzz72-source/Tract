@@ -24,6 +24,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/hotpairs"
 	"github.com/miguellzzz72-source/tract/internal/metrics"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
+	"github.com/miguellzzz72-source/tract/internal/push"
 	"github.com/miguellzzz72-source/tract/internal/reconnotify"
 	redis_db "github.com/miguellzzz72-source/tract/internal/redis-db"
 	"github.com/miguellzzz72-source/tract/internal/search"
@@ -487,6 +488,12 @@ func startReconPullScheduler(conf *config.Configuration) (*asynq.Scheduler, erro
 			return nil, fmt.Errorf("schedule billing renewals: %w", err)
 		}
 	}
+	// What the notice tells comes from the pull, so there is none without it.
+	if pullSpec != "" {
+		if _, err := scheduler.Register(push.DailySchedule, newDailyNoticeTask(), asynq.Queue(backgroundQueue)); err != nil {
+			return nil, fmt.Errorf("schedule the daily notice: %w", err)
+		}
+	}
 	return scheduler, nil
 }
 
@@ -606,6 +613,7 @@ func initializeWebhookTaskHandlers(b *tractInstance, mux *asynq.ServeMux) {
 	mux.HandleFunc(cfg.Queue.ReconPruneQueue, b.pruneReconciliationWebhooks)
 	mux.HandleFunc(accountWebhookTask, b.sendAccountWebhook)
 	mux.HandleFunc(billingRenewalsTask, b.checkBillingRenewals)
+	mux.HandleFunc(dailyNoticeTask, b.sendDailyNotices)
 	mux.HandleFunc(cfg.Queue.PaymentsProjectionQueue, b.projectPaymentEvents)
 }
 

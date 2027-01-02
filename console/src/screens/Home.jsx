@@ -1,6 +1,7 @@
-import { recon } from '../api.js'
+import { notices, recon } from '../api.js'
 import { hasCases } from '../cases.js'
 import { day, localDate, money, moment, number, plural } from '../format.js'
+import { found, remembered } from '../notices.js'
 import { bank, sales } from '../proof.js'
 import { go, href } from '../router.js'
 import { SAMPLE_NAME, SAMPLE_PERIOD, loadSample } from '../sample.js'
@@ -14,14 +15,17 @@ import { Button, Failure, LinkButton, Loaded, Page, Section } from '../ui/parts.
 import { Balance } from '../ui/Balance.jsx'
 import { bookWasImported } from './Book.jsx'
 import { CHECK } from './Check.jsx'
+import { DAILY } from './Daily.jsx'
 
 const SOURCES_SHOWN = 6
 // How many older statements are looked at for what was left open in them.
 const OLDER_READ = 18
 
 async function loadHome() {
-  const [sources, ingests, runs, closes] = await Promise.all([
+  const [sources, ingests, runs, closes, now] = await Promise.all([
     recon.sources(), recon.ingests({ status: 'completed' }), recon.runs({ limit: 200 }), recon.closes(),
+    // One figure of the screen. Without it the others still say how things are.
+    notices.today().catch(() => null),
   ])
   // The latest pass of each source is the one that says how things stand.
   const latest = []
@@ -42,6 +46,7 @@ async function loadHome() {
   return {
     sources,
     close: closes[0],
+    found: now && found(now.today, { money, date: localDate }),
     before: before.filter(({ open }) => open > 0),
     latest: shown.map((run, i) => ({ run, summary: summaries[i], cases: cases[i], source: sources.find((s) => s.source_id === run.source_id) })),
     own: { ingests: own(ingests), runs: own(runs), closes: own(closes), usesLedger: sources.some((s) => s.config?.balance_id), resolvedOne: resolved.some(Boolean) },
@@ -81,6 +86,7 @@ export function Home() {
                 {data.close && <LastClose close={data.close} sources={data.sources} />}
               </div>
               <div>
+                {data.latest.length > 0 && !remembered() && <Morning />}
                 {session.canWrite && !data.hasSample && <Sample />}
                 <Explore />
               </div>
@@ -94,7 +100,7 @@ export function Home() {
 
 // Figures is how things stand today, on one line: what is open, what was checked, how much
 // of the statements found its pair and when the last period was signed.
-function Figures({ data: { sources, latest, before, close } }) {
+function Figures({ data: { sources, latest, before, close, found: total } }) {
   const open = latest.reduce((n, { summary, cases }) => n + (hasCases(cases) ? cases.open : summary.open), 0)
     + before.reduce((n, one) => n + one.open, 0)
   // The list opens on the newest one, so it opens where there is something when only an older has it.
@@ -104,7 +110,9 @@ function Figures({ data: { sources, latest, before, close } }) {
   const figures = [
     ['Em aberto', open > 0 ? <span className="flagged">{number(open)}</span> : 'Nada', open > 0 ? 'para decidir' : 'tudo decidido', href('achados', where)],
     ['Linhas com par', lines ? `${Math.floor((matched / lines) * 100)}%` : '0%', `${number(matched)} de ${number(lines)}`, href('conciliacoes')],
-    ['Contas conferidas', number(latest.length), `de ${number(sources.length)}`, href('fontes')],
+    total
+      ? ['Encontrado fora do lugar', total.amount, total.text, href('achados')]
+      : ['Contas conferidas', number(latest.length), `de ${number(sources.length)}`, href('fontes')],
     ['Último fechamento', close ? localDate(close.closed_at) : 'Nenhum', close ? `por ${close.closed_by}` : 'assine quando fechar o mês', href('fechamentos')],
   ]
   return (
@@ -113,6 +121,14 @@ function Figures({ data: { sources, latest, before, close } }) {
     </ul>
   )
 }
+
+// Morning offers the notice of the day, until this browser takes it.
+const Morning = () => (
+  <Section title="O resumo do dia no seu celular">
+    <p>Às 8h você sabe se tudo bateu, sem abrir nada. Só chega quando houver novidade.</p>
+    <div className="actions"><LinkButton href={href(DAILY)}>Ver como fica</LinkButton></div>
+  </Section>
+)
 
 // Doors are the two ways in, on the two papers: files on one, a provider on the other. The
 // lines on them are the drawing of the sign-in page, cut short.

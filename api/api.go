@@ -20,6 +20,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/pager"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/providers"
+	"github.com/miguellzzz72-source/tract/internal/push"
 	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	"github.com/miguellzzz72-source/tract/reconciliation"
 	"github.com/miguellzzz72-source/tract/workflow"
@@ -91,6 +92,8 @@ type Api struct {
 	audit audit.Store
 	// webhooks tells the systems of each account what happened in it. Nil tells nobody.
 	webhooks *webhooks.Service
+	// notices sends the notice of the day to the phones of the people.
+	notices *push.Service
 	// assistants lets people connect Claude, ChatGPT and others. Nil lets none in.
 	assistants *assistants
 	// pager tells the operator's phone what waits for them. Nil tells nothing.

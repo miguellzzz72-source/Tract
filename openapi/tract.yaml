@@ -1798,6 +1798,136 @@ paths:
         '204': { description: Disconnected. }
         default:
           $ref: '#/components/responses/Error'
+  /console/today:
+    get:
+      tags: [Console]
+      summary: How the account stands today
+      description: |
+        What was reconciled in the last 24 hours, what is open, and the money found out of place
+        since the first statement. `notice` is what the notice of the day would say now, in
+        Brazilian Portuguese, and is null when nothing happened.
+      operationId: getConsoleToday
+      security:
+        - ConsoleSession: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  today: { $ref: '#/components/schemas/Today' }
+                  notice: { $ref: '#/components/schemas/Notice' }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/devices:
+    get:
+      tags: [Console]
+      summary: The phones and browsers where the person takes the notice of the day
+      operationId: listConsoleDevices
+      security:
+        - ConsoleSession: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  public_key: { type: string, description: What the browser needs to subscribe. }
+                  devices: { type: array, items: { $ref: '#/components/schemas/Device' } }
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Console]
+      summary: Take the notice of the day in this browser
+      description: The same browser again takes the place of the one before, whoever it was for.
+      operationId: addConsoleDevice
+      security:
+        - ConsoleSession: []
+      parameters:
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subscription]
+              properties:
+                name: { type: string, maxLength: 60 }
+                show_money: { type: boolean, description: Amounts may appear on a locked screen. }
+                subscription:
+                  type: object
+                  description: What the browser answers when it subscribes (Push API).
+                  properties:
+                    endpoint: { type: string, format: uri }
+                    keys:
+                      type: object
+                      properties:
+                        p256dh: { type: string }
+                        auth: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/devices/{id}:
+    put:
+      tags: [Console]
+      summary: Show amounts on a locked screen, or not
+      operationId: changeConsoleDevice
+      security:
+        - ConsoleSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [show_money]
+              properties:
+                show_money: { type: boolean }
+      responses:
+        '204': { description: Changed. }
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [Console]
+      summary: Stop the notice of the day in a browser
+      operationId: removeConsoleDevice
+      security:
+        - ConsoleSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '204': { description: Removed. }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/devices/{id}/test:
+    post:
+      tags: [Console]
+      summary: Send the notice of the day now
+      operationId: testConsoleDevice
+      security:
+        - ConsoleSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/ConsoleCSRF'
+      responses:
+        '204': { description: Accepted by the company that carries it. }
+        default:
+          $ref: '#/components/responses/Error'
   /console/activity:
     get:
       tags: [Console]
@@ -4802,6 +4932,43 @@ components:
       type: object
       additionalProperties: true
       description: Payload whose full shape is documented in the source until it is modeled here.
+    Device:
+      type: object
+      properties:
+        device_id: { type: string }
+        name: { type: string }
+        show_money: { type: boolean }
+        last_sent_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    Notice:
+      type: object
+      nullable: true
+      properties:
+        title: { type: string }
+        body: { type: string }
+        url: { type: string, description: The screen of the console it opens. }
+    CaseMoney:
+      type: object
+      properties:
+        cases: { type: integer }
+        money:
+          type: array
+          items:
+            type: object
+            properties:
+              amount: { type: string, example: '310.00' }
+              currency: { type: string }
+    Today:
+      type: object
+      properties:
+        lines: { type: integer }
+        matched: { type: integer }
+        new: { $ref: '#/components/schemas/CaseMoney' }
+        open: { $ref: '#/components/schemas/CaseMoney' }
+        found: { $ref: '#/components/schemas/CaseMoney' }
+        settled: { $ref: '#/components/schemas/CaseMoney' }
+        since: { type: string, format: date-time, nullable: true }
+        failed: { type: array, items: { type: string } }
     ErrorDetail:
       type: object
       properties:

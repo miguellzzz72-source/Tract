@@ -19,7 +19,7 @@ export default function Privacy() {
         <Container>
           <div className={shared.head}>
             <h1 id="privacy-title">O que fica guardado, e por quê.</h1>
-            <p>Vale para o site e para as contas criadas no Tract na nuvem. Atualizado em 31 de dezembro de 2026.</p>
+            <p>Vale para o site e para as contas criadas no Tract na nuvem. Atualizado em 1 de janeiro de 2027.</p>
           </div>
         </Container>
       </Section>
@@ -37,6 +37,10 @@ export default function Privacy() {
                   número do pedido. O extrato pode trazer na descrição o nome de quem pagou.
                 </li>
                 <li>A chave do seu meio de pagamento, se você ligar um. Ela é guardada cifrada.</li>
+                <li>
+                  O endereço de aviso do seu navegador, se você ligar o resumo do dia, e o nome dele, como Chrome no
+                  Android. O endereço é guardado cifrado e apagado quando você desliga.
+                </li>
               </ul>
             </section>
             <section>
@@ -57,7 +61,8 @@ export default function Privacy() {
               <h2>Onde ficam</h2>
               <p>
                 O aplicativo roda na Render e o banco de dados fica na Neon. São empresas de fora do Brasil, que guardam os
-                dados por nossa conta. O site é entregue pela Cloudflare.
+                dados por nossa conta. O site é entregue pela Cloudflare. O resumo do dia passa pela empresa do seu navegador, como
+                Google, Apple, Microsoft ou Mozilla, e vai cifrado: ela leva o aviso e não consegue ler.
               </p>
             </section>
             {preview && (
@@ -73,7 +78,7 @@ export default function Privacy() {
               <h2>Cookies</h2>
               <p>
                 O aplicativo usa só os necessários para você entrar e continuar conectado. O site não usa cookies nem ferramentas de medição. Ele
-                guarda no seu navegador apenas se você quer ver as animações.
+                guarda no seu navegador apenas se você quer ver as animações e a linguagem que escolheu na documentação.
               </p>
             </section>
             <section>

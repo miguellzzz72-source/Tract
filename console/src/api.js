@@ -177,6 +177,16 @@ export const keys = {
   revoke: (keyId) => request('DELETE', `/api-keys/${id(keyId)}`),
 }
 
+// The notice of the day, on the phones of the person who is signed in.
+export const notices = {
+  today: () => get('/console/today'),
+  devices: () => get('/console/devices'),
+  add: (device) => post('/console/devices', device),
+  change: (deviceId, change) => put(`/console/devices/${id(deviceId)}`, change),
+  remove: (deviceId) => request('DELETE', `/console/devices/${id(deviceId)}`),
+  test: (deviceId) => post(`/console/devices/${id(deviceId)}/test`),
+}
+
 export const webhooks = {
   list: () => get('/webhooks'),
   get: (webhookId) => get(`/webhooks/${id(webhookId)}`),

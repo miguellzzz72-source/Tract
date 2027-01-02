@@ -148,6 +148,86 @@ func testPieces(t *testing.T, newStore func(t *testing.T) Store) {
 		assert.Equal(t, "Ana", e.ResolvedBy)
 	})
 
+	t.Run("the account adds up once", func(t *testing.T) {
+		ctx, began := context.Background(), time.Now().Add(-time.Minute)
+		p := newPieces(t, newStore(t), three...)
+		today := func(since time.Time) *Today {
+			got, err := p.store.Today(ctx, since)
+			require.NoError(t, err)
+			return got
+		}
+		assert.False(t, today(began).Anything(), "nothing happened yet")
+
+		p.arrive(pieceLine("1", day, "AAA1", "10.00"))
+		p.arrive(pieceLine("2", day, "BBB2", "20.00"), pieceLine("3", day, "", "7.50"))
+		got := today(began)
+		assert.Equal(t, 3, got.Lines)
+		assert.Equal(t, 2, got.Matched)
+		want := CaseMoney{2, []Money{{"37.50", "BRL"}}}
+		assert.Equal(t, want, got.Open, "the 30.00 nobody paid, and the 7.50 nobody knows")
+		assert.Equal(t, want, got.New)
+		assert.Equal(t, want, got.Found, "what came late was never lost")
+		assert.Zero(t, got.Settled.Cases)
+		require.NotNil(t, got.Since)
+
+		later := today(time.Now().Add(time.Minute))
+		assert.Zero(t, later.Lines)
+		assert.Zero(t, later.New.Cases)
+		assert.Equal(t, want, later.Open)
+
+		// Somebody settles one and says that the other is nothing.
+		runs, err := p.store.Runs(ctx, p.src.ID, RunCompleted, 10, 0)
+		require.NoError(t, err)
+		for _, run := range runs {
+			open, err := p.store.Exceptions(ctx, run.ID, ExcOpen, "", 10, 0)
+			require.NoError(t, err)
+			for _, e := range open {
+				status := ExcResolved
+				if e.Kind == ExcMissingInLedger {
+					status = ExcIgnored
+				}
+				_, err := p.store.ResolveException(ctx, e.ID, status, "x", Actor{Name: "Ana"}, time.Now())
+				require.NoError(t, err)
+			}
+		}
+		got = today(began)
+		assert.Zero(t, got.Open.Cases)
+		assert.Equal(t, CaseMoney{1, []Money{{"30.00", "BRL"}}}, got.Found)
+		assert.Equal(t, got.Found, got.Settled)
+
+		p.match("")
+		got = today(began)
+		assert.Equal(t, 2, got.Found.Cases, "a pass over everything takes the place of the pieces")
+		assert.Equal(t, 3, got.Lines)
+	})
+
+	t.Run("the sample and the sources that answer are left out", func(t *testing.T) {
+		ctx, began := context.Background(), time.Now().Add(-time.Minute)
+		p := newPieces(t, newStore(t), three...)
+		p.src.Name = SampleSourceName
+		require.NoError(t, p.store.UpdateSource(ctx, p.src))
+		p.arrive(pieceLine("1", day, "AAA1", "10.00"))
+		got, err := p.store.Today(ctx, began)
+		require.NoError(t, err)
+		assert.Zero(t, got.Open.Cases+got.Lines)
+
+		shop := &Source{ID: newID("src_"), Name: "Loja na Stripe", Kind: KindStripe, Currency: "BRL", Precision: 100, Active: true}
+		require.NoError(t, p.store.SaveSource(ctx, shop))
+		fetch := func(status string) {
+			now := time.Now()
+			require.NoError(t, p.store.CreateIngest(ctx, &Ingest{ID: newID("ing_"), SourceID: shop.ID, Status: status, CreatedAt: now, FinishedAt: &now}))
+		}
+		fetch(IngestFailed)
+		got, err = p.store.Today(ctx, began)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"Loja na Stripe"}, got.Failed)
+		assert.True(t, got.Anything())
+		fetch(IngestCompleted)
+		got, err = p.store.Today(ctx, began)
+		require.NoError(t, err)
+		assert.Empty(t, got.Failed, "it answered again")
+	})
+
 	t.Run("another source of the account has its own view", func(t *testing.T) {
 		p := newPieces(t, newStore(t), three...)
 		p.arrive(pieceLine("1", day, "AAA1", "10.00"))
@@ -212,4 +292,11 @@ func TestPostgresStatementInPieces(t *testing.T) {
 		assert.Zero(t, n)
 		assert.Len(t, p.open(run), 1)
 	})
+}
+
+// The console makes the sample, and the sums leave it out by its name.
+func TestTheSampleHasTheSameNameInTheConsole(t *testing.T) {
+	js, err := os.ReadFile("../console/src/sample.js")
+	require.NoError(t, err)
+	assert.Contains(t, string(js), "SAMPLE_NAME = '"+SampleSourceName+"'")
 }

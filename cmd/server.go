@@ -299,6 +299,11 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 				logrus.WithError(cerr).Error("console: sign-in is unavailable")
 			} else {
 				apiInstance = apiInstance.WithConsole(consoleSvc).WithAudit(audit.NewPostgresStore(ds.Conn))
+				if service, nerr := notices(cfg); nerr != nil {
+					logrus.WithError(nerr).Error("nobody will get the notice of the day")
+				} else {
+					apiInstance = apiInstance.WithNotices(service)
+				}
 				if sso.ConsoleURL != "" {
 					apiInstance = apiInstance.WithAssistants(sso.ConsoleURL, version, assistant.NewClients(assistantHosts(cfg), nil))
 				}

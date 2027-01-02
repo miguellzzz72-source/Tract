@@ -2,7 +2,7 @@
 import { roles } from './texts.js'
 
 export const kinds = {
-  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', webhook: 'Avisos', billing: 'Plano e pagamentos',
+  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', webhook: 'Avisos', device: 'Aparelhos', billing: 'Plano e pagamentos',
   source: 'Fontes', reconciliation: 'Conciliação', adjustment: 'Ajustes', workflow: 'Fluxos', system: 'Sistema',
 }
 
@@ -22,6 +22,8 @@ export const actions = {
   'sso.removed': 'Removeu o login da empresa',
   'assistant.connected': 'Ligou o assistente',
   'assistant.disconnected': 'Desligou o assistente',
+  'device.added': 'Ligou o resumo do dia em',
+  'device.removed': 'Desligou o resumo do dia em um aparelho',
   'key.created': 'Criou a chave de API',
   'key.revoked': 'Revogou a chave de API',
   'webhook.created': 'Criou o aviso para',

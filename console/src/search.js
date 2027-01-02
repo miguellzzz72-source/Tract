@@ -28,6 +28,7 @@ export function things({ can, canWrite, isOwner, deployment }, sources = []) {
     isOwner && { name: 'Convidar uma pessoa', also: 'usuario equipe funcionario', group: 'Fazer', to: ['usuarios'] },
     sells && can('billing:write') && { name: 'Mudar de plano', also: 'assinar pagar pix preco starter pro', group: 'Fazer', icon: 'plano', to: ['assinar'] },
     ...sources.map((s) => ({ name: s.name, also: 'fonte conta', group: 'Fonte', to: ['fontes', s.source_id] })),
+    { name: 'Resumo do dia', also: 'aviso celular notificacao push manha', group: 'Ver', to: ['resumo'] },
     { name: 'Achados', also: 'diferencas erros casos', group: 'Ver', to: ['achados'] },
     { name: 'Conciliações', also: 'resultados relatorio', group: 'Ver', to: ['conciliacoes'] },
     { name: 'Pagamentos', also: 'pedidos vendas', group: 'Ver', to: ['pagamentos'] },
