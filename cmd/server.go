@@ -27,6 +27,7 @@ import (
 	"github.com/miguellzzz72-source/tract/internal/idle"
 	"github.com/miguellzzz72-source/tract/internal/paymentevents"
 	"github.com/miguellzzz72-source/tract/internal/search"
+	"github.com/miguellzzz72-source/tract/internal/takeout"
 	trace "github.com/miguellzzz72-source/tract/internal/traces"
 	"github.com/miguellzzz72-source/tract/internal/workflowactivities"
 	"github.com/miguellzzz72-source/tract/reconciliation"
@@ -298,7 +299,8 @@ func initializeRouter(b *tractInstance) *gin.Engine {
 			if cerr != nil {
 				logrus.WithError(cerr).Error("console: sign-in is unavailable")
 			} else {
-				apiInstance = apiInstance.WithConsole(consoleSvc).WithAudit(audit.NewPostgresStore(ds.Conn))
+				apiInstance = apiInstance.WithConsole(consoleSvc).WithAudit(audit.NewPostgresStore(ds.Conn)).
+					WithTakeout(takeout.New(ds.Conn))
 				if service, nerr := notices(cfg); nerr != nil {
 					logrus.WithError(nerr).Error("nobody will get the notice of the day")
 				} else {

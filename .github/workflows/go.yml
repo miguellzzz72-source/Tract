@@ -184,6 +184,17 @@ jobs:
         env:
           TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
 
+      # And these, that the file an account takes away has all of its data and nobody else's.
+      - name: Data of an account against PostgreSQL
+        run: |
+          set -o pipefail
+          go test -count=1 -v ./internal/takeout/ | tee "$RUNNER_TEMP/takeout.log"
+          for name in TestPostgresEveryTableIsTakenOrExcused TestPostgresAccountTakesItsData; do
+            grep -q -- "--- PASS: $name " "$RUNNER_TEMP/takeout.log"
+          done
+        env:
+          TRACT_TEST_POSTGRES_DSN: postgres://postgres@localhost:5432/tract?sslmode=disable
+
       # And these, that one event is sent once whoever asks, and that no account reaches the
       # webhooks of another.
       - name: Webhooks of the accounts against PostgreSQL

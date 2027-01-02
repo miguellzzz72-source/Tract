@@ -33,6 +33,7 @@ var auditedRoutes = map[string]string{
 	"POST /console/auth/password":                          "access.password_changed",
 	"POST /console/auth/second-factor/enable":              "access.second_factor_on",
 	"POST /console/auth/second-factor/disable":             "access.second_factor_off",
+	"GET /console/export":                                  "account.exported",
 	"POST /console/users":                                  "user.created",
 	"PUT /console/users/:id":                               "user.changed",
 	"PUT /console/sso":                                     "sso.saved",

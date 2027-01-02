@@ -1,4 +1,5 @@
 .env
 .env.novo
 copias/
+clientes/
 compose.teste.yaml

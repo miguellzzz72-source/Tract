@@ -1,0 +1,123 @@
+.top {
+  padding-block: clamp(3rem, 8svh, 6rem) var(--s-8);
+}
+
+.top h1 {
+  max-width: 9em;
+  font-size: var(--t-hero);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.lead {
+  max-width: 36rem;
+  margin-top: var(--s-6);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+.sheet {
+  padding-block: var(--s-8) var(--s-section);
+}
+
+.sheet h2 {
+  font-size: var(--t-2);
+}
+
+.total {
+  margin-top: var(--s-4);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+}
+
+.total b {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+/* One line of a ledger for each day. It is full when every visit was answered. */
+.strip {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(1px, 0.25vw, 4px);
+  height: 8rem;
+  margin-top: var(--s-6);
+  border-bottom: 1px solid var(--ink);
+}
+
+.strip span {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.strip span[data-state="none"] {
+  background: linear-gradient(var(--line), var(--line)) 50% 100% / 100% 2px no-repeat;
+}
+
+.strip i {
+  width: 100%;
+  background: var(--ink);
+}
+
+.strip span[data-state="bad"] {
+  background: var(--line);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.bad {
+  margin-top: var(--s-7);
+  border-bottom: 1px solid var(--line);
+}
+
+.bad li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s-1) var(--s-5);
+  padding-block: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+
+.bad li span:nth-child(2) {
+  grid-row: 2;
+  color: var(--ink-2);
+}
+
+.bad b {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+  font-weight: 560;
+}
+
+.clean {
+  margin-top: var(--s-6);
+}
+
+.note {
+  max-width: 40rem;
+  margin-top: var(--s-7);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+@media (min-width: 48rem) {
+  .bad li {
+    grid-template-columns: 12rem 1fr auto;
+  }
+
+  .bad li span:nth-child(2),
+  .bad b {
+    grid-row: auto;
+    grid-column: auto;
+  }
+}

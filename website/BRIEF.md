@@ -34,6 +34,7 @@ Available (on `main`):
 
 - Hosted app in Portuguese: sign-up, 14 days of Pro without a card, users and roles, two-step sign-in, corporate sign-in (OIDC), activity log, plans paid by Pix one period at a time. Each account sees only its own reconciliation data.
 - Fee check against the PSP contract.
+- The owner of an account downloads everything it has as spreadsheets, on any plan.
 - Notice of the day: at 8 in the morning of Brazil, on the phone or browser of who turns it on, only when something was reconciled. Web Push, sealed end to end. On an iPhone the app has to be on the home screen.
 
 NOT available, never imply it: automatic or recurring charges, boleto or card checkout, a native mobile app, reading the bank directly (the person uploads the statement), certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
@@ -54,6 +55,7 @@ Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j
 - `/` (Portuguese): the claim beside the mark made of paper, the scroll scene that proves it, the app in three steps, the five things it finds, a question to Claude and a request that tidies a spreadsheet, what keeps the money safe, plans, a strip for developers, the last call.
 - `/precos/`: the plans with a way in, a calculator by lines of statement, and plain questions.
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
+- `/status/`: whether the hosted app answers now, and how each of the last 90 days went, from visits every five minutes. It shows what was measured and never promises an availability.
 - `/docs/`: the documentation in Portuguese, for whoever writes the code. Text in `content/docs/`, the list of pages in `lib/docs/nav.ts`. Every example was run against a real server; run it again when you change one.
 - `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
 - `/artigos/` and `/en/articles/`: real problems with measurements and code, the same article in both languages (`content/articles/`, pairs in `lib/articles.ts`). Publish only what was measured or happened here, and say how it was measured. Search first: an article must not present as ours what another project already reported.

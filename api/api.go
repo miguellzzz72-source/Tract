@@ -98,6 +98,9 @@ type Api struct {
 	assistants *assistants
 	// pager tells the operator's phone what waits for them. Nil tells nothing.
 	pager *pager.Pager
+
+	// takeout writes the whole account into a file. Nil means the console does not offer it.
+	takeout Takeout
 }
 
 // WithConsole attaches the console's users and sessions, and lets a session

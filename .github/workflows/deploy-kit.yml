@@ -58,6 +58,11 @@ jobs:
         env:
           TRACT_IMAGE: tract:teste
 
+      - name: The cloud of one customer, over SSH
+        run: deploy/teste-cliente.sh
+        env:
+          TRACT_IMAGE: tract:teste
+
       - name: Everything in one container, like Render's free plan
         run: deploy/teste-tudo.sh
         env:

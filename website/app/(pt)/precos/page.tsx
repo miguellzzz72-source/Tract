@@ -47,6 +47,10 @@ const questions: Question[] = [
     a: "A conta volta para o Free. Tudo o que você já conferiu continua lá, e ninguém da equipe perde o acesso. Só não dá para acrescentar mais do que o Free permite.",
   },
   {
+    q: "E se eu quiser sair?",
+    a: "Você baixa tudo o que a empresa tem no Tract, em planilhas que abrem no Excel, com um botão em Minha conta. Vale em qualquer plano, inclusive no Free.",
+  },
+  {
     q: "O que acontece se eu passar do limite?",
     a: "No Free, o Tract para de aceitar linhas novas e avisa. No Starter e no Pro ele continua, e a linha a mais custa o valor da tabela.",
   },

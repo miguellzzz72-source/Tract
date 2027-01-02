@@ -81,6 +81,7 @@ var sessionConsoleRoutes = map[string]bool{
 	"POST /console/devices/:id/test":           true,
 	"GET /console/activity":                    true,
 	"GET /console/activity.csv":                true,
+	"GET /console/export":                      true,
 }
 
 // isConsoleAsset reports whether path is the console's static build. Like the studio's,

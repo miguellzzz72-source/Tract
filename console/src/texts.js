@@ -156,6 +156,7 @@ const errors = {
   CONSOLE_NOTICE_REFUSED: 'O aviso não foi aceito agora. Tente de novo em alguns minutos.',
   CONSOLE_DEVICE_NOT_FOUND: 'Este aparelho já foi desligado. Recarregue a página.',
   CONSOLE_DEVICE_GONE: 'O navegador parou de aceitar avisos. Ligue de novo neste aparelho.',
+  CONSOLE_EXPORT_BUSY: 'Outro arquivo está sendo preparado agora. Tente de novo em um minuto.',
   CONSOLE_DEVICE_LIMIT: 'Você já tem 10 aparelhos. Desligue um antes.',
   CONSOLE_WRONG_PASSWORD: 'A senha atual está incorreta.',
   RECON_NOT_FOUND: 'Este item não existe mais, ou não é desta conta.',

@@ -81,6 +81,8 @@ const (
 	ErrConDeviceGone     ErrorCode = "CONSOLE_DEVICE_GONE"
 	ErrConDeviceLimit    ErrorCode = "CONSOLE_DEVICE_LIMIT"
 
+	ErrConExportBusy ErrorCode = "CONSOLE_EXPORT_BUSY"
+
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
 	ErrAPIKeyOwnerRequired ErrorCode = "APIKEY_OWNER_REQUIRED"
@@ -301,6 +303,7 @@ var statusByCode = map[ErrorCode]int{
 	ErrConDeviceNotFound:       http.StatusNotFound,
 	ErrConDeviceGone:           http.StatusGone,
 	ErrConDeviceLimit:          http.StatusConflict,
+	ErrConExportBusy:           http.StatusConflict,
 	ErrConCodeRequired:         http.StatusForbidden,
 	ErrConCodeInvalid:          http.StatusForbidden,
 	ErrConFactorOn:             http.StatusConflict,

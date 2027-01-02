@@ -25,6 +25,8 @@ export const preview: boolean = true;
  * set there. public/llms.txt says the same by hand.
  */
 export const selling: boolean = true;
+/** What deploy/acordado.js writes down every five minutes. */
+export const statusUrl = "https://tract-acordado.j4633705.workers.dev/";
 export const signInHref = `${appUrl}#/`;
 export const signUpHref = `${appUrl}#/criar-conta`;
 

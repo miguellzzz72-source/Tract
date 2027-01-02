@@ -54,6 +54,9 @@ grep -q '^COPIA_EXTERNA=sim' .env && perfil=(--profile externa)
 docker compose "${perfil[@]}" up -d --wait --wait-timeout 300 caddy server worker postgres redis ||
   { docker compose ps; docker compose logs --tail 40 server; falha "o Tract não subiu; as linhas acima dizem por quê"; }
 docker compose "${perfil[@]}" up -d
+# A container keeps the file it started with, and an update brings another.
+docker compose exec -T copia cat /copia.sh 2> /dev/null | cmp -s - copia.sh || docker compose restart copia
+docker compose exec -T caddy cat /etc/caddy/Caddyfile 2> /dev/null | cmp -s - Caddyfile || docker compose restart caddy
 
 dominio=$(sed -n 's/^TRACT_DOMAIN=//p' .env)
 cat <<FIM

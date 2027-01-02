@@ -84,8 +84,8 @@ export default function Privacy() {
             <section>
               <h2>Seus direitos</h2>
               <p>
-                Você pode pedir uma cópia dos seus dados, corrigir o que estiver errado ou apagar a conta e tudo o que há
-                nela. Escreva para <TextLink href={mailto("Privacidade")}>{site.email}</TextLink> com o e-mail da conta.
+                Quem é dono da conta baixa todos os dados da empresa quando quiser, em planilhas, na tela Minha conta. Você
+                também pode pedir a correção do que estiver errado ou o fim da conta e de tudo o que há nela. Escreva para <TextLink href={mailto("Privacidade")}>{site.email}</TextLink> com o e-mail da conta.
               </p>
             </section>
           </div>
