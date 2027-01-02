@@ -88,6 +88,7 @@ type draftCase struct {
 }
 
 type caseBuilder struct {
+	l         Language
 	precision int
 	pairs     map[string]*Pair // by statement id
 	entries   map[string]*Record
@@ -103,13 +104,15 @@ type caseBuilder struct {
 }
 
 // buildCases groups the findings. Exceptions must be the ones the report lists.
-func buildCases(statement, ledger []*Record, pairs []*Pair, exceptions []*Exception, precision int) ([]LocalCase, []LocalCaseTotal) {
-	built, sums := draftCases(statement, ledger, pairs, exceptions, precision).ordered()
+func buildCases(statement, ledger []*Record, pairs []*Pair, exceptions []*Exception, precision int, l Language) ([]LocalCase, []LocalCaseTotal) {
+	b := draftCases(statement, ledger, pairs, exceptions, precision)
+	b.l = l
+	built, sums := b.ordered()
 	out := make([]LocalCase, len(built))
 	for i, c := range built {
 		out[i] = c.LocalCase
 	}
-	return out, sums.list(precision)
+	return out, sums.list(precision, l)
 }
 
 // draftCases decides which findings and rows belong together.
@@ -370,7 +373,7 @@ func (b *caseBuilder) describe(d *draftCase) (c LocalCase, unrecorded, unconfirm
 			c.Severity = exc.Severity
 		}
 	}
-	c.SeverityLabel = LocalSeverityLabel(c.Severity)
+	c.SeverityLabel = b.l.T(LocalSeverityLabel(c.Severity))
 	c.claimedIn = c.MoneyIn
 	if len(d.ledger) > 0 {
 		c.claimedIn = sumRecordAmounts(d.ledger).Sign() > 0

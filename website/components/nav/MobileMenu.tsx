@@ -78,6 +78,11 @@ export function MobileMenu({ locale }: { locale: Locale }) {
             <li>
               <a href={text.signIn.href}>{text.signIn.label}</a>
             </li>
+            <li>
+              <NavLink href={text.other.href} onClick={hide}>
+                {text.other.label}
+              </NavLink>
+            </li>
           </ul>
         </nav>
         <div className={styles.foot}>

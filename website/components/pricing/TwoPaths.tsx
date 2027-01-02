@@ -33,7 +33,7 @@ export function TwoPaths({ heading: Heading = "h3" }: { heading?: "h2" | "h3" })
       </div>
       <div className={styles.path} data-ground="carbon" data-move="right" style={order(0, 90)}>
         <Heading className={styles.name}>Commercial</Heading>
-        <p className={styles.sub}>From R$497 a month</p>
+        <p className={styles.sub}>Priced by statement line</p>
         <ul>
           {commercial.map((t) => (
             <li key={t}>{t}</li>

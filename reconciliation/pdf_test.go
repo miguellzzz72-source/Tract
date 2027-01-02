@@ -117,7 +117,7 @@ func TestPDFRefusals(t *testing.T) {
 		var refused *PDFError
 		if assert.ErrorAs(t, err, &refused, name) {
 			assert.Equal(t, want, refused.Reason, name)
-			assert.NotEmpty(t, refused.explain())
+			assert.NotEmpty(t, refused.explain(Portuguese))
 			assert.Contains(t, err.Error(), string(want))
 		}
 	}

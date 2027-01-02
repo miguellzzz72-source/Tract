@@ -51,6 +51,9 @@ type LocalOptions struct {
 	AllowGroups  bool
 	MaxGroupSize int
 	Now          time.Time
+	// Language is the language of the report, and Dates the order of a date with slashes.
+	Language Language
+	Dates    DateOrder
 	// Contract, when set, also checks fees and payout terms after matching.
 	Contract *Contract
 }
@@ -113,9 +116,11 @@ type LocalPeriod struct {
 
 // LocalConfigReport records the knobs used, so a report can be reproduced.
 type LocalConfigReport struct {
-	Currency  string `json:"currency"`
-	Precision int    `json:"precision"`
-	Tolerance string `json:"tolerance"`
+	// Language is absent for Portuguese.
+	Language  Language `json:"language,omitempty"`
+	Currency  string   `json:"currency"`
+	Precision int      `json:"precision"`
+	Tolerance string   `json:"tolerance"`
 	// TolerancePercent is the proportional part, in percentage points with two
 	// decimals ("4.00" for 400 bps). "0.00" means proportional tolerance is off.
 	TolerancePercent string `json:"tolerance_percent"`
@@ -244,6 +249,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 	opts := in.Options.withDefaults()
 	precision := opts.Precision
 	now := opts.Now.UTC()
+	l := opts.Language
 
 	statement, err := prepareLocalRecords(in.Statement, "stmt", precision, opts.Currency)
 	if err != nil {
@@ -343,6 +349,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 			Note:     in.LedgerNote,
 		},
 		Config: LocalConfigReport{
+			Language:         opts.Language,
 			Currency:         opts.Currency,
 			Precision:        precision,
 			Tolerance:        FormatAmount(opts.Tolerance, precision),
@@ -379,17 +386,17 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 		report.Findings = append(report.Findings, LocalFinding{
 			ID:            exc.ID,
 			Kind:          exc.Kind,
-			KindLabel:     LocalKindLabel(exc.Kind),
+			KindLabel:     l.T(LocalKindLabel(exc.Kind)),
 			Severity:      exc.Severity,
-			SeverityLabel: LocalSeverityLabel(exc.Severity),
+			SeverityLabel: l.T(LocalSeverityLabel(exc.Severity)),
 			RecordID:      exc.RecordID,
 			ExternalID:    exc.ExternalID,
 			InternalIDs:   append([]string(nil), exc.InternalIDs...),
 			Amount:        FormatAmount(exc.Amount, precision),
 			Currency:      currency,
 			OccurredAt:    exc.OccurredAt.UTC(),
-			Explanation:   localExplanation(exc, statementByID[exc.RecordID], entry, precision),
-			Suggestion:    localSuggestion(exc.Kind),
+			Explanation:   localExplanation(l, exc, statementByID[exc.RecordID], entry, precision),
+			Suggestion:    l.T(localSuggestion(exc.Kind)),
 		})
 	}
 
@@ -403,7 +410,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 			Ledger:      make([]LocalEntry, 0, len(pair.InternalIDs)),
 			Score:       pair.Score,
 			Status:      pair.Status,
-			StatusLabel: localPairStatusLabel(pair.Status),
+			StatusLabel: l.T(localPairStatusLabel(pair.Status)),
 			Signals:     make([]LocalSignal, 0, len(pair.Signals)),
 			AmountDiff:  FormatAmount(pair.AmountDiff, precision),
 			TimeDiff:    pair.TimeDiff.String(),
@@ -417,9 +424,9 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 		for _, sig := range pair.Signals {
 			entry.Signals = append(entry.Signals, LocalSignal{
 				Name:   sig.Name,
-				Label:  LocalSignalLabel(sig.Name),
+				Label:  l.T(LocalSignalLabel(sig.Name)),
 				Points: sig.Points,
-				Detail: localSignalDetail(sig),
+				Detail: localSignalDetail(l, sig),
 			})
 		}
 		for _, alt := range pair.Alternatives {
@@ -474,7 +481,7 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 		}
 	}
 	report.Stats = stats
-	report.Cases, report.CaseTotals = buildCases(statement, ledger, result.Pairs, exceptions, precision)
+	report.Cases, report.CaseTotals = buildCases(statement, ledger, result.Pairs, exceptions, precision, l)
 	if opts.Contract != nil {
 		report.Contract = checkContract(opts.Contract, statement, ledgerByID, result.Pairs, precision, opts.Currency, sourceQuality{
 			statementRejected: len(in.StatementErrors) > 0,
@@ -558,30 +565,10 @@ func localEntry(rec *Record, precision int) LocalEntry {
 	}
 }
 
-// brNumber turns "1250.00" into "1.250,00". The matcher builds its detail in
-// the canonical form; the report reads in pt-BR and a sentence that says
-// "de 150.00 em 2026-11-15" inside an otherwise Brazilian document looks
+// brNumber turns "1250.00" into "1.250,00". The matcher builds its detail in the canonical
+// form, and a sentence that says "de 150.00 em 2026-11-15" inside a Brazilian report looks
 // assembled from two different products.
-func brNumber(s string) string {
-	neg := strings.HasPrefix(s, "-")
-	s = strings.TrimPrefix(s, "-")
-	whole, frac, hasFrac := strings.Cut(s, ".")
-	var b strings.Builder
-	for i, r := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte('.')
-		}
-		b.WriteRune(r)
-	}
-	out := b.String()
-	if hasFrac {
-		out += "," + frac
-	}
-	if neg {
-		out = "-" + out
-	}
-	return out
-}
+func brNumber(s string) string { return Portuguese.number(s) }
 
 // signalDetailRules are compiled once. Rebuilding them inside
 // localSignalDetail compiled nine regexes per signal, which dominated a real
@@ -632,7 +619,10 @@ var signalDetailRules = []struct {
 // report's language. It matches the few sentence shapes the matcher emits and
 // falls back to the original when a new shape appears, so a wording change
 // degrades to English instead of dropping the evidence.
-func localSignalDetail(sig Signal) string {
+func localSignalDetail(l Language, sig Signal) string {
+	if l == English {
+		return sig.Detail
+	}
 	for _, r := range signalDetailRules {
 		if m := r.re.FindStringSubmatch(sig.Detail); m != nil {
 			return r.render(m)
@@ -647,38 +637,38 @@ func localSignalDetail(sig Signal) string {
 // It is rebuilt from the structured fields instead of translated from the
 // English string, so a change to the API wording cannot leave a half-English
 // sentence in the report.
-func localExplanation(exc *Exception, stmt, entry *Record, precision int) string {
+func localExplanation(l Language, exc *Exception, stmt, entry *Record, precision int) string {
 	ref := "—"
 	if stmt != nil {
 		ref = displayRef(stmt)
 	} else if entry != nil {
 		ref = displayRef(entry)
 	}
-	amount := brNumber(FormatAmount(exc.Amount, precision))
-	date := exc.OccurredAt.UTC().Format("02/01/2006")
+	amount := l.number(FormatAmount(exc.Amount, precision))
+	date := l.day(exc.OccurredAt)
 
 	switch exc.Kind {
 	case ExcMissingInLedger:
-		return fmt.Sprintf("a linha %s de %s em %s não tem lançamento no livro dentro da janela de casamento", ref, amount, date)
+		return fmt.Sprintf(l.T("a linha %s de %s em %s não tem lançamento no livro dentro da janela de casamento"), ref, amount, date)
 	case ExcAmbiguousMatch:
-		return fmt.Sprintf("a linha %s de %s casa igualmente bem com mais de um lançamento; o matcher escolheu %s mas não consegue justificar", ref, amount, firstID(exc.InternalIDs))
+		return fmt.Sprintf(l.T("a linha %s de %s casa igualmente bem com mais de um lançamento; o matcher escolheu %s mas não consegue justificar"), ref, amount, firstID(exc.InternalIDs))
 	case ExcAmountMismatch:
 		stmtAmount, ledgerAmount := "—", "—"
 		if stmt != nil {
-			stmtAmount = brNumber(FormatAmount(stmt.Amount, precision))
+			stmtAmount = l.number(FormatAmount(stmt.Amount, precision))
 		}
 		if entry != nil {
-			ledgerAmount = brNumber(FormatAmount(entry.Amount, precision))
+			ledgerAmount = l.number(FormatAmount(entry.Amount, precision))
 		}
-		return fmt.Sprintf("a linha %s difere do lançamento %s em %s (extrato %s, livro %s)", ref, firstID(exc.InternalIDs), amount, stmtAmount, ledgerAmount)
+		return fmt.Sprintf(l.T("a linha %s difere do lançamento %s em %s (extrato %s, livro %s)"), ref, firstID(exc.InternalIDs), amount, stmtAmount, ledgerAmount)
 	case ExcDateMismatch:
 		gap := "—"
 		if stmt != nil && entry != nil {
 			gap = humanDuration(absDuration(stmt.OccurredAt.Sub(entry.OccurredAt)))
 		}
-		return fmt.Sprintf("a linha %s está a %s do lançamento %s", ref, gap, firstID(exc.InternalIDs))
+		return fmt.Sprintf(l.T("a linha %s está a %s do lançamento %s"), ref, gap, firstID(exc.InternalIDs))
 	case ExcOrphanInLedger:
-		return fmt.Sprintf("o lançamento %s de %s em %s não tem linha no extrato", ref, amount, date)
+		return fmt.Sprintf(l.T("o lançamento %s de %s em %s não tem linha no extrato"), ref, amount, date)
 	}
 	return exc.Explanation
 }

@@ -81,3 +81,4 @@ Em português, com exemplos em curl, TypeScript, Python, Go, Java, C# e PHP. Cad
 - [API contract](https://github.com/miguellzzz72-source/Tract/blob/main/openapi/tract.yaml): OpenAPI
 - [Read-only MCP server](https://github.com/miguellzzz72-source/Tract/blob/main/docs/mcp.md): runs next to a self-hosted Tract and lets an assistant read the ledger and the findings
 - [Try the engine in the browser](https://tractledger.pages.dev/try/): nothing is uploaded
+- [Run a pilot](https://tractledger.pages.dev/pilot/): two weeks beside the system a company already has, on its own machines, with copies of its data

@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,6 +46,8 @@ type reconcileOptions struct {
 	statementRecordsPath string
 	ledgerRecordsPath    string
 	contractPath         string
+	lang                 string
+	dates                string
 	now                  func() time.Time
 }
 
@@ -60,19 +61,25 @@ func reconcileCommand() *cobra.Command {
 The file formats (CSV, TSV, JSON, OFX, XLSX, XLS) and the amount separator convention are
 detected from the files themselves. Portuguese headers such as "Data da venda",
 "Valor (R$)" and "Descrição" are understood without a field map; use
---statement-map and --ledger-map (canonical=column) for anything else.`,
+--statement-map and --ledger-map (canonical=column) for anything else.
+
+With --lang en the report is in English, the default currency is USD and the order of a
+date such as 01/04/2026 is found in the file itself.`,
 		Args: cobra.ExactArgs(2),
 		// Offline: no config file, database or Redis from the root command.
 		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
 		SilenceUsage:      true,
 		SilenceErrors:     true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if opts.lang == string(reconciliation.English) && !cmd.Flags().Changed("currency") {
+				opts.currency = "USD"
+			}
 			return runReconcile(cmd, args[0], args[1], opts)
 		},
 	}
 
 	flags := cmd.Flags()
-	flags.StringVar(&opts.currency, "currency", "BRL", "Currency used when a file has no currency column")
+	flags.StringVar(&opts.currency, "currency", "BRL", "Currency used when a file has no currency column (USD with --lang en)")
 	flags.IntVar(&opts.precision, "precision", 100, "Minor-unit precision, a power of ten (1, 100, 1000, ...)")
 	flags.StringVar(&opts.amountFormat, "amount-format", "auto", "Amount separator convention: auto, plain, br or us")
 	flags.DurationVar(&opts.window, "window", reconciliation.DefaultWindow, "Maximum date distance for a match (default 45 days, enough for card D+30)")
@@ -90,6 +97,9 @@ detected from the files themselves. Portuguese headers such as "Data da venda",
 	flags.StringVar(&opts.statementRecordsPath, "statement-records-path", "", "Path to the records array inside a JSON statement")
 	flags.StringVar(&opts.ledgerRecordsPath, "ledger-records-path", "", "Path to the records array inside a JSON ledger")
 	flags.StringVar(&opts.contractPath, "contract", "", "PSP contract (JSON) to check fees and payout terms against")
+
+	flags.StringVar(&opts.lang, "lang", "pt", "Language of the report and of the summary: pt or en")
+	flags.StringVar(&opts.dates, "dates", "auto", "Order of dates with slashes: auto, dmy (31/01) or mdy (01/31). auto reads dmy with --lang pt")
 
 	return cmd
 }
@@ -113,6 +123,9 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 			return fmt.Errorf("%s não pode apontar para um arquivo de entrada (%s)", out.flag, out.path)
 		}
 	}
+
+	language, _ := reconciliation.ParseLanguage(opts.lang)
+	dates, _ := reconciliation.ParseDateOrder(opts.dates)
 
 	tolerance, err := reconciliation.ParseAmount(opts.tolerance, opts.precision, reconciliation.FormatPlain)
 	if err != nil {
@@ -176,6 +189,8 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 			MaxGroupSize: opts.maxGroupSize,
 			Now:          now().UTC(),
 			Contract:     contract,
+			Language:     language,
+			Dates:        dates,
 		},
 		opts.amountFormat,
 	)
@@ -234,6 +249,12 @@ func normalizeReconcileOptions(opts *reconcileOptions) error {
 	}
 	if !isDecimalPowerOfTen(opts.precision) {
 		return fmt.Errorf("--precision deve ser uma potência de 10 (1, 100, 1000, ...); recebido %d", opts.precision)
+	}
+	if _, ok := reconciliation.ParseLanguage(opts.lang); !ok {
+		return fmt.Errorf("--lang must be pt or en; got %q", opts.lang)
+	}
+	if _, ok := reconciliation.ParseDateOrder(opts.dates); !ok {
+		return fmt.Errorf("--dates deve ser auto, dmy ou mdy; recebido %q", opts.dates)
 	}
 	opts.amountFormat = strings.ToLower(strings.TrimSpace(opts.amountFormat))
 	switch opts.amountFormat {
@@ -352,54 +373,6 @@ func sameReconcilePath(a, b string) bool {
 	return absA == absB
 }
 
-// detectReconcileFormat looks at the content first and the extension second.
-// Content matters because a bank routinely sends OFX as .txt and an export tool
-// names JSON .txt; the extension is only a tie-breaker.
-func writeReconcileSummary(w io.Writer, report *reconciliation.LocalReport, opts reconcileOptions) error {
-	currency := report.Config.Currency
-	outLabel := opts.outPath
-	if outLabel == "-" {
-		outLabel = "saída padrão"
-	}
-	lines := []string{
-		"Conciliação local concluída",
-		fmt.Sprintf("  extrato: %d linha(s), %d rejeitada(s), total %s",
-			report.Statement.Records, report.Statement.Rejected, reconciliation.FormatLocalMoney(report.Statement.Total, currency)),
-		fmt.Sprintf("  livro: %d lançamento(s), %d rejeitado(s), total %s",
-			report.Ledger.Records, report.Ledger.Rejected, reconciliation.FormatLocalMoney(report.Ledger.Total, currency)),
-		fmt.Sprintf("  conciliados: %d · revisar: %d · ambíguos: %d · sem par no extrato: %d · sem extrato no livro: %d",
-			report.Stats.Matched, report.Stats.Review, report.Stats.Ambiguous, report.Stats.Unmatched, report.Stats.Orphans),
-		fmt.Sprintf("  divergências: %d (alta %d · média %d · baixa %d)",
-			report.Stats.Findings, report.Stats.FindingsHigh, report.Stats.FindingsMedium, report.Stats.FindingsLow),
-	}
-	if len(report.Cases) > 0 {
-		lines = append(lines, fmt.Sprintf("  casos para resolver: %d", len(report.Cases)))
-		for _, total := range report.CaseTotals {
-			lines = append(lines, fmt.Sprintf("    %s: %s em %d caso(s)",
-				strings.ToLower(total.Label), reconciliation.FormatLocalMoney(total.Amount, total.Currency), total.Cases))
-		}
-	}
-	if c := report.Contract; c != nil {
-		lines = append(lines,
-			fmt.Sprintf("  taxas: %d venda(s) com taxa conferida · cobrado a mais: %s",
-				c.SalesChecked, reconciliation.FormatLocalMoney(c.Overcharged, currency)),
-			fmt.Sprintf("  repasses atrasados: %d · valor repassado com atraso: pelo menos %s",
-				len(c.Late), reconciliation.FormatLocalMoney(c.LateTotal, currency)),
-			fmt.Sprintf("  prazos conferidos: %d · não conferidas: %d (taxa %d · prazo %d)",
-				c.TermsChecked, len(c.Unchecked), c.UncheckedFees(), c.UncheckedTerms()))
-	}
-	lines = append(lines, fmt.Sprintf("  relatório HTML: %s", outLabel))
-	if opts.jsonPath != "" {
-		jsonLabel := opts.jsonPath
-		if jsonLabel == "-" {
-			jsonLabel = "saída padrão"
-		}
-		lines = append(lines, fmt.Sprintf("  relatório JSON: %s", jsonLabel))
-	}
-	_, err := fmt.Fprintln(w, strings.Join(lines, "\n"))
-	return err
-}
-
 func reconcileFailOnError(report *reconciliation.LocalReport, failOn string) error {
 	if failOn == "none" {
 		return nil
@@ -413,6 +386,9 @@ func reconcileFailOnError(report *reconciliation.LocalReport, failOn string) err
 	}
 	if count == 0 {
 		return nil
+	}
+	if report.Config.Language == reconciliation.English {
+		return fmt.Errorf("reconciliation failed: %d finding(s) of %s severity or above", count, failOn)
 	}
 	return fmt.Errorf("conciliação falhou: %d divergência(s) com gravidade %s ou superior", count, failOn)
 }

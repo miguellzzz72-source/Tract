@@ -32,6 +32,31 @@
   pointer-events: none;
 }
 
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4) var(--s-5);
+  margin-top: var(--s-5);
+}
+
+.options label {
+  display: grid;
+  gap: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.options select {
+  min-height: 2.75rem;
+  padding: 0 var(--s-4);
+  border: 1px solid var(--steel);
+  border-radius: var(--r-s);
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

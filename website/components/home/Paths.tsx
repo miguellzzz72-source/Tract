@@ -13,8 +13,8 @@ export function Paths() {
         <Enter className={shared.head}>
           <h2 id="paths-title" data-move="write">Read it and run it today. License it for production.</h2>
           <p data-move="write" style={order(1, 160)}>
-            The code is public under the Business Source License 1.1. Plans start at R$497 a month and are metered by
-            statement line. <TextLink href={pricingHref}>See every plan</TextLink>
+            The code is public under the Business Source License 1.1. A licence for production is metered by
+            statement line, and a pilot costs nothing. <TextLink href={pricingHref}>See every plan</TextLink>
           </p>
         </Enter>
         <TwoPaths />

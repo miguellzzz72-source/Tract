@@ -82,7 +82,8 @@ export function Plans() {
         ))}
       </Enter>
       <p className={styles.terms}>
-        Prices in Brazilian reais. A line is one unique statement line that Tract accepts; sending the same file twice
+        These are the prices in Brazil, in reais. Anywhere else the meter is the same and the price is agreed by email, in
+        your currency. A line is one unique statement line that Tract accepts; sending the same file twice
         counts once.
       </p>
 

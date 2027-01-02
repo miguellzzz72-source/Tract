@@ -12,6 +12,7 @@ package reconciliation
 // kept is added up and stated in the report, never dropped in silence.
 
 import (
+	"fmt"
 	"math/big"
 	"strings"
 )
@@ -119,7 +120,7 @@ func (d *deductions) add(p providerExport, line []string, gross *big.Int, opts P
 }
 
 // note is the sentence for the report, or "" when there is nothing to say.
-func (d *deductions) note(precision int, currency string) string {
+func (d *deductions) note(precision int, currency string, l Language) string {
 	if d == nil || (d.unread == 0 && (d.total == nil || d.total.Sign() == 0)) {
 		return ""
 	}
@@ -127,10 +128,10 @@ func (d *deductions) note(precision int, currency string) string {
 	if total == nil {
 		total = new(big.Int)
 	}
-	text := "Os valores deste arquivo foram lidos brutos. Tarifas e descontos do provedor somam " +
-		FormatLocalMoney(FormatAmount(total, precision), currency) + " e não entram na comparação."
+	text := fmt.Sprintf(l.T("Os valores deste arquivo foram lidos brutos. Tarifas e descontos do provedor somam %s e não entram na comparação."),
+		l.Money(FormatAmount(total, precision), currency))
 	if d.unread > 0 {
-		text += " Em parte das linhas o valor líquido não pôde ser lido, então essa soma está incompleta."
+		text += l.T(" Em parte das linhas o valor líquido não pôde ser lido, então essa soma está incompleta.")
 	}
 	return text
 }

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="{{t "pt-BR"}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relatório de conciliação | Tract</title>
+<title>{{t "Relatório de conciliação"}} | Tract</title>
 <style>
   /* The look of the site (website/DESIGN.md): paper is the statement, graphite is the
      ledger, and yellow only marks what does not reconcile. The font travels inside the
@@ -123,8 +123,8 @@
     td, .compact td { padding: .1875rem 0; border: 0; }
     td[data-label]::before, .compact td::before { display: block; color: var(--ink-2); font-size: .8125rem; font-weight: 400; }
     td[data-label]::before { content: attr(data-label); }
-    .compact td:nth-child(2)::before { content: "Extrato"; }
-    .compact td:nth-child(3)::before { content: "Livro"; }
+    .compact td:nth-child(2)::before { content: "{{t "Extrato"}}"; }
+    .compact td:nth-child(3)::before { content: "{{t "Livro"}}"; }
   }
   @media print {
     html { background: none; }
@@ -140,30 +140,30 @@
 <body>
 <main class="wrap">
   <div class="brand" role="img" aria-label="Tract"><svg height="26" viewBox="60 74 876 672" ><path opacity=".42" d="M67 417V330C67 296 92 266 140 268C196 270 244 296 292 318Z M928 441V520C928 556 906 580 868 590C784 612 690 598 618 566C650 570 668 564 688 554Z" /><path d="M72 298C78 280 92 270 112 260L474 91Q526 70 582 92L928 231L580 397Q527 420 474 397L292 318C244 296 196 270 140 268C108 267 84 278 72 298Z" /><path d="M67 529L250 443Q298 423 350 443L600 558C690 600 786 612 868 590L580 729Q525 754 470 729Z" /></svg><svg height="17" viewBox="42 60 1298 354"><path d="M84 60H165V128H245V195H165V300Q165 338 205 338H243V405C225 408 205 409 190 409C125 409 84 370 84 305V195H42V128H84Z" /><path d="M291 128H371V165C392 130 425 118 475 124V198C410 190 371 215 371 270V407H291Z" /><path fill-rule="evenodd" d="M717 128H794V407H717V376C695 400 665 414 627 414C548 414 490 350 490 266C490 182 548 118 627 118C665 118 695 132 717 157ZM644 191A74 74 0 1 0 644 339A74 74 0 1 0 644 191Z" /><path d="M1117 198L1050 229C1038 205 1015 191 987 191C947 191 917 223 917 265C917 308 947 340 987 340C1017 340 1040 325 1050 300L1122 324C1102 380 1050 414 985 414C900 414 837 350 837 266C837 182 900 118 985 118C1048 118 1095 148 1117 198Z" /><path d="M84 60H165V128H245V195H165V300Q165 338 205 338H243V405C225 408 205 409 190 409C125 409 84 370 84 305V195H42V128H84Z" transform="translate(1095 0)" /></svg></div>
-  <h1>Relatório de conciliação</h1>
+  <h1>{{t "Relatório de conciliação"}}</h1>
 
   <div class="files">
     <div class="file paper">
-      <p>Extrato</p>
-      <div class="name">{{if .Statement.File}}{{.Statement.File}}{{else}}(sem nome){{end}}</div>
+      <p>{{t "Extrato"}}</p>
+      <div class="name">{{if .Statement.File}}{{.Statement.File}}{{else}}({{t "sem nome"}}){{end}}</div>
       <b>{{money .Statement.Total .Config.Currency}}</b>
       <p>{{count .Stats.StatementLines "linha" "linhas"}}{{if .Stats.RejectedStatement}}, {{count .Stats.RejectedStatement "não lida" "não lidas"}}{{end}}</p>
       {{with .Statement.Note}}<p class="note">{{.}}</p>{{end}}
     </div>
     <div class="file carbon">
-      <p>Livro</p>
-      <div class="name">{{if .Ledger.File}}{{.Ledger.File}}{{else}}(sem nome){{end}}</div>
+      <p>{{t "Livro"}}</p>
+      <div class="name">{{if .Ledger.File}}{{.Ledger.File}}{{else}}({{t "sem nome"}}){{end}}</div>
       <b>{{money .Ledger.Total .Config.Currency}}</b>
       <p>{{count .Stats.LedgerEntries "lançamento" "lançamentos"}}{{if .Stats.RejectedLedger}}, {{count .Stats.RejectedLedger "não lido" "não lidos"}}{{end}}</p>
       {{with .Ledger.Note}}<p class="note">{{.}}</p>{{end}}
     </div>
   </div>
-  <p class="facts">{{count .Stats.Matched "par conciliado" "pares conciliados"}} e {{add .Stats.Review .Stats.Ambiguous}} para revisar.{{if .Period.From}} Período de {{brDate .Period.From}} a {{brDate .Period.To}}.{{end}} Gerado em {{dateTime .GeneratedAt}}.</p>
+  <p class="facts">{{count .Stats.Matched "par conciliado" "pares conciliados"}} {{t "e"}} {{add .Stats.Review .Stats.Ambiguous}} {{t "para revisar."}}{{if .Period.From}} {{t "Período de"}} {{day .Period.From}} {{t "a"}} {{day .Period.To}}.{{end}} {{t "Gerado em"}} {{dateTime .GeneratedAt}}.</p>
 
   <section class="block">
-    <h2>Divergências</h2>
+    <h2>{{t "Divergências"}}</h2>
     {{if .Cases}}
-    <p class="hint">{{count (len .Cases) "caso" "casos"}} para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema.</p>
+    <p class="hint">{{count (len .Cases) "caso" "casos"}} {{t "para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema."}}</p>
     {{if .CaseTotals}}
     <ul class="sums">
       {{range .CaseTotals}}<li><b>{{money .Amount .Currency}}</b> {{.Label}} <span>{{count .Cases "caso" "casos"}}</span></li>
@@ -174,79 +174,79 @@
     {{end}}
     {{if .Findings}}
     <details>
-      <summary>Achados linha a linha ({{len .Findings}})</summary>
-      <p class="hint">{{count .Stats.FindingsHigh "grave" "graves"}}, {{count .Stats.FindingsMedium "médio" "médios"}} e {{count .Stats.FindingsLow "leve" "leves"}}.</p>
+      <summary>{{t "Achados linha a linha"}} ({{len .Findings}})</summary>
+      <p class="hint">{{count .Stats.FindingsHigh "grave" "graves"}}, {{count .Stats.FindingsMedium "médio" "médios"}} {{t "e"}} {{count .Stats.FindingsLow "leve" "leves"}}.</p>
       <table>
         <thead>
           <tr>
-            <th style="width:6rem">Gravidade</th>
-            <th style="width:14rem">Tipo</th>
-            <th style="width:9rem">Valor</th>
-            <th>O que aconteceu</th>
+            <th style="width:6rem">{{t "Gravidade"}}</th>
+            <th style="width:14rem">{{t "Tipo"}}</th>
+            <th style="width:9rem">{{t "Valor"}}</th>
+            <th>{{t "O que aconteceu"}}</th>
           </tr>
         </thead>
         <tbody>{{.FindingsRows}}</tbody>
       </table>
     </details>
     {{else}}
-    <p class="empty">Nada em aberto. O período conciliou.</p>
+    <p class="empty">{{t "Nada em aberto. O período conciliou."}}</p>
     {{end}}
   </section>{{with .Contract}}
 
   <section class="block">
-    <h2>Taxas e prazos</h2>
-    <p class="hint">O que o PSP cobrou e quando repassou, comparado com o contrato. Estes itens não entram nas divergências acima.</p>
+    <h2>{{t "Taxas e prazos"}}</h2>
+    <p class="hint">{{t "O que o PSP cobrou e quando repassou, comparado com o contrato. Estes itens não entram nas divergências acima."}}</p>
     <div class="totals">
-      <span>Vendas com taxa conferida: <strong>{{.SalesChecked}}</strong></span>
-      <span>Cobrado a mais: <strong>{{money .Overcharged $.Config.Currency}}</strong></span>
-      <span>Repassado com atraso: <strong>pelo menos {{money .LateTotal $.Config.Currency}}</strong></span>
-      <span>Prazos conferidos: <strong>{{.TermsChecked}}</strong></span>
-      <span>Não conferidas: <strong>{{len .Unchecked}}</strong> (taxa {{.UncheckedFees}} · prazo {{.UncheckedTerms}})</span>
+      <span>{{t "Vendas com taxa conferida:"}} <strong>{{.SalesChecked}}</strong></span>
+      <span>{{t "Cobrado a mais:"}} <strong>{{money .Overcharged $.Config.Currency}}</strong></span>
+      <span>{{t "Repassado com atraso:"}} <strong>{{t "pelo menos"}} {{money .LateTotal $.Config.Currency}}</strong></span>
+      <span>{{t "Prazos conferidos:"}} <strong>{{.TermsChecked}}</strong></span>
+      <span>{{t "Não conferidas:"}} <strong>{{len .Unchecked}}</strong> ({{t "taxa"}} {{.UncheckedFees}} · {{t "prazo"}} {{.UncheckedTerms}})</span>
     </div>
 
-    <h3>Vendas reconhecidas por meio</h3>
-    <p class="hint">Conferidas ou não. Meio com 0 vendas costuma ser um termo digitado errado em <code>reconhecer</code>.</p>
+    <h3>{{t "Vendas reconhecidas por meio"}}</h3>
+    <p class="hint">{{t "Conferidas ou não. Meio com 0 vendas costuma ser um termo digitado errado em <code>reconhecer</code>."}}</p>
     <table>
-      <thead><tr><th>Meio</th><th style="width:130px">Vendas</th></tr></thead>
-      <tbody>{{range .Methods}}<tr><td data-label="Meio">{{.Name}}</td><td data-label="Vendas" class="amt">{{.Sales}}</td></tr>{{end}}</tbody>
+      <thead><tr><th>{{t "Meio"}}</th><th style="width:130px">{{t "Vendas"}}</th></tr></thead>
+      <tbody>{{range .Methods}}<tr><td data-label="{{t "Meio"}}">{{.Name}}</td><td data-label="{{t "Vendas"}}" class="amt">{{.Sales}}</td></tr>{{end}}</tbody>
     </table>
 
-    <h3>Cobrança a mais ({{len .Over}})</h3>
-    {{if .Over}}{{template "fees" (feeTable .Over $.Config.Currency)}}{{else}}<p class="empty">Nenhuma cobrança a mais nas vendas com taxa conferida.</p>{{end}}
+    <h3>{{t "Cobrança a mais"}} ({{len .Over}})</h3>
+    {{if .Over}}{{template "fees" (feeTable .Over $.Config.Currency)}}{{else}}<p class="empty">{{t "Nenhuma cobrança a mais nas vendas com taxa conferida."}}</p>{{end}}
 
-    <h3>Repasses atrasados ({{len .Late}})</h3>
-    <p class="hint">O prazo é contado da data do lançamento no livro, que deve ser a data da venda. Vencimento em sábado, domingo ou feriado passa para o próximo dia útil; só contam como feriado as datas listadas em <code>feriados</code> no contrato. O atraso é em dias corridos após o vencimento. O total é um mínimo: atraso tão longo que o par não é confirmado fica em não conferidas.</p>
-    <p class="hint">O par entre venda e repasse depende da referência: se ela identifica um cliente, e não um pedido, confirme o par antes de cobrar o PSP.</p>
+    <h3>{{t "Repasses atrasados"}} ({{len .Late}})</h3>
+    <p class="hint">{{t "O prazo é contado da data do lançamento no livro, que deve ser a data da venda. Vencimento em sábado, domingo ou feriado passa para o próximo dia útil; só contam como feriado as datas listadas em <code>feriados</code> no contrato. O atraso é em dias corridos após o vencimento. O total é um mínimo: atraso tão longo que o par não é confirmado fica em não conferidas."}}</p>
+    <p class="hint">{{t "O par entre venda e repasse depende da referência: se ela identifica um cliente, e não um pedido, confirme o par antes de cobrar o PSP."}}</p>
     {{if .Late}}
     <table>
-      <thead><tr><th>Referência</th><th>Meio</th><th>Bruto</th><th>Venda</th><th>Vencimento</th><th>Repasse</th><th>Atraso</th></tr></thead>
+      <thead><tr><th>{{t "Referência"}}</th><th>{{t "Meio"}}</th><th>{{t "Bruto"}}</th><th>{{t "Venda"}}</th><th>{{t "Vencimento"}}</th><th>{{t "Repasse"}}</th><th>{{t "Atraso"}}</th></tr></thead>
       <tbody>{{range .Late}}<tr>
-        <td data-label="Referência">{{if .Reference}}{{.Reference}}{{else}}<span class="id">{{.RecordID}}</span>{{end}}</td>
-        <td data-label="Meio">{{.Method}}</td>
-        <td data-label="Bruto" class="amt">{{money .Gross $.Config.Currency}}</td>
-        <td data-label="Venda" class="date">{{brDate .SoldOn}}</td>
-        <td data-label="Vencimento" class="date">{{brDate .DueOn}}</td>
-        <td data-label="Repasse" class="date">{{brDate .PaidOn}}</td>
-        <td data-label="Atraso" class="amt">{{.DaysLate}} dia(s)</td>
+        <td data-label="{{t "Referência"}}">{{if .Reference}}{{.Reference}}{{else}}<span class="id">{{.RecordID}}</span>{{end}}</td>
+        <td data-label="{{t "Meio"}}">{{.Method}}</td>
+        <td data-label="{{t "Bruto"}}" class="amt">{{money .Gross $.Config.Currency}}</td>
+        <td data-label="{{t "Venda"}}" class="date">{{day .SoldOn}}</td>
+        <td data-label="{{t "Vencimento"}}" class="date">{{day .DueOn}}</td>
+        <td data-label="{{t "Repasse"}}" class="date">{{day .PaidOn}}</td>
+        <td data-label="{{t "Atraso"}}" class="amt">{{.DaysLate}} {{t "dia(s)"}}</td>
       </tr>{{end}}</tbody>
     </table>
-    {{else}}<p class="empty">Nenhum atraso apontado. Só entram meios com <code>prazo_dias</code> e pares confirmados.</p>{{end}}
+    {{else}}<p class="empty">{{t "Nenhum atraso apontado. Só entram meios com <code>prazo_dias</code> e pares confirmados."}}</p>{{end}}
 
-    <h3>Cobrança a menor ({{len .Under}})</h3>
-    <p class="hint">Listada à parte: não abate o total cobrado a mais.</p>
-    {{if .Under}}{{template "fees" (feeTable .Under $.Config.Currency)}}{{else}}<p class="empty">Nenhuma cobrança a menor nas vendas com taxa conferida.</p>{{end}}
+    <h3>{{t "Cobrança a menor"}} ({{len .Under}})</h3>
+    <p class="hint">{{t "Listada à parte: não abate o total cobrado a mais."}}</p>
+    {{if .Under}}{{template "fees" (feeTable .Under $.Config.Currency)}}{{else}}<p class="empty">{{t "Nenhuma cobrança a menor nas vendas com taxa conferida."}}</p>{{end}}
 
     {{if $.UncheckedCounts}}
     <details>
-      <summary>Não conferidas ({{len .Unchecked}}): contagem por motivo e lista completa</summary>
-      <p class="hint">Uma linha pode aparecer em taxa e em prazo.</p>
+      <summary>{{t "Não conferidas"}} ({{len .Unchecked}}): {{t "contagem por motivo e lista completa"}}</summary>
+      <p class="hint">{{t "Uma linha pode aparecer em taxa e em prazo."}}</p>
       <table>
-        <thead><tr><th style="width:110px">Conferência</th><th>Motivo</th><th style="width:130px">Linhas</th></tr></thead>
+        <thead><tr><th style="width:110px">{{t "Conferência"}}</th><th>{{t "Motivo"}}</th><th style="width:130px">{{t "Linhas"}}</th></tr></thead>
         <tbody>{{range $.UncheckedCounts}}<tr><td>{{.Check}}</td><td>{{.Reason}}</td><td class="amt">{{.Count}}</td></tr>{{end}}</tbody>
       </table>
-      <h3>Linha a linha</h3>
+      <h3>{{t "Linha a linha"}}</h3>
       <table>
-        <thead><tr><th>Referência</th><th>Descrição</th><th style="width:110px">Conferência</th><th>Motivo</th></tr></thead>
+        <thead><tr><th>{{t "Referência"}}</th><th>{{t "Descrição"}}</th><th style="width:110px">{{t "Conferência"}}</th><th>{{t "Motivo"}}</th></tr></thead>
         <tbody>{{$.UncheckedRows}}</tbody>
       </table>
     </details>
@@ -254,17 +254,17 @@
   </section>{{end}}
 
   <section class="block">
-    <h2>Conciliações</h2>
-    <p class="hint">O que o Tract casou entre os dois arquivos, e por quê. O detalhe de cada sinal está no relatório JSON.</p>
+    <h2>{{t "Conciliações"}}</h2>
+    <p class="hint">{{t "O que o Tract casou entre os dois arquivos, e por quê. O detalhe de cada sinal está no relatório JSON."}}</p>
     {{if .AttentionCount}}
-    <h3>Precisam de atenção ({{.AttentionCount}})</h3>
+    <h3>{{t "Precisam de atenção"}} ({{.AttentionCount}})</h3>
     <table>
       <thead>
         <tr>
-          <th style="width:110px">Status</th>
-          <th>Extrato</th>
-          <th>Livro</th>
-          <th style="width:32%">Evidências</th>
+          <th style="width:110px">{{t "Status"}}</th>
+          <th>{{t "Extrato"}}</th>
+          <th>{{t "Livro"}}</th>
+          <th style="width:32%">{{t "Evidências"}}</th>
         </tr>
       </thead>
       <tbody>{{.AttentionRows}}</tbody>
@@ -272,14 +272,14 @@
     {{end}}
     {{if .MatchedCount}}
     <details>
-      <summary>Conciliados automaticamente ({{.MatchedCount}})</summary>
+      <summary>{{t "Conciliados automaticamente"}} ({{.MatchedCount}})</summary>
     <table class="compact">
       <thead>
         <tr>
-          <th style="width:90px">Data</th>
-          <th>Extrato</th>
-          <th>Livro</th>
-          <th style="width:34%">Placar</th>
+          <th style="width:90px">{{t "Data"}}</th>
+          <th>{{t "Extrato"}}</th>
+          <th>{{t "Livro"}}</th>
+          <th style="width:34%">{{t "Placar"}}</th>
         </tr>
       </thead>
       <tbody>{{.MatchedRows}}</tbody>
@@ -287,18 +287,18 @@
     </details>
     {{end}}
     {{if not .Pairs}}
-    <p class="empty">Nenhum par conciliado entre o extrato e o livro.</p>
+    <p class="empty">{{t "Nenhum par conciliado entre o extrato e o livro."}}</p>
     {{end}}
       {{if .Orphans}}
     <details>
-      <summary>Lançamentos sem extrato ({{len .Orphans}})</summary>
+      <summary>{{t "Lançamentos sem extrato"}} ({{len .Orphans}})</summary>
       <table>
         <thead>
           <tr>
-            <th style="width:7rem">Data</th>
-            <th style="width:14rem">Identificação</th>
-            <th>Descrição</th>
-            <th style="width:9rem">Valor</th>
+            <th style="width:7rem">{{t "Data"}}</th>
+            <th style="width:14rem">{{t "Identificação"}}</th>
+            <th>{{t "Descrição"}}</th>
+            <th style="width:9rem">{{t "Valor"}}</th>
           </tr>
         </thead>
         <tbody>{{.OrphanRows}}</tbody>
@@ -309,33 +309,33 @@
 
   {{if .Rejected}}
   <section class="block">
-    <h2>Linhas rejeitadas</h2>
-    <p class="hint">Não puderam ser lidas e ficaram fora da conciliação. O restante do arquivo foi usado.</p>
+    <h2>{{t "Linhas rejeitadas"}}</h2>
+    <p class="hint">{{t "Não puderam ser lidas e ficaram fora da conciliação. O restante do arquivo foi usado."}}</p>
     <table>
-      <thead><tr><th style="width:7rem">Arquivo</th><th>Motivo</th></tr></thead>
+      <thead><tr><th style="width:7rem">{{t "Arquivo"}}</th><th>{{t "Motivo"}}</th></tr></thead>
       <tbody>{{.RejectedRows}}</tbody>
     </table>
   </section>
   {{end}}
 
   <footer>
-    <p>Relatório gerado localmente. Nenhum dado foi enviado a servidores ou serviços externos.</p>
-    <p>Regras usadas: moeda {{.Config.Currency}}, precisão {{.Config.Precision}}, janela de {{window .Config.Window}}, tolerância de {{money .Config.Tolerance .Config.Currency}}{{if nonZero .Config.TolerancePercent}} + {{.Config.TolerancePercent}}%{{end}}, score mínimo {{.Config.MinScore}}, automático a partir de {{.Config.AutoScore}}, agrupamentos {{if .Config.AllowGroups}}de até {{.Config.MaxGroupSize}} lançamentos{{else}}desligados{{end}}.</p>
+    <p>{{t "Relatório gerado localmente. Nenhum dado foi enviado a servidores ou serviços externos."}}</p>
+    <p>{{t "Regras usadas: moeda"}} {{.Config.Currency}}, {{t "precisão"}} {{.Config.Precision}}, {{t "janela de"}} {{window .Config.Window}}, {{t "tolerância de"}} {{money .Config.Tolerance .Config.Currency}}{{if nonZero .Config.TolerancePercent}} + {{.Config.TolerancePercent}}%{{end}}, {{t "score mínimo"}} {{.Config.MinScore}}, {{t "automático a partir de"}} {{.Config.AutoScore}}, {{t "agrupamentos"}} {{if .Config.AllowGroups}}{{t "de até"}} {{.Config.MaxGroupSize}} {{t "lançamentos"}}{{else}}{{t "desligados"}}{{end}}.</p>
   </footer>
 </main>
 </body>
 </html>
 {{define "fees"}}
     <table>
-      <thead><tr><th>Referência</th><th>Meio</th><th>Bruto</th><th>Linhas de taxa somadas</th><th>Cobrado</th><th>Esperado</th><th>Diferença</th></tr></thead>
+      <thead><tr><th>{{t "Referência"}}</th><th>{{t "Meio"}}</th><th>{{t "Bruto"}}</th><th>{{t "Linhas de taxa somadas"}}</th><th>{{t "Cobrado"}}</th><th>{{t "Esperado"}}</th><th>{{t "Diferença"}}</th></tr></thead>
       <tbody>{{range .Rows}}<tr>
-        <td data-label="Referência">{{if .Reference}}{{.Reference}}{{else}}<span class="id">{{.RecordID}}</span>{{end}}</td>
-        <td data-label="Meio">{{.Method}}</td>
-        <td data-label="Bruto" class="amt">{{money .Gross $.Currency}}</td>
-        <td data-label="Linhas de taxa somadas" class="small">{{range .FeeLines}}<div>{{.Description}} <span class="amt">{{money .Amount $.Currency}}</span></div>{{end}}</td>
-        <td data-label="Cobrado" class="amt">{{money .Charged $.Currency}}</td>
-        <td data-label="Esperado" class="amt">{{money .Expected $.Currency}}</td>
-        <td data-label="Diferença" class="amt{{if isNegative .Difference}} negative{{end}}">{{money .Difference $.Currency}}</td>
+        <td data-label="{{t "Referência"}}">{{if .Reference}}{{.Reference}}{{else}}<span class="id">{{.RecordID}}</span>{{end}}</td>
+        <td data-label="{{t "Meio"}}">{{.Method}}</td>
+        <td data-label="{{t "Bruto"}}" class="amt">{{money .Gross $.Currency}}</td>
+        <td data-label="{{t "Linhas de taxa somadas"}}" class="small">{{range .FeeLines}}<div>{{.Description}} <span class="amt">{{money .Amount $.Currency}}</span></div>{{end}}</td>
+        <td data-label="{{t "Cobrado"}}" class="amt">{{money .Charged $.Currency}}</td>
+        <td data-label="{{t "Esperado"}}" class="amt">{{money .Expected $.Currency}}</td>
+        <td data-label="{{t "Diferença"}}" class="amt{{if isNegative .Difference}} negative{{end}}">{{money .Difference $.Currency}}</td>
       </tr>{{end}}</tbody>
     </table>
 {{- end -}}

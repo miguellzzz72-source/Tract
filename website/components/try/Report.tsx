@@ -52,12 +52,14 @@ export function Report({ html, summary, onClear }: Props) {
         <div className={styles.head}>
           <div>
             <h2 id="report-title" ref={title} tabIndex={-1}>
-              {cases === 0 ? "Every line is explained." : `${count(cases, "case", "cases")} to look into.`}
+              {cases === 0
+                ? "Every line is explained."
+                : `${summary.sameTotal ? "Same total. " : ""}${count(cases, "case", "cases")} to look into.`}
             </h2>
             <p>
               {count(summary.statementLines, "statement line", "statement lines")},{" "}
               {count(summary.ledgerEntries, "ledger entry", "ledger entries")}, {summary.matched.toLocaleString("en")}{" "}
-              matched. The report is written in Portuguese.
+              matched.{summary.sameTotal && cases > 0 && " Both files add up to the same amount, and the lines still disagree."}
             </p>
           </div>
           <div className={styles.actions}>

@@ -14,7 +14,7 @@ At most one restrained accent, with a job (e.g. flagging a divergence). No purpl
 Two audiences, two languages, and they do not share a page.
 
 - **Portuguese** (`/`, `/precos/`, `/privacidade/`): somebody who runs a shop or closes the books and does not program. Plain words: extrato, venda, tarifa, planilha. Never "ledger", "matching", "API", "self-hosted" or a finding's internal name. Every page offers **Criar conta** and **Entrar**.
-- **English** (`/en/`, `/pricing/`, `/start/`, `/try/`): developers. Professional, concise, technically credible. Banned: "revolutionize", "next-generation", "seamless", "unlock", "ultimate".
+- **English** (`/en/`, `/pilot/`, `/pricing/`, `/start/`, `/try/`): developers and founders of fintechs and marketplaces outside Brazil. They run it on their own machines and agree the price by email, so reais never appear as the price for them. Professional, concise, technically credible. Banned: "revolutionize", "next-generation", "seamless", "unlock", "ultimate".
 
 Sample data is BRL and must be visibly labelled "Illustrative data" or "Dados inventados".
 
@@ -56,7 +56,8 @@ Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
 - `/docs/`: the documentation in Portuguese, for whoever writes the code. Text in `content/docs/`, the list of pages in `lib/docs/nav.ts`. Every example was run against a real server; run it again when you change one.
 - `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
-- `/pricing/`, `/start/`, `/try/` (English).
+- `/pilot/` (English): two weeks beside the system a company already has. It is the way in for a company abroad.
+- `/pricing/`, `/start/`, `/try/` (English). `/try/?sample` opens with the sample reconciled.
 - `404`, in Portuguese.
 
 ## Quality floor

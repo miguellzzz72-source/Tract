@@ -131,6 +131,8 @@ type ParseOptions struct {
 	// file marks a JSON payload that is a whole file, not a push or a pull. The other
 	// formats only come as files.
 	file bool
+	// dates, when set, reads the dates with slashes. Without it the day comes first.
+	dates *slashDates
 }
 
 // csvDelimiters are the separators tried while looking for the header row.
@@ -557,7 +559,11 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 	if !ok || strings.TrimSpace(rawDate) == "" {
 		return nil, fmt.Errorf("%w: %s is required", ErrEmptyValue, FieldDate)
 	}
-	occurredAt, err := ParseTime(rawDate)
+	readDate := ParseTime
+	if opts.dates != nil {
+		readDate = opts.dates.parse
+	}
+	occurredAt, err := readDate(rawDate)
 	if err != nil {
 		return nil, err
 	}

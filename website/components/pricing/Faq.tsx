@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Enter } from "@/components/motion/Enter";
 import { TextLink } from "@/components/ui/Button";
 import { order } from "@/lib/order";
-import { mailto, repoFile, signUpHref, site, startHref } from "@/site.config";
+import { mailto, pilotHref, repoFile, signUpHref, site, startHref } from "@/site.config";
 import styles from "./Faq.module.css";
 
 export type Question = { q: string; a: ReactNode };
@@ -30,8 +30,8 @@ const questions: Question[] = [
     q: "Can I sign up or pay online?",
     a: (
       <>
-        You can sign up for the hosted version online. It is a free test version today, and paid plans are not on sale
-        there yet. For a licence to run Tract yourself, write to{" "}
+        The hosted version is a test version in Portuguese, with a free plan and paid plans settled by Pix, the Brazilian
+        instant payment. It is made for companies in Brazil. Anywhere else, or for a licence to run Tract yourself, write to{" "}
         <TextLink href={mailto("Commercial licence for Tract")}>{site.email}</TextLink> with your monthly volume and your
         providers.
       </>
@@ -62,7 +62,7 @@ const questions: Question[] = [
     a: (
       <>
         Reconcile two files offline, then run the service with Docker. <TextLink href={startHref}>The guide</TextLink> has
-        every command.
+        every command. Then <TextLink href={pilotHref}>run it beside what you have</TextLink> for two weeks.
       </>
     ),
   },

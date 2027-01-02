@@ -7,12 +7,22 @@ type GoRuntime = { importObject: WebAssembly.Imports; run(instance: WebAssembly.
 declare global {
   interface Window {
     Go?: new () => GoRuntime;
-    tractReconcile?: (statementName: string, statement: Uint8Array, ledgerName: string, ledger: Uint8Array) => string;
+    tractReconcile?: (
+      statementName: string,
+      statement: Uint8Array,
+      ledgerName: string,
+      ledger: Uint8Array,
+      contract: undefined,
+      options: string,
+    ) => string;
   }
 }
 
-export type Summary = { statementLines: number; ledgerEntries: number; matched: number; cases: number };
-export type Outcome = { ok: true; html: string; summary: Summary } | { ok: false; error: string };
+export type Summary = { statementLines: number; ledgerEntries: number; matched: number; cases: number; sameTotal: boolean };
+/** auto finds the order of 01/04/2026 in the file, and asks when the file does not say. */
+export type DateOrder = "auto" | "mdy" | "dmy";
+export type Options = { currency: string; dates: DateOrder };
+export type Outcome = { ok: true; html: string; summary: Summary } | { ok: false; code?: "date_order"; error: string };
 
 let loading: Promise<void> | null = null;
 
@@ -52,8 +62,8 @@ export function loadEngine() {
 
 const bytesOf = async (file: File) => new Uint8Array(await file.arrayBuffer());
 
-export async function reconcile(statement: File, ledger: File): Promise<Outcome> {
+export async function reconcile(statement: File, ledger: File, options: Options): Promise<Outcome> {
   const [a, b] = await Promise.all([bytesOf(statement), bytesOf(ledger), loadEngine()]);
   if (!window.tractReconcile) throw new Error("engine");
-  return JSON.parse(window.tractReconcile(statement.name, a, ledger.name, b)) as Outcome;
+  return JSON.parse(window.tractReconcile(statement.name, a, ledger.name, b, undefined, JSON.stringify({ language: "en", ...options }))) as Outcome;
 }

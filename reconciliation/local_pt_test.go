@@ -103,8 +103,8 @@ func TestLocalSignalDetailTranslatesGroupedMatches(t *testing.T) {
 		"2 transactions grouped; 5 point(s) deducted because a sum of 2 is easier to hit by chance": "2 lançamentos agrupados; 5 ponto(s) descontado(s) porque uma soma de 2 é mais fácil de acertar por acaso",
 	}
 	for in, want := range cases {
-		if got := localSignalDetail(Signal{Detail: in}); got != want {
-			t.Errorf("localSignalDetail(%q) = %q, want %q", in, got, want)
+		if got := localSignalDetail(Portuguese, Signal{Detail: in}); got != want {
+			t.Errorf("localSignalDetail(Portuguese, %q) = %q, want %q", in, got, want)
 		}
 	}
 }

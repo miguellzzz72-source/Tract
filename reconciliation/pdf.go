@@ -89,35 +89,35 @@ func (e *PDFError) Error() string {
 }
 
 // explain says the same to whoever chose the file.
-func (e *PDFError) explain() string {
+func (e *PDFError) explain(l Language) string {
 	switch e.Reason {
 	case PDFPassword:
-		return "o PDF pede senha; abra com a senha, salve uma cópia sem ela e use a cópia"
+		return l.T("o PDF pede senha; abra com a senha, salve uma cópia sem ela e use a cópia")
 	case PDFPictures:
-		return "o PDF é uma foto ou digitalização, sem texto para ler; baixe o extrato pelo site do banco"
+		return l.T("o PDF é uma foto ou digitalização, sem texto para ler; baixe o extrato pelo site do banco")
 	case PDFTooLarge:
-		return "o PDF é grande demais; divida o período"
+		return l.T("o PDF é grande demais; divida o período")
 	case PDFNoTable:
-		return "não encontrei lançamentos com data e valor neste PDF"
+		return l.T("não encontrei lançamentos com data e valor neste PDF")
 	case PDFNoYear:
-		return "as datas do PDF não têm ano, e o arquivo não diz o período"
+		return l.T("as datas do PDF não têm ano, e o arquivo não diz o período")
 	case PDFNoBalance:
-		return "o PDF não mostra o saldo inicial e o final, e sem eles não dá para conferir se tudo foi lido certo; use OFX, CSV ou Excel"
+		return l.T("o PDF não mostra o saldo inicial e o final, e sem eles não dá para conferir se tudo foi lido certo; use OFX, CSV ou Excel")
 	case PDFMismatch:
-		return fmt.Sprintf("os lançamentos lidos não fecham com o saldo impresso na página %d, em %s (diferença de %s); "+
-			"o arquivo foi recusado por inteiro; use OFX, CSV ou Excel", e.Page, e.Date.Format("02/01/2006"), brCents(e.Cents))
+		return fmt.Sprintf(l.T("os lançamentos lidos não fecham com o saldo impresso na página %d, em %s (diferença de %s); "+
+			"o arquivo foi recusado por inteiro; use OFX, CSV ou Excel"), e.Page, l.day(e.Date), l.number(plainCents(e.Cents)))
 	case PDFUnclear:
-		return fmt.Sprintf("uma linha da página %d tem um valor ou uma data que não dá para entender, e o arquivo foi recusado por inteiro; use OFX, CSV ou Excel", e.Page)
+		return fmt.Sprintf(l.T("uma linha da página %d tem um valor ou uma data que não dá para entender, e o arquivo foi recusado por inteiro; use OFX, CSV ou Excel"), e.Page)
 	case PDFPages:
-		return fmt.Sprintf("falta a página %d, ou ela é só uma imagem; envie o extrato inteiro", e.Page)
+		return fmt.Sprintf(l.T("falta a página %d, ou ela é só uma imagem; envie o extrato inteiro"), e.Page)
 	case PDFAccounts:
-		return "o PDF tem mais de uma conta; baixe o extrato de uma conta por vez"
+		return l.T("o PDF tem mais de uma conta; baixe o extrato de uma conta por vez")
 	case PDFCovered:
-		return "o PDF tem anotação, carimbo ou campo preenchido por cima das páginas; baixe de novo o original no site do banco"
+		return l.T("o PDF tem anotação, carimbo ou campo preenchido por cima das páginas; baixe de novo o original no site do banco")
 	case PDFLedger:
-		return "o livro não pode vir em PDF, porque não há saldo do banco para conferir; use CSV ou Excel"
+		return l.T("o livro não pode vir em PDF, porque não há saldo do banco para conferir; use CSV ou Excel")
 	}
-	return "o arquivo está danificado ou não é um PDF"
+	return l.T("o arquivo está danificado ou não é um PDF")
 }
 
 func plainCents(c int64) string {

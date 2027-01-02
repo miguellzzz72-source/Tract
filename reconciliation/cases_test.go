@@ -191,7 +191,7 @@ func TestCasesStayFastOnOneReference(t *testing.T) {
 			&Exception{ID: "b" + entry.ID, Kind: ExcOrphanInLedger, Severity: SeverityHigh, InternalIDs: []string{entry.ID}})
 	}
 	start := time.Now()
-	cases, _ := buildCases(statement, ledger, nil, exceptions, precision)
+	cases, _ := buildCases(statement, ledger, nil, exceptions, precision, Portuguese)
 	if len(cases) != 2*n || time.Since(start) > 5*time.Second {
 		t.Fatalf("%d cases in %s", len(cases), time.Since(start))
 	}

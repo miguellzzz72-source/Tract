@@ -1,0 +1,7 @@
+Date,Description,Amount,Reference
+01/12/2026,Card payment order 7101,640.00,ORD-7101
+01/13/2026,Card payment order 7102,89.90,ORD-7102
+01/14/2026,Card payment order 7104,315.50,ORD-7104
+01/15/2026,Transfer received,210.00,
+01/15/2026,Processing fee,-29.90,FEE-0115
+01/16/2026,Card payment order 7105,129.00,ORD-7105

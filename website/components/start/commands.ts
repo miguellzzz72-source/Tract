@@ -22,10 +22,10 @@ date,reference,description,amount
 2026-04-13,PED-4473,Order 4473 captured,89.90
 EOF`;
 
-export const reconcile = `./tract reconcile statement.csv ledger.csv
+export const reconcile = `./tract reconcile statement.csv ledger.csv --lang en --currency BRL
 
 # With your own files, for example an OFX statement and an XLSX export.
-./tract reconcile statement.ofx ledger.xlsx`;
+./tract reconcile statement.ofx ledger.xlsx --lang en`;
 
 export const compose = `cat > docker-compose.erp.yaml <<'EOF'
 services:
