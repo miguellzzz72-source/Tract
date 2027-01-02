@@ -138,7 +138,7 @@ func (a Api) respondConnectError(c *gin.Context, err error) {
 	case errors.Is(err, reconciliation.ErrProviderUnreachable):
 		// A bad host, a 5xx, a timeout: not the client's key, so not a 4xx that
 		// blames them.
-		respondCode(c, apierror.ErrReconProviderUnreachable, err.Error(), nil)
+		respondCode(c, apierror.ErrReconProviderUnreachable, err.Error(), nil, withMessageAsIs())
 	case errors.Is(err, reconciliation.ErrNotANumber), errors.Is(err, reconciliation.ErrAmountPrecision),
 		errors.Is(err, reconciliation.ErrAmountRange), errors.Is(err, reconciliation.ErrEmptyValue):
 		// The provider answered, but with a payload this connector cannot read.

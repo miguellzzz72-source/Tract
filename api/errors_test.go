@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 	model2 "github.com/miguellzzz72-source/tract/api/model"
 	"github.com/miguellzzz72-source/tract/database"
 	"github.com/miguellzzz72-source/tract/internal/apierror"
@@ -210,4 +211,34 @@ func TestRespondNestedAPIErrorShape(t *testing.T) {
 	require.True(t, ok, "legacy error must remain an object on admin endpoints")
 	assert.Equal(t, string(apierror.ErrInternalServer), legacyErr["code"])
 	assert.Equal(t, apierror.ErrAdminBackupFailed, detail.Code)
+}
+
+// Every way of answering with an error keeps the database to itself.
+func TestNoAnswerShowsTheDatabase(t *testing.T) {
+	cause := &pq.Error{Severity: "ERROR", Code: "23505", Message: `duplicate key value violates "idx_secret"`, Schema: "tract", Table: "transactions", File: "nbtinsert.c"}
+	typed := apierror.APIError{Code: apierror.ErrTxnDuplicateReference, Message: "reference a has already been used", Details: cause}
+	inMessage := apierror.APIError{Code: apierror.ErrInternalServer, Message: "failed to save: " + cause.Error(), Details: cause}
+	plain := fmt.Errorf("failed to save: %w", cause)
+
+	answers := map[string]func(*gin.Context){
+		"typed":             func(c *gin.Context) { respondError(c, typed) },
+		"in the message":    func(c *gin.Context) { respondError(c, inMessage) },
+		"with a default":    func(c *gin.Context) { respondError(c, plain, withDefault(apierror.ErrGenBadRequest)) },
+		"without a default": func(c *gin.Context) { respondError(c, plain) },
+		"with the text":     func(c *gin.Context) { respondCode(c, apierror.ErrGenBadRequest, plain.Error(), nil) },
+		"bare":              func(c *gin.Context) { respondBareAPIError(c, inMessage, apierror.ErrHookInvalid) },
+		"nested":            func(c *gin.Context) { respondNestedAPIError(c, inMessage, apierror.ErrAdminBackupFailed) },
+	}
+	for name, answer := range answers {
+		t.Run(name, func(t *testing.T) {
+			c, w := newTestContext()
+			answer(c)
+			for _, secret := range []string{"pq:", "idx_secret", "nbtinsert", "transactions", "23505"} {
+				assert.NotContains(t, w.Body.String(), secret)
+			}
+			_, detail := decodeDetail(t, w)
+			assert.NotEmpty(t, detail.Code)
+			assert.NotEmpty(t, detail.Message)
+		})
+	}
 }
