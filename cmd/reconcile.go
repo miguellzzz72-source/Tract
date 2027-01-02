@@ -37,6 +37,7 @@ type reconcileOptions struct {
 	minScore             int
 	autoScore            int
 	groups               bool
+	requireReference     bool
 	maxGroupSize         int
 	outPath              string
 	jsonPath             string
@@ -87,6 +88,7 @@ date such as 01/04/2026 is found in the file itself.`,
 	flags.StringVar(&opts.tolerancePercent, "tolerance-percent", "4", "Accepted proportional difference, in percent of the statement amount; added to --tolerance and covers typical Pix/card fees")
 	flags.IntVar(&opts.minScore, "min-score", reconciliation.DefaultMinScore, "Minimum score for a proposed match")
 	flags.IntVar(&opts.autoScore, "auto-score", reconciliation.DefaultAutoScore, "Score at which a match is accepted automatically")
+	flags.BoolVar(&opts.requireReference, "require-reference", false, "Keep for review what only the amount and the day tie together, even when nothing else could be the pair")
 	flags.BoolVar(&opts.groups, "groups", false, "Allow one statement line to match a group of ledger entries")
 	flags.IntVar(&opts.maxGroupSize, "max-group-size", reconciliation.DefaultMaxGroup, "Maximum ledger entries in a grouped match")
 	flags.StringVarP(&opts.outPath, "out", "o", defaultReconcileReportPath, "HTML report path, or - for stdout")
@@ -186,11 +188,13 @@ func runReconcile(cmd *cobra.Command, statementPath, ledgerPath string, opts rec
 			MinScore:     opts.minScore,
 			AutoScore:    opts.autoScore,
 			AllowGroups:  opts.groups,
-			MaxGroupSize: opts.maxGroupSize,
-			Now:          now().UTC(),
-			Contract:     contract,
-			Language:     language,
-			Dates:        dates,
+
+			RequireReference: opts.requireReference,
+			MaxGroupSize:     opts.maxGroupSize,
+			Now:              now().UTC(),
+			Contract:         contract,
+			Language:         language,
+			Dates:            dates,
 		},
 		opts.amountFormat,
 	)

@@ -415,7 +415,7 @@ func TestMatchReviewBand(t *testing.T) {
 	rec := record(t, "r1", "10.00", "", "", day0)
 	cand := candidate(t, "t1", "10.00", "", "", day0)
 
-	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{})
+	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{RequireReference: true})
 	if len(res.Pairs) != 1 {
 		t.Fatalf("expected a pair")
 	}

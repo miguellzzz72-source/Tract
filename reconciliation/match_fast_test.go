@@ -383,7 +383,7 @@ func TestMatchAmbiguousKeepsUntiedRivalsOut(t *testing.T) {
 		candidate(t, "c1", "77.70", "PED-00001", "Venda pedido 1", day0),
 		candidate(t, "c2", "77.70", "PED-00002", "Venda pedido 2", day0.Add(5*24*time.Hour)),
 	}
-	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow}.withDefaults()
+	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow, RequireReference: true}.withDefaults()
 	full := matchFull(records, candidates, cfg)
 	fast := matchFast(records, candidates, cfg)
 	assertSameMatch(t, full, fast)
@@ -423,7 +423,7 @@ func TestStatementFeaturesDoNotGroupEmptyReferences(t *testing.T) {
 		candidate(t, "t_sale", "100.00", "PED-00123", "Venda pedido 00123", day0),
 		candidate(t, "t_fee", "-0.99", "PED-00123", "Taxa pedido 00123", day0),
 	}
-	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow}.withDefaults()
+	cfg := MatchConfig{Tolerance: money(t, "0.50"), ToleranceBps: 400, Window: DefaultWindow, RequireReference: true}.withDefaults()
 	res := matchFast(records, candidates, cfg)
 	for _, p := range res.Pairs {
 		if p.ExternalID == "r_fee" && (p.Status == PairMatched || p.Score != 75) {

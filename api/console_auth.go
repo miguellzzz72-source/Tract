@@ -159,6 +159,9 @@ func (r consoleRoutes) GetConsoleStatus(c *gin.Context) {
 	}
 	status := gin.H{"setup_required": pending, "signup_enabled": !pending && r.signupEnabled(),
 		"email_enabled": r.consoleMail != nil, "sso_enabled": sso}
+	if conf, err := config.Fetch(); err == nil && conf != nil && conf.Console.Support != "" {
+		status["support"] = conf.Console.Support
+	}
 	if previewDeployment() {
 		status["preview"] = true
 	}

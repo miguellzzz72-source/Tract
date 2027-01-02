@@ -56,11 +56,20 @@ var (
 )
 
 func (d *slashDates) parse(raw string) (time.Time, error) {
-	value := strings.TrimSpace(raw)
-	m := slashDate.FindStringSubmatch(value)
-	if m == nil || m[2] != m[4] {
-		return ParseTime(raw)
+	if value := strings.TrimSpace(raw); isSlashDate(value) {
+		return d.read(value)
 	}
+	return ParseTime(raw)
+}
+
+func isSlashDate(value string) bool {
+	m := slashDate.FindStringSubmatch(value)
+	return m != nil && m[2] == m[4]
+}
+
+// read reads a date isSlashDate accepted.
+func (d *slashDates) read(value string) (time.Time, error) {
+	raw, m := value, slashDate.FindStringSubmatch(value)
 	first, second, year, clock := m[1], m[3], m[5], m[6]
 	d.witness(value, first, second)
 	if d.monthFirst {
@@ -83,6 +92,38 @@ func (d *slashDates) parse(raw string) (time.Time, error) {
 		}
 	}
 	return time.Time{}, fmt.Errorf("%w: %q is not a recognised date", ErrEmptyValue, raw)
+}
+
+// months are the first three letters of each, in Portuguese and English.
+var months = map[string]time.Month{"jan": 1, "fev": 2, "feb": 2, "mar": 3, "abr": 4, "apr": 4, "mai": 5, "may": 5, "jun": 6, "jul": 7,
+	"ago": 8, "aug": 8, "set": 9, "sep": 9, "out": 10, "oct": 10, "nov": 11, "dez": 12, "dec": 12}
+
+var namedDate = regexp.MustCompile(`^(\d{1,2})(?:º)?(?: de |[ /-])([a-zç]{3,9})\.?(?: de |[ /-])(\d{4}|\d{2})(?:,? (\d{1,2}:\d{2})(?::\d{2})?(?: ?hs?\.?)?)?$`)
+
+// parseWrittenDate reads what the other layouts do not: 1/12/26 and 01/12/2026 14:35, with the
+// day first, and 1 de dezembro de 2026 or 01/dez/26.
+func parseWrittenDate(value string) (time.Time, bool) {
+	if isSlashDate(value) {
+		t, err := (&slashDates{}).read(value)
+		return t, err == nil
+	}
+	m := namedDate.FindStringSubmatch(strings.ToLower(value))
+	if m == nil {
+		return time.Time{}, false
+	}
+	month, ok := months[string([]rune(m[2])[:3])]
+	if !ok {
+		return time.Time{}, false
+	}
+	year, clock := m[3], m[4]
+	if len(year) == 2 {
+		year = "20" + year
+	}
+	if clock == "" {
+		clock = "0:00"
+	}
+	t, err := time.Parse("2006-1-2 15:04", fmt.Sprintf("%s-%d-%s %s", year, month, m[1], clock))
+	return t, err == nil
 }
 
 func (d *slashDates) witness(value, first, second string) {

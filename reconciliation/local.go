@@ -49,8 +49,10 @@ type LocalOptions struct {
 	MinScore     int
 	AutoScore    int
 	AllowGroups  bool
-	MaxGroupSize int
-	Now          time.Time
+	// RequireReference keeps for review what only the amount and the day tie together.
+	RequireReference bool
+	MaxGroupSize     int
+	Now              time.Time
 	// Language is the language of the report, and Dates the order of a date with slashes.
 	Language Language
 	Dates    DateOrder
@@ -292,6 +294,8 @@ func ReconcileLocal(in LocalInput) (*LocalReport, error) {
 		AutoScore:    opts.AutoScore,
 		AllowGroups:  opts.AllowGroups,
 		MaxGroupSize: opts.MaxGroupSize,
+
+		RequireReference: opts.RequireReference,
 	})
 
 	periodFrom, periodTo := periodOf(statement)
@@ -601,6 +605,12 @@ var signalDetailRules = []struct {
 	{regexp.MustCompile(`^shares (.+)$`), func(g []string) string {
 		return "termos em comum: " + g[1]
 	}},
+	{regexp.MustCompile(`^the only line and the only entry of this amount in these days$`), func([]string) string {
+		return "não há outro desse valor nesses dias, de nenhum lado"
+	}},
+	{regexp.MustCompile(`^(\d+) lines and (\d+) entries of this amount in these days, one for each$`), func(g []string) string {
+		return "são " + g[1] + " desse valor nesses dias de cada lado, um para cada"
+	}},
 	{regexp.MustCompile(`^another free candidate scored (\d+), within (\d+) point\(s\)$`), func(g []string) string {
 		return "outro candidato livre pontuou " + g[1] + ", a " + g[2] + " ponto(s)"
 	}},
@@ -755,6 +765,8 @@ func LocalSignalLabel(name string) string {
 		return "Descrição"
 	case SignalGroup:
 		return "Agrupamento"
+	case SignalOnly:
+		return "Sem outro igual"
 	case SignalAmbiguity:
 		return "Ambiguidade"
 	default:

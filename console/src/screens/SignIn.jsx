@@ -52,7 +52,7 @@ function Side({ side, name, rows }) {
 }
 
 export function SignIn({ asking }) {
-  const { enter, message, canSetUp, signupEnabled, emailEnabled, ssoEnabled, setStatus } = useSession()
+  const { enter, message, canSetUp, signupEnabled, emailEnabled, ssoEnabled, support, setStatus } = useSession()
   const { screen, id } = useRoute()
   const address = useRef(null)
   const [email, setEmail] = useState('')
@@ -117,7 +117,9 @@ export function SignIn({ asking }) {
       <p className="note">
         {emailEnabled
           ? <a href={`#/${FORGOT}`}>Esqueci a senha</a>
-          : 'Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, quem opera o servidor redefine com a chave mestra.'}
+          : support
+            ? <>Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, escreva para <a href={`mailto:${support}?subject=Perdi a senha do Tract`}>{support}</a>.</>
+            : 'Esqueceu a senha? Um dono da conta define outra em Usuários. Se você é o único dono, quem opera o servidor redefine com a chave mestra.'}
       </p>
       {canSetUp && <p className="note"><button type="button" className="text" onClick={() => setStatus('setup')}>Primeiro acesso ao servidor</button></p>}
     </Gate>

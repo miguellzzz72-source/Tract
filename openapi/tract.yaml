@@ -1549,6 +1549,7 @@ paths:
                   signup_enabled: { type: boolean }
                   email_enabled: { type: boolean }
                   sso_enabled: { type: boolean, description: Whether any account uses corporate sign-in. }
+                  support: { type: string, format: email, description: Who helps somebody that lost the password. Present when the operator set it. }
                   preview: { type: boolean, description: Present and true when the deployment is only for trying Tract. }
         default:
           $ref: '#/components/responses/Error'
@@ -5573,10 +5574,11 @@ components:
         auto_score: { type: integer }
         allow_groups: { type: boolean }
         max_group_size: { type: integer }
+        require_reference: { type: boolean, description: 'Keep for review what only the amount and the day tie together. Without it, a line and an entry with the same amount match on their own when both sides have the same number of them in those days.' }
     Signal:
       type: object
       properties:
-        name: { type: string }
+        name: { type: string, enum: [reference, amount, date, description, group, only, ambiguity] }
         points: { type: integer }
         detail: { type: string }
     Pair:

@@ -116,7 +116,7 @@ function Bring({ source, onArrive }) {
       {pullable.includes(source.kind) ? (
         <div className="actions">
           <Button kind="solid" busy={pull.busy} busyLabel="Buscando…" onClick={pull.run}>Buscar agora</Button>
-          <p className="note">Com os workers do Tract ligados, a busca também roda todo dia.</p>
+          <p className="note">A busca também roda sozinha todo dia, de manhã.</p>
         </div>
       ) : (
         <FileForm

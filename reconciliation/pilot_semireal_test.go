@@ -26,14 +26,14 @@ func TestLocalSemiRealPilotFormatsAgree(t *testing.T) {
 	want := LocalStats{
 		StatementLines:    2412,
 		LedgerEntries:     2435,
-		Matched:           2160,
-		Review:            52,
-		Ambiguous:         68,
+		Matched:           2235,
+		Review:            3,
+		Ambiguous:         42,
 		Unmatched:         132,
 		Orphans:           96,
-		Findings:          356,
+		Findings:          330,
 		FindingsHigh:      228,
-		FindingsMedium:    128,
+		FindingsMedium:    102,
 		RejectedStatement: 1,
 	}
 	variants := []struct {

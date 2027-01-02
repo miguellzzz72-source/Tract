@@ -56,6 +56,7 @@ var english = map[string]string{
 	"Referência":                           "Reference",
 	"Descrição":                            "Description",
 	"Agrupamento":                          "Group",
+	"Sem outro igual":                      "Nothing else like it",
 	"Ambiguidade":                          "Ambiguity",
 	"O que aconteceu":                      "What happened",
 	"Nada em aberto. O período conciliou.": "Nothing open. The period reconciles.",

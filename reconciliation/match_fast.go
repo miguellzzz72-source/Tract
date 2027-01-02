@@ -174,10 +174,11 @@ func matchFast(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 		}
 	}
 
-	// Phase 3: remaining single pairs. Only the records and candidates not
+	// Phase 3: what can only be one pair, and then the remaining single pairs. Only the records and candidates not
 	// claimed above are scored, and only against each other. An unassigned
 	// record cannot have a free auto pair left: it would have been claimed in
 	// phase 1.
+	run.settle(cfg)
 	freeByKey := run.freeCandidates()
 	// Size the edge slice from the free bands first: the upper bound is a
 	// cheap binary search per remaining record, and it avoids the repeated

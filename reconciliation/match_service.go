@@ -158,6 +158,8 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 		AutoScore:    cfg.AutoScore,
 		AllowGroups:  cfg.AllowGroups,
 		MaxGroupSize: cfg.MaxGroupSize,
+
+		RequireReference: cfg.RequireReference,
 	})
 
 	stored, err := toStoredPairs(run, records, result)
