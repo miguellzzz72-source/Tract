@@ -9,7 +9,7 @@ passo() { echo; echo "=== $*"; }
 falha() { echo "FALHOU: $*" >&2; (cd /opt/tract && sudo docker compose ps && sudo docker compose logs --tail 60 server caddy copia) || true; exit 1; }
 
 passo "um servidor vazio, com entrada por chave"
-docker rm -f s3teste > /dev/null 2>&1 || true
+docker rm -f s3teste banco fila tudo > /dev/null 2>&1 || true
 [ ! -f .env ] || docker compose --profile externa down -v > /dev/null 2>&1
 command -v sshd > /dev/null || [ -x /usr/sbin/sshd ] || { sudo apt-get update -q; sudo apt-get install -yq openssh-server; } > /dev/null
 mkdir -p ~/.ssh && chmod 700 ~/.ssh && chmod go-w ~
