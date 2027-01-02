@@ -137,14 +137,14 @@ Não precisa de planilha. Crie a fonte com `config.balance_id`, que é o saldo d
 
 ## Mandar as linhas sem arquivo
 
-Numa fonte com `"kind": "push"`, o seu sistema envia uma lista. Os valores vão com ponto, e o `id` é o que impede a mesma linha de entrar duas vezes:
+Numa fonte com `"kind": "push"`, o seu sistema envia uma lista. Os valores vão com ponto. O `external_id` é o número da linha no seu sistema ou no banco, e impede que ela entre duas vezes:
 
 ```bash cURL
 curl -X POST {{api}}/reconciliation/sources/$FONTE/records \
   -H "X-Tract-Key: $TRACT_API_KEY" \
   -H "Content-Type: application/json" \
   -d '[
-    { "id": "pix-991", "date": "2026-12-06", "amount": "184.90",
+    { "external_id": "pix-991", "date": "2026-12-06", "amount": "184.90",
       "reference": "2041", "description": "Pix pedido 2041" }
   ]'
 ```

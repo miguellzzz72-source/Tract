@@ -132,6 +132,11 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 			ErrTooManyRecords, len(pool), maxCandidateFetch))
 	}
 	run.CandidateCnt = len(pool)
+	others, err := s.otherPieces(ctx, run, records, cfg.Window)
+	if err != nil {
+		return fail(err)
+	}
+	pool = others.unused(pool, records)
 
 	// A source reconciles one ledger. Records arrived from that source, so
 	// their ledger is the source's even when the stored row predates the field;
@@ -172,7 +177,7 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 		Records:   records,
 		Pairs:     result.Pairs,
 		Unmatched: result.Unmatched,
-		Orphans:   OrphansInPeriod(pool, result.Consumed, periodFrom, periodTo),
+		Orphans:   others.news(OrphansInPeriod(pool, result.Consumed, periodFrom, periodTo)),
 		Now:       s.now(),
 	})
 	if err := s.Store.SaveExceptions(ctx, run.ID, exceptions); err != nil {
@@ -180,6 +185,9 @@ func (s *Service) MatchRun(ctx context.Context, src *Source, ingestID string, cf
 	}
 	cases := BuildCases(run, records, pool, result.Pairs, exceptions, precision)
 	if err := s.Store.SaveCases(ctx, run.ID, cases); err != nil {
+		return fail(err)
+	}
+	if err := s.settleEarlier(ctx, run, stored); err != nil {
 		return fail(err)
 	}
 
