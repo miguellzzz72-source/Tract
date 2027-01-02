@@ -9,7 +9,7 @@ Seven should. We measured five ways of doing it on PostgreSQL 17, with twenty co
 | How it deducts | Purchases accepted | Final balance |
 |---|---|---|
 | Read the balance, write the result | 20 | $62.50 |
-| Read the balance, subtract in the `UPDATE` | 19 or 20 | −$127.50 |
+| Read the balance, subtract in the `UPDATE` | 19 or 20 | −⁠$127.50 |
 | `REPEATABLE READ` | 1 | $62.50 |
 | Lock the row before reading | 7 | $2.50 |
 | One `UPDATE` with the condition inside | 7 | $2.50 |

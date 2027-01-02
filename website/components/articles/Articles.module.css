@@ -37,6 +37,10 @@
 
 /* The measure of a page that is read from top to bottom. */
 .text {
+  --prose: #24262a;
+  --chip: #e3e1da;
+  --chip-ink: #000;
+  margin-top: 0;
   max-width: 46rem;
   font-size: 1.125rem;
   line-height: 1.6;

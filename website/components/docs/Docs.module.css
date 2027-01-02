@@ -43,7 +43,7 @@
 
 .body {
   margin-top: var(--s-6);
-  color: #d6d7d8;
+  color: var(--prose, #d6d7d8);
   line-height: 1.65;
 }
 
@@ -106,8 +106,8 @@
 .body :not(pre) > code {
   padding: 0.1em 0.35em;
   border-radius: 0.3125rem 0.0625rem;
-  background: #1c1e20;
-  color: #eceded;
+  background: var(--chip, #1c1e20);
+  color: var(--chip-ink, #eceded);
   font-size: 0.84em;
   overflow-wrap: anywhere;
 }

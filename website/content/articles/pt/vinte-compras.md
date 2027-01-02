@@ -8,11 +8,11 @@ Sete deveriam passar. Medimos cinco jeitos de fazer isso no PostgreSQL 17, com v
 
 | Como desconta | Compras aceitas | Saldo no fim |
 |---|---|---|
-| Lê o saldo e grava o resultado | 20 | R$ 62,50 |
-| Lê o saldo e subtrai no `UPDATE` | 19 ou 20 | −R$ 127,50 |
-| `REPEATABLE READ` | 1 | R$ 62,50 |
-| Tranca a linha antes de ler | 7 | R$ 2,50 |
-| Um `UPDATE` com a condição dentro | 7 | R$ 2,50 |
+| Lê o saldo e grava o resultado | 20 | R$ 62,50 |
+| Lê o saldo e subtrai no `UPDATE` | 19 ou 20 | −R$ 127,50 |
+| `REPEATABLE READ` | 1 | R$ 62,50 |
+| Tranca a linha antes de ler | 7 | R$ 2,50 |
+| Um `UPDATE` com a condição dentro | 7 | R$ 2,50 |
 
 ## O jeito que todo mundo escreve primeiro
 
@@ -25,7 +25,7 @@ INSERT INTO purchases (wallet_id, amount) VALUES (1, 1000);
 COMMIT;
 ```
 
-Cada conexão leu 72,50, decidiu que podia e gravou 62,50. As vinte compras entraram e o saldo caiu uma vez só. Saíram R$ 200 em compras de uma carteira que tinha R$ 72,50, e ela ainda mostra dinheiro.
+Cada conexão leu 72,50, decidiu que podia e gravou 62,50. As vinte compras entraram e o saldo caiu uma vez só. Saíram R$ 200 em compras de uma carteira que tinha R$ 72,50, e ela ainda mostra dinheiro.
 
 Esse é o pior dos erros, porque nada reclama. O saldo está positivo, nenhuma transação falhou e um `CHECK (balance >= 0)` teria deixado passar.
 
