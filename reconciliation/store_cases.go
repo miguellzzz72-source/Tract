@@ -80,15 +80,18 @@ func (m *MemoryStore) Cases(_ context.Context, runID, status string, limit, offs
 func (m *MemoryStore) SummarizeCases(_ context.Context, runID string) (*CaseSummary, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	open, precision, sums := 0, 100, caseSums{}
+	open, explained, precision, sums := 0, 0, 100, caseSums{}
 	for _, stored := range m.casesByRun[runID] {
 		precision = stored.Precision
 		if c := m.readCase(stored); c.Status == CaseOpen {
 			open++
+			if len(c.Causes) > 0 {
+				explained++
+			}
 			sums.add(c.LocalCase, c.UnrecordedMinor, c.UnconfirmedMinor)
 		}
 	}
-	return summarizeCases(open, len(m.casesByRun[runID])-open, sums, precision), nil
+	return summarizeCases(open, explained, len(m.casesByRun[runID])-open, sums, precision), nil
 }
 
 // --- PostgreSQL --------------------------------------------------------------
@@ -255,6 +258,7 @@ func minorFromText(text string) (*big.Int, error) {
 func (s *PostgresStore) SummarizeCases(ctx context.Context, runID string) (*CaseSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT open, currency, precision, money_in, claimed_in, COUNT(*),
+		       COUNT(*) FILTER (WHERE body->'causes' IS NOT NULL),
 		       SUM(unrecorded_minor)::text, COUNT(*) FILTER (WHERE unrecorded_minor <> 0),
 		       SUM(unconfirmed_minor)::text, COUNT(*) FILTER (WHERE unconfirmed_minor <> 0)
 		FROM (SELECT c.*, `+openCase+` AS open
@@ -266,15 +270,15 @@ func (s *PostgresStore) SummarizeCases(ctx context.Context, runID string) (*Case
 	}
 	defer func() { _ = rows.Close() }()
 
-	open, decided, precision, sums := 0, 0, 100, caseSums{}
+	open, explained, decided, precision, sums := 0, 0, 0, 100, caseSums{}
 	for rows.Next() {
 		var (
-			isOpen, moneyIn, claimedIn  bool
-			currency                    string
-			cases, nUnrecorded, nUnconf int
-			unrecorded, unconfirmed     string
+			isOpen, moneyIn, claimedIn         bool
+			currency                           string
+			cases, known, nUnrecorded, nUnconf int
+			unrecorded, unconfirmed            string
 		)
-		if err := rows.Scan(&isOpen, &currency, &precision, &moneyIn, &claimedIn, &cases,
+		if err := rows.Scan(&isOpen, &currency, &precision, &moneyIn, &claimedIn, &cases, &known,
 			&unrecorded, &nUnrecorded, &unconfirmed, &nUnconf); err != nil {
 			return nil, fmt.Errorf("summarize cases: %w", err)
 		}
@@ -283,6 +287,7 @@ func (s *PostgresStore) SummarizeCases(ctx context.Context, runID string) (*Case
 			continue
 		}
 		open += cases
+		explained += known
 		for _, side := range []struct {
 			text  string
 			key   caseSum
@@ -301,5 +306,5 @@ func (s *PostgresStore) SummarizeCases(ctx context.Context, runID string) (*Case
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("summarize cases: %w", err)
 	}
-	return summarizeCases(open, decided, sums, precision), nil
+	return summarizeCases(open, explained, decided, sums, precision), nil
 }

@@ -19,17 +19,19 @@ type CaseResponse struct {
 	Explanation string `json:"explanation"`
 	Suggestion  string `json:"suggestion"`
 	// Statement and Ledger hold the first rows. The counts say how many there are.
-	Statement      []reconciliation.LocalLine   `json:"statement"`
-	StatementCount int                          `json:"statement_count"`
-	Ledger         []reconciliation.LocalEntry  `json:"ledger"`
-	LedgerCount    int                          `json:"ledger_count"`
-	ExceptionIDs   []string                     `json:"exception_ids"`
-	Unrecorded     string                       `json:"unrecorded"`
-	Unconfirmed    string                       `json:"unconfirmed"`
-	Currency       string                       `json:"currency"`
-	MoneyIn        bool                         `json:"money_in"`
-	Decision       *reconciliation.CaseDecision `json:"decision,omitempty"`
-	CreatedAt      time.Time                    `json:"created_at"`
+	Statement      []reconciliation.LocalLine  `json:"statement"`
+	StatementCount int                         `json:"statement_count"`
+	Ledger         []reconciliation.LocalEntry `json:"ledger"`
+	LedgerCount    int                         `json:"ledger_count"`
+	ExceptionIDs   []string                    `json:"exception_ids"`
+	Unrecorded     string                      `json:"unrecorded"`
+	Unconfirmed    string                      `json:"unconfirmed"`
+	Currency       string                      `json:"currency"`
+	MoneyIn        bool                        `json:"money_in"`
+	// Causes say why the difference is there, the surest first. Empty when nothing was proved.
+	Causes    []reconciliation.Cause       `json:"causes"`
+	Decision  *reconciliation.CaseDecision `json:"decision,omitempty"`
+	CreatedAt time.Time                    `json:"created_at"`
 }
 
 // NewCaseResponses renders the cases of a run. named gives the ledger entries the
@@ -37,21 +39,29 @@ type CaseResponse struct {
 func NewCaseResponses(list []*reconciliation.Case, named map[string]*reconciliation.LedgerEntry) []CaseResponse {
 	out := make([]CaseResponse, 0, len(list))
 	for _, c := range list {
-		ledger := make([]reconciliation.LocalEntry, 0, len(c.Ledger))
-		for _, entry := range c.Ledger {
-			if e := named[entry.ID]; e != nil {
-				entry.ExternalID = e.ExternalID
-			}
-			ledger = append(ledger, entry)
+		causes := append([]reconciliation.Cause{}, c.Causes...)
+		for i := range causes {
+			causes[i].Ledger = nameEntries(causes[i].Ledger, named)
 		}
 		out = append(out, CaseResponse{
 			CaseID: c.ID, RunID: c.RunID, Kind: c.Kind, Status: c.Status, Severity: c.Severity,
 			Title: c.Title, Explanation: c.Explanation, Suggestion: c.Suggestion,
 			Statement: append([]reconciliation.LocalLine{}, c.Statement...), StatementCount: c.StatementCount,
-			Ledger: ledger, LedgerCount: c.LedgerCount, ExceptionIDs: c.Findings,
+			Ledger: nameEntries(c.Ledger, named), LedgerCount: c.LedgerCount, ExceptionIDs: c.Findings,
 			Unrecorded: c.Unrecorded, Unconfirmed: c.Unconfirmed, Currency: c.Currency, MoneyIn: c.MoneyIn,
-			Decision: c.Decision, CreatedAt: c.CreatedAt,
+			Causes: causes, Decision: c.Decision, CreatedAt: c.CreatedAt,
 		})
+	}
+	return out
+}
+
+func nameEntries(entries []reconciliation.LocalEntry, named map[string]*reconciliation.LedgerEntry) []reconciliation.LocalEntry {
+	out := make([]reconciliation.LocalEntry, 0, len(entries))
+	for _, entry := range entries {
+		if e := named[entry.ID]; e != nil {
+			entry.ExternalID = e.ExternalID
+		}
+		out = append(out, entry)
 	}
 	return out
 }

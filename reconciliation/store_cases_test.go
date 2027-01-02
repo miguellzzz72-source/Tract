@@ -101,6 +101,15 @@ func testCaseStore(t *testing.T, stores Stores, suffix string) {
 		t.Fatalf("summary = %+v", summary)
 	}
 
+	// 89,90 recorded as 8,99 is a slip of the comma. Nothing else here has a cause.
+	var causes []Cause
+	for _, c := range all {
+		causes = append(causes, c.Causes...)
+	}
+	if len(causes) != 1 || causes[0].Kind != CauseTyping || causes[0].Explanation == "" || summary.Explained != 1 {
+		t.Errorf("causes = %+v, explained %d", causes, summary.Explained)
+	}
+
 	// The wrong amount has two findings. It stays open until both are decided.
 	wrong := all[slices.IndexFunc(all, func(c *Case) bool { return c.Kind == CaseAmountDiffers })]
 	if len(wrong.Findings) != 2 {

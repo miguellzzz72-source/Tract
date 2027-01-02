@@ -27,6 +27,7 @@ type caseSummaryAnswer struct {
 	RunID   string `json:"run_id"`
 	Open    int    `json:"open"`
 	Decided int    `json:"decided"`
+	Known   int    `json:"explained"`
 	Totals  []struct {
 		Label string `json:"label"`
 	} `json:"totals"`
@@ -85,4 +86,58 @@ func TestCasesFollowTheirFindings(t *testing.T) {
 	for _, missing := range []string{"/cases", "/cases/summary"} {
 		assertErrorCode(t, b.do(http.MethodGet, "/reconciliation/runs/run_missing"+missing, ""), http.StatusNotFound, apierror.ErrReconNotFound)
 	}
+}
+
+// A deposit that pays two sales is one story told by three cases. The answer says so, with the
+// sales named by the client's own identifiers, and one request closes them all.
+func TestACauseComesWithItsProofAndClosesTheOthers(t *testing.T) {
+	w := newIsolationWorld(t, nil, true)
+	post := func(path, body string) []byte {
+		t.Helper()
+		rec := w.do(http.MethodPost, path, isolationMasterKey, body, "", nil)
+		require.Less(t, rec.Code, 300, rec.Body.String())
+		return rec.Body.Bytes()
+	}
+	type caused struct {
+		caseAnswer
+		Causes []reconciliation.Cause `json:"causes"`
+	}
+	source := w.createSource(t, isolationMasterKey, "banco")
+	post("/reconciliation/ledger/entries", `{"currency":"BRL","precision":100,"entries":[
+		{"external_id":"PED-70","amount":"150.17","occurred_at":"2026-01-04T00:00:00Z","reference":"70"},
+		{"external_id":"PED-71","amount":"1210.33","occurred_at":"2026-01-05T00:00:00Z","reference":"71"},
+		{"external_id":"PED-72","amount":"2380.27","occurred_at":"2026-01-05T00:00:00Z","reference":"72"},
+		{"external_id":"PED-73","amount":"990.41","occurred_at":"2026-01-06T00:00:00Z","reference":"73"}]}`)
+	ingest := stringField(t, post("/reconciliation/sources/"+source+"/records",
+		`[{"external_id":"TX-0","amount":"150.17","date":"2026-01-04","occurred_at":"2026-01-04T00:00:00Z","reference":"70"},
+		{"external_id":"TX-1","amount":"4581.01","date":"2026-01-08","occurred_at":"2026-01-08T00:00:00Z","reference":"","description":"REPASSE"}]`), "ingest_id")
+	run := "/reconciliation/runs/" + stringField(t, post("/reconciliation/sources/"+source+"/match", `{"ingest_id":"`+ingest+`"}`), "run_id")
+
+	cases := func() []caused {
+		rec := w.do(http.MethodGet, run+"/cases?status=open", isolationMasterKey, "", "", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return readJSON[[]caused](t, rec.Body.Bytes())
+	}
+	rec := w.do(http.MethodGet, run+"/cases/summary", isolationMasterKey, "", "", nil)
+	assert.Equal(t, 4, readJSON[caseSummaryAnswer](t, rec.Body.Bytes()).Known, "the deposit and each of its sales")
+
+	var ids []string
+	for _, c := range cases() {
+		if len(c.Ledger) > 0 {
+			continue
+		}
+		require.Len(t, c.Causes, 1)
+		cause := c.Causes[0]
+		assert.Equal(t, reconciliation.CausePaidTogether, cause.Kind)
+		assert.Equal(t, reconciliation.CauseProved, cause.Certainty)
+		var names []string
+		for _, e := range cause.Ledger {
+			names = append(names, e.ExternalID)
+		}
+		assert.ElementsMatch(t, []string{"PED-71", "PED-72", "PED-73"}, names)
+		ids = append(c.ExceptionIDs, cause.Findings...)
+	}
+	require.Len(t, ids, 4, "the deposit and its three sales")
+	post(run+"/exceptions/resolve", bulkBody("resolved", "pago junto", ids...))
+	assert.Empty(t, cases())
 }

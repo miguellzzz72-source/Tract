@@ -195,6 +195,8 @@ func testPieces(t *testing.T, newStore func(t *testing.T) Store) {
 		assert.Equal(t, CaseMoney{1, []Money{{"30.00", "BRL"}}}, got.Found)
 		assert.Equal(t, got.Found, got.Settled)
 
+		// The newest pass is the one that counts, and a coarse clock may give two the same time.
+		time.Sleep(20 * time.Millisecond)
 		p.match("")
 		got = today(began)
 		assert.Equal(t, 2, got.Found.Cases, "a pass over everything takes the place of the pieces")

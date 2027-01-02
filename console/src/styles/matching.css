@@ -428,6 +428,33 @@
   border-radius: var(--r-s);
 }
 
+.cause {
+  display: grid;
+  gap: var(--s-2);
+  width: 100%;
+  padding-left: var(--s-4);
+  border-left: 1px solid var(--ink-2);
+}
+
+.cause h4 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.cause h4 span {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  font-weight: 500;
+}
+
+.cause-proof {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+}
+
 .case > .form {
   width: 100%;
 }

@@ -51,9 +51,11 @@ type CaseDecision struct {
 
 // CaseSummary says how much of a run is still open.
 type CaseSummary struct {
-	Open    int              `json:"open"`
-	Decided int              `json:"decided"`
-	Totals  []LocalCaseTotal `json:"totals"`
+	Open    int `json:"open"`
+	Decided int `json:"decided"`
+	// Explained is how many of the open ones have a cause.
+	Explained int              `json:"explained"`
+	Totals    []LocalCaseTotal `json:"totals"`
 	// Offsetting is true when the open differences cancel each other out: the balances
 	// agree and the money does not.
 	Offsetting bool `json:"offsetting"`
@@ -74,7 +76,9 @@ func BuildCases(run *Run, records []*Record, pool []*Candidate, pairs []*Pair, e
 			})
 		}
 	}
-	built, _ := draftCases(records, ledger, pairs, exceptions, precision).ordered()
+	b := draftCases(records, ledger, pairs, exceptions, precision)
+	b.why = newInvestigator(b, records, ledger)
+	built, _ := b.ordered()
 	out := make([]*Case, len(built))
 	for i, b := range built {
 		out[i] = &Case{
@@ -90,8 +94,8 @@ func BuildCases(run *Run, records []*Record, pool []*Candidate, pairs []*Pair, e
 }
 
 // summarizeCases adds up the open money. sums holds only open cases.
-func summarizeCases(open, decided int, sums caseSums, precision int) *CaseSummary {
-	return &CaseSummary{Open: open, Decided: decided, Totals: sums.list(precision, Portuguese), Offsetting: sums.offsetting()}
+func summarizeCases(open, explained, decided int, sums caseSums, precision int) *CaseSummary {
+	return &CaseSummary{Open: open, Explained: explained, Decided: decided, Totals: sums.list(precision, Portuguese), Offsetting: sums.offsetting()}
 }
 
 // offsetting reports whether the differences of every currency add up to zero. Money
@@ -128,6 +132,7 @@ func checkCaseStatus(status string) error {
 func (c *Case) clone() *Case {
 	out := *c
 	out.Statement, out.Ledger, out.Findings = slices.Clone(c.Statement), slices.Clone(c.Ledger), slices.Clone(c.Findings)
+	out.Causes = slices.Clone(c.Causes)
 	out.UnrecordedMinor, out.UnconfirmedMinor = new(big.Int).Set(c.UnrecordedMinor), new(big.Int).Set(c.UnconfirmedMinor)
 	if c.Decision != nil {
 		decision := *c.Decision

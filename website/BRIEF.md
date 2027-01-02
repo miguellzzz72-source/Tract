@@ -25,6 +25,7 @@ Available (on `main`):
 - Ingest: CSV, TSV, JSON, OFX, XLSX, XLS upload; pull connectors AbacatePay, Stripe, Mercado Pago, Pagar.me, Asaas; push; webhooks that trigger a pull.
 - Matching with an explanation per pair (signals: amount, reference, date, description, group); states matched / review / ambiguous; typed findings (missing_in_ledger, orphan_in_ledger, ambiguous_match, amount_mismatch, date_mismatch).
 - Resolution prepares a balanced adjustment draft and never posts it. Daily close is an immutable signed snapshot with who declared and which API key authenticated.
+- The cause of a difference, worked out from the rows with no model: proved, likely or not given. Accuracy was measured on invented months only, and every sentence about it has to say so.
 - Scheduled daily pull and match; notification by webhook/Slack when something needs attention.
 - Ledger: big-integer money, immutable history, optional SHA-256 hash chain verifiable with `tract verify-chain`, unique reference (no double posting), inflight (authorize/capture), scheduled transactions.
 - Durable workflow engine with journal, retry, compensation; YAML financial DSL; visual studio at `/studio`.
@@ -52,7 +53,7 @@ Present two paths side by side: **Self-hosted (source-available)** — read, run
 Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j4633705@gmail.com. Keep both in one `site.config.ts`. Install path: `git clone` + `go build -buildvcs=false -o tract ./cmd` (do not point to Releases).
 
 ## Pages
-- `/` (Portuguese): the claim beside the mark made of paper, the scroll scene that proves it, the app in three steps, the five things it finds, a question to Claude and a request that tidies a spreadsheet, what keeps the money safe, plans, a strip for developers, the last call.
+- `/` (Portuguese): the claim beside the mark made of paper, the scroll scene that proves it, the app in three steps, the five things it finds, the cause with its proof, a question to Claude and a request that tidies a spreadsheet, what keeps the money safe, plans, a strip for developers, the last call.
 - `/precos/`: the plans with a way in, a calculator by lines of statement, and plain questions.
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
 - `/status/`: whether the hosted app answers now, and how each of the last 90 days went, from visits every five minutes. It shows what was measured and never promises an availability.

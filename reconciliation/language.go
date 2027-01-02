@@ -4,6 +4,7 @@ package reconciliation
 // a file is refused. The API has its own words, in English, and they do not change here.
 
 import (
+	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +110,11 @@ func (l Language) number(s string) string {
 		b.WriteString(decimal + frac)
 	}
 	return b.String()
+}
+
+// percent writes basis points: 299 is 2,99%.
+func (l Language) percent(bps int) string {
+	return l.number(FormatAmount(big.NewInt(int64(bps)), 100)) + "%"
 }
 
 // dayLayout spells the month in English, where 04/01 is two different days.

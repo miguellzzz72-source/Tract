@@ -5649,6 +5649,11 @@ components:
         unconfirmed: { type: string, description: Money the ledger claims and the statement does not show. }
         currency: { type: string }
         money_in: { type: boolean }
+        causes:
+          type: array
+          maxItems: 2
+          description: Why the difference is there, the surest first. Worked out from the rows alone, so the same files always have the same causes. Empty when nothing fits.
+          items: { $ref: '#/components/schemas/CaseCause' }
         decision:
           type: object
           description: The latest decision on the findings of the case.
@@ -5658,12 +5663,26 @@ components:
             resolved_by: { type: string }
             resolved_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    CaseCause:
+      type: object
+      properties:
+        kind: { type: string, enum: [fee, refund, returned, paid_together, fee_withheld, typing_error, opposite_direction, installment, still_to_come] }
+        certainty: { type: string, enum: [proved, likely], description: Proved when the statement itself says it or when it would fit by chance less than once in 500 times. }
+        title: { type: string, description: In Brazilian Portuguese. }
+        explanation: { type: string, description: In Brazilian Portuguese. }
+        suggestion: { type: string, description: In Brazilian Portuguese. }
+        statement: { type: array, maxItems: 20, description: The rows that prove it and are not in the case., items: { $ref: '#/components/schemas/CaseRow' } }
+        statement_count: { type: integer }
+        ledger: { type: array, maxItems: 20, description: The rows that prove it and are not in the case., items: { $ref: '#/components/schemas/CaseRow' } }
+        ledger_count: { type: integer }
+        exception_ids: { type: array, maxItems: 1000, description: Findings of other cases that this cause explains too., items: { type: string } }
     CaseSummary:
       type: object
       properties:
         run_id: { type: string }
         open: { type: integer }
         decided: { type: integer }
+        explained: { type: integer, description: Open cases that have a cause. }
         totals:
           type: array
           description: The money of the open cases, by direction and side.

@@ -47,6 +47,8 @@ type LocalCase struct {
 	Unconfirmed string `json:"unconfirmed"`
 	Currency    string `json:"currency"`
 	MoneyIn     bool   `json:"money_in"`
+	// Causes say why, the surest first. See cause.go.
+	Causes []Cause `json:"causes,omitempty"`
 	// claimedIn is the direction of the ledger side. It only differs from MoneyIn for
 	// cents, when the matcher's tolerance pairs 0,10 in with 0,10 out.
 	claimedIn bool
@@ -88,6 +90,8 @@ type draftCase struct {
 }
 
 type caseBuilder struct {
+	// why finds the causes. It is set once every row has its case.
+	why       *investigator
 	l         Language
 	precision int
 	pairs     map[string]*Pair // by statement id
@@ -107,6 +111,7 @@ type caseBuilder struct {
 func buildCases(statement, ledger []*Record, pairs []*Pair, exceptions []*Exception, precision int, l Language) ([]LocalCase, []LocalCaseTotal) {
 	b := draftCases(statement, ledger, pairs, exceptions, precision)
 	b.l = l
+	b.why = newInvestigator(b, statement, ledger)
 	built, sums := b.ordered()
 	out := make([]LocalCase, len(built))
 	for i, c := range built {
@@ -391,6 +396,9 @@ func (b *caseBuilder) describe(d *draftCase) (c LocalCase, unrecorded, unconfirm
 	}
 	c.Unrecorded, c.Unconfirmed = FormatAmount(unrecorded, b.precision), FormatAmount(unconfirmed, b.precision)
 	b.write(&c, d)
+	if b.why != nil {
+		c.Causes = b.why.of(d)
+	}
 	return c, unrecorded, unconfirmed
 }
 
