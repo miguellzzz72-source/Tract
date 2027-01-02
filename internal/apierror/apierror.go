@@ -1,9 +1,11 @@
 package apierror
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 
 	"github.com/sirupsen/logrus"
 )
@@ -33,6 +35,37 @@ type APIError struct {
 // It returns a formatted string combining the error code and message.
 func (e APIError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Code, e.Message)
+}
+
+// MarshalJSON writes the error as a client sees it. Details are often the error that caused this
+// one, kept for the log: written out, the one of the database driver names the schema, the table
+// and the constraint. Details that are not an error were put there for the client.
+func (e APIError) MarshalJSON() ([]byte, error) {
+	type fields APIError // without this method, which would call itself
+	e.Details = PublicDetails(e.Details)
+	return json.Marshal(fields(e))
+}
+
+// PublicDetails returns what of the details may leave the server.
+func PublicDetails(details interface{}) interface{} {
+	if _, isCause := details.(error); isCause {
+		return nil
+	}
+	return details
+}
+
+// internalText is where a message starts to repeat the database driver or the network, and
+// everything after it.
+var internalText = regexp.MustCompile(`(?s)[:\s]*\b(pq: |(dial|read|write) (tcp|unix)\b).*`)
+
+// PublicMessage cuts from a message what the database driver or the network said, which names
+// tables and internal addresses.
+func PublicMessage(message string) string {
+	public := internalText.ReplaceAllString(message, "")
+	if public == "" && message != "" {
+		return "internal server error"
+	}
+	return public
 }
 
 // NewAPIError creates a new APIError instance.

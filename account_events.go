@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/miguellzzz72-source/tract/internal/apierror"
 	"github.com/miguellzzz72-source/tract/internal/webhooks"
 	"github.com/miguellzzz72-source/tract/model"
 	"github.com/sirupsen/logrus"
@@ -98,7 +99,8 @@ func (l *Tract) announceTransaction(ctx context.Context, txn *model.Transaction,
 		switch name {
 		case "QUEUED_PARENT_TRANSACTION", "sequence":
 		case "tract_rejection_reason":
-			news.Reason, _ = value.(string)
+			reason, _ := value.(string)
+			news.Reason = apierror.PublicMessage(reason)
 		default:
 			news.MetaData[name] = value
 		}
@@ -130,7 +132,7 @@ func (l *Tract) reportBatch(ctx context.Context, owner, batchID, status, errorMs
 	}
 	event, data := webhooks.BatchCompleted, map[string]any{"batch_id": batchID, "status": status, "transaction_count": count}
 	if status == "failed" {
-		event, data = webhooks.BatchFailed, map[string]any{"batch_id": batchID, "status": status, "reason": errorMsg}
+		event, data = webhooks.BatchFailed, map[string]any{"batch_id": batchID, "status": status, "reason": apierror.PublicMessage(errorMsg)}
 	}
 	l.announcer.Announce(ctx, owner, event, data)
 	return nil

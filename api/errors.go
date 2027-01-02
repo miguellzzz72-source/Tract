@@ -61,6 +61,7 @@ type respondOptions struct {
 	upgrades        map[apierror.ErrorCode]apierror.ErrorCode
 	legacyKey       string
 	legacyValue     interface{}
+	asIs            bool
 }
 
 type respondOpt func(*respondOptions)
@@ -100,6 +101,12 @@ func withLegacyKey(key string) respondOpt {
 // message string historically (e.g. filter parse-error slices).
 func withLegacyValue(v interface{}) respondOpt {
 	return func(o *respondOptions) { o.legacyValue = v }
+}
+
+// withMessageAsIs keeps a message whole, for a handler that already decided who may read it. The
+// reconciliation tells its operator the cause of a failure and hides it from an account.
+func withMessageAsIs() respondOpt {
+	return func(o *respondOptions) { o.asIs = true }
 }
 
 func buildOptions(opts []respondOpt) *respondOptions {
@@ -155,8 +162,21 @@ func respondError(c *gin.Context, err error, opts ...respondOpt) {
 	writeError(c, apierror.ErrGenInternal, sanitizedInternalMessage, nil, o)
 }
 
+// publicMessage is the message without what the database or the network said, which goes to the
+// log instead.
+func publicMessage(message string) string {
+	public := apierror.PublicMessage(message)
+	if public != message {
+		logrus.WithField("message", message).Error("internal text kept out of an API response")
+	}
+	return public
+}
+
 func writeError(c *gin.Context, code apierror.ErrorCode, message string, details interface{}, o *respondOptions) {
 	code = apierror.Normalize(code)
+	if !o.asIs {
+		message = publicMessage(message)
+	}
 	if to, ok := o.upgrades[code]; ok {
 		code = to
 	}
@@ -310,11 +330,11 @@ func classifyMessage(msg string) (apierror.ErrorCode, bool) {
 // respondBareAPIError preserves the hooks endpoints' historical body shape —
 // a top-level {code, message, details} object — while adding error_detail.
 func respondBareAPIError(c *gin.Context, legacy apierror.APIError, code apierror.ErrorCode) {
-	code = apierror.Normalize(code)
+	code, legacy.Message = apierror.Normalize(code), publicMessage(legacy.Message)
 	c.JSON(apierror.StatusForCode(code), gin.H{
 		"code":         legacy.Code,
 		"message":      legacy.Message,
-		"details":      legacy.Details,
+		"details":      apierror.PublicDetails(legacy.Details),
 		errorDetailKey: apierror.APIError{Code: code, Message: legacy.Message, Details: legacy.Details},
 	})
 }
@@ -322,7 +342,7 @@ func respondBareAPIError(c *gin.Context, legacy apierror.APIError, code apierror
 // respondNestedAPIError preserves the admin endpoints' historical shape —
 // the APIError object under "error" — while adding error_detail.
 func respondNestedAPIError(c *gin.Context, legacy apierror.APIError, code apierror.ErrorCode) {
-	code = apierror.Normalize(code)
+	code, legacy.Message = apierror.Normalize(code), publicMessage(legacy.Message)
 	c.JSON(apierror.StatusForCode(code), gin.H{
 		"error":        legacy,
 		errorDetailKey: apierror.APIError{Code: code, Message: legacy.Message, Details: legacy.Details},
