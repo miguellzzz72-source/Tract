@@ -1,0 +1,125 @@
+.top {
+  padding-block: clamp(3rem, 8svh, 6rem) var(--s-7);
+}
+
+.top h1 {
+  max-width: 13em;
+  font-size: var(--t-1);
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 40rem;
+  margin-top: var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin-top: var(--s-5);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.top .facts a {
+  color: var(--ink);
+  font-weight: 560;
+  text-underline-offset: 0.3em;
+}
+
+.sheet {
+  padding-block: var(--s-8) var(--s-section);
+}
+
+/* The measure of a page that is read from top to bottom. */
+.text {
+  --prose: #24262a;
+  --chip: #e3e1da;
+  --chip-ink: #000;
+  margin-top: 0;
+  max-width: 46rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.text :global(table) {
+  font-variant-numeric: tabular-nums;
+}
+
+.end {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-5);
+  max-width: 46rem;
+  margin-top: var(--s-8);
+  padding-top: var(--s-6);
+  border-top: 1px solid var(--line);
+}
+
+.end > p {
+  max-width: 30rem;
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+.next {
+  display: grid;
+  gap: var(--s-1);
+  margin-top: var(--s-5);
+  text-decoration: none;
+}
+
+.next span {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.next b {
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+.list {
+  border-bottom: 1px solid var(--line);
+}
+
+.list a {
+  position: relative;
+  display: block;
+  padding-block: var(--s-6);
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+
+.list a::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--d-4) var(--e-land);
+}
+
+.list a:is(:hover, :focus-visible)::before {
+  transform: none;
+}
+
+.list h2 {
+  max-width: 20em;
+  font-size: var(--t-2);
+}
+
+.list h2 + p {
+  max-width: 40rem;
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+}

@@ -60,6 +60,7 @@ Em português, com exemplos em curl, TypeScript, Python, Go, Java, C# e PHP. Cad
 - [Primeiros passos](https://tractledger.pages.dev/docs/md/inicio.md)
 - [Bibliotecas](https://tractledger.pages.dev/docs/md/bibliotecas.md)
 - [Chaves e permissões](https://tractledger.pages.dev/docs/md/chaves.md)
+- [Exemplos prontos](https://tractledger.pages.dev/docs/md/exemplos.md)
 - [No seu servidor](https://tractledger.pages.dev/docs/md/servidor-proprio.md)
 - [Conferir um extrato](https://tractledger.pages.dev/docs/md/conferir.md)
 - [Ler o que não bateu](https://tractledger.pages.dev/docs/md/resultado.md)
@@ -81,4 +82,6 @@ Em português, com exemplos em curl, TypeScript, Python, Go, Java, C# e PHP. Cad
 - [API contract](https://github.com/miguellzzz72-source/Tract/blob/main/openapi/tract.yaml): OpenAPI
 - [Read-only MCP server](https://github.com/miguellzzz72-source/Tract/blob/main/docs/mcp.md): runs next to a self-hosted Tract and lets an assistant read the ledger and the findings
 - [Try the engine in the browser](https://tractledger.pages.dev/try/): nothing is uploaded
+- [Examples](https://github.com/miguellzzz72-source/Tract/tree/main/examples): a wallet, a marketplace split and a Pix reconciliation, each run with one Docker command
+- [Articles](https://tractledger.pages.dev/en/articles/): concurrency and reconciliation problems, with measurements
 - [Run a pilot](https://tractledger.pages.dev/pilot/): two weeks beside the system a company already has, on its own machines, with copies of its data

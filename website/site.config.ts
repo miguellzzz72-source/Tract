@@ -37,6 +37,9 @@ export const tryHref = "/try/";
 export const sampleHref = "/try/?sample";
 export const pilotHref = "/pilot/";
 
+/** Examples that run with one command. */
+export const examplesHref = `${site.repo}/tree/main/examples`;
+
 /** A file in the repository, on the main branch. */
 export const repoFile = (path: string) => `${site.repo}/blob/main/${path}`;
 
