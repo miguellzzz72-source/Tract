@@ -51,6 +51,12 @@ __all__ = [
     "CreateAPIKeyRequest",
     "Hook",
     "SourceConfig",
+    "SourcePages",
+    "SourcePeriod",
+    "SourcePreviewRequest",
+    "SourcePreview",
+    "PreviewList",
+    "PreviewField",
     "Source",
     "SourceRequest",
     "ConnectProviderRequest",
@@ -567,13 +573,85 @@ class SourceConfig(TypedDict, total=False):
     """Secret values are redacted on read."""
     records_path: str
     field_map: dict[str, Any]
-    amount_format: Literal["plain", "br", "us"]
+    amount_format: Literal["plain", "br", "us", "minor"]
+    """How amounts are written. Use minor for an integer in cents, where 1050 is 10.50."""
+    outgoing: List[str]
+    """Values of the direction field that mean money out, for an API that sends every amount positive."""
+    pages: SourcePages
+    period: SourcePeriod
     timeout_sec: int
     window_days: int
+    """How many days back each pull asks for."""
     allowed_hosts: List[str]
     """Required for kind http; every hop is checked."""
     balance_id: str
     """The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported."""
+
+
+class SourcePages(TypedDict, total=False):
+    by: Literal["page", "offset", "cursor", "last_id", "link"]
+    param: str
+    """The query parameter that changes. Not used by link."""
+    start: int
+    """The number of the first page. 1 when it is not said."""
+    size_param: str
+    size: int
+    next: str
+    """Path of the next cursor or link in the answer, or of the identifier in the last record. A link without it is read from the Link header."""
+
+
+SourcePeriod = TypedDict(
+    "SourcePeriod",
+    {
+        "from": "str",
+        "to": "str",
+        "format": "Literal['date', 'br', 'datetime', 'unix', 'unix_ms']",
+    },
+    total=False,
+)
+
+
+class SourcePreviewRequest(TypedDict, total=False):
+    source_id: str
+    """Uses the credential already stored for the headers sent masked."""
+    config: SourceConfig
+    currency: str
+    precision: int
+    detect: bool
+    """Suggest what the configuration does not say."""
+
+
+class SourcePreview(TypedDict, total=False):
+    config: SourceConfig
+    lists: List[PreviewList]
+    fields: List[PreviewField]
+    count: int
+    """Records in the first page."""
+    records: List[StatementLine]
+    rejected_count: int
+    rejected: List[RejectedLine]
+    ask_cents: bool
+    """No amount has a decimal. Only a person can say whether they are cents."""
+    repeated_ids: int
+    """Records nothing tells apart. Only one of each would be stored."""
+    second_page: int | None
+    """Records in the second page."""
+    second_page_problem: Literal["same", "missing", "refused"]
+    may_have_more: bool
+    total: int
+    """How many records the API says it has, when there are more than came."""
+
+
+class PreviewList(TypedDict, total=False):
+    path: str
+    count: int
+
+
+class PreviewField(TypedDict, total=False):
+    path: str
+    sample: str
+    values: List[str]
+    repeats: bool
 
 
 class Source(TypedDict, total=False):
@@ -1429,6 +1507,10 @@ class Sources:
     def pull(self, id: str, body: dict[str, Any]) -> Ingest:
         """Pull Reconciliation Source."""
         return cast("Ingest", self._api.call("POST", f"/reconciliation/sources/{seg(id)}/pull", body=body))
+
+    def preview(self, body: SourcePreviewRequest) -> SourcePreview:
+        """Try an API before connecting it. Asks the API of an http source once, and a few times more to find out how it hands out its pages. Nothing is stored. With `detect`, what the configuration does not say is suggested: where the list is, which field is which, how the next page and the days are asked for."""
+        return cast("SourcePreview", self._api.call("POST", "/reconciliation/sources/preview", body=body))
 
     def match(self, id: str, body: RunRequest) -> Run:
         """Start Reconciliation Match."""

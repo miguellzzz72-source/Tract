@@ -37,6 +37,7 @@ export const says: Record<string, string> = {
   updateReconciliationSource: "Muda uma fonte.",
   uploadToReconciliationSource: "Envia um extrato.",
   pushToReconciliationSource: "Envia linhas sem arquivo, numa lista.",
+  previewReconciliationSource: "Experimenta uma API sem guardar nada e sugere como ler cada campo.",
   pullReconciliationSource: "Busca agora o que há de novo no meio de pagamento.",
   startReconciliationMatch: "Confere a fonte com as vendas ou com o livro.",
   connectMercadoPago: "Liga uma conta do Mercado Pago.",

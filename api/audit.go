@@ -114,7 +114,7 @@ var unauditedRoutes = map[string]string{
 	"POST /reconciliation/webhooks/abacatepay/:source_id": "provider",
 	// They only read, or have not changed anything yet.
 	"POST /ledgers/filter": "reads", "POST /balances/filter": "reads", "POST /transactions/filter": "reads", "POST /identities/filter": "reads",
-	"POST /accounts/filter": "reads", "POST /search/:collection": "reads", "POST /multi-search": "reads", "POST /workflows/validate": "reads",
+	"POST /accounts/filter": "reads", "POST /search/:collection": "reads", "POST /multi-search": "reads", "POST /workflows/validate": "reads", "POST /reconciliation/sources/preview": "reads",
 	"PUT /console/devices/:id": "own", "POST /console/devices/:id/test": "starts",
 	"POST /webhooks/:id/test": "starts", "POST /webhooks/:id/deliveries/:delivery/resend": "starts",
 	"POST /billing/receipts/statement": "reads", "POST /mcp": "reads", "DELETE /mcp": "reads",

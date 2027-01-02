@@ -7,6 +7,7 @@ import { kinds } from '../texts.js'
 import { useAction, useLoad } from '../ui/hooks.js'
 import { Button, Choice, Empty, Failure, Field, LinkButton, Loaded, Page, PasswordInput, Section } from '../ui/parts.jsx'
 import { PlaceField } from '../ui/Place.jsx'
+import { AnyApi } from './AnyApi.jsx'
 import { Book } from './Book.jsx'
 
 const load = async () => {
@@ -73,8 +74,8 @@ function NewSource({ connecting }) {
   const [way, setWay] = useState(connecting ? 'provider' : 'file')
   return (
     <Section split title="Nova fonte">
-      <Choice label="Como o extrato chega" value={way} onChange={setWay} options={[['file', 'Subir arquivo'], ['provider', 'Conectar provedor']]} />
-      {way === 'file' ? <FileSource /> : <ProviderSource />}
+      <Choice label="Como o extrato chega" value={way} onChange={setWay} options={[['file', 'Subir arquivo'], ['provider', 'Conectar provedor'], ['api', 'Outro sistema']]} />
+      {way === 'file' ? <FileSource /> : way === 'provider' ? <ProviderSource /> : <AnyApi />}
     </Section>
   )
 }

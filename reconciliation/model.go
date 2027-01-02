@@ -84,6 +84,9 @@ const (
 	FormatPlain = "plain"
 	FormatBR    = "br"
 	FormatUS    = "us"
+	// FormatMinor is an integer in the smallest unit, as most payment APIs write it: 1050 is
+	// 10.50. Nothing in the number says so, which is why it has to be declared.
+	FormatMinor = "minor"
 )
 
 // Errors that callers branch on.
@@ -235,8 +238,17 @@ type SourceConfig struct {
 	// FieldMap maps canonical field names to provider paths. Without it the
 	// canonical names are used directly.
 	FieldMap map[string]string `json:"field_map,omitempty"`
-	// AmountFormat declares the separator convention: plain, br or us.
+	// AmountFormat declares how amounts are written: plain, br, us, or minor for an integer
+	// in cents.
 	AmountFormat string `json:"amount_format,omitempty"`
+	// Outgoing are the values of the direction field that mean money out, for a provider that
+	// sends every amount positive and says "refund" or "withdrawal" beside it. Every other
+	// value is then money in.
+	Outgoing []string `json:"outgoing,omitempty"`
+	// Pages says how to ask an http source for the rest of its records, and Period how to ask
+	// for the days of a pull. Without them one answer is read, whatever it holds.
+	Pages  *PageConfig   `json:"pages,omitempty"`
+	Period *PeriodConfig `json:"period,omitempty"`
 	// TimeoutSec bounds one fetch. Defaults to 30.
 	TimeoutSec int `json:"timeout_sec,omitempty"`
 	// WindowDays is how far back one pull reaches, in days. Defaults to 1:
@@ -371,9 +383,9 @@ func (s *Source) Validate() error {
 		return fmt.Errorf("%w: precision must be a power of ten (1, 100, 1000, ...)", ErrInvalidSource)
 	}
 	switch s.Config.AmountFormat {
-	case "", FormatPlain, FormatBR, FormatUS:
+	case "", FormatPlain, FormatBR, FormatUS, FormatMinor:
 	default:
-		return fmt.Errorf("%w: amount_format must be plain, br or us", ErrInvalidSource)
+		return fmt.Errorf("%w: amount_format must be plain, br, us or minor", ErrInvalidSource)
 	}
 	if s.Kind == KindHTTP {
 		if strings.TrimSpace(s.Config.URL) == "" {
@@ -381,6 +393,9 @@ func (s *Source) Validate() error {
 		}
 		if len(s.Config.AllowedHosts) == 0 {
 			return fmt.Errorf("%w: http sources need allowed_hosts", ErrInvalidSource)
+		}
+		if err := s.Config.validatePull(); err != nil {
+			return err
 		}
 	}
 	// The provider connectors know the URL, the pagination and the payload. What
@@ -599,6 +614,8 @@ func (e *AmountFormatError) Error() string {
 		example = "1.500,00 or 1500,00"
 	case FormatUS:
 		example = "1,500.00 or 1500.00"
+	case FormatMinor:
+		example = "150000, in cents"
 	}
 	return fmt.Sprintf("reconciliation: amount %q contradicts amount_format %s (expected a value like %s)",
 		e.Value, e.Format, example)
@@ -689,7 +706,15 @@ func ParseAmount(raw string, precision int, format string) (*big.Int, error) {
 		return nil, fmt.Errorf("%w: %q", ErrAmountSign, raw)
 	}
 
-	normalized, err := normalizeSeparators(s, format)
+	separators := format
+	if format == FormatMinor {
+		whole, rest, _ := strings.Cut(s, ".")
+		if strings.Trim(rest, "0") != "" {
+			return nil, &AmountFormatError{Value: strings.TrimSpace(raw), Format: format}
+		}
+		s, precision, separators = whole, 1, FormatPlain
+	}
+	normalized, err := normalizeSeparators(s, separators)
 	if errors.Is(err, errContradictsFormat) {
 		if format == "" {
 			format = FormatPlain

@@ -73,6 +73,7 @@ sources update updateReconciliationSource
 sources upload uploadToReconciliationSource
 sources push pushToReconciliationSource
 sources pull pullReconciliationSource
+sources preview previewReconciliationSource
 sources match startReconciliationMatch
 sources setFees setReconciliationSourceFees
 sources setOpenPayments replaceReconciliationOpenPayments

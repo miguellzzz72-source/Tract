@@ -134,6 +134,7 @@ export const assistants = {
 export const recon = {
   sources: () => get('/reconciliation/sources?limit=200'),
   source: (sourceId) => get(`/reconciliation/sources/${id(sourceId)}`),
+  preview: (body) => post('/reconciliation/sources/preview', body),
   createSource: (source) => post('/reconciliation/sources', source),
   updateSource: (sourceId, source) => put(`/reconciliation/sources/${id(sourceId)}`, source),
   connect: (provider, body) => post(`/reconciliation/connect/${id(provider)}`, body),

@@ -8,7 +8,7 @@ import shared from "./Shared.module.css";
 const others = [
   { term: "Files", text: "CSV, TSV, JSON, OFX, XLSX and XLS, detected from their content by the CLI and from their extension by the API." },
   { term: "Your ERP", text: "Import its ledger export, or push each entry over HTTP the moment it is booked." },
-  { term: "Any other API", text: "Push records to Tract, or describe the endpoint and let Tract pull from an allowed host." },
+  { term: "Any other API", text: "Give Tract the address and a key. It finds the fields, the pages and the dates, shows what would come in, and stores nothing until you agree." },
   { term: "Alerts out", text: "A webhook with structured JSON, a Slack message, or both." },
 ];
 

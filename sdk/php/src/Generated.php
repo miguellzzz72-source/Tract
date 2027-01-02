@@ -394,11 +394,59 @@ namespace Tract;
  *     headers?: array<string, mixed>,
  *     records_path?: string,
  *     field_map?: array<string, mixed>,
- *     amount_format?: 'plain'|'br'|'us',
+ *     amount_format?: 'plain'|'br'|'us'|'minor',
+ *     outgoing?: list<string>,
+ *     pages?: SourcePages,
+ *     period?: SourcePeriod,
  *     timeout_sec?: int,
  *     window_days?: int,
  *     allowed_hosts?: list<string>,
  *     balance_id?: string,
+ * }
+ * @phpstan-type SourcePages array{
+ *     by: 'page'|'offset'|'cursor'|'last_id'|'link',
+ *     param?: string,
+ *     start?: int,
+ *     size_param?: string,
+ *     size?: int,
+ *     next?: string,
+ * }
+ * @phpstan-type SourcePeriod array{
+ *     from: string,
+ *     to?: string,
+ *     format?: 'date'|'br'|'datetime'|'unix'|'unix_ms',
+ * }
+ * @phpstan-type SourcePreviewRequest array{
+ *     source_id?: string,
+ *     config: SourceConfig,
+ *     currency?: string,
+ *     precision?: int,
+ *     detect?: bool,
+ * }
+ * @phpstan-type SourcePreview array{
+ *     config?: SourceConfig,
+ *     lists?: list<PreviewList>,
+ *     fields?: list<PreviewField>,
+ *     count?: int,
+ *     records?: list<StatementLine>,
+ *     rejected_count?: int,
+ *     rejected?: list<RejectedLine>,
+ *     ask_cents?: bool,
+ *     repeated_ids?: int,
+ *     second_page?: int|null,
+ *     second_page_problem?: 'same'|'missing'|'refused',
+ *     may_have_more?: bool,
+ *     total?: int,
+ * }
+ * @phpstan-type PreviewList array{
+ *     path?: string,
+ *     count?: int,
+ * }
+ * @phpstan-type PreviewField array{
+ *     path?: string,
+ *     sample?: string,
+ *     values?: list<string>,
+ *     repeats?: bool,
  * }
  * @phpstan-type Source array{
  *     source_id: string,
@@ -1719,6 +1767,10 @@ class ApiKeys
  *
  * @phpstan-import-type Source from Types
  *
+ * @phpstan-import-type SourcePreview from Types
+ *
+ * @phpstan-import-type SourcePreviewRequest from Types
+ *
  * @phpstan-import-type SourceRequest from Types
  */
 class Sources
@@ -1826,6 +1878,17 @@ class Sources
     public function pull(string $id, array $body = []): array
     {
         return $this->api->call('POST', '/reconciliation/sources/' . Caller::seg($id) . '/pull', body: $body) ?? [];
+    }
+
+    /**
+     * Try an API before connecting it. Asks the API of an http source once, and a few times more to find out how it hands out its pages. Nothing is stored. With `detect`, what the configuration does not say is suggested: where the list is, which field is which, how the next page and the days are asked for.
+     *
+     * @param SourcePreviewRequest $body
+     * @return SourcePreview
+     */
+    public function preview(array $body): array
+    {
+        return $this->api->call('POST', '/reconciliation/sources/preview', body: $body) ?? [];
     }
 
     /**

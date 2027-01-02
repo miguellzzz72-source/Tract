@@ -3725,6 +3725,29 @@ paths:
                 $ref: '#/components/schemas/ReconRun'
         default:
           $ref: '#/components/responses/Error'
+  /reconciliation/sources/preview:
+    post:
+      tags: [Reconciliation]
+      summary: Try an API before connecting it
+      description: |
+        Asks the API of an http source once, and a few times more to find out how
+        it hands out its pages. Nothing is stored. With `detect`, what the
+        configuration does not say is suggested: where the list is, which field is
+        which, how the next page and the days are asked for.
+      operationId: previewReconciliationSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SourcePreviewRequest' }
+      responses:
+        '200':
+          description: What the source would bring.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourcePreview' }
+        default:
+          $ref: '#/components/responses/Error'
   /reconciliation/sources/{id}/pull:
     post:
       tags: [Reconciliation]
@@ -5385,11 +5408,70 @@ components:
         headers: { type: object, additionalProperties: { type: string }, description: Secret values are redacted on read. }
         records_path: { type: string }
         field_map: { type: object, additionalProperties: { type: string } }
-        amount_format: { type: string, enum: [plain, br, us] }
+        amount_format: { type: string, enum: [plain, br, us, minor], description: 'How amounts are written. Use minor for an integer in cents, where 1050 is 10.50.' }
+        outgoing: { type: array, items: { type: string }, description: 'Values of the direction field that mean money out, for an API that sends every amount positive.' }
+        pages: { $ref: '#/components/schemas/SourcePages' }
+        period: { $ref: '#/components/schemas/SourcePeriod' }
         timeout_sec: { type: integer }
-        window_days: { type: integer }
+        window_days: { type: integer, minimum: 1, maximum: 90, description: How many days back each pull asks for. }
         allowed_hosts: { type: array, items: { type: string }, description: Required for kind http; every hop is checked. }
         balance_id: { type: string, description: 'The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported.' }
+    SourcePages:
+      type: object
+      description: How an http source asks for the next page. Without it only one answer is read.
+      required: [by]
+      properties:
+        by: { type: string, enum: [page, offset, cursor, last_id, link] }
+        param: { type: string, description: The query parameter that changes. Not used by link. }
+        start: { type: integer, description: The number of the first page. 1 when it is not said. }
+        size_param: { type: string }
+        size: { type: integer }
+        next: { type: string, description: 'Path of the next cursor or link in the answer, or of the identifier in the last record. A link without it is read from the Link header.' }
+    SourcePeriod:
+      type: object
+      description: The query parameters that limit an answer to some days.
+      required: [from]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        format: { type: string, enum: [date, br, datetime, unix, unix_ms] }
+    SourcePreviewRequest:
+      type: object
+      required: [config]
+      properties:
+        source_id: { type: string, description: Uses the credential already stored for the headers sent masked. }
+        config: { $ref: '#/components/schemas/SourceConfig' }
+        currency: { type: string, default: BRL }
+        precision: { type: integer, default: 100 }
+        detect: { type: boolean, description: Suggest what the configuration does not say. }
+    SourcePreview:
+      type: object
+      properties:
+        config: { $ref: '#/components/schemas/SourceConfig' }
+        lists: { type: array, items: { $ref: '#/components/schemas/PreviewList' } }
+        fields: { type: array, items: { $ref: '#/components/schemas/PreviewField' } }
+        count: { type: integer, description: Records in the first page. }
+        records: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/Record' } }
+        rejected_count: { type: integer }
+        rejected: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/RejectedLine' } }
+        ask_cents: { type: boolean, description: No amount has a decimal. Only a person can say whether they are cents. }
+        repeated_ids: { type: integer, description: Records nothing tells apart. Only one of each would be stored. }
+        second_page: { type: integer, nullable: true, description: Records in the second page. }
+        second_page_problem: { type: string, enum: [same, missing, refused] }
+        may_have_more: { type: boolean }
+        total: { type: integer, description: 'How many records the API says it has, when there are more than came.' }
+    PreviewList:
+      type: object
+      properties:
+        path: { type: string }
+        count: { type: integer }
+    PreviewField:
+      type: object
+      properties:
+        path: { type: string }
+        sample: { type: string }
+        values: { type: array, items: { type: string } }
+        repeats: { type: boolean }
     ReconciliationSource:
       type: object
       properties:

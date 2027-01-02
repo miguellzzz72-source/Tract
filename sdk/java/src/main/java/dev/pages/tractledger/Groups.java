@@ -552,6 +552,11 @@ public class Groups {
             return made(api.call("POST", "/reconciliation/sources/" + Caller.seg(id) + "/pull", null, body, null, null), Ingest::new);
         }
 
+        /** Try an API before connecting it. Asks the API of an http source once, and a few times more to find out how it hands out its pages. Nothing is stored. With `detect`, what the configuration does not say is suggested: where the list is, which field is which, how the next page and the days are asked for. */
+        public SourcePreview preview(SourcePreviewRequest body) {
+            return made(api.call("POST", "/reconciliation/sources/preview", null, body, null, null), SourcePreview::new);
+        }
+
         /** Start Reconciliation Match. */
         public Run match(String id, RunRequest body) {
             return made(api.call("POST", "/reconciliation/sources/" + Caller.seg(id) + "/match", null, body, null, null), Run::new);

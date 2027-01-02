@@ -32,7 +32,7 @@ export const groups: DocGroup[] = [
   },
   {
     name: "Conferência",
-    pages: [page("conferir", "Conferir um extrato"), page("resultado", "Ler o que não bateu"), page("provedores", "Ligar um meio de pagamento")],
+    pages: [page("conferir", "Conferir um extrato"), page("resultado", "Ler o que não bateu"), page("provedores", "Ligar um meio de pagamento"), page("outra-api", "Ligar qualquer API", "buscar")],
   },
   {
     name: "Livro",
