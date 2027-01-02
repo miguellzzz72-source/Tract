@@ -91,7 +91,7 @@ func BuildCases(run *Run, records []*Record, pool []*Candidate, pairs []*Pair, e
 
 // summarizeCases adds up the open money. sums holds only open cases.
 func summarizeCases(open, decided int, sums caseSums, precision int) *CaseSummary {
-	return &CaseSummary{Open: open, Decided: decided, Totals: sums.list(precision), Offsetting: sums.offsetting()}
+	return &CaseSummary{Open: open, Decided: decided, Totals: sums.list(precision, Portuguese), Offsetting: sums.offsetting()}
 }
 
 // offsetting reports whether the differences of every currency add up to zero. Money

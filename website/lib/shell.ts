@@ -1,5 +1,5 @@
 import { docsHome } from "@/lib/docs/nav";
-import { appUrl, mailto, pricingHref, repoFile, signInHref, signUpHref, site, startHref, tryHref } from "@/site.config";
+import { appUrl, mailto, pilotHref, pricingHref, repoFile, signInHref, signUpHref, site, startHref, tryHref } from "@/site.config";
 
 /** Portuguese is for whoever runs a business. English is for whoever reads the code. */
 export type Locale = "pt" | "en";
@@ -15,6 +15,8 @@ type ShellText = {
   skip: string;
   nav: Link[];
   navLabel: string;
+  /** The same site for the other audience. */
+  other: Link & { lang: string };
   signIn: Link;
   action: Link;
   menu: { name: string; open: string; close: string; note: string };
@@ -38,6 +40,7 @@ const en: Link[] = [
   { label: "Product", href: "/en/#product" },
   { label: "How it works", href: "/en/#how-it-works" },
   { label: "Developers", href: "/en/#developers" },
+  { label: "Try it", href: tryHref },
   { label: "Pricing", href: pricingHref },
 ];
 
@@ -52,6 +55,7 @@ export const shell: Record<Locale, ShellText> = {
     skip: "Ir para o conteúdo",
     nav: pt,
     navLabel: "Principal",
+    other: { label: "English", href: "/en/", lang: "en" },
     signIn: { label: "Entrar", href: signInHref },
     action: { label: "Criar conta", href: signUpHref },
     menu: { name: "Menu", open: "Abrir menu", close: "Fechar menu", note: "Sem cartão. Grátis até 300 linhas de extrato por mês." },
@@ -63,7 +67,7 @@ export const shell: Record<Locale, ShellText> = {
         title: "Para desenvolvedores",
         links: [
           { label: "Documentação", href: docsHome },
-          { label: "Site em inglês", href: "/en/" },
+          { label: "English", href: "/en/" },
           { label: "Código no GitHub", href: site.repo },
           { label: "Licença", href: repoFile("LICENSE.md") },
         ],
@@ -81,8 +85,9 @@ export const shell: Record<Locale, ShellText> = {
     skip: "Skip to content",
     nav: en,
     navLabel: "Main",
-    signIn: { label: "Sign in", href: signInHref },
-    action: { label: "Get started", href: startHref },
+    other: { label: "Português", href: "/", lang: "pt-BR" },
+    signIn: { label: "Get started", href: startHref },
+    action: { label: "Run a pilot", href: pilotHref },
     menu: {
       name: "Menu",
       open: "Open menu",
@@ -95,8 +100,8 @@ export const shell: Record<Locale, ShellText> = {
         title: "Site",
         links: [
           ...en,
+          { label: "Run a pilot", href: pilotHref },
           { label: "Get started", href: startHref },
-          { label: "Try in the browser", href: tryHref },
           { label: "Português", href: "/" },
         ],
       },

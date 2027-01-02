@@ -11,6 +11,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"syscall/js"
@@ -29,11 +30,13 @@ func main() {
 	select {}
 }
 
-// reconcile(statementName, statementBytes, ledgerName, ledgerBytes, contractJSON?)
+// reconcile(statementName, statementBytes, ledgerName, ledgerBytes, contractJSON?, optionsJSON?)
 // -> JSON string.
 // statementBytes / ledgerBytes are Uint8Array, Uint8ClampedArray or ArrayBuffer.
 // contractJSON is the text of the PSP contract; absent, undefined, null or empty
 // means no fee and payout check.
+// optionsJSON is {"language":"en","currency":"USD","dates":"mdy"}, every key optional. Without
+// it the report is in Portuguese and in reais, with the day first.
 //
 // Every failure, including a panic inside the reconciler, comes back as an
 // {ok:false, error} JSON string: a panic in a wasm callback terminates the Go
@@ -46,7 +49,7 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 	}()
 
 	if len(args) < 4 {
-		return errorJSON("uso: tractReconcile(nomeExtrato, bytesExtrato, nomeLivro, bytesLivro, contratoJSON?)")
+		return errorJSON("uso: tractReconcile(nomeExtrato, bytesExtrato, nomeLivro, bytesLivro, contratoJSON?, opcoesJSON?)")
 	}
 	if args[0].Type() != js.TypeString || args[2].Type() != js.TypeString {
 		return errorJSON("os nomes do extrato e do livro precisam ser texto")
@@ -75,12 +78,19 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 		return errorJSON(err.Error())
 	}
 
+	chosen, err := optionsArg(args)
+	if err != nil {
+		return errorJSON(err.Error())
+	}
+
 	// Same first-try preset as the CLI defaults: 0.50 plus 4% of the statement
 	// amount, a 45-day window for card D+30 settlement, and reference-backed
 	// grouping on because the browser page has no flags and a batch payout is
 	// part of a normal first try.
 	opts := reconciliation.LocalOptions{
-		Currency:     "BRL",
+		Language:     chosen.language,
+		Dates:        chosen.dates,
+		Currency:     chosen.currency,
 		Precision:    100,
 		Tolerance:    big.NewInt(50),
 		ToleranceBps: 400,
@@ -96,6 +106,10 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 		opts,
 		"auto",
 	)
+	if errors.Is(err, reconciliation.ErrDateOrder) {
+		// The page answers this one with its own question.
+		return failureJSON("date_order", err.Error())
+	}
 	if err != nil {
 		return errorJSON(err.Error())
 	}
@@ -116,6 +130,7 @@ func reconcile(_ js.Value, args []js.Value) (result any) {
 			"ambiguous":      report.Stats.Ambiguous,
 			"findings":       report.Stats.Findings,
 			"cases":          len(report.Cases),
+			"sameTotal":      report.Statement.Total == report.Ledger.Total,
 		},
 	}
 	out, err := json.Marshal(payload)
@@ -174,7 +189,43 @@ func copyBytes(v js.Value) ([]byte, error) {
 	return buf, nil
 }
 
-func errorJSON(msg string) string {
-	out, _ := json.Marshal(map[string]any{"ok": false, "error": msg})
+type browserOptions struct {
+	language reconciliation.Language
+	currency string
+	dates    reconciliation.DateOrder
+}
+
+// optionsArg reads the optional sixth argument.
+func optionsArg(args []js.Value) (browserOptions, error) {
+	out := browserOptions{currency: "BRL"}
+	if len(args) < 6 || args[5].IsUndefined() || args[5].IsNull() {
+		return out, nil
+	}
+	var raw struct{ Language, Currency, Dates string }
+	if args[5].Type() != js.TypeString || json.Unmarshal([]byte(args[5].String()), &raw) != nil {
+		return out, fmt.Errorf("the options must be JSON text")
+	}
+	var known bool
+	if out.language, known = reconciliation.ParseLanguage(raw.Language); !known {
+		return out, fmt.Errorf("unknown language %q", raw.Language)
+	}
+	if out.dates, known = reconciliation.ParseDateOrder(raw.Dates); !known {
+		return out, fmt.Errorf("unknown date order %q", raw.Dates)
+	}
+	if raw.Currency != "" {
+		out.currency = raw.Currency
+	}
+	return out, nil
+}
+
+func errorJSON(msg string) string { return failureJSON("", msg) }
+
+// failureJSON names a failure the page has an answer for. Most have only the sentence.
+func failureJSON(code, msg string) string {
+	out, _ := json.Marshal(struct {
+		OK    bool   `json:"ok"`
+		Code  string `json:"code,omitempty"`
+		Error string `json:"error"`
+	}{false, code, msg})
 	return string(out)
 }

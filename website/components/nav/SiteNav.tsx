@@ -25,6 +25,9 @@ export function SiteNav({ locale }: { locale: Locale }) {
           </ul>
         </nav>
         <div className={styles.actions}>
+          <Link href={text.other.href} lang={text.other.lang} hrefLang={text.other.lang} className={styles.signIn}>
+            {text.other.label}
+          </Link>
           <a href={text.signIn.href} className={styles.signIn}>
             {text.signIn.label}
           </a>

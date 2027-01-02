@@ -535,3 +535,50 @@ func TestReconcileRefusesToOverwriteAHardLinkedInput(t *testing.T) {
 		t.Fatalf("statement was modified: %q (%v)", got, err)
 	}
 }
+
+func TestReconcileInEnglish(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	statement := write("bank.csv", "Date,Description,Amount,Reference\n01/14/2026,Order 1,1250.00,ORD-1\n")
+	ledger := write("ledger.csv", "Date,Description,Amount,Reference\n01/14/2026,Order 1,1205.00,ORD-1\n")
+	out := filepath.Join(dir, "report.html")
+
+	run := func(args ...string) (string, error) {
+		cmd := reconcileCommand()
+		var printed bytes.Buffer
+		cmd.SetOut(&printed)
+		cmd.SetErr(&printed)
+		cmd.SetArgs(append([]string{statement, ledger, "-o", out}, args...))
+		err := cmd.Execute()
+		return printed.String(), err
+	}
+
+	printed, err := run("--lang", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Local reconciliation done", "total $1,250.00", "cases to look into: 1", "HTML report: "} {
+		if !strings.Contains(printed, want) {
+			t.Fatalf("summary is missing %q:\n%s", want, printed)
+		}
+	}
+	page, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `<html lang="en">`) {
+		t.Fatal("the report is not in English")
+	}
+	if printed, err = run("--lang", "en", "--currency", "EUR"); err != nil || !strings.Contains(printed, "€1,250.00") {
+		t.Fatalf("a currency that was asked for has to win: %v\n%s", err, printed)
+	}
+	if _, err = run("--lang", "fr"); err == nil {
+		t.Fatal("an unknown language has to be refused")
+	}
+}

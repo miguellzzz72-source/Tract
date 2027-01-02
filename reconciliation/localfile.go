@@ -38,7 +38,7 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 		return nil, err
 	}
 	if len(statementRecords) == 0 {
-		return nil, fmt.Errorf("extrato %s não tem nenhum registro utilizável", statement.Name)
+		return nil, fmt.Errorf(opts.Language.T("extrato %s não tem nenhum registro utilizável"), statement.Name)
 	}
 	ledgerRecords, ledgerErrs, err := parseLocalFile(ledger, "livro", "local_ledger", opts, amountFormat, true, &ledgerKept)
 	if err != nil {
@@ -51,8 +51,8 @@ func ReconcileLocalFiles(statement, ledger LocalFile, opts LocalOptions, amountF
 		Ledger:          ledgerRecords,
 		StatementErrors: statementErrs,
 		LedgerErrors:    ledgerErrs,
-		StatementNote:   statementKept.note(opts.Precision, opts.Currency),
-		LedgerNote:      ledgerKept.note(opts.Precision, opts.Currency),
+		StatementNote:   statementKept.note(opts.Precision, opts.Currency, opts.Language),
+		LedgerNote:      ledgerKept.note(opts.Precision, opts.Currency, opts.Language),
 		Options:         opts,
 	})
 }
@@ -63,7 +63,33 @@ func ReadStatement(file LocalFile) (records []*Record, rows []error, err error) 
 	return parseLocalFile(file, "extrato", "statement", LocalOptions{Currency: "BRL", Precision: 100}.withDefaults(), "", false, nil)
 }
 
+// parseLocalFile reads a file, and reads it again when its dates turn out to have the month
+// first. label is "extrato" or "livro".
 func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string, isLedger bool, kept *deductions) ([]*Record, []error, error) {
+	label = opts.Language.T(label)
+	if opts.Language != English && opts.Dates == DatesAuto {
+		return readLocalFile(file, label, sourceID, opts, amountFormat, isLedger, kept, nil)
+	}
+	dates := &slashDates{monthFirst: opts.Dates == DatesMonthFirst}
+	records, rows, err := readLocalFile(file, label, sourceID, opts, amountFormat, isLedger, kept, dates)
+	if opts.Dates != DatesAuto {
+		return records, rows, err
+	}
+	again, clear := dates.settle()
+	if !clear {
+		return nil, nil, dates.explain(opts.Language, label, file.Name)
+	}
+	if again {
+		if kept != nil {
+			*kept = deductions{}
+		}
+		return readLocalFile(file, label, sourceID, opts, amountFormat, isLedger, kept, &slashDates{monthFirst: true})
+	}
+	return records, rows, err
+}
+
+func readLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, amountFormat string, isLedger bool, kept *deductions, dates *slashDates) ([]*Record, []error, error) {
+	l := opts.Language
 	format := detectLocalFormat(file.Name, file.Data)
 	declared := amountFormat != "" && amountFormat != "auto"
 	parseOpts := ParseOptions{
@@ -76,6 +102,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		ledger:      isLedger,
 		file:        true,
 		deductions:  kept,
+		dates:       dates,
 	}
 
 	var (
@@ -87,7 +114,7 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		records, errs = ParsePDF(bytes.NewReader(file.Data), parseOpts)
 		var refused *PDFError
 		if len(errs) == 1 && errors.As(errs[0], &refused) {
-			return nil, nil, fmt.Errorf("%s %s: %s", label, file.Name, refused.explain())
+			return nil, nil, fmt.Errorf("%s %s: %s", label, file.Name, refused.explain(l))
 		}
 	case "xls", "xlsx":
 		var (
@@ -102,8 +129,8 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		}
 		if xerr != nil {
 			if errors.Is(xerr, ErrAmountFormatAmbiguous) {
-				return nil, nil, fmt.Errorf("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
-					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
+				return nil, nil, fmt.Errorf(l.T("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
+					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)"),
 					label, file.Name, format, parseOpts.Precision)
 			}
 			return nil, nil, fmt.Errorf("%s %s (%s): %w", label, file.Name, format, xerr)
@@ -114,8 +141,8 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 		if amountFormat == "" || amountFormat == "auto" {
 			detected, derr := DetectAmountFormat(format, file.Data, parseOpts)
 			if derr != nil {
-				return nil, nil, fmt.Errorf("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
-					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)",
+				return nil, nil, fmt.Errorf(l.T("%s %s (%s): não foi possível decidir o separador dos valores na precisão %d "+
+					"(um separador seguido de 3 dígitos pode ser milhar ou casa decimal); informe --amount-format (plain, br ou us)"),
 					label, file.Name, format, parseOpts.Precision)
 			}
 			amountFormat = detected
@@ -133,38 +160,38 @@ func parseLocalFile(file LocalFile, label, sourceID string, opts LocalOptions, a
 	}
 
 	if len(errs) == 1 && errors.Is(errs[0], ErrLedgerDebitCredit) {
-		return nil, nil, fmt.Errorf("%s %s (%s): as colunas Débito e Crédito não dizem se o dinheiro entrou ou saiu, "+
+		return nil, nil, fmt.Errorf(l.T("%s %s (%s): as colunas Débito e Crédito não dizem se o dinheiro entrou ou saiu, "+
 			"porque na contabilidade um débito na conta do banco é entrada e no extrato é saída; "+
 			"use uma coluna de valor com sinal (negativo para saída) ou as colunas Entrada e Saída, "+
-			"ou, no comando, indique a coluna de valor com --ledger-map amount=NOME_DA_COLUNA",
+			"ou, no comando, indique a coluna de valor com --ledger-map amount=NOME_DA_COLUNA"),
 			label, file.Name, format)
 	}
 	if len(errs) == 1 && errors.Is(errs[0], ErrLedgerIndicator) {
-		return nil, nil, fmt.Errorf("%s %s (%s): a indicação D/C (débito ou crédito) não diz se o dinheiro entrou ou saiu, "+
+		return nil, nil, fmt.Errorf(l.T("%s %s (%s): a indicação D/C (débito ou crédito) não diz se o dinheiro entrou ou saiu, "+
 			"porque na contabilidade um débito na conta do banco é entrada e no extrato é saída; "+
 			"use uma coluna de valor com sinal (negativo para saída) e retire a indicação, ou troque D e C por Entrada ou Saída, "+
-			"ou, no comando, se no seu arquivo débito for saída, confirme com --ledger-map direction=NOME_DA_COLUNA",
+			"ou, no comando, se no seu arquivo débito for saída, confirme com --ledger-map direction=NOME_DA_COLUNA"),
 			label, file.Name, format)
 	}
 	var missing *missingColumnError
 	if len(errs) == 1 && errors.As(errs[0], &missing) {
-		return nil, nil, missing.explain(label, file.Name, isLedger)
+		return nil, nil, missing.explain(l, label, file.Name, isLedger)
 	}
 	for _, rowErr := range errs {
 		var mismatch *AmountFormatError
 		if !errors.As(rowErr, &mismatch) {
 			continue
 		}
-		origin := "detectado no arquivo; informe --amount-format se ele estiver errado"
+		origin := l.T("detectado no arquivo; informe --amount-format se ele estiver errado")
 		if declared {
-			origin = "declarado"
+			origin = l.T("declarado")
 		}
-		return nil, nil, fmt.Errorf("%s %s (%s): arquivo recusado por inteiro, porque o valor %q contradiz o formato %s (%s): %w",
+		return nil, nil, fmt.Errorf(l.T("%s %s (%s): arquivo recusado por inteiro, porque o valor %q contradiz o formato %s (%s): %w"),
 			label, file.Name, format, mismatch.Value, mismatch.Format, origin, rowErr)
 	}
 	if len(errs) > 0 && len(records) == 0 {
-		return nil, nil, fmt.Errorf("%s %s (%s): nenhum registro utilizável (%d erro(s) de leitura): %s",
-			label, file.Name, format, len(errs), summarizeLocalErrors(errs))
+		return nil, nil, fmt.Errorf(l.T("%s %s (%s): nenhum registro utilizável (%d erro(s) de leitura): %s"),
+			label, file.Name, format, len(errs), summarizeLocalErrors(l, errs))
 	}
 	return records, errs, nil
 }
@@ -250,7 +277,7 @@ func decodeUTF16Prefix(data []byte, order binary.ByteOrder) string {
 	return string(utf16.Decode(units))
 }
 
-func summarizeLocalErrors(errs []error) string {
+func summarizeLocalErrors(l Language, errs []error) string {
 	const max = 3
 	parts := make([]string, 0, max+1)
 	for i, err := range errs {
@@ -260,13 +287,13 @@ func summarizeLocalErrors(errs []error) string {
 		parts = append(parts, err.Error())
 	}
 	if len(errs) > max {
-		parts = append(parts, fmt.Sprintf("e mais %d", len(errs)-max))
+		parts = append(parts, fmt.Sprintf(l.T("e mais %d"), len(errs)-max))
 	}
 	return strings.Join(parts, "; ")
 }
 
 // explain is the same news for whoever chose the file.
-func (e *missingColumnError) explain(label, name string, isLedger bool) error {
+func (e *missingColumnError) explain(l Language, label, name string, isLedger bool) error {
 	column, flag := "valor", "--statement-map"
 	if e.field == FieldDate {
 		column = "data"
@@ -274,6 +301,6 @@ func (e *missingColumnError) explain(label, name string, isLedger bool) error {
 	if isLedger {
 		flag = "--ledger-map"
 	}
-	return fmt.Errorf("%s %s: não achei a coluna de %s. O arquivo precisa de uma coluna de data e uma de valor; "+
-		"se ela tem outro nome, mude o cabeçalho ou, no comando, use %s %s=NOME_DA_COLUNA", label, name, column, flag, e.field)
+	return fmt.Errorf(l.T("%s %s: não achei a coluna de %s. O arquivo precisa de uma coluna de data e uma de valor; "+
+		"se ela tem outro nome, mude o cabeçalho ou, no comando, use %s %s=NOME_DA_COLUNA"), label, name, l.T(column), flag, e.field)
 }

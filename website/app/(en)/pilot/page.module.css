@@ -1,0 +1,64 @@
+.top {
+  padding-block: clamp(3rem, 8svh, 6rem) var(--s-8);
+}
+
+.top h1 {
+  max-width: 9em;
+  font-size: var(--t-hero);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+}
+
+.top p {
+  max-width: 40rem;
+  margin-top: var(--s-6);
+  color: var(--ink-2);
+  font-size: var(--t-lead);
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}
+
+.terms {
+  padding-block: var(--s-section);
+}
+
+.terms h2 {
+  font-size: var(--t-1);
+}
+
+/* One ruled list: the promise on the left, what it means on the right. */
+.terms dl {
+  margin-block: var(--s-7) var(--s-6);
+  border-bottom: 1px solid var(--line);
+}
+
+.terms dl div {
+  display: grid;
+  gap: var(--s-2);
+  padding-block: var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
+.terms dt {
+  font-size: var(--t-3);
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+
+.terms dd {
+  max-width: 40rem;
+  color: var(--ink-2);
+}
+
+@media (min-width: 60rem) {
+  .terms dl div {
+    grid-template-columns: minmax(18rem, 5fr) minmax(0, 7fr);
+    gap: var(--s-7);
+  }
+}

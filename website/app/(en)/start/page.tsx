@@ -59,7 +59,7 @@ export default function Start() {
           text={
             <>
               Open <code>reconciliation-report.html</code>. Two pairs match and the fee is a finding of high severity.
-              The report is written in Brazilian Portuguese today.
+              Without <code>--currency</code>, a report in English reads dollars.
             </>
           }
         >

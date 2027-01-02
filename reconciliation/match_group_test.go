@@ -125,8 +125,8 @@ func TestGroupReferenceDetailIsPortuguese(t *testing.T) {
 		`2 transactions grouped; no penalty because every member carries the reference`: `2 lançamentos agrupados; sem desconto porque todos carregam a referência`,
 	}
 	for in, want := range cases {
-		if got := localSignalDetail(Signal{Name: SignalReference, Detail: in}); got != want {
-			t.Errorf("localSignalDetail(%q) = %q, want %q", in, got, want)
+		if got := localSignalDetail(Portuguese, Signal{Name: SignalReference, Detail: in}); got != want {
+			t.Errorf("localSignalDetail(Portuguese, %q) = %q, want %q", in, got, want)
 		}
 	}
 }

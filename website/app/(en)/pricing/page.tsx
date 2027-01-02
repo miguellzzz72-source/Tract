@@ -9,7 +9,7 @@ import styles from "./page.module.css";
 export const metadata = pageMeta({
   title: "Pricing",
   description:
-    "Run Tract yourself for free to develop, test and evaluate. Commercial plans for production are metered by statement line and start at R$497 a month.",
+    "Run Tract yourself for free to develop, test and evaluate. Commercial plans for production are metered by statement line.",
   path: "/pricing/",
 });
 
