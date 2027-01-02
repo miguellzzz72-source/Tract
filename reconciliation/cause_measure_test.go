@@ -22,14 +22,13 @@ import (
 // shop, and a third of the sales cost a round price, which is where luck fools arithmetic.
 
 type invented struct {
-	rng        *rand.Rand
-	statement  []*Record
-	ledger     []*Record
-	truth      map[string]string // external id of a row to its cause; "none" for no cause
-	n          int
-	start      time.Time
-	rateBps    int
-	unpaidDays map[int]bool
+	rng       *rand.Rand
+	statement []*Record
+	ledger    []*Record
+	truth     map[string]string // external id of a row to its cause; "none" for no cause
+	n         int
+	start     time.Time
+	rateBps   int
 }
 
 func (m *invented) price() *big.Int {
