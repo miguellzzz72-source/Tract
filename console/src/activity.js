@@ -2,7 +2,7 @@
 import { roles } from './texts.js'
 
 export const kinds = {
-  access: 'Entradas', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', webhook: 'Avisos', device: 'Aparelhos', billing: 'Plano e pagamentos',
+  access: 'Entradas', account: 'Dados da conta', user: 'Usuários', sso: 'Login da empresa', assistant: 'Assistentes', key: 'Chaves de API', webhook: 'Avisos', device: 'Aparelhos', billing: 'Plano e pagamentos',
   source: 'Fontes', reconciliation: 'Conciliação', adjustment: 'Ajustes', workflow: 'Fluxos', system: 'Sistema',
 }
 
@@ -15,6 +15,7 @@ export const actions = {
   'access.password_changed': 'Trocou a própria senha',
   'access.second_factor_on': 'Ligou o segundo fator',
   'access.second_factor_off': 'Desligou o segundo fator',
+  'account.exported': 'Baixou todos os dados da conta',
   'user.created': 'Criou o usuário',
   'user.changed': 'Mudou o usuário',
   'sso.saved': 'Configurou o login da empresa para',

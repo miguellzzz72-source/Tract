@@ -24,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, { json, form, headers = {}, signedIn = true } = {}) {
+async function request(method, path, { json, form, headers = {}, signedIn = true, file = false } = {}) {
   const init = { method, headers: { ...headers }, credentials: 'same-origin' }
   if (json !== undefined) {
     init.headers['Content-Type'] = 'application/json'
@@ -39,6 +39,13 @@ async function request(method, path, { json, form, headers = {}, signedIn = true
     response = await fetch(path, init)
   } catch {
     throw new ApiError(0, 'NETWORK', '')
+  }
+  if (file && response.ok) {
+    try {
+      return { blob: await response.blob(), name: /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'tract-dados.zip' }
+    } catch {
+      throw new ApiError(0, 'NETWORK', '') // It stopped halfway.
+    }
   }
   const text = await response.text()
   let body = null
@@ -95,6 +102,11 @@ export const users = {
   list: () => get('/console/users'),
   create: (user) => post('/console/users', user),
   update: (userId, change) => put(`/console/users/${id(userId)}`, change),
+}
+
+export const account = {
+  // Everything the account has, in one ZIP.
+  takeout: () => request('GET', '/console/export', { file: true }),
 }
 
 export const activity = {

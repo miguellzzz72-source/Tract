@@ -1940,7 +1940,7 @@ paths:
         - ConsoleSession: []
         - ApiKeyAuth: []
       parameters:
-        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, user, sso, assistant, key, webhook, billing, source, reconciliation, adjustment, workflow, system.' }
+        - { name: kind, in: query, schema: { type: string }, description: 'Kinds separated by commas: access, account, user, sso, assistant, key, webhook, billing, source, reconciliation, adjustment, workflow, system.' }
         - { name: from, in: query, schema: { type: string, format: date-time } }
         - { name: to, in: query, schema: { type: string, format: date-time }, description: Not included. }
         - { name: before, in: query, schema: { type: integer }, description: The last event_id already seen. }
@@ -1991,6 +1991,23 @@ paths:
           content:
             text/csv:
               schema: { type: string }
+        default:
+          $ref: '#/components/responses/Error'
+  /console/export:
+    get:
+      tags: [Console]
+      summary: Everything the account has, as a ZIP of spreadsheets
+      description: For a signed-in `owner`, or the master key. One file is prepared at a time. It has no passwords, keys or provider credentials.
+      operationId: downloadConsoleAccount
+      security:
+        - ConsoleSession: []
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
         default:
           $ref: '#/components/responses/Error'
   /console/users:

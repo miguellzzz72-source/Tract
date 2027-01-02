@@ -47,7 +47,7 @@ Use esse caminho, e não o **Blueprint** do Render, que pode pedir cartão. Se a
 
 Bom saber:
 
-- **Para ele não dormir**, ponha [`acordado.js`](acordado.js) num Worker da Cloudflare, com o agendamento `*/5 * * * *`. O plano grátis basta. Um monitor como o UptimeRobot, chamando `/health` a cada 5 minutos, faz o mesmo. Duas condições:
+- **Para ele não dormir**, ponha [`acordado.js`](acordado.js) num Worker da Cloudflare, com o agendamento `*/5 * * * *`. O plano grátis basta. Para a página de status do site, crie um **Workers KV** chamado `tract-estado` e ligue-o ao Worker com o nome `ESTADO`. Um monitor como o UptimeRobot, chamando `/health` a cada 5 minutos, faz o mesmo. Duas condições:
   - Um serviço só por conta do Render: são 750 horas grátis por mês, e ele sozinho gasta 744.
   - Não mude `TRACT_IDLE_AFTER`. O Neon grátis dá 400 horas de banco por mês, e é essa opção que deixa o banco dormir quando ninguém usa o Tract. O `/health` não acorda o banco.
 - **Avisos no celular, para você que opera:** instale o aplicativo gratuito [ntfy](https://ntfy.sh), toque em **+** e assine um nome longo que ninguém adivinhe, como `tract-` e mais 16 letras e números. No Render, crie a variável `TRACT_NOTIFICATION_OPERATOR_URL` com `https://ntfy.sh/` e esse nome. Quando o serviço reiniciar, chega "Tract no ar". Depois disso, você sabe na hora quando alguém cria conta ou diz que pagou. Quem souber o nome lê os avisos, então não o publique. Eles nunca dizem quem é o cliente. O **Resumo do dia** é outra coisa: cada cliente liga na própria conta, e não precisa de nada aqui.
@@ -66,6 +66,32 @@ sudo ./restaurar.sh copias/do-neon.dump
 ```
 
 Confira se os dados chegaram antes de apagar os serviços do Render e do Neon.
+
+# Uma nuvem só para um cliente
+
+Cada cliente fica num servidor dele: banco, chaves e cópias separados, na região que ele escolher. Você roda um comando no seu computador, e ele faz o resto por SSH.
+
+Antes, no provedor: crie a máquina com **Ubuntu 24.04**, 2 GB de memória e entrada por **chave SSH**, libere as portas 22, 80 e 443, e aponte o endereço do cliente para o IP dela (registro A).
+
+```sh
+cd deploy
+./cliente.sh criar aurora aurora.usetract.com.br root@203.0.113.10 dona@lojaaurora.com.br
+```
+
+Leva uns cinco minutos. No fim, a pasta `clientes/aurora` tem:
+
+- `primeiro-acesso.txt`: endereço, e-mail e a primeira senha, para mandar ao cliente;
+- `chaves.env`: as chaves do servidor. **Guarde num cofre de senhas.** Essa pasta nunca vai para o Git.
+
+O cliente é dono de tudo ali, sem limite de plano, e ninguém mais consegue se cadastrar. Você cobra por fora.
+
+| Para | Rode |
+|---|---|
+| ver todos os clientes de uma vez | `./cliente.sh estado` |
+| ir para a versão nova | `./cliente.sh atualizar aurora` |
+| trazer uma cópia dos dados | `./cliente.sh copiar aurora` |
+
+No Windows, rode no Git Bash. Depois de criar, ligue a cópia fora do servidor (passo 6) antes de o cliente colocar dados reais.
 
 # Instalar em um servidor
 
@@ -139,13 +165,14 @@ Para testar, use "Esqueci a senha" com o seu próprio e-mail.
 
 ## 6. Guardar cópias fora do servidor
 
-O Tract copia os dados todo dia para a pasta `copias`, e guarda 14 dias. Isso não ajuda se o servidor inteiro se perder. No Cloudflare R2, ou em outro serviço compatível com S3:
+O Tract copia os dados de hora em hora para a pasta `copias`. Ficam todas as dos últimos dois dias e, depois, uma por dia durante 14 dias. Com o disco quase cheio, as mais antigas saem primeiro. Isso não ajuda se o servidor inteiro se perder. No Cloudflare R2, ou em outro serviço compatível com S3:
 
 1. crie um espaço **privado** chamado `tract-copias`;
 2. crie uma chave que só acesse esse espaço;
-3. no `.env`, mude `COPIA_EXTERNA` para `sim`, preencha as linhas `COPIA_…` e rode `sudo ./instalar.sh`.
+3. no espaço, crie uma regra que apague os arquivos depois de 30 dias, porque o servidor só envia e nunca apaga lá;
+4. no `.env`, mude `COPIA_EXTERNA` para `sim`, preencha as linhas `COPIA_…` e rode `sudo ./instalar.sh`.
 
-Confira no painel do R2, no dia seguinte, se chegou um arquivo novo.
+Confira no painel do R2, uma hora depois, se chegou um arquivo novo.
 
 ## 7. Abrir o cadastro
 
@@ -166,7 +193,7 @@ https://app.usetract.com.br/app/#/criar-conta
 | trocar o endereço | mude `TRACT_DOMAIN` no `.env` e rode `sudo ./instalar.sh` |
 | voltar a uma cópia | `sudo ./restaurar.sh copias/ARQUIVO.dump` |
 
-`unhealthy` ao lado de `copia` ou `envio` quer dizer que a última cópia boa tem mais de um dia.
+`unhealthy` ao lado de `copia` ou `envio` quer dizer que a última cópia boa está mais de duas horas atrasada.
 
 `atualizar.sh` copia os dados antes. `restaurar.sh` pede confirmação, guarda o estado atual em `copias/antes-da-restauracao.dump` e só troca os dados depois que a cópia inteira foi lida.
 
@@ -176,4 +203,4 @@ Uma vez por mês, atualize o sistema com `sudo apt update && sudo apt upgrade -y
 
 - **Não avisa sozinho quando cai.** Use um monitor gratuito apontado para `https://app.usetract.com.br/health`.
 - **É um servidor só.** Se ele parar, o Tract para até você subir outro e restaurar a cópia.
-- **Perde até um dia** de dados se o servidor se perder, porque a cópia é diária.
+- **Perde até uma hora** de dados se o servidor se perder, porque a cópia é de hora em hora.

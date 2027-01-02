@@ -62,3 +62,9 @@ jobs:
         run: deploy/teste-tudo.sh
         env:
           TRACT_IMAGE: tract:teste
+
+      # The last one, because it takes the place of the installation the others use.
+      - name: The cloud of one customer, over SSH
+        run: deploy/teste-cliente.sh
+        env:
+          TRACT_IMAGE: tract:teste

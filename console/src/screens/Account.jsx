@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { auth } from '../api.js'
+import { account, auth } from '../api.js'
 import { useSession } from '../session.jsx'
 import { roles } from '../texts.js'
 import { useAction } from '../ui/hooks.js'
@@ -8,7 +8,7 @@ import { passwordProblem } from './password.js'
 import { SecondFactor } from './SecondFactor.jsx'
 
 export function Account() {
-  const { user, hasPassword } = useSession()
+  const { user, hasPassword, isOwner } = useSession()
   return (
     <Page title="Minha conta" lead={user.email}>
       <Section>
@@ -23,7 +23,36 @@ export function Account() {
         </Section>
       )}
       {hasPassword && <SecondFactor />}
+      {isOwner && <Takeout />}
     </Page>
+  )
+}
+
+// Takeout hands the owner everything the company has here. Nobody should stay because leaving is hard.
+function Takeout() {
+  const [name, setName] = useState('')
+  const download = useAction(async () => {
+    setName('')
+    const file = await account.takeout()
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(file.blob)
+    link.download = file.name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    setName(file.name)
+  })
+  return (
+    <Section split title="Dados da empresa" note="Só donos da conta baixam. Fica registrado na atividade quem baixou e quando.">
+      <p>
+        Um arquivo ZIP com planilhas de tudo o que é da empresa: extratos, vendas, conferências, decisões, fechamentos,
+        o livro e a atividade. Senhas e chaves ficam de fora.
+      </p>
+      <Failure error={download.error} />
+      <div className="actions">
+        <Button busy={download.busy} busyLabel="Preparando o arquivo…" onClick={() => download.run()}>Baixar tudo</Button>
+        {name && <p role="status">{name} foi para os seus downloads.</p>}
+      </div>
+    </Section>
   )
 }
 

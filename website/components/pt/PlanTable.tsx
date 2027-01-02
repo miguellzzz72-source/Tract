@@ -23,6 +23,7 @@ const groups: { title: string; rows: [string, (p: Plan) => string][] }[] = [
       ["Conexão a mais", (p) => (p.connections === null ? "Incluída" : extra(p.extraConnection))],
       ["Tarifas do contrato conferidas", () => "Sim"],
       ["Fechamento assinado", () => "Sim"],
+      ["Baixar todos os dados em planilha", () => "Sim"],
     ],
   },
   {

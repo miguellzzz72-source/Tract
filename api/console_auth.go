@@ -58,6 +58,8 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.GET("/activity", r.ListConsoleActivity)
 	group.GET("/activity.csv", r.ExportConsoleActivity)
 
+	group.GET("/export", r.DownloadConsoleAccount)
+
 	group.GET("/users", r.ListConsoleUsers)
 	group.POST("/users", r.CreateConsoleUser)
 	group.PUT("/users/:id", r.UpdateConsoleUser)

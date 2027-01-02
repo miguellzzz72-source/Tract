@@ -61,7 +61,7 @@ export const shell: Record<Locale, ShellText> = {
     menu: { name: "Menu", open: "Abrir menu", close: "Fechar menu", note: "Sem cartão. Grátis até 300 linhas de extrato por mês." },
     footerLabel: "Rodapé",
     footer: [
-      { title: "Tract", links: [...pt.filter((l) => l.href !== docsHome), { label: "O que ele acha", href: "/#o-que-acha" }, { label: "Privacidade", href: "/privacidade/" }] },
+      { title: "Tract", links: [...pt.filter((l) => l.href !== docsHome), { label: "O que ele acha", href: "/#o-que-acha" }, { label: "Privacidade", href: "/privacidade/" }, { label: "Está no ar?", href: "/status/" }] },
       { title: "Sua conta", links: [{ label: "Entrar", href: signInHref }, { label: "Criar conta", href: signUpHref }, email] },
       {
         title: "Para desenvolvedores",
