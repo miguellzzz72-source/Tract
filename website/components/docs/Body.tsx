@@ -1,6 +1,7 @@
 import type { Token, Tokens } from "marked";
 import { Fragment, type ReactNode } from "react";
 import { TextLink } from "@/components/ui/Button";
+import type { Locale } from "@/lib/shell";
 import type { Block } from "@/lib/docs/parse";
 import styles from "./Body.module.css";
 import { Code, Lines, titleOf } from "./Code";
@@ -30,7 +31,7 @@ function Prose({ tokens }: { tokens: Token[] }) {
     if (t.type === "table") {
       const { header, rows } = t as Tokens.Table;
       return (
-        <div key={i} className={styles.table} tabIndex={0} role="region" aria-label={`Tabela: ${header.map((h) => h.text).join(", ")}`}>
+        <div key={i} className={styles.table} tabIndex={0} role="region" aria-label={header.map((h) => h.text).join(", ")}>
           <table>
             <thead>
               <tr>
@@ -69,10 +70,10 @@ export function Anchor({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-export function Body({ blocks }: { blocks: Block[] }) {
+export function Body({ blocks, locale = "pt" }: { blocks: Block[]; locale?: Locale }) {
   return blocks.map((b, i) => {
     if (b.kind === "prose") return <Prose key={i} tokens={b.tokens} />;
-    if (b.kind === "code") return <Code key={i} code={b} />;
+    if (b.kind === "code") return <Code key={i} code={b} locale={locale} />;
     if (b.kind === "tabs") return <CodeTabs key={i} tabs={b.codes.map((c) => ({ name: titleOf(c), text: c.text, lines: <Lines code={c} /> }))} />;
     if (b.kind === "heading") {
       return (
@@ -84,7 +85,7 @@ export function Body({ blocks }: { blocks: Block[] }) {
     if (b.kind === "note") {
       return (
         <aside key={i} className={styles.note}>
-          <Body blocks={b.body} />
+          <Body blocks={b.body} locale={locale} />
         </aside>
       );
     }
@@ -95,7 +96,7 @@ export function Body({ blocks }: { blocks: Block[] }) {
             <h3 id={s.id}>
               <Anchor id={s.id}>{s.title}</Anchor>
             </h3>
-            <Body blocks={s.body} />
+            <Body blocks={s.body} locale={locale} />
           </li>
         ))}
       </ol>

@@ -1,0 +1,77 @@
+# Tract on your machine, with three examples to run against it:
+#
+#   docker compose run --rm wallet
+#   docker compose run --rm marketplace
+#   docker compose run --rm pix
+#
+# When you are done: docker compose down -v
+#
+# It is for trying things out. The keys below are public, so nothing but this machine may
+# reach it. ../deploy has the kit for a real server.
+name: tract-examples
+
+x-example: &example
+  image: python:3.13-alpine
+  working_dir: /examples
+  volumes: [".:/examples:ro"]
+  environment: &client
+    TRACT_URL: http://tract:5004
+    TRACT_KEY: only-for-this-example
+    PYTHONDONTWRITEBYTECODE: "1"
+  depends_on:
+    tract: { condition: service_healthy }
+  profiles: [example]
+
+services:
+  wallet:
+    <<: *example
+    command: ["python", "wallet.py"]
+
+  marketplace:
+    <<: *example
+    command: ["python", "marketplace.py"]
+
+  pix:
+    <<: *example
+    command: ["python", "pix.py"]
+
+  tract:
+    image: ${TRACT_IMAGE:-ghcr.io/miguellzzz72-source/tract:latest}
+    # The server and the worker in one container.
+    entrypoint: ["tract-tudo"]
+    ports: ["127.0.0.1:5004:5004"]
+    environment:
+      TRACT_DATA_SOURCE_DNS: postgres://tract:tract@postgres:5432/tract?sslmode=disable
+      TRACT_REDIS_DNS: redis:6379
+      TRACT_SERVER_PORT: "5004"
+      TRACT_SERVER_SECRET_KEY: only-for-this-example
+      TRACT_SERVER_SECURE_COOKIES: "false"
+      TRACT_RECON_SECRET_KEY: only-for-this-example-0123456789
+      TRACT_RECONCILIATION_CANDIDATE_SOURCE: erp
+      TRACT_IDLE_AFTER: "0"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:5004/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 90s
+
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: tract, POSTGRES_PASSWORD: tract, POSTGRES_DB: tract }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tract", "-d", "tract"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.2-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

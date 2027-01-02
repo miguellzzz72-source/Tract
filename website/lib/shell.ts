@@ -1,5 +1,5 @@
 import { docsHome } from "@/lib/docs/nav";
-import { appUrl, mailto, pilotHref, pricingHref, repoFile, signInHref, signUpHref, site, startHref, tryHref } from "@/site.config";
+import { appUrl, examplesHref, mailto, pilotHref, pricingHref, repoFile, signInHref, signUpHref, site, startHref, tryHref } from "@/site.config";
 
 /** Portuguese is for whoever runs a business. English is for whoever reads the code. */
 export type Locale = "pt" | "en";
@@ -67,6 +67,8 @@ export const shell: Record<Locale, ShellText> = {
         title: "Para desenvolvedores",
         links: [
           { label: "Documentação", href: docsHome },
+          { label: "Artigos", href: "/artigos/" },
+          { label: "Exemplos prontos", href: examplesHref },
           { label: "English", href: "/en/" },
           { label: "Código no GitHub", href: site.repo },
           { label: "Licença", href: repoFile("LICENSE.md") },
@@ -102,6 +104,7 @@ export const shell: Record<Locale, ShellText> = {
           ...en,
           { label: "Run a pilot", href: pilotHref },
           { label: "Get started", href: startHref },
+          { label: "Articles", href: "/en/articles/" },
           { label: "Português", href: "/" },
         ],
       },
@@ -109,6 +112,7 @@ export const shell: Record<Locale, ShellText> = {
         title: "Source",
         links: [
           { label: "GitHub", href: site.repo },
+          { label: "Examples", href: examplesHref },
           { label: "API contract", href: repoFile("openapi/tract.yaml") },
           { label: "Licence", href: repoFile("LICENSE.md") },
         ],

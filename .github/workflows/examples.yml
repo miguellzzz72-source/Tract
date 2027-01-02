@@ -1,0 +1,32 @@
+name: Examples
+
+# The examples are the first thing many people run. They use the published image, so the weekly
+# run also finds out when a new image breaks one of them.
+on:
+  pull_request:
+    paths: ["examples/**", ".github/workflows/examples.yml"]
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: examples
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose run --rm wallet
+      - run: docker compose run --rm marketplace
+      - run: docker compose run --rm pix
+      # A second time, because an example must not depend on a clean database.
+      - run: docker compose run --rm pix
+      - if: failure()
+        run: docker compose logs --tail 200
+      - if: always()
+        run: docker compose down -v

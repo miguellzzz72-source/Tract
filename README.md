@@ -397,6 +397,14 @@ Every way in ends in one normalized shape:
 | `push` | the provider posts to us | `POST /reconciliation/sources/:id/records` |
 | `abacatepay`, `stripe`, `mercadopago`, `pagarme`, `asaas` | Tract pulls using the provider's own shape; the client supplies one credential | `POST /reconciliation/connect/<provider>` |
 
+### Examples that run with one command
+
+[`examples/`](examples/) starts Tract with Docker and runs a digital wallet, a marketplace split or a Pix reconciliation against it:
+
+```bash
+cd examples && docker compose run --rm wallet
+```
+
 ### Try it in two minutes: `tract reconcile`
 
 No PostgreSQL, no Redis, no config file, no account, no Go toolchain. Grab the binary for your platform from [Releases](https://github.com/miguellzzz72-source/Tract/releases) and run it against two files:

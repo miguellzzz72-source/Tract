@@ -56,6 +56,7 @@ Repository https://github.com/miguellzzz72-source/Tract · licence/sales email j
 - `/privacidade/`: what is kept, why and where. Every sentence must be true of the running service. Update it with the hosting.
 - `/docs/`: the documentation in Portuguese, for whoever writes the code. Text in `content/docs/`, the list of pages in `lib/docs/nav.ts`. Every example was run against a real server; run it again when you change one.
 - `/en/`: hero, problem, how it works (scroll story), capabilities, developers, integrations, self-hosted and commercial, final CTA.
+- `/artigos/` and `/en/articles/`: real problems with measurements and code, the same article in both languages (`content/articles/`, pairs in `lib/articles.ts`). Publish only what was measured or happened here, and say how it was measured. Search first: an article must not present as ours what another project already reported.
 - `/pilot/` (English): two weeks beside the system a company already has. It is the way in for a company abroad.
 - `/pricing/`, `/start/`, `/try/` (English). `/try/?sample` opens with the sample reconciled.
 - `404`, in Portuguese.

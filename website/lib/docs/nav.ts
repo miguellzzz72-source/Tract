@@ -28,7 +28,7 @@ const page = (slug: string, name: string, icon: IconName = slug as IconName): Do
 export const groups: DocGroup[] = [
   {
     name: "Comece aqui",
-    pages: [page("", "Primeiros passos", "inicio"), page("bibliotecas", "Bibliotecas"), page("chaves", "Chaves e permissões"), page("servidor-proprio", "No seu servidor", "servidor")],
+    pages: [page("", "Primeiros passos", "inicio"), page("bibliotecas", "Bibliotecas"), page("chaves", "Chaves e permissões"), page("exemplos", "Exemplos prontos", "lotes"), page("servidor-proprio", "No seu servidor", "servidor")],
   },
   {
     name: "Conferência",

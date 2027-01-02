@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 
 type Kind = "note" | "text" | "key" | "mark";
 
-/* A comment starts with # in a shell and in Python, and with // in the others. */
+/* A comment starts with # in a shell and in Python, with -- in SQL, and with // in the others. */
 const hash = new Set(["bash", "python"]);
+const dashes = new Set(["sql"]);
 const none = new Set(["text"]);
 
 /**
@@ -12,7 +13,7 @@ const none = new Set(["text"]);
  */
 export function highlight(text: string, lang: string): ReactNode {
   if (none.has(lang)) return text;
-  const comment = hash.has(lang) ? "(?:^|(?<=\\s))#[^\\n]*" : "//[^\\n]*";
+  const comment = hash.has(lang) ? "(?:^|(?<=\\s))#[^\\n]*" : dashes.has(lang) ? "--[^\\n]*" : "//[^\\n]*";
   const parts = new RegExp(`(${comment})|("(?:[^"\\\\\\n]|\\\\.)*"(?=\\s*:))|("(?:[^"\\\\\\n]|\\\\.)*"|'[^'\\n]*'|\\b\\d[\\d_]*\\b)|([{}()\\[\\];,]|\\\\$)`, "gm");
   const out: ReactNode[] = [];
   let last = 0;
