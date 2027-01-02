@@ -285,6 +285,12 @@ func (a Api) ReviewReconciliationPair(c *gin.Context) {
 		a.respondReconError(c, err)
 		return
 	}
+	if pair.Status == reconciliation.PairConfirmed {
+		// Another statement may still say that this entry never came.
+		if err := reconciliation.SettleMissing(ctx, a.recon(c), pair.SourceID, pair.RunID, pair.InternalIDs, time.Now()); err != nil {
+			a.logHiddenError(c, err)
+		}
+	}
 	audited(c, id, "", "decision", decision, "signed_as", actor.Name)
 	c.JSON(http.StatusOK, a.pairResponse(c, pair))
 }

@@ -203,6 +203,18 @@ func isolationCases() map[string]isolationCase {
 				}
 			}
 		},
+		// TestPostgresStatementInPieces has one with something to find.
+		"OtherPieces": func(t *testing.T, s Store, a, _ isolationIDs) {
+			got, err := s.OtherPieces(ctx, a.source, "ing_none", day0.AddDate(-1, 0, 0), day0.AddDate(1, 0, 0))
+			if err != nil || len(got.Taken)+len(got.Reported) != 0 {
+				t.Errorf("reads the statements of A: %+v, %v", got, err)
+			}
+		},
+		"SettleMissing": func(t *testing.T, s Store, a, _ isolationIDs) {
+			if n, err := s.SettleMissing(ctx, a.source, "", []string{"tx_1"}, "x", "x", day0); err != nil || n != 0 {
+				t.Errorf("closed %d finding(s) of A, %v", n, err)
+			}
+		},
 		"CountExceptions": func(t *testing.T, s Store, a, _ isolationIDs) {
 			counts, err := s.CountExceptions(ctx, a.run)
 			if err != nil {

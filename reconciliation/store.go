@@ -94,6 +94,13 @@ type Store interface {
 	ResolveExceptions(ctx context.Context, runID string, ids []string, status, resolution string, actor Actor, at time.Time) (changed int, err error)
 	CountExceptions(ctx context.Context, runID string) (map[string]int, error)
 
+	// A statement that arrives in pieces; see pieces.go. OtherPieces reads what the other
+	// statements of a source, with lines in the period, already said about the ledger.
+	OtherPieces(ctx context.Context, sourceID, ingestID string, from, to time.Time) (*OtherPieces, error)
+	// SettleMissing closes the open findings that say one of the entries never reached the
+	// statement, except those of one run, and reports how many.
+	SettleMissing(ctx context.Context, sourceID, exceptRunID string, entryIDs []string, why, by string, at time.Time) (int, error)
+
 	// Cases. They put the findings of a run together, and are written once with it.
 	SaveCases(ctx context.Context, runID string, list []*Case) error
 	// Cases lists a run's cases in order. Status is empty, CaseOpen or CaseDecided.
