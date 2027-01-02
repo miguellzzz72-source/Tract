@@ -413,7 +413,7 @@ func TestPairsCanBeFilteredByStatus(t *testing.T) {
 		"data;valor;documento;id\n05/01/2026;100,00;DOC-1;TX-1\n05/01/2026;200,00;DOC-2;TX-2\n")
 
 	svc := &Service{Store: store}
-	run, err := svc.MatchRun(ctx, src, "", RunConfig{}, &fakeLedger{candidates: []*Candidate{
+	run, err := svc.MatchRun(ctx, src, "", RunConfig{RequireReference: true}, &fakeLedger{candidates: []*Candidate{
 		// Amount + reference + date: auto. Amount + date only: review.
 		{ID: "t1", Amount: money(t, "100.00"), Currency: "BRL", OccurredAt: midnight, Reference: "DOC-1"},
 		{ID: "t2", Amount: money(t, "200.00"), Currency: "BRL", OccurredAt: midnight},

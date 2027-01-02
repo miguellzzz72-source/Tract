@@ -4225,6 +4225,16 @@ public final class Model {
             set("max_group_size", value);
             return this;
         }
+
+        /** Keep for review what only the amount and the day tie together. Without it, a line and an entry with the same amount match on their own when both sides have the same number of them in those days. */
+        public Boolean requireReference() {
+            return (Boolean) get("require_reference");
+        }
+
+        public RunRequest requireReference(Boolean value) {
+            set("require_reference", value);
+            return this;
+        }
     }
 
     public static final class Signal extends Item {
@@ -4234,6 +4244,7 @@ public final class Model {
             super(fields);
         }
 
+        /** One of reference, amount, date, description, group, only, ambiguity. */
         public String name() {
             return textOf(get("name"));
         }

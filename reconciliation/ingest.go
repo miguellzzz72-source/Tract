@@ -62,19 +62,24 @@ var fieldAliases = map[string][]string{
 	},
 	FieldAmount: {
 		"amount", "valor", "value", "gross_amount", "net_amount", "valor_bruto",
-		"valor_liquido", "valor_r", "valor_brl", "montante", "total",
+		"valor_liquido", "valor_r", "valor_brl", "montante", "valor_total", "valor_do_pedido", "valor_da_venda",
+		"valor_pago", "total_do_pedido", "total_da_venda", "valor_da_nota", "total",
 	},
 	FieldCurrency: {"currency", "moeda", "ccy"},
 	FieldDescription: {
 		"description", "descricao", "descrição", "memo", "details", "detail", "detalhe",
 		"detalhes", "historico", "histórico", "narrative", "lancamento", "lançamento",
 		"estabelecimento", "contraparte", "observacao", "obs", "descricao_da_operacao",
+		// Who paid. A Pix brings the name and not the order, so it is the best clue there is.
+		"cliente", "nome_do_cliente", "nome_do_contato", "comprador", "pagador", "nome", "customer", "customer_name",
+		"billing_name", "buyer", "name",
 	},
 	FieldDate: {
-		"date", "data", "occurred_at", "timestamp", "created_at", "booking_date",
+		"date", "data", "occurred_at", "paid_at", "timestamp", "created_at", "booking_date",
 		"posted_at", "value_date", "dt", "data_da_venda", "data_venda", "data_compra",
 		"data_movimento", "data_do_movimento", "data_lancamento", "data_pagamento",
-		"data_transacao", "data_operacao", "data_da_operacao", "data_hora",
+		"data_transacao", "data_operacao", "data_da_operacao", "data_hora", "data_do_pedido", "data_pedido", "data_da_compra",
+		"data_de_pagamento", "data_emissao", "data_de_emissao",
 	},
 	FieldDirection: {
 		"direction", "type", "tipo", "credit_debit", "dc", "debit_credit", "natureza",
@@ -99,6 +104,9 @@ var dateLayouts = []string{
 	time.RFC3339,
 	"2006-01-02T15:04:05",
 	"2006-01-02 15:04:05",
+	"2006-01-02 15:04:05 -0700",
+	"2006-01-02 15:04:05 MST",
+	"2006-01-02 15:04",
 	"2006-01-02",
 	"02/01/2006 15:04:05",
 	"02/01/2006",
@@ -712,6 +720,10 @@ func ParseTime(raw string) (time.Time, error) {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t, nil
 		}
+	}
+
+	if t, ok := parseWrittenDate(s); ok {
+		return t, nil
 	}
 
 	// Unix seconds and milliseconds show up in JSON APIs.

@@ -21,6 +21,8 @@ const signalSentences = [
   [/^0s apart$/, () => 'Mesma data'],
   [/^(.+) apart$/, (m) => `${span(m[1])} de diferença`],
   [/^shares (.+)$/, (m) => `Termos em comum: ${m[1]}`],
+  [/^the only line and the only entry of this amount in these days$/, () => 'Não há outro desse valor nesses dias, de nenhum lado'],
+  [/^(\d+) lines and (\d+) entries of this amount in these days, one for each$/, (m) => `São ${m[1]} desse valor nesses dias de cada lado, um para cada`],
   [/^another free candidate scored (\d+), within (\d+) point\(s\)$/, (m) => `Outro lançamento livre fez ${m[1]} pontos, a no máximo ${m[2]} deste`],
   [/^(\d+) transactions sum to (.+), matching (.+) within (.+)$/, (m) => `${m[1]} lançamentos somam ${decimal(m[2])}, contra ${decimal(m[3])}, com tolerância de ${decimal(m[4])}`],
   [/^(\d+) transactions grouped; (\d+) point\(s\) deducted.*$/, (m) => `${m[1]} lançamentos agrupados; ${m[2]} pontos a menos, porque uma soma é mais fácil de acertar por acaso`],
@@ -64,7 +66,7 @@ export const findingExplanation = (finding, record) => withoutIds(translate(find
   finding), finding)
 
 export const signalNames = {
-  amount: 'Valor', reference: 'Referência', date: 'Data', description: 'Descrição', group: 'Agrupamento', ambiguity: 'Ambiguidade',
+  amount: 'Valor', reference: 'Referência', date: 'Data', description: 'Descrição', group: 'Agrupamento', only: 'Sem outro igual', ambiguity: 'Ambiguidade',
 }
 
 export const findingKinds = {

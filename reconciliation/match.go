@@ -43,6 +43,8 @@ const (
 	SignalDate        = "date"
 	SignalDescription = "description"
 	SignalGroup       = "group"
+	// SignalOnly says that nothing else has the amount in those days. See match_settle.go.
+	SignalOnly = "only"
 	// SignalAmbiguity carries no points; it records that a rival scored within
 	// one point. It is its own name so a UI does not render "amount" twice.
 	SignalAmbiguity = "ambiguity"
@@ -135,6 +137,9 @@ type MatchConfig struct {
 	// AllowGroups lets one external record be satisfied by several ledger
 	// transactions, which is how a daily settlement relates to its captures.
 	AllowGroups bool
+	// RequireReference keeps for review what only the amount and the day tie together, even
+	// when nothing else could be the pair. See match_settle.go.
+	RequireReference bool
 	// MaxGroupSize caps that search. Defaults to DefaultMaxGroup.
 	MaxGroupSize int
 }
@@ -181,6 +186,8 @@ type Pair struct {
 	// Grouped is true when more than one ledger transaction satisfied the
 	// record.
 	Grouped bool
+	// only is how many rows of this amount were paired together by settle.
+	only int
 }
 
 // MatchResult is the outcome of one matching pass.
@@ -270,10 +277,15 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 	// member of a batch is stronger evidence than an amount-and-date guess,
 	// and its members must not be stolen before the sum is tried.
 	for _, p := range all {
-		if cfg.AllowGroups && p.Status != PairMatched {
-			continue
+		if p.Status == PairMatched {
+			run.claim(p)
 		}
-		run.claim(p)
+	}
+	if !cfg.AllowGroups {
+		run.settle(cfg)
+		for _, p := range all {
+			run.claim(p)
+		}
 	}
 
 	if cfg.AllowGroups {
@@ -320,6 +332,8 @@ func matchFull(externals []*Record, internals []*Candidate, cfg MatchConfig) *Ma
 			}
 			run.assign(g)
 		}
+
+		run.settle(cfg)
 
 		// The remaining single pairs are claimed now, best score first, from
 		// the candidates the groups did not need.

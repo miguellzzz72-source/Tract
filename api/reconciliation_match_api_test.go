@@ -368,7 +368,7 @@ func TestPairReviewIsSignedAndFinal(t *testing.T) {
 	require.Equal(t, http.StatusCreated,
 		reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/upload", body, ct).Code)
 
-	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/match", nil, "")
+	rec := reconDo(t, router, http.MethodPost, "/reconciliation/sources/"+id+"/match", []byte(`{"require_reference":true}`), "application/json")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	var run struct {
 		RunID string `json:"run_id"`
@@ -383,7 +383,7 @@ func TestPairReviewIsSignedAndFinal(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(pairs.Body.Bytes(), &list))
 	require.Len(t, list, 1)
-	assert.Equal(t, reconciliation.PairReview, list[0].Status, "amount + date is a review, not an auto-match")
+	assert.Equal(t, reconciliation.PairReview, list[0].Status, "the request asked for the order number")
 	pairID := list[0].PairID
 
 	t.Run("reviewer is required", func(t *testing.T) {

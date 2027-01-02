@@ -40,7 +40,7 @@ func TestMatchDescriptionNumberDoesNotMatchLongE2E(t *testing.T) {
 	rec := record(t, "r1", "0.49", "E1234567820261101120000000000524", "Taxa Pix", day0)
 	cand := candidate(t, "t1", "0.49", "PED-00524", "Taxa pedido 00524", day0)
 
-	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{})
+	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{RequireReference: true})
 	if len(res.Pairs) != 1 {
 		t.Fatalf("expected an amount+date proposal, unmatched=%v", res.Unmatched)
 	}
@@ -84,7 +84,7 @@ func TestMatchDifferentReferenceSchemesCanStillPair(t *testing.T) {
 		"Pix recebido", day0)
 	cand := candidate(t, "t1", "89.90", "PED-00517", "Venda pedido 00517", day0)
 
-	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{})
+	res := Match([]*Record{rec}, []*Candidate{cand}, MatchConfig{RequireReference: true})
 	if len(res.Pairs) != 1 {
 		t.Fatalf("expected a proposal across different reference schemes, unmatched=%v", res.Unmatched)
 	}

@@ -532,9 +532,10 @@ namespace Tract;
  *     auto_score?: int,
  *     allow_groups?: bool,
  *     max_group_size?: int,
+ *     require_reference?: bool,
  * }
  * @phpstan-type Signal array{
- *     name: string,
+ *     name: 'reference'|'amount'|'date'|'description'|'group'|'only'|'ambiguity',
  *     points?: int,
  *     detail?: string,
  * }

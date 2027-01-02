@@ -669,9 +669,12 @@ type RunRequest struct {
 	AutoScore    int64  `json:"auto_score,omitempty"`
 	AllowGroups  bool   `json:"allow_groups,omitempty"`
 	MaxGroupSize int64  `json:"max_group_size,omitempty"`
+	// Keep for review what only the amount and the day tie together. Without it, a line and an entry with the same amount match on their own when both sides have the same number of them in those days.
+	RequireReference bool `json:"require_reference,omitempty"`
 }
 
 type Signal struct {
+	// One of reference, amount, date, description, group, only, ambiguity.
 	Name   string `json:"name"`
 	Points int64  `json:"points,omitempty"`
 	Detail string `json:"detail,omitempty"`

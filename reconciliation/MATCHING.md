@@ -14,6 +14,10 @@ returns proposals. Persistence and operator decisions belong to the caller.
 - `match_scoring.go` ranks single pairs and builds signals. If point values
   or gates change, check the compact scoring path in `match_fast_index.go`
   and the upper bound in `canUseFastMatch`.
+- `match_settle.go` accepts pairs without a reference when nothing else could be the pair:
+  the same amount on both sides, the same number of rows, on the same day or up to three
+  days later. Rows that name different orders never settle. `RequireReference`, or an
+  `AutoScore` above 85, turns it off.
 - `match_groups.go` searches settlement sums. A reference-backed group can
   replace a weaker single. Unreferenced sums wait until singles are settled.
 - `match_fast.go` handles thresholds that require reference evidence for

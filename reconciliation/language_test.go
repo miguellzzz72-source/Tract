@@ -73,7 +73,7 @@ func reportSentences(t *testing.T) map[string]bool {
 	for _, status := range []string{PairMatched, PairReview, PairAmbiguous} {
 		found[localPairStatusLabel(status)] = true
 	}
-	for _, signal := range []string{SignalReference, SignalAmount, SignalDate, SignalDescription, SignalGroup, SignalAmbiguity} {
+	for _, signal := range []string{SignalReference, SignalAmount, SignalDate, SignalDescription, SignalGroup, SignalOnly, SignalAmbiguity} {
 		found[LocalSignalLabel(signal)] = true
 	}
 	for _, file := range []string{"contract_check.go", "contract_versions.go"} {

@@ -854,13 +854,14 @@ The score is the sum of its signals, always. A pair that says `matched` and noth
 | reference | 20 | the document reference matches; 12 when one contains the other, because banks truncate |
 | date | 15 | linear decay across the window (45 days by default, so a D+30 card settlement still scores 5) |
 | description | 5 | shared words, ignoring the ones every row has ("pix", "tarifa", "ted") |
+| only | 20 | no reference on the line, and nothing else with the amount in those days on either side |
 | group | −5 per extra member | a sum is easier to hit by coincidence the more terms it has; waived when every member carries the record's reference |
 
 Rows of the same statement document share identifier-like numbers found in their descriptions: when a sale line and its fee line carry the same E2E/transaction reference, the order number printed only on the sale line is also available to the fee line, so the fee can match the ledger entry booked under the order reference. Empty references are never grouped, and the inherited number still has to pass the normal amount, reference and window gates.
 
 Three statuses come out of a pass, and they mean different things:
 
-- **`matched`** — score ≥ 85 and no rival came within a point. No human needed.
+- **`matched`** — score ≥ 85 and no rival came within a point. No human needed. A bank line rarely carries the order number, so the reference has a stand-in: when a line and an entry have the same amount, and both sides have the same number of them on that day or up to three days later, they match with the signal `only`. Three of 79.90 on each side are three pairs. When the counts differ, or the two rows name different orders, they wait for a person. `require_reference` (or `--require-reference`) turns this off. On invented months with no reference at all and 2% of the sales unpaid, 98% of the lines of a shop with varied prices matched this way and none hid a missing payment; with five fixed prices and a busy shop almost nothing does, because the statement does not say enough.
 - **`review`** — score ≥ 60 but below 85. A human should look.
 - **`ambiguous`** — another *free* candidate scored within one point. The matcher is saying it cannot tell these apart, which is more useful than picking one and looking certain. The local report and JSON list every tied alternative (in the pair's `alternatives`, best-first) so a reviewer can compare them side by side instead of hunting for the rival by hand.
 

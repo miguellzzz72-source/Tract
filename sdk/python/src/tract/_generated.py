@@ -756,10 +756,12 @@ class RunRequest(TypedDict, total=False):
     auto_score: int
     allow_groups: bool
     max_group_size: int
+    require_reference: bool
+    """Keep for review what only the amount and the day tie together. Without it, a line and an entry with the same amount match on their own when both sides have the same number of them in those days."""
 
 
 class Signal(TypedDict, total=False):
-    name: str
+    name: Literal["reference", "amount", "date", "description", "group", "only", "ambiguity"]
     points: int
     detail: str
 

@@ -5,6 +5,8 @@ lead: Envie os dois lados e receba só o que ficou sem par.
 
 Uma conferência tem dois lados: o extrato, que é o que o banco diz, e as suas vendas, que é o que a sua empresa diz. O Tract procura o par de cada linha pelo valor, pela referência, pela data e pela descrição.
 
+Um Pix no extrato quase nunca traz o número do pedido. Mesmo assim o par é aceito sozinho quando não há dúvida: o mesmo valor, com a mesma quantidade de linhas dos dois lados, no mesmo dia ou até três dias depois. Se a quantidade não é igual, o par espera por você. Para exigir sempre o número do pedido, mande `require_reference` ao conferir.
+
 ## De uma vez só
 
 As bibliotecas juntam os passos numa chamada. A chave precisa da permissão **Enviar dados e conciliar**.

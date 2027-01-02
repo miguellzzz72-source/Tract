@@ -119,6 +119,9 @@ func (run *matchRun) report(cfg MatchConfig, alternatives func(int, *Pair) []Alt
 		if !p.Grouped {
 			e := run.candidates[p.InternalIDs[0]]
 			p.Signals = explainPair(r, e.c, run.features[i], e.feat, cfg, p.AmountDiff, p.TimeDiff)
+			if p.only > 0 {
+				p.Signals = append(p.Signals, onlySignal(p.only))
+			}
 		}
 		if p.Status != PairAmbiguous {
 			if alts := alternatives(i, p); len(alts) > 0 {

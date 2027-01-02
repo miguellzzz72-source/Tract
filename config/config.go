@@ -442,6 +442,9 @@ type ConsoleConfig struct {
 	// Preview says that this deployment is for trying Tract and promises nothing. The console
 	// tells people so where they sign up and where they send files.
 	Preview bool `json:"preview" envconfig:"TRACT_CONSOLE_PREVIEW"`
+	// Support is the email of whoever helps the people who use this deployment. Somebody who
+	// lost the password sees it when the server cannot send a link.
+	Support string `json:"support" envconfig:"TRACT_CONSOLE_SUPPORT"`
 	// AssistantHosts publish the assistants people may connect, separated by commas. Empty
 	// accepts claude.ai and chatgpt.com. What is published there is trusted to say its name.
 	AssistantHosts string `json:"assistant_hosts" envconfig:"TRACT_CONSOLE_ASSISTANT_HOSTS"`

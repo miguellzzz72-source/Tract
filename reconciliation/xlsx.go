@@ -469,7 +469,24 @@ func xlsxCellValue(cellType, raw, inline string, shared []string, styleIdx int, 
 		}
 		return xlsxCell{text: raw}
 	}
-	return xlsxCell{text: raw, numeric: true}
+	return xlsxCell{text: shownNumber(raw), numeric: true}
+}
+
+// shownNumber writes a number with the 15 digits a spreadsheet shows. What is stored is a
+// float, and 79.9 is often kept as 79.90000000000001.
+func shownNumber(raw string) string {
+	if len(raw) < 16 {
+		return raw
+	}
+	f, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return raw
+	}
+	short, err := strconv.ParseFloat(strconv.FormatFloat(f, 'g', 15, 64), 64)
+	if err != nil {
+		return raw
+	}
+	return strconv.FormatFloat(short, 'f', -1, 64)
 }
 
 func xlsxColumnIndex(ref string) (int, bool) {

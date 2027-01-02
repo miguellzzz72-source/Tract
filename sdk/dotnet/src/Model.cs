@@ -1711,6 +1711,10 @@ public sealed class RunRequest
     [JsonPropertyName("max_group_size")]
     public long? MaxGroupSize { get; set; }
 
+    /// <summary>Keep for review what only the amount and the day tie together. Without it, a line and an entry with the same amount match on their own when both sides have the same number of them in those days.</summary>
+    [JsonPropertyName("require_reference")]
+    public bool? RequireReference { get; set; }
+
     /// <summary>What the server sent and this version does not know.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? More { get; set; }
@@ -1718,6 +1722,7 @@ public sealed class RunRequest
 
 public sealed class Signal
 {
+    /// <summary>One of reference, amount, date, description, group, only, ambiguity.</summary>
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 

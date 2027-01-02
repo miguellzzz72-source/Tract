@@ -649,10 +649,12 @@ export interface RunRequest {
   auto_score?: number
   allow_groups?: boolean
   max_group_size?: number
+  /** Keep for review what only the amount and the day tie together. Without it, a line and an entry with the same amount match on their own when both sides have the same number of them in those days. */
+  require_reference?: boolean
 }
 
 export interface Signal {
-  name: string
+  name: 'reference' | 'amount' | 'date' | 'description' | 'group' | 'only' | 'ambiguity'
   points?: number
   detail?: string
 }

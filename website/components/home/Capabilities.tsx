@@ -34,7 +34,8 @@ export function Capabilities() {
             <h3 data-move="write">Only strong pairs match on their own.</h3>
             <p data-move="write" style={order(1, 120)}>
               A pair scores up to 100. From 85 it matches. From 60 it waits for a person. When a rival scores within one
-              point, Tract calls the line ambiguous and lists the alternatives.
+              point, Tract calls the line ambiguous and lists the alternatives. No order number on the bank line? The same
+              amount on the same days still matches, as long as both sides have the same number of them.
             </p>
           </Enter>
           <ScoreRuler />

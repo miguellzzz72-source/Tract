@@ -20,6 +20,7 @@ type RunRequest struct {
 	AutoScore        int    `json:"auto_score,omitempty"`
 	AllowGroups      bool   `json:"allow_groups,omitempty"`
 	MaxGroupSize     int    `json:"max_group_size,omitempty"`
+	RequireReference bool   `json:"require_reference,omitempty"`
 }
 
 // ToRunConfig converts the request into the stored configuration.
@@ -32,6 +33,7 @@ func (r RunRequest) ToRunConfig() reconciliation.RunConfig {
 		AutoScore:        r.AutoScore,
 		AllowGroups:      r.AllowGroups,
 		MaxGroupSize:     r.MaxGroupSize,
+		RequireReference: r.RequireReference,
 	}
 }
 
