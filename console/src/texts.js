@@ -103,7 +103,7 @@ export const roles = {
 }
 
 export const kinds = {
-  file: 'Extrato em arquivo', http: 'Endereço HTTP', push: 'Envio por API',
+  file: 'Extrato em arquivo', http: 'Outro sistema, por API', push: 'Envio por API',
   abacatepay: 'AbacatePay', stripe: 'Stripe', mercadopago: 'Mercado Pago', pagarme: 'Pagar.me', asaas: 'Asaas',
 }
 

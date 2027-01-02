@@ -52,7 +52,7 @@ export function Tour() {
           ))}
         </ol>
         <p className={styles.more}>
-          Prefere não baixar arquivo? Ligue {providers} uma vez. O Tract busca os pagamentos todo dia e, às 8h, avisa no seu
+          Prefere não baixar arquivo? Ligue {providers} uma vez, ou qualquer sistema com API. O Tract busca os pagamentos todo dia e, às 8h, avisa no seu
           celular se tudo bateu.
         </p>
       </Container>

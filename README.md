@@ -503,6 +503,8 @@ A statement with 4000 rows and three unparseable ones is a normal month. The 399
 
 ### The pull connector is SSRF-guarded
 
+An `http` source reads any API that answers a `GET` with JSON. `POST /reconciliation/sources/preview` tries one without storing anything and, with `detect`, suggests where the list is, which field is which, how the next page is asked for and which parameters are the dates. A way to ask for the next page is only suggested after the second page came back with other records. The reading goes to the last page or fails whole: a page that repeats, a page that fails or a list that never ends stores nothing, because half a statement looks like a whole one. Amounts in cents are declared (`amount_format: minor`) and never guessed in silence. OAuth sign-in and APIs that only answer a `POST` are not covered; push the records instead.
+
 An `http` source must declare `allowed_hosts`, and `guardURL` additionally refuses any URL that resolves to a loopback, private, link-local, or unspecified address, and any scheme other than http/https. A reconciliation source that can read `127.0.0.1` is a data breach wearing a connector's clothes.
 
 ### Connecting a provider is a token, not a configuration

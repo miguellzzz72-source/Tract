@@ -32,6 +32,7 @@ import (
 // registerReconciliationV2Routes mounts the module.
 func (a Api) registerReconciliationV2Routes(router *gin.Engine) {
 	router.POST("/reconciliation/sources", a.CreateReconciliationSource)
+	router.POST("/reconciliation/sources/preview", a.PreviewReconciliationSource)
 	router.GET("/reconciliation/sources", a.GetReconciliationSources)
 	router.GET("/reconciliation/sources/:id", a.GetReconciliationSource)
 	router.PUT("/reconciliation/sources/:id", a.UpdateReconciliationSource)

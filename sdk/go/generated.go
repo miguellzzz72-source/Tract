@@ -485,14 +485,83 @@ type SourceConfig struct {
 	Headers     map[string]any `json:"headers,omitempty"`
 	RecordsPath string         `json:"records_path,omitempty"`
 	FieldMap    map[string]any `json:"field_map,omitempty"`
-	// One of plain, br, us.
+	// How amounts are written. Use minor for an integer in cents, where 1050 is 10.50. One of plain, br, us, minor.
 	AmountFormat string `json:"amount_format,omitempty"`
-	TimeoutSec   int64  `json:"timeout_sec,omitempty"`
-	WindowDays   int64  `json:"window_days,omitempty"`
+	// Values of the direction field that mean money out, for an API that sends every amount positive.
+	Outgoing   []string      `json:"outgoing,omitempty"`
+	Pages      *SourcePages  `json:"pages,omitempty"`
+	Period     *SourcePeriod `json:"period,omitempty"`
+	TimeoutSec int64         `json:"timeout_sec,omitempty"`
+	// How many days back each pull asks for.
+	WindowDays int64 `json:"window_days,omitempty"`
 	// Required for kind http; every hop is checked.
 	AllowedHosts []string `json:"allowed_hosts,omitempty"`
 	// The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported.
 	BalanceID string `json:"balance_id,omitempty"`
+}
+
+type SourcePages struct {
+	// One of page, offset, cursor, last_id, link.
+	By string `json:"by"`
+	// The query parameter that changes. Not used by link.
+	Param string `json:"param,omitempty"`
+	// The number of the first page. 1 when it is not said.
+	Start     int64  `json:"start,omitempty"`
+	SizeParam string `json:"size_param,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+	// Path of the next cursor or link in the answer, or of the identifier in the last record. A link without it is read from the Link header.
+	Next string `json:"next,omitempty"`
+}
+
+type SourcePeriod struct {
+	From string `json:"from"`
+	To   string `json:"to,omitempty"`
+	// One of date, br, datetime, unix, unix_ms.
+	Format string `json:"format,omitempty"`
+}
+
+type SourcePreviewRequest struct {
+	// Uses the credential already stored for the headers sent masked.
+	SourceID  string        `json:"source_id,omitempty"`
+	Config    *SourceConfig `json:"config"`
+	Currency  string        `json:"currency,omitempty"`
+	Precision int64         `json:"precision,omitempty"`
+	// Suggest what the configuration does not say.
+	Detect bool `json:"detect,omitempty"`
+}
+
+type SourcePreview struct {
+	Config *SourceConfig  `json:"config,omitempty"`
+	Lists  []PreviewList  `json:"lists,omitempty"`
+	Fields []PreviewField `json:"fields,omitempty"`
+	// Records in the first page.
+	Count         int64           `json:"count,omitempty"`
+	Records       []StatementLine `json:"records,omitempty"`
+	RejectedCount int64           `json:"rejected_count,omitempty"`
+	Rejected      []RejectedLine  `json:"rejected,omitempty"`
+	// No amount has a decimal. Only a person can say whether they are cents.
+	AskCents bool `json:"ask_cents,omitempty"`
+	// Records nothing tells apart. Only one of each would be stored.
+	RepeatedIds int64 `json:"repeated_ids,omitempty"`
+	// Records in the second page.
+	SecondPage int64 `json:"second_page,omitempty"`
+	// One of same, missing, refused.
+	SecondPageProblem string `json:"second_page_problem,omitempty"`
+	MayHaveMore       bool   `json:"may_have_more,omitempty"`
+	// How many records the API says it has, when there are more than came.
+	Total int64 `json:"total,omitempty"`
+}
+
+type PreviewList struct {
+	Path  string `json:"path,omitempty"`
+	Count int64  `json:"count,omitempty"`
+}
+
+type PreviewField struct {
+	Path    string   `json:"path,omitempty"`
+	Sample  string   `json:"sample,omitempty"`
+	Values  []string `json:"values,omitempty"`
+	Repeats bool     `json:"repeats,omitempty"`
 }
 
 type Source struct {
@@ -1795,6 +1864,15 @@ func (s *SourcesService) Push(ctx context.Context, id string, body map[string]an
 func (s *SourcesService) Pull(ctx context.Context, id string, body map[string]any) (*Ingest, error) {
 	var out Ingest
 	if err := s.api.call(ctx, http.MethodPost, "/reconciliation/sources/"+seg(id)+"/pull", request{body: body}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Preview: Try an API before connecting it. Asks the API of an http source once, and a few times more to find out how it hands out its pages. Nothing is stored. With `detect`, what the configuration does not say is suggested: where the list is, which field is which, how the next page and the days are asked for.
+func (s *SourcesService) Preview(ctx context.Context, body SourcePreviewRequest) (*SourcePreview, error) {
+	var out SourcePreview
+	if err := s.api.call(ctx, http.MethodPost, "/reconciliation/sources/preview", request{body: body}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

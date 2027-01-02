@@ -3103,13 +3103,41 @@ public final class Model {
             return this;
         }
 
-        /** One of plain, br, us. */
+        /** How amounts are written. Use minor for an integer in cents, where 1050 is 10.50. One of plain, br, us, minor. */
         public String amountFormat() {
             return textOf(get("amount_format"));
         }
 
         public SourceConfig amountFormat(String value) {
             set("amount_format", value);
+            return this;
+        }
+
+        /** Values of the direction field that mean money out, for an API that sends every amount positive. */
+        public List<String> outgoing() {
+            return listed(get("outgoing"), x -> textOf(x));
+        }
+
+        public SourceConfig outgoing(List<String> value) {
+            set("outgoing", value);
+            return this;
+        }
+
+        public SourcePages pages() {
+            return made(get("pages"), SourcePages::new);
+        }
+
+        public SourceConfig pages(SourcePages value) {
+            set("pages", value);
+            return this;
+        }
+
+        public SourcePeriod period() {
+            return made(get("period"), SourcePeriod::new);
+        }
+
+        public SourceConfig period(SourcePeriod value) {
+            set("period", value);
             return this;
         }
 
@@ -3122,6 +3150,7 @@ public final class Model {
             return this;
         }
 
+        /** How many days back each pull asks for. */
         public Long windowDays() {
             return whole(get("window_days"));
         }
@@ -3148,6 +3177,364 @@ public final class Model {
 
         public SourceConfig balanceId(String value) {
             set("balance_id", value);
+            return this;
+        }
+    }
+
+    public static final class SourcePages extends Item {
+        public SourcePages() {}
+
+        SourcePages(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        /** One of page, offset, cursor, last_id, link. */
+        public String by() {
+            return textOf(get("by"));
+        }
+
+        public SourcePages by(String value) {
+            set("by", value);
+            return this;
+        }
+
+        /** The query parameter that changes. Not used by link. */
+        public String param() {
+            return textOf(get("param"));
+        }
+
+        public SourcePages param(String value) {
+            set("param", value);
+            return this;
+        }
+
+        /** The number of the first page. 1 when it is not said. */
+        public Long start() {
+            return whole(get("start"));
+        }
+
+        public SourcePages start(Long value) {
+            set("start", value);
+            return this;
+        }
+
+        public String sizeParam() {
+            return textOf(get("size_param"));
+        }
+
+        public SourcePages sizeParam(String value) {
+            set("size_param", value);
+            return this;
+        }
+
+        public Long size() {
+            return whole(get("size"));
+        }
+
+        public SourcePages size(Long value) {
+            set("size", value);
+            return this;
+        }
+
+        /** Path of the next cursor or link in the answer, or of the identifier in the last record. A link without it is read from the Link header. */
+        public String next() {
+            return textOf(get("next"));
+        }
+
+        public SourcePages next(String value) {
+            set("next", value);
+            return this;
+        }
+    }
+
+    public static final class SourcePeriod extends Item {
+        public SourcePeriod() {}
+
+        SourcePeriod(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public String from() {
+            return textOf(get("from"));
+        }
+
+        public SourcePeriod from(String value) {
+            set("from", value);
+            return this;
+        }
+
+        public String to() {
+            return textOf(get("to"));
+        }
+
+        public SourcePeriod to(String value) {
+            set("to", value);
+            return this;
+        }
+
+        /** One of date, br, datetime, unix, unix_ms. */
+        public String format() {
+            return textOf(get("format"));
+        }
+
+        public SourcePeriod format(String value) {
+            set("format", value);
+            return this;
+        }
+    }
+
+    public static final class SourcePreviewRequest extends Item {
+        public SourcePreviewRequest() {}
+
+        SourcePreviewRequest(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        /** Uses the credential already stored for the headers sent masked. */
+        public String sourceId() {
+            return textOf(get("source_id"));
+        }
+
+        public SourcePreviewRequest sourceId(String value) {
+            set("source_id", value);
+            return this;
+        }
+
+        public SourceConfig config() {
+            return made(get("config"), SourceConfig::new);
+        }
+
+        public SourcePreviewRequest config(SourceConfig value) {
+            set("config", value);
+            return this;
+        }
+
+        public String currency() {
+            return textOf(get("currency"));
+        }
+
+        public SourcePreviewRequest currency(String value) {
+            set("currency", value);
+            return this;
+        }
+
+        public Long precision() {
+            return whole(get("precision"));
+        }
+
+        public SourcePreviewRequest precision(Long value) {
+            set("precision", value);
+            return this;
+        }
+
+        /** Suggest what the configuration does not say. */
+        public Boolean detect() {
+            return (Boolean) get("detect");
+        }
+
+        public SourcePreviewRequest detect(Boolean value) {
+            set("detect", value);
+            return this;
+        }
+    }
+
+    public static final class SourcePreview extends Item {
+        public SourcePreview() {}
+
+        SourcePreview(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public SourceConfig config() {
+            return made(get("config"), SourceConfig::new);
+        }
+
+        public SourcePreview config(SourceConfig value) {
+            set("config", value);
+            return this;
+        }
+
+        public List<PreviewList> lists() {
+            return listed(get("lists"), x -> made(x, PreviewList::new));
+        }
+
+        public SourcePreview lists(List<PreviewList> value) {
+            set("lists", value);
+            return this;
+        }
+
+        public List<PreviewField> fields() {
+            return listed(get("fields"), x -> made(x, PreviewField::new));
+        }
+
+        public SourcePreview fields(List<PreviewField> value) {
+            set("fields", value);
+            return this;
+        }
+
+        /** Records in the first page. */
+        public Long count() {
+            return whole(get("count"));
+        }
+
+        public SourcePreview count(Long value) {
+            set("count", value);
+            return this;
+        }
+
+        public List<StatementLine> records() {
+            return listed(get("records"), x -> made(x, StatementLine::new));
+        }
+
+        public SourcePreview records(List<StatementLine> value) {
+            set("records", value);
+            return this;
+        }
+
+        public Long rejectedCount() {
+            return whole(get("rejected_count"));
+        }
+
+        public SourcePreview rejectedCount(Long value) {
+            set("rejected_count", value);
+            return this;
+        }
+
+        public List<RejectedLine> rejected() {
+            return listed(get("rejected"), x -> made(x, RejectedLine::new));
+        }
+
+        public SourcePreview rejected(List<RejectedLine> value) {
+            set("rejected", value);
+            return this;
+        }
+
+        /** No amount has a decimal. Only a person can say whether they are cents. */
+        public Boolean askCents() {
+            return (Boolean) get("ask_cents");
+        }
+
+        public SourcePreview askCents(Boolean value) {
+            set("ask_cents", value);
+            return this;
+        }
+
+        /** Records nothing tells apart. Only one of each would be stored. */
+        public Long repeatedIds() {
+            return whole(get("repeated_ids"));
+        }
+
+        public SourcePreview repeatedIds(Long value) {
+            set("repeated_ids", value);
+            return this;
+        }
+
+        /** Records in the second page. */
+        public Long secondPage() {
+            return whole(get("second_page"));
+        }
+
+        public SourcePreview secondPage(Long value) {
+            set("second_page", value);
+            return this;
+        }
+
+        /** One of same, missing, refused. */
+        public String secondPageProblem() {
+            return textOf(get("second_page_problem"));
+        }
+
+        public SourcePreview secondPageProblem(String value) {
+            set("second_page_problem", value);
+            return this;
+        }
+
+        public Boolean mayHaveMore() {
+            return (Boolean) get("may_have_more");
+        }
+
+        public SourcePreview mayHaveMore(Boolean value) {
+            set("may_have_more", value);
+            return this;
+        }
+
+        /** How many records the API says it has, when there are more than came. */
+        public Long total() {
+            return whole(get("total"));
+        }
+
+        public SourcePreview total(Long value) {
+            set("total", value);
+            return this;
+        }
+    }
+
+    public static final class PreviewList extends Item {
+        public PreviewList() {}
+
+        PreviewList(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public String path() {
+            return textOf(get("path"));
+        }
+
+        public PreviewList path(String value) {
+            set("path", value);
+            return this;
+        }
+
+        public Long count() {
+            return whole(get("count"));
+        }
+
+        public PreviewList count(Long value) {
+            set("count", value);
+            return this;
+        }
+    }
+
+    public static final class PreviewField extends Item {
+        public PreviewField() {}
+
+        PreviewField(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        public String path() {
+            return textOf(get("path"));
+        }
+
+        public PreviewField path(String value) {
+            set("path", value);
+            return this;
+        }
+
+        public String sample() {
+            return textOf(get("sample"));
+        }
+
+        public PreviewField sample(String value) {
+            set("sample", value);
+            return this;
+        }
+
+        public List<String> values() {
+            return listed(get("values"), x -> textOf(x));
+        }
+
+        public PreviewField values(List<String> value) {
+            set("values", value);
+            return this;
+        }
+
+        public Boolean repeats() {
+            return (Boolean) get("repeats");
+        }
+
+        public PreviewField repeats(Boolean value) {
+            set("repeats", value);
             return this;
         }
     }

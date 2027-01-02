@@ -25,6 +25,7 @@ Available (on `main`):
 - Ingest: CSV, TSV, JSON, OFX, XLSX, XLS upload; pull connectors AbacatePay, Stripe, Mercado Pago, Pagar.me, Asaas; push; webhooks that trigger a pull.
 - Matching with an explanation per pair (signals: amount, reference, date, description, group); states matched / review / ambiguous; typed findings (missing_in_ledger, orphan_in_ledger, ambiguous_match, amount_mismatch, date_mismatch).
 - Resolution prepares a balanced adjustment draft and never posts it. Daily close is an immutable signed snapshot with who declared and which API key authenticated.
+- Any API that answers a GET with JSON, with the key in a header: it suggests the fields, the pages and the period, and shows a preview before anything is stored. Not OAuth sign-in, and not APIs that only answer a POST.
 - The cause of a difference, worked out from the rows with no model: proved, likely or not given. Accuracy was measured on invented months only, and every sentence about it has to say so.
 - Scheduled daily pull and match; notification by webhook/Slack when something needs attention.
 - Ledger: big-integer money, immutable history, optional SHA-256 hash chain verifiable with `tract verify-chain`, unique reference (no double posting), inflight (authorize/capture), scheduled transactions.

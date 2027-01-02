@@ -22,6 +22,8 @@ curl -X POST {{api}}/reconciliation/connect/stripe \
 
 A resposta traz a fonte criada e o resultado da primeira busca. Para comparar com o seu livro, mande também `balance_id`, por exemplo `"@stripe"`.
 
+Seu sistema não está na lista? [Ligue qualquer API](/docs/outra-api/) que responda em JSON.
+
 Use uma chave só de leitura quando o provedor oferecer. O Tract lê pagamentos, taxas, estornos e repasses, e não movimenta dinheiro.
 
 ## Quando a chave não serve

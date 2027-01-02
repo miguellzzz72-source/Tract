@@ -471,13 +471,80 @@ export interface SourceConfig {
   headers?: Fields
   records_path?: string
   field_map?: Fields
-  amount_format?: 'plain' | 'br' | 'us'
+  /** How amounts are written. Use minor for an integer in cents, where 1050 is 10.50. */
+  amount_format?: 'plain' | 'br' | 'us' | 'minor'
+  /** Values of the direction field that mean money out, for an API that sends every amount positive. */
+  outgoing?: string[]
+  pages?: SourcePages
+  period?: SourcePeriod
   timeout_sec?: number
+  /** How many days back each pull asks for. */
   window_days?: number
   /** Required for kind http; every hop is checked. */
   allowed_hosts?: string[]
   /** The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported. */
   balance_id?: string
+}
+
+export interface SourcePages {
+  by: 'page' | 'offset' | 'cursor' | 'last_id' | 'link'
+  /** The query parameter that changes. Not used by link. */
+  param?: string
+  /** The number of the first page. 1 when it is not said. */
+  start?: number
+  size_param?: string
+  size?: number
+  /** Path of the next cursor or link in the answer, or of the identifier in the last record. A link without it is read from the Link header. */
+  next?: string
+}
+
+export interface SourcePeriod {
+  from: string
+  to?: string
+  format?: 'date' | 'br' | 'datetime' | 'unix' | 'unix_ms'
+}
+
+export interface SourcePreviewRequest {
+  /** Uses the credential already stored for the headers sent masked. */
+  source_id?: string
+  config: SourceConfig
+  currency?: string
+  precision?: number
+  /** Suggest what the configuration does not say. */
+  detect?: boolean
+}
+
+export interface SourcePreview {
+  config?: SourceConfig
+  lists?: PreviewList[]
+  fields?: PreviewField[]
+  /** Records in the first page. */
+  count?: number
+  records?: StatementLine[]
+  rejected_count?: number
+  rejected?: RejectedLine[]
+  /** No amount has a decimal. Only a person can say whether they are cents. */
+  ask_cents?: boolean
+  /** Records nothing tells apart. Only one of each would be stored. */
+  repeated_ids?: number
+  /** Records in the second page. */
+  second_page?: number | null
+  second_page_problem?: 'same' | 'missing' | 'refused'
+  may_have_more?: boolean
+  /** How many records the API says it has, when there are more than came. */
+  total?: number
+}
+
+export interface PreviewList {
+  path?: string
+  count?: number
+}
+
+export interface PreviewField {
+  path?: string
+  sample?: string
+  values?: string[]
+  repeats?: boolean
 }
 
 export interface Source {
@@ -1486,6 +1553,11 @@ export class Sources {
   /** Pull Reconciliation Source. */
   pull(id: string, body: Fields, options?: Options): Promise<Ingest> {
     return this.api.call('POST', `/reconciliation/sources/${seg(id)}/pull`, { body }, options)
+  }
+
+  /** Try an API before connecting it. Asks the API of an http source once, and a few times more to find out how it hands out its pages. Nothing is stored. With `detect`, what the configuration does not say is suggested: where the list is, which field is which, how the next page and the days are asked for. */
+  preview(body: SourcePreviewRequest, options?: Options): Promise<SourcePreview> {
+    return this.api.call('POST', '/reconciliation/sources/preview', { body }, options)
   }
 
   /** Start Reconciliation Match. */

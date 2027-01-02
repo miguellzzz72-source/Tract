@@ -74,10 +74,13 @@
   border-block: 1px solid var(--line);
 }
 
+/* Margins and not a grid: the browser puts what is inside a details in a box of its own. */
 .options[open] {
-  display: grid;
-  gap: var(--s-4);
   padding-bottom: var(--s-4);
+}
+
+.options > summary ~ * {
+  margin-top: var(--s-4);
 }
 
 /* Company sign-in */
@@ -232,6 +235,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Any API: the address first, and what came below it. */
+
+.connector {
+  display: grid;
+  gap: var(--s-6);
+  width: 100%;
+}
+
+.connector > form + form {
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
+.kinds {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kinds legend {
+  margin-bottom: var(--s-2);
+  padding: 0;
+  font-weight: 560;
 }
 
 /* Contracted fees: one block per line of the contract. */

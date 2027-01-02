@@ -10,13 +10,12 @@ import (
 	"io"
 	"math/big"
 	"net/http"
-	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/miguellzzz72-source/tract/internal/netguard"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
@@ -118,6 +117,8 @@ type ParseOptions struct {
 	FieldMap map[string]string
 	// RecordsPath locates the array inside a JSON body, e.g. "data.items".
 	RecordsPath string
+	// Outgoing are the values of the direction field that mean money out. See SourceConfig.
+	Outgoing []string
 
 	// creditDebit is set by ParseCSV for a file whose amount is split in a credit
 	// and a debit column.
@@ -446,23 +447,31 @@ func ParseJSON(r io.Reader, opts ParseOptions) ([]*Record, []error) {
 	if err != nil {
 		return nil, []error{fmt.Errorf("read json: %w", err)}
 	}
-	// JSON exports carry the same BOM and Windows-1252/UTF-16 encodings CSV
-	// exports do; decode once on entry so the decoder sees UTF-8.
-	decoder := json.NewDecoder(bytes.NewReader(decodeStatementText(raw)))
-	// UseNumber keeps 1500.00 a string of digits instead of a float64 that has
-	// already lost the exact value before any validation can see it.
-	decoder.UseNumber()
-
-	var payload any
-	if err := decoder.Decode(&payload); err != nil {
-		return nil, []error{fmt.Errorf("decode json: %w", err)}
+	payload, err := decodeJSON(raw)
+	if err != nil {
+		return nil, []error{err}
 	}
-
 	items, err := locateRecords(payload, opts.RecordsPath)
 	if err != nil {
 		return nil, []error{err}
 	}
+	return readItems(items, opts)
+}
 
+// decodeJSON reads one JSON document. Exports carry the same BOM and Windows-1252/UTF-16
+// encodings CSV exports do, so it is decoded first. UseNumber keeps 1500.00 a string of
+// digits instead of a float64 that has already lost the exact value.
+func decodeJSON(raw []byte) (payload any, err error) {
+	decoder := json.NewDecoder(bytes.NewReader(decodeStatementText(raw)))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payload); err != nil {
+		return nil, fmt.Errorf("decode json: %w", err)
+	}
+	return payload, nil
+}
+
+// readItems turns the objects of a payload into records.
+func readItems(items []any, opts ParseOptions) ([]*Record, []error) {
 	var (
 		records []*Record
 		errs    []error
@@ -574,7 +583,12 @@ func buildRecord(get func(field string) (string, bool), opts ParseOptions) (*Rec
 
 	// A declared direction overrides the sign the provider happened to send, but not
 	// the column the money was written in: when those two disagree, neither is safe.
-	if rawDir, ok := get(FieldDirection); ok {
+	if rawDir, ok := get(FieldDirection); ok && len(opts.Outgoing) > 0 {
+		amount = new(big.Int).Abs(amount)
+		if slices.ContainsFunc(opts.Outgoing, func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), strings.TrimSpace(rawDir)) }) {
+			amount.Neg(amount)
+		}
+	} else if ok {
 		if applied, err := applyDirection(amount, rawDir); err != nil {
 			return nil, err
 		} else if applied != nil && opts.creditDebit && applied.Cmp(amount) != 0 {
@@ -956,80 +970,5 @@ func (p *HTTPProvider) Fetch(ctx context.Context, src *Source, from, to time.Tim
 		return nil, nil, fmt.Errorf("%w: source %s is %s, not http", ErrInvalidSource, src.ID, src.Kind)
 	}
 
-	target, err := url.Parse(src.Config.URL)
-	if err != nil {
-		return nil, nil, fmt.Errorf("parse url: %w", err)
-	}
-	if err := guardURL(target, src.Config.AllowedHosts); err != nil {
-		return nil, nil, err
-	}
-
-	timeout := time.Duration(src.Config.TimeoutSec) * time.Second
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
-	client := p.Client
-	if client == nil {
-		// The guard runs twice: on the URL the operator configured and on the
-		// address the connection is actually made to, after DNS resolution. The
-		// second check is what stops a public-looking name that resolves to
-		// loopback, and it re-runs on every redirect hop.
-		client = netguard.NewClient(netguard.Options{
-			Timeout:      timeout,
-			AllowedHosts: src.Config.AllowedHosts,
-			MaxRedirects: 3,
-		})
-	}
-
-	method := strings.ToUpper(strings.TrimSpace(src.Config.Method))
-	if method == "" {
-		method = http.MethodGet
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set("Accept", "application/json")
-	for k, v := range src.Config.Headers {
-		req.Header.Set(k, v)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, nil, fmt.Errorf("fetch %s: %w", target.Host, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		// Drain a little so the connection can be reused, but never the whole
-		// body: an error response from a misconfigured URL can be enormous.
-		_, _ = io.CopyN(io.Discard, resp.Body, 4096)
-		return nil, nil, fmt.Errorf("fetch %s: unexpected status %d", target.Host, resp.StatusCode)
-	}
-
-	data, err := readProviderBody(target.Host, resp.Body)
-	if err != nil {
-		return nil, nil, err
-	}
-	records, rowErrs := ParseJSON(bytes.NewReader(data), ParseOptions{
-		SourceID:     src.ID,
-		Currency:     src.Currency,
-		Precision:    src.Precision,
-		AmountFormat: src.Config.AmountFormat,
-		FieldMap:     src.Config.FieldMap,
-		RecordsPath:  src.Config.RecordsPath,
-	})
-	return records, rowErrs, nil
-}
-
-// guardURL refuses to fetch anything that is not an explicitly allowed public
-// host.
-//
-// The allowlist is required rather than optional. A reconciliation source is a
-// URL an operator types once and the server calls forever, which makes it a
-// standing request from inside the network — exactly the shape of an SSRF bug.
-func guardURL(target *url.URL, allowed []string) error {
-	_, err := netguard.ValidateURL(target.String(), allowed, false)
-	return err
+	return p.fetchHTTP(ctx, src, from, to)
 }

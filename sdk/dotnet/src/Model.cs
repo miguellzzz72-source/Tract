@@ -1251,13 +1251,24 @@ public sealed class SourceConfig
     [JsonPropertyName("field_map")]
     public Dictionary<string, object?>? FieldMap { get; set; }
 
-    /// <summary>One of plain, br, us.</summary>
+    /// <summary>How amounts are written. Use minor for an integer in cents, where 1050 is 10.50. One of plain, br, us, minor.</summary>
     [JsonPropertyName("amount_format")]
     public string? AmountFormat { get; set; }
+
+    /// <summary>Values of the direction field that mean money out, for an API that sends every amount positive.</summary>
+    [JsonPropertyName("outgoing")]
+    public List<string>? Outgoing { get; set; }
+
+    [JsonPropertyName("pages")]
+    public SourcePages? Pages { get; set; }
+
+    [JsonPropertyName("period")]
+    public SourcePeriod? Period { get; set; }
 
     [JsonPropertyName("timeout_sec")]
     public long? TimeoutSec { get; set; }
 
+    /// <summary>How many days back each pull asks for.</summary>
     [JsonPropertyName("window_days")]
     public long? WindowDays { get; set; }
 
@@ -1268,6 +1279,160 @@ public sealed class SourceConfig
     /// <summary>The balance of your ledger that is this account at the bank, by its id or a name like @banco. The statement is then compared with what entered and left it, and no sales need to be imported.</summary>
     [JsonPropertyName("balance_id")]
     public string? BalanceId { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class SourcePages
+{
+    /// <summary>One of page, offset, cursor, last_id, link.</summary>
+    [JsonPropertyName("by")]
+    public string? By { get; set; }
+
+    /// <summary>The query parameter that changes. Not used by link.</summary>
+    [JsonPropertyName("param")]
+    public string? Param { get; set; }
+
+    /// <summary>The number of the first page. 1 when it is not said.</summary>
+    [JsonPropertyName("start")]
+    public long? Start { get; set; }
+
+    [JsonPropertyName("size_param")]
+    public string? SizeParam { get; set; }
+
+    [JsonPropertyName("size")]
+    public long? Size { get; set; }
+
+    /// <summary>Path of the next cursor or link in the answer, or of the identifier in the last record. A link without it is read from the Link header.</summary>
+    [JsonPropertyName("next")]
+    public string? Next { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class SourcePeriod
+{
+    [JsonPropertyName("from")]
+    public string? From { get; set; }
+
+    [JsonPropertyName("to")]
+    public string? To { get; set; }
+
+    /// <summary>One of date, br, datetime, unix, unix_ms.</summary>
+    [JsonPropertyName("format")]
+    public string? Format { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class SourcePreviewRequest
+{
+    /// <summary>Uses the credential already stored for the headers sent masked.</summary>
+    [JsonPropertyName("source_id")]
+    public string? SourceId { get; set; }
+
+    [JsonPropertyName("config")]
+    public SourceConfig? Config { get; set; }
+
+    [JsonPropertyName("currency")]
+    public string? Currency { get; set; }
+
+    [JsonPropertyName("precision")]
+    public long? Precision { get; set; }
+
+    /// <summary>Suggest what the configuration does not say.</summary>
+    [JsonPropertyName("detect")]
+    public bool? Detect { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class SourcePreview
+{
+    [JsonPropertyName("config")]
+    public SourceConfig? Config { get; set; }
+
+    [JsonPropertyName("lists")]
+    public List<PreviewList>? Lists { get; set; }
+
+    [JsonPropertyName("fields")]
+    public List<PreviewField>? Fields { get; set; }
+
+    /// <summary>Records in the first page.</summary>
+    [JsonPropertyName("count")]
+    public long? Count { get; set; }
+
+    [JsonPropertyName("records")]
+    public List<StatementLine>? Records { get; set; }
+
+    [JsonPropertyName("rejected_count")]
+    public long? RejectedCount { get; set; }
+
+    [JsonPropertyName("rejected")]
+    public List<RejectedLine>? Rejected { get; set; }
+
+    /// <summary>No amount has a decimal. Only a person can say whether they are cents.</summary>
+    [JsonPropertyName("ask_cents")]
+    public bool? AskCents { get; set; }
+
+    /// <summary>Records nothing tells apart. Only one of each would be stored.</summary>
+    [JsonPropertyName("repeated_ids")]
+    public long? RepeatedIds { get; set; }
+
+    /// <summary>Records in the second page.</summary>
+    [JsonPropertyName("second_page")]
+    public long? SecondPage { get; set; }
+
+    /// <summary>One of same, missing, refused.</summary>
+    [JsonPropertyName("second_page_problem")]
+    public string? SecondPageProblem { get; set; }
+
+    [JsonPropertyName("may_have_more")]
+    public bool? MayHaveMore { get; set; }
+
+    /// <summary>How many records the API says it has, when there are more than came.</summary>
+    [JsonPropertyName("total")]
+    public long? Total { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class PreviewList
+{
+    [JsonPropertyName("path")]
+    public string? Path { get; set; }
+
+    [JsonPropertyName("count")]
+    public long? Count { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class PreviewField
+{
+    [JsonPropertyName("path")]
+    public string? Path { get; set; }
+
+    [JsonPropertyName("sample")]
+    public string? Sample { get; set; }
+
+    [JsonPropertyName("values")]
+    public List<string>? Values { get; set; }
+
+    [JsonPropertyName("repeats")]
+    public bool? Repeats { get; set; }
 
     /// <summary>What the server sent and this version does not know.</summary>
     [JsonExtensionData]

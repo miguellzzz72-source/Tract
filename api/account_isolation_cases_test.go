@@ -240,6 +240,11 @@ func reconciliationRouteCases() map[string]routeCase {
 			return []attempt{{path: r + "/sources", want: http.StatusCreated,
 				body: `{"source_id":"` + v.source + `","id":"` + v.source + `",` + sourceBody("x")[1:]}}
 		},
+		"POST /reconciliation/sources/preview": func(_ *isolationWorld, v, _ *tenant) []attempt {
+			// Somebody else's source would lend its credential to the address in the request.
+			return []attempt{{path: r + "/sources/preview", want: http.StatusNotFound, foreign: v.source,
+				body: `{"source_id":"` + v.source + `","config":{"url":"https://api.example.com/x","headers":{"Authorization":"********"}}}`}}
+		},
 		"GET /reconciliation/sources": func(_ *isolationWorld, _, b *tenant) []attempt {
 			return []attempt{{path: r + "/sources", want: http.StatusOK, contains: []string{b.source}}}
 		},

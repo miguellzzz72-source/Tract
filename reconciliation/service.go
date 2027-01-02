@@ -154,6 +154,7 @@ func (s *Service) options(src *Source, ingestID string) ParseOptions {
 		AmountFormat: src.Config.AmountFormat,
 		FieldMap:     src.Config.FieldMap,
 		RecordsPath:  src.Config.RecordsPath,
+		Outgoing:     src.Config.Outgoing,
 	}
 }
 

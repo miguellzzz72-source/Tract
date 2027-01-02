@@ -413,6 +413,10 @@ public class Sources
     public Task<Ingest> PullAsync(string id, Dictionary<string, object?>? body = null, CancellationToken cancel = default) =>
         Api.CallAsync<Ingest>("POST", $"/reconciliation/sources/{Caller.Seg(id)}/pull", body: body, cancel: cancel);
 
+    /// <summary>Try an API before connecting it. Asks the API of an http source once, and a few times more to find out how it hands out its pages. Nothing is stored. With `detect`, what the configuration does not say is suggested: where the list is, which field is which, how the next page and the days are asked for.</summary>
+    public Task<SourcePreview> PreviewAsync(SourcePreviewRequest body, CancellationToken cancel = default) =>
+        Api.CallAsync<SourcePreview>("POST", "/reconciliation/sources/preview", body: body, cancel: cancel);
+
     /// <summary>Start Reconciliation Match.</summary>
     public Task<Run> MatchAsync(string id, RunRequest body, CancellationToken cancel = default) =>
         Api.CallAsync<Run>("POST", $"/reconciliation/sources/{Caller.Seg(id)}/match", body: body, cancel: cancel);
