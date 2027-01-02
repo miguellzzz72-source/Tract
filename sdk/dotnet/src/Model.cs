@@ -2023,12 +2023,61 @@ public sealed class Case
     [JsonPropertyName("money_in")]
     public bool? MoneyIn { get; set; }
 
+    /// <summary>Why the difference is there, the surest first. Worked out from the rows alone, so the same files always have the same causes. Empty when nothing fits.</summary>
+    [JsonPropertyName("causes")]
+    public List<CaseCause>? Causes { get; set; }
+
     /// <summary>The latest decision on the findings of the case.</summary>
     [JsonPropertyName("decision")]
     public Dictionary<string, object?>? Decision { get; set; }
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset? CreatedAt { get; set; }
+
+    /// <summary>What the server sent and this version does not know.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? More { get; set; }
+}
+
+public sealed class CaseCause
+{
+    /// <summary>One of fee, refund, returned, paid_together, fee_withheld, typing_error, opposite_direction, installment, still_to_come.</summary>
+    [JsonPropertyName("kind")]
+    public string? Kind { get; set; }
+
+    /// <summary>Proved when the statement itself says it or when it would fit by chance less than once in 500 times. One of proved, likely.</summary>
+    [JsonPropertyName("certainty")]
+    public string? Certainty { get; set; }
+
+    /// <summary>In Brazilian Portuguese.</summary>
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    /// <summary>In Brazilian Portuguese.</summary>
+    [JsonPropertyName("explanation")]
+    public string? Explanation { get; set; }
+
+    /// <summary>In Brazilian Portuguese.</summary>
+    [JsonPropertyName("suggestion")]
+    public string? Suggestion { get; set; }
+
+    /// <summary>The rows that prove it and are not in the case.</summary>
+    [JsonPropertyName("statement")]
+    public List<CaseRow>? Statement { get; set; }
+
+    [JsonPropertyName("statement_count")]
+    public long? StatementCount { get; set; }
+
+    /// <summary>The rows that prove it and are not in the case.</summary>
+    [JsonPropertyName("ledger")]
+    public List<CaseRow>? Ledger { get; set; }
+
+    [JsonPropertyName("ledger_count")]
+    public long? LedgerCount { get; set; }
+
+    /// <summary>Findings of other cases that this cause explains too.</summary>
+    [JsonPropertyName("exception_ids")]
+    public List<string>? ExceptionIds { get; set; }
 
     /// <summary>What the server sent and this version does not know.</summary>
     [JsonExtensionData]
@@ -2045,6 +2094,10 @@ public sealed class CaseSummary
 
     [JsonPropertyName("decided")]
     public long? Decided { get; set; }
+
+    /// <summary>Open cases that have a cause.</summary>
+    [JsonPropertyName("explained")]
+    public long? Explained { get; set; }
 
     /// <summary>The money of the open cases, by direction and side.</summary>
     [JsonPropertyName("totals")]

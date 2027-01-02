@@ -791,15 +791,40 @@ type Case struct {
 	Unconfirmed string `json:"unconfirmed,omitempty"`
 	Currency    string `json:"currency"`
 	MoneyIn     bool   `json:"money_in,omitempty"`
+	// Why the difference is there, the surest first. Worked out from the rows alone, so the same files always have the same causes. Empty when nothing fits.
+	Causes []CaseCause `json:"causes,omitempty"`
 	// The latest decision on the findings of the case.
 	Decision  map[string]any `json:"decision,omitempty"`
 	CreatedAt *time.Time     `json:"created_at"`
+}
+
+type CaseCause struct {
+	// One of fee, refund, returned, paid_together, fee_withheld, typing_error, opposite_direction, installment, still_to_come.
+	Kind string `json:"kind"`
+	// Proved when the statement itself says it or when it would fit by chance less than once in 500 times. One of proved, likely.
+	Certainty string `json:"certainty,omitempty"`
+	// In Brazilian Portuguese.
+	Title string `json:"title,omitempty"`
+	// In Brazilian Portuguese.
+	Explanation string `json:"explanation,omitempty"`
+	// In Brazilian Portuguese.
+	Suggestion string `json:"suggestion,omitempty"`
+	// The rows that prove it and are not in the case.
+	Statement      []CaseRow `json:"statement,omitempty"`
+	StatementCount int64     `json:"statement_count,omitempty"`
+	// The rows that prove it and are not in the case.
+	Ledger      []CaseRow `json:"ledger,omitempty"`
+	LedgerCount int64     `json:"ledger_count,omitempty"`
+	// Findings of other cases that this cause explains too.
+	ExceptionIds []string `json:"exception_ids,omitempty"`
 }
 
 type CaseSummary struct {
 	RunID   string `json:"run_id"`
 	Open    int64  `json:"open,omitempty"`
 	Decided int64  `json:"decided,omitempty"`
+	// Open cases that have a cause.
+	Explained int64 `json:"explained,omitempty"`
 	// The money of the open cases, by direction and side.
 	Totals []map[string]any `json:"totals,omitempty"`
 	// The open differences cancel out, so the balances agree and the money does not.

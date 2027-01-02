@@ -71,6 +71,7 @@ __all__ = [
     "Finding",
     "CaseRow",
     "Case",
+    "CaseCause",
     "CaseSummary",
     "ResolveFindingRequest",
     "ResolveFindingsRequest",
@@ -856,15 +857,39 @@ class Case(TypedDict, total=False):
     """Money the ledger claims and the statement does not show."""
     currency: str
     money_in: bool
+    causes: List[CaseCause]
+    """Why the difference is there, the surest first. Worked out from the rows alone, so the same files always have the same causes. Empty when nothing fits."""
     decision: dict[str, Any]
     """The latest decision on the findings of the case."""
     created_at: str
+
+
+class CaseCause(TypedDict, total=False):
+    kind: Literal["fee", "refund", "returned", "paid_together", "fee_withheld", "typing_error", "opposite_direction", "installment", "still_to_come"]
+    certainty: Literal["proved", "likely"]
+    """Proved when the statement itself says it or when it would fit by chance less than once in 500 times."""
+    title: str
+    """In Brazilian Portuguese."""
+    explanation: str
+    """In Brazilian Portuguese."""
+    suggestion: str
+    """In Brazilian Portuguese."""
+    statement: List[CaseRow]
+    """The rows that prove it and are not in the case."""
+    statement_count: int
+    ledger: List[CaseRow]
+    """The rows that prove it and are not in the case."""
+    ledger_count: int
+    exception_ids: List[str]
+    """Findings of other cases that this cause explains too."""
 
 
 class CaseSummary(TypedDict, total=False):
     run_id: str
     open: int
     decided: int
+    explained: int
+    """Open cases that have a cause."""
     totals: List[dict[str, Any]]
     """The money of the open cases, by direction and side."""
     offsetting: bool

@@ -6,6 +6,7 @@ import { PlanGrid } from "@/components/pt/PlanGrid";
 import { Safety } from "@/components/pt/Safety";
 import { Systems } from "@/components/pt/Systems";
 import { Tour } from "@/components/pt/Tour";
+import { Why } from "@/components/pt/Why";
 import { Container, Section } from "@/components/ui/Section";
 import { pageMeta } from "@/lib/metadata";
 import { shell } from "@/lib/shell";
@@ -20,6 +21,7 @@ export default function Home() {
       <div className={styles.sheet} data-ground="paper">
         <Tour />
         <Found />
+        <Why />
         <Assistant />
         <Safety />
         <Section ground="paper" labelledBy="plans-title">

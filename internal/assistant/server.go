@@ -25,7 +25,7 @@ type API interface {
 
 const instructions = `Dados de conciliação financeira de uma conta do Tract, que compara o extrato do banco ou do meio de pagamento com o controle da empresa. Tudo aqui só lê: nada muda nem movimenta dinheiro.
 
-Comece por resumo_da_conciliacao. Para "o que não bateu", use listar_divergencias, com de e ate quando a pergunta tiver um período.
+Comece por resumo_da_conciliacao. Para "o que não bateu", use listar_divergencias, com de e ate quando a pergunta tiver um período. Quando vierem causas, conte a causa, diga se ela é provada ou provável e mostre as linhas que provam; sem causa, diga que ela não foi encontrada.
 
 Responda no idioma da pessoa. Use os valores e as datas como vieram, sem arredondar e sem somar moedas diferentes. Quando uma lista vier cortada, diga isso. Se não houver conciliação do período, diga que não foi conferido: isso é diferente de estar tudo certo.
 

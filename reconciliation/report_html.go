@@ -42,6 +42,7 @@ func localReportTemplate(l Language) *template.Template {
 		"isNegative": func(amount string) bool { return strings.HasPrefix(strings.TrimSpace(amount), "-") },
 		"nonZero":    nonZeroAmount,
 		"count":      l.count,
+		"explained":  l.explained,
 		"feeTable": func(rows []FeeFinding, currency string) feeTable {
 			return feeTable{Rows: rows, Currency: currency}
 		},

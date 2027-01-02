@@ -5053,6 +5053,16 @@ public final class Model {
             return this;
         }
 
+        /** Why the difference is there, the surest first. Worked out from the rows alone, so the same files always have the same causes. Empty when nothing fits. */
+        public List<CaseCause> causes() {
+            return listed(get("causes"), x -> made(x, CaseCause::new));
+        }
+
+        public Case causes(List<CaseCause> value) {
+            set("causes", value);
+            return this;
+        }
+
         /** The latest decision on the findings of the case. */
         public Map<String, Object> decision() {
             return objectOf(get("decision"));
@@ -5069,6 +5079,112 @@ public final class Model {
 
         public Case createdAt(OffsetDateTime value) {
             set("created_at", value);
+            return this;
+        }
+    }
+
+    public static final class CaseCause extends Item {
+        public CaseCause() {}
+
+        CaseCause(Map<String, Object> fields) {
+            super(fields);
+        }
+
+        /** One of fee, refund, returned, paid_together, fee_withheld, typing_error, opposite_direction, installment, still_to_come. */
+        public String kind() {
+            return textOf(get("kind"));
+        }
+
+        public CaseCause kind(String value) {
+            set("kind", value);
+            return this;
+        }
+
+        /** Proved when the statement itself says it or when it would fit by chance less than once in 500 times. One of proved, likely. */
+        public String certainty() {
+            return textOf(get("certainty"));
+        }
+
+        public CaseCause certainty(String value) {
+            set("certainty", value);
+            return this;
+        }
+
+        /** In Brazilian Portuguese. */
+        public String title() {
+            return textOf(get("title"));
+        }
+
+        public CaseCause title(String value) {
+            set("title", value);
+            return this;
+        }
+
+        /** In Brazilian Portuguese. */
+        public String explanation() {
+            return textOf(get("explanation"));
+        }
+
+        public CaseCause explanation(String value) {
+            set("explanation", value);
+            return this;
+        }
+
+        /** In Brazilian Portuguese. */
+        public String suggestion() {
+            return textOf(get("suggestion"));
+        }
+
+        public CaseCause suggestion(String value) {
+            set("suggestion", value);
+            return this;
+        }
+
+        /** The rows that prove it and are not in the case. */
+        public List<CaseRow> statement() {
+            return listed(get("statement"), x -> made(x, CaseRow::new));
+        }
+
+        public CaseCause statement(List<CaseRow> value) {
+            set("statement", value);
+            return this;
+        }
+
+        public Long statementCount() {
+            return whole(get("statement_count"));
+        }
+
+        public CaseCause statementCount(Long value) {
+            set("statement_count", value);
+            return this;
+        }
+
+        /** The rows that prove it and are not in the case. */
+        public List<CaseRow> ledger() {
+            return listed(get("ledger"), x -> made(x, CaseRow::new));
+        }
+
+        public CaseCause ledger(List<CaseRow> value) {
+            set("ledger", value);
+            return this;
+        }
+
+        public Long ledgerCount() {
+            return whole(get("ledger_count"));
+        }
+
+        public CaseCause ledgerCount(Long value) {
+            set("ledger_count", value);
+            return this;
+        }
+
+        /** Findings of other cases that this cause explains too. */
+        public List<String> exceptionIds() {
+            return listed(get("exception_ids"), x -> textOf(x));
+        }
+
+        public CaseCause exceptionIds(List<String> value) {
+            set("exception_ids", value);
             return this;
         }
     }
@@ -5104,6 +5220,16 @@ public final class Model {
 
         public CaseSummary decided(Long value) {
             set("decided", value);
+            return this;
+        }
+
+        /** Open cases that have a cause. */
+        public Long explained() {
+            return whole(get("explained"));
+        }
+
+        public CaseSummary explained(Long value) {
+            set("explained", value);
             return this;
         }
 

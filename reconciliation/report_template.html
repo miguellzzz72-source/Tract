@@ -65,6 +65,10 @@
   .case { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 1rem 2.5rem; padding: 1.5rem 0 1.625rem; border-bottom: 1px solid var(--line); }
   .case p { margin-top: .375rem; max-width: 52ch; text-wrap: pretty; }
   .case .suggest { color: var(--ink-2); font-size: .9375rem; }
+  .cause { margin-top: 1rem; padding-left: 1rem; border-left: 1px solid var(--ink-2); }
+  .cause p:first-child { margin-top: 0; }
+  .cause small { display: block; color: var(--ink-2); font-size: .875rem; }
+  .cause .rows { margin-top: .75rem; }
   .case header { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .875rem; }
   .case header h3 { margin: 0; font-size: 1.25rem; }
   .gap { padding: .125rem .5rem; background: var(--flag); font-weight: 560; border-radius: .375rem .125rem; }
@@ -163,7 +167,7 @@
   <section class="block">
     <h2>{{t "Divergências"}}</h2>
     {{if .Cases}}
-    <p class="hint">{{count (len .Cases) "caso" "casos"}} {{t "para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema."}}</p>
+    <p class="hint">{{count (len .Cases) "caso" "casos"}} {{t "para resolver, do mais grave para o menos grave. Cada um traz as linhas dos dois arquivos que mostram o problema."}}{{with explained .Cases}} {{.}}{{end}}</p>
     {{if .CaseTotals}}
     <ul class="sums">
       {{range .CaseTotals}}<li><b>{{money .Amount .Currency}}</b> {{.Label}} <span>{{count .Cases "caso" "casos"}}</span></li>

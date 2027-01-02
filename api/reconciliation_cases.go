@@ -52,6 +52,11 @@ func (a Api) GetReconciliationRunCases(c *gin.Context) {
 		for _, e := range item.Ledger {
 			entries = append(entries, e.ID)
 		}
+		for _, cause := range item.Causes {
+			for _, e := range cause.Ledger {
+				entries = append(entries, e.ID)
+			}
+		}
 	}
 	c.JSON(http.StatusOK, model2.NewCaseResponses(list, a.ledgerEntries(c, entries)))
 }

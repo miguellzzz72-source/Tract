@@ -761,15 +761,39 @@ export interface Case {
   unconfirmed?: string
   currency: string
   money_in?: boolean
+  /** Why the difference is there, the surest first. Worked out from the rows alone, so the same files always have the same causes. Empty when nothing fits. */
+  causes?: CaseCause[]
   /** The latest decision on the findings of the case. */
   decision?: Fields
   created_at: string
+}
+
+export interface CaseCause {
+  kind: 'fee' | 'refund' | 'returned' | 'paid_together' | 'fee_withheld' | 'typing_error' | 'opposite_direction' | 'installment' | 'still_to_come'
+  /** Proved when the statement itself says it or when it would fit by chance less than once in 500 times. */
+  certainty?: 'proved' | 'likely'
+  /** In Brazilian Portuguese. */
+  title?: string
+  /** In Brazilian Portuguese. */
+  explanation?: string
+  /** In Brazilian Portuguese. */
+  suggestion?: string
+  /** The rows that prove it and are not in the case. */
+  statement?: CaseRow[]
+  statement_count?: number
+  /** The rows that prove it and are not in the case. */
+  ledger?: CaseRow[]
+  ledger_count?: number
+  /** Findings of other cases that this cause explains too. */
+  exception_ids?: string[]
 }
 
 export interface CaseSummary {
   run_id: string
   open?: number
   decided?: number
+  /** Open cases that have a cause. */
+  explained?: number
   /** The money of the open cases, by direction and side. */
   totals?: Fields[]
   /** The open differences cancel out, so the balances agree and the money does not. */

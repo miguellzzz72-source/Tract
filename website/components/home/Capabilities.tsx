@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { Enter } from "@/components/motion/Enter";
 import { Container, Section } from "@/components/ui/Section";
+import { articleHref } from "@/lib/articles";
 import { buildChain } from "@/lib/chain";
 import { order } from "@/lib/order";
 import styles from "./Capabilities.module.css";
+import { Adds } from "./Adds";
 import { Chain } from "./Chain";
 import { QuietWeek } from "./QuietWeek";
 import { ScoreRuler } from "./ScoreRuler";
@@ -35,6 +38,22 @@ export function Capabilities() {
             </p>
           </Enter>
           <ScoreRuler />
+        </article>
+
+        <article className={`${styles.item} ${styles.split}`}>
+          <Enter className={styles.words}>
+            <h3 data-move="write">It says why, and shows the lines that prove it.</h3>
+            <p>
+              A payout that covers two days of orders. An amount typed with two digits swapped. A fee nobody booked, a
+              payment that was sent back. Tract does the arithmetic and lists the rows, with no model guessing.
+            </p>
+            <p>
+              Adding up until it fits is easy, and sometimes it fits by luck. Tract counts how many combinations it tried:
+              the cause is called proved, called likely, or not given at all.{" "}
+              <Link href={articleHref("en", "adding-until-it-fits")}>See how often it is right</Link>
+            </p>
+          </Enter>
+          <Adds locale="en" />
         </article>
 
         <article className={`${styles.item} ${styles.split}`}>

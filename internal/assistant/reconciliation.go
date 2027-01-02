@@ -43,6 +43,7 @@ type (
 	caseSummary struct {
 		Open       int     `json:"open"`
 		Decided    int     `json:"decided"`
+		Explained  int     `json:"explained"`
 		Totals     []total `json:"totals"`
 		Offsetting bool    `json:"offsetting"`
 	}
@@ -68,7 +69,15 @@ type (
 		Unrecorded     string `json:"unrecorded"`
 		Unconfirmed    string `json:"unconfirmed"`
 		Currency       string `json:"currency"`
-		Decision       *struct {
+		Causes         []struct {
+			Certainty   string `json:"certainty"`
+			Title       string `json:"title"`
+			Explanation string `json:"explanation"`
+			Suggestion  string `json:"suggestion"`
+			Statement   []row  `json:"statement"`
+			Ledger      []row  `json:"ledger"`
+		} `json:"causes"`
+		Decision *struct {
 			Resolution string    `json:"resolution"`
 			ResolvedBy string    `json:"resolved_by"`
 			ResolvedAt time.Time `json:"resolved_at"`
@@ -162,6 +171,7 @@ type checked struct {
 	Review     int     `json:"pares_para_revisar"`
 	Open       int     `json:"divergencias_abertas"`
 	Decided    int     `json:"divergencias_decididas"`
+	Explained  int     `json:"abertas_com_a_causa_encontrada"`
 	Money      []total `json:"dinheiro_em_aberto,omitempty"`
 	Offsetting bool    `json:"saldo_bate_mas_o_dinheiro_nao,omitempty"`
 }
@@ -238,7 +248,7 @@ func (r reader) summary(ctx context.Context) (any, error) {
 		line.Note = ""
 		line.Open += cases.Open
 		line.Checks = append(line.Checks, checked{RunID: one.ID, At: one.at().Format(time.RFC3339), Lines: one.Lines, Matched: one.Matched,
-			Review: one.Review + one.Ambiguous, Open: cases.Open, Decided: cases.Decided, Money: cases.Totals, Offsetting: cases.Offsetting})
+			Review: one.Review + one.Ambiguous, Open: cases.Open, Decided: cases.Decided, Explained: cases.Explained, Money: cases.Totals, Offsetting: cases.Offsetting})
 	}
 	var closes []map[string]any
 	if err := r.read(ctx, "/reconciliation/closes", values("limit", "1"), &closes); err != nil {
@@ -290,7 +300,18 @@ type divergence struct {
 	Statement   []side `json:"linhas_do_extrato,omitempty"`
 	Ledger      []side `json:"linhas_do_controle,omitempty"`
 	MoreRows    string `json:"mais_linhas,omitempty"`
-	Decision    string `json:"decisao,omitempty"`
+	// Causes were worked out from the rows. Nothing here is a guess of the assistant.
+	Causes   []cause `json:"causas,omitempty"`
+	Decision string  `json:"decisao,omitempty"`
+}
+
+type cause struct {
+	Certainty   string `json:"certeza"`
+	Title       string `json:"causa"`
+	Explanation string `json:"explicacao"`
+	Suggestion  string `json:"o_que_fazer"`
+	Statement   []side `json:"linhas_do_extrato_que_provam,omitempty"`
+	Ledger      []side `json:"linhas_do_controle_que_provam,omitempty"`
 }
 
 var severities = map[string]string{"high": "alta", "medium": "média", "low": "baixa"}
@@ -402,6 +423,10 @@ func divergenceOf(f finding, runID, name string) divergence {
 		Unrecorded: f.Unrecorded, Unconfirmed: f.Unconfirmed, Currency: f.Currency, Statement: sides(f.Statement), Ledger: sides(f.Ledger)}
 	if f.StatementCount > len(f.Statement) || f.LedgerCount > len(f.Ledger) {
 		d.MoreRows = fmt.Sprintf("São %d linhas no extrato e %d no controle. Aqui estão as primeiras.", f.StatementCount, f.LedgerCount)
+	}
+	for _, c := range f.Causes {
+		d.Causes = append(d.Causes, cause{Certainty: map[string]string{"proved": "provada", "likely": "provável"}[c.Certainty],
+			Title: c.Title, Explanation: c.Explanation, Suggestion: c.Suggestion, Statement: sides(c.Statement), Ledger: sides(c.Ledger)})
 	}
 	if f.Decision != nil {
 		d.Decision = fmt.Sprintf("%s, por %s em %s", f.Decision.Resolution, f.Decision.ResolvedBy, f.Decision.ResolvedAt.Format(day))

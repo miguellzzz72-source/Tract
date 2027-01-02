@@ -627,13 +627,27 @@ namespace Tract;
  *     unconfirmed?: string,
  *     currency: string,
  *     money_in?: bool,
+ *     causes?: list<CaseCause>,
  *     decision?: array<string, mixed>,
  *     created_at: string,
+ * }
+ * @phpstan-type CaseCause array{
+ *     kind: 'fee'|'refund'|'returned'|'paid_together'|'fee_withheld'|'typing_error'|'opposite_direction'|'installment'|'still_to_come',
+ *     certainty?: 'proved'|'likely',
+ *     title?: string,
+ *     explanation?: string,
+ *     suggestion?: string,
+ *     statement?: list<CaseRow>,
+ *     statement_count?: int,
+ *     ledger?: list<CaseRow>,
+ *     ledger_count?: int,
+ *     exception_ids?: list<string>,
  * }
  * @phpstan-type CaseSummary array{
  *     run_id: string,
  *     open?: int,
  *     decided?: int,
+ *     explained?: int,
  *     totals?: list<array<string, mixed>>,
  *     offsetting?: bool,
  * }

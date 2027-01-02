@@ -8,8 +8,10 @@ package reconciliation
 // lets the compact matched rows stay tiny.
 
 import (
+	"fmt"
 	stdhtml "html"
 	"html/template"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -82,9 +84,16 @@ func renderCaseRows(l Language, cases []LocalCase) template.HTML {
 		}
 		w.s(`</header><p>`)
 		w.e(c.Explanation)
-		w.s(`</p><p class="suggest">`)
-		w.e(c.Suggestion)
-		w.s(`</p></div><div class="sides"><span>`, l.T("No extrato"), `</span><span>`, l.T("No livro"), `</span><div class="rows">`)
+		w.s(`</p>`)
+		for _, cause := range c.Causes {
+			w.cause(cause)
+		}
+		if len(c.Causes) == 0 {
+			w.s(`<p class="suggest">`)
+			w.e(c.Suggestion)
+			w.s(`</p>`)
+		}
+		w.s(`</div><div class="sides"><span>`, l.T("No extrato"), `</span><span>`, l.T("No livro"), `</span><div class="rows">`)
 		for _, line := range c.Statement {
 			w.caseRow("paper", LocalEntry(line))
 		}
@@ -99,6 +108,37 @@ func renderCaseRows(l Language, cases []LocalCase) template.HTML {
 	return w.html()
 }
 
+// cause says why, and shows the rows that prove it in the colour of their file.
+func (w *htmlRowsBuilder) cause(c Cause) {
+	label := w.l.T("Causa provável")
+	if c.Certainty == CauseProved {
+		label = w.l.T("Causa provada")
+	}
+	w.s(`<div class="cause"><p><small>`, label, `</small><b>`)
+	w.e(c.Title)
+	w.s(`</b></p><p>`)
+	w.e(c.Explanation)
+	w.s(`</p><p class="suggest">`)
+	w.e(c.Suggestion)
+	w.s(`</p>`)
+	if len(c.Statement)+len(c.Ledger) > 0 {
+		w.s(`<div class="rows">`)
+		for _, line := range c.Statement {
+			w.caseRow("paper", LocalEntry(line))
+		}
+		for _, entry := range c.Ledger {
+			w.caseRow("carbon", entry)
+		}
+		w.s(`</div>`)
+		if more := c.StatementCount + c.LedgerCount - len(c.Statement) - len(c.Ledger); more > 0 {
+			w.s(`<p class="suggest">`)
+			w.e(fmt.Sprintf(w.l.T("e mais %d"), more))
+			w.s(`</p>`)
+		}
+	}
+	w.s(`</div>`)
+}
+
 func (w *htmlRowsBuilder) caseRow(ground string, entry LocalEntry) {
 	w.s(`<div class="row `, ground, `"><div>`)
 	title := entry.Description
@@ -109,10 +149,20 @@ func (w *htmlRowsBuilder) caseRow(ground string, entry LocalEntry) {
 	w.s(`<small>`)
 	w.e(w.l.date(entry.OccurredAt))
 	w.s(`</small><small>`)
-	w.writeID(entry.Reference, entry.ExternalID)
+	w.writeID(entry.Reference, givenID(entry.ExternalID))
 	w.s(`</small></div><b>`)
 	w.e(w.l.Money(entry.Amount, entry.Currency))
 	w.s(`</b></div>`)
+}
+
+var derivedID = regexp.MustCompile(`^(derived_)?[0-9a-f]{32}$`)
+
+// givenID leaves out an identifier the file did not have, which says nothing to a person.
+func givenID(id string) string {
+	if derivedID.MatchString(id) {
+		return ""
+	}
+	return id
 }
 
 func (w *htmlRowsBuilder) caseNone(rows int, text string) {
@@ -262,7 +312,9 @@ func renderAttentionRows(l Language, pairs []LocalPair) template.HTML {
 func (w *htmlRowsBuilder) writeID(reference, externalID string) {
 	if reference != "" {
 		w.e(reference)
-		w.s(` · `)
+		if externalID != "" {
+			w.s(` · `)
+		}
 	}
 	w.e(externalID)
 }

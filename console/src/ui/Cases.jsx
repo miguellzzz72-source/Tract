@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { recon } from '../api.js'
-import { atStake, batches, headline } from '../cases.js'
+import { atStake, batches, explained, headline, whatToClose } from '../cases.js'
 import { entryTitle, lineTitle } from '../entries.js'
 import { day, money, moment, number, plural } from '../format.js'
 import { href } from '../router.js'
@@ -24,7 +24,7 @@ export function Money({ summary, action }) {
         <h2>{title}</h2>
         <p>
           {offsetting && 'As diferenças se anulam no total e por isso não aparecem no saldo. '}
-          {plural(open, 'caso aberto', 'casos abertos')} para decidir.
+          {plural(open, 'caso aberto', 'casos abertos')} para decidir. {explained(summary)}
         </p>
         {action}
       </div>
@@ -56,12 +56,13 @@ export function Cases({ run, summary, onChange }) {
   const reload = useRef(state.reload)
   reload.current = state.reload
 
-  const decide = async (item, decision, note) => {
+  const decide = async (item, decision, note, also) => {
     let changed = 0
-    for (const ids of batches(item.exception_ids)) {
+    const others = also ? whatToClose(item).ids : []
+    for (const ids of batches([...new Set([...item.exception_ids, ...others])])) {
       changed += (await recon.resolveMany(run.run_id, ids, decision, note)).changed
     }
-    setSaid(changed > 0 ? `Caso ${decision === 'ignored' ? 'dispensado' : 'resolvido'}: ${item.title}.` : 'Outra pessoa já tinha decidido este caso.')
+    setSaid(changed > 0 ? `Caso ${decision === 'ignored' ? 'dispensado' : 'resolvido'}: ${item.title}${others.length > 0 ? `, com ${plural(others.length, 'outro caso', 'outros casos')} da mesma causa` : ''}.` : 'Outra pessoa já tinha decidido este caso.')
     reload.current()
     onChange()
   }
@@ -94,7 +95,8 @@ export function Cases({ run, summary, onChange }) {
 function Case({ item, canWrite, onDecide }) {
   const [resolving, setResolving] = useState(false)
   const amount = atStake(item)
-  const { decision } = item
+  const { decision, causes = [] } = item
+  const close = whatToClose(item)
   return (
     <li className="case">
       <div className="case-head">
@@ -106,14 +108,38 @@ function Case({ item, canWrite, onDecide }) {
         <Side name="Extrato" tone="light" rows={item.statement} count={item.statement_count} title={lineTitle} />
         <Side name="Livro" tone="dark" rows={item.ledger} count={item.ledger_count} title={entryTitle} />
       </div>
-      {item.status === 'open' && (
-        <p className="note">{item.suggestion}{item.severity === 'high' && ' Enquanto estiver aberto, o fechamento não pode ser assinado.'}</p>
+      {causes.map((c) => <Cause key={c.kind} cause={c} open={item.status === 'open'} />)}
+      {item.status === 'open' && (causes.length === 0 || item.severity === 'high') && (
+        <p className="note">{causes.length === 0 && item.suggestion}{item.severity === 'high' && ' Enquanto estiver aberto, o fechamento não pode ser assinado.'}</p>
       )}
       {item.status !== 'open' && decision && <Decision status={decision.status} resolution={decision.resolution} by={decision.resolved_by} at={moment(decision.resolved_at)} />}
       {item.status === 'open' && canWrite && (resolving
-        ? <Resolve onDecide={onDecide} onCancel={() => setResolving(false)} />
+        ? (
+          <Resolve
+            onDecide={onDecide} onCancel={() => setResolving(false)} start={close.note} ticked={close.ticked}
+            others={close.ids.length > 0 ? `Resolver também ${plural(close.ids.length, 'outro caso', 'outros casos')} da mesma causa` : ''}
+          />
+        )
         : <Button onClick={() => setResolving(true)}>Resolver<span className="visually-hidden">: {item.title}</span></Button>)}
     </li>
+  )
+}
+
+// Cause says why the difference is there, and shows the rows that prove it.
+function Cause({ cause, open }) {
+  const proof = cause.statement_count > 0 || cause.ledger_count > 0
+  return (
+    <section className="cause">
+      <h4><span>{cause.certainty === 'proved' ? 'Causa provada' : 'Causa provável'}</span>{cause.title}</h4>
+      <p>{cause.explanation}</p>
+      {open && <p className="note">{cause.suggestion}</p>}
+      {proof && (
+        <div className="cause-proof">
+          {cause.statement_count > 0 && <Side name="No extrato" tone="light" rows={cause.statement} count={cause.statement_count} title={lineTitle} />}
+          {cause.ledger_count > 0 && <Side name="No livro" tone="dark" rows={cause.ledger} count={cause.ledger_count} title={entryTitle} />}
+        </div>
+      )}
+    </section>
   )
 }
 

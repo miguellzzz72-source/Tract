@@ -1,0 +1,34 @@
+.split {
+  display: grid;
+  gap: var(--s-7) var(--s-8);
+}
+
+.words {
+  display: grid;
+  align-content: start;
+  gap: var(--s-4);
+  max-width: 34rem;
+}
+
+.words h2 {
+  max-width: 12em;
+  margin-bottom: var(--s-2);
+  font-size: var(--t-1);
+}
+
+.words p:not(:last-child) {
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.words b {
+  color: var(--ink);
+  font-weight: 620;
+}
+
+@media (min-width: 60rem) {
+  .split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: center;
+  }
+}

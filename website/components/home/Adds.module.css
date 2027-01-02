@@ -1,0 +1,97 @@
+.figure {
+  margin: 0;
+}
+
+.sheets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  height: 22rem;
+}
+
+.deposit,
+.sales li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: space-between;
+  gap: 0 var(--s-2);
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  font-stretch: var(--w-entry);
+  font-weight: 520;
+}
+
+.deposit {
+  background: #fff;
+  color: var(--black);
+  border-radius: 1.125rem 0 0 0.1875rem;
+}
+
+.deposit span:nth-child(2),
+.sales span:nth-child(2) {
+  opacity: 0.66;
+}
+
+.deposit b,
+.sales b {
+  grid-column: 1 / -1;
+  font-weight: 620;
+}
+
+.deposit b {
+  font-size: var(--t-2);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.sales {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sales li {
+  min-height: 0;
+  background: #1b1d1f;
+  color: var(--paper);
+}
+
+.sales li:first-child {
+  border-radius: 0 0.1875rem 0 0;
+}
+
+.sales li:last-child {
+  border-radius: 0 0 1.125rem;
+}
+
+.says {
+  max-width: 34rem;
+  margin: var(--s-4) 0 0;
+  text-wrap: pretty;
+}
+
+.says b {
+  display: block;
+  font-weight: 620;
+}
+
+.figure figcaption {
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}
+
+@media (max-width: 30rem) {
+  .deposit,
+  .sales li {
+    padding: var(--s-3);
+    font-size: var(--t-small);
+  }
+
+  .deposit b {
+    font-size: var(--t-3);
+  }
+}

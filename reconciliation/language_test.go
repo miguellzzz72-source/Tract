@@ -31,7 +31,7 @@ func literal(e ast.Expr) (string, bool) {
 func reportSentences(t *testing.T) map[string]bool {
 	t.Helper()
 	found := map[string]bool{}
-	for _, file := range []string{"local.go", "cases.go", "cases_text.go", "localfile.go", "dates.go", "pdf.go", "provider_export.go", "report_html_rows.go", "language.go"} {
+	for _, file := range []string{"local.go", "cases.go", "cases_text.go", "localfile.go", "dates.go", "cause.go", "cause_rules.go", "pdf.go", "provider_export.go", "report_html_rows.go", "language.go"} {
 		tree, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		require.NoError(t, err)
 		ast.Inspect(tree, func(n ast.Node) bool {

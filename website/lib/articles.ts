@@ -5,6 +5,7 @@ import type { Locale } from "./shell";
 
 /** An article is one text in two languages, content/articles/<language>/<slug>.md. The newest comes first. */
 const articles: Record<Locale, string>[] = [
+  { pt: "somar-ate-bater", en: "adding-until-it-fits" },
   { pt: "vinte-compras", en: "twenty-purchases" },
   { pt: "venda-paga", en: "paid-sale" },
 ];
