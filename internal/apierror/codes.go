@@ -75,6 +75,12 @@ const (
 	ErrConAssistantUnknown     ErrorCode = "CONSOLE_ASSISTANT_UNKNOWN"
 	ErrConAssistantUnreachable ErrorCode = "CONSOLE_ASSISTANT_UNREACHABLE"
 
+	ErrConNoticesOff     ErrorCode = "CONSOLE_NOTICES_OFF"
+	ErrConNoticeRefused  ErrorCode = "CONSOLE_NOTICE_REFUSED"
+	ErrConDeviceNotFound ErrorCode = "CONSOLE_DEVICE_NOT_FOUND"
+	ErrConDeviceGone     ErrorCode = "CONSOLE_DEVICE_GONE"
+	ErrConDeviceLimit    ErrorCode = "CONSOLE_DEVICE_LIMIT"
+
 	// APIKEY — API-key resource management
 	ErrAPIKeyNotFound      ErrorCode = "APIKEY_NOT_FOUND"
 	ErrAPIKeyOwnerRequired ErrorCode = "APIKEY_OWNER_REQUIRED"
@@ -290,6 +296,11 @@ var statusByCode = map[ErrorCode]int{
 	ErrConAssistantNotFound:    http.StatusNotFound,
 	ErrConAssistantUnknown:     http.StatusBadRequest,
 	ErrConAssistantUnreachable: http.StatusBadGateway,
+	ErrConNoticesOff:           http.StatusNotFound,
+	ErrConNoticeRefused:        http.StatusBadGateway,
+	ErrConDeviceNotFound:       http.StatusNotFound,
+	ErrConDeviceGone:           http.StatusGone,
+	ErrConDeviceLimit:          http.StatusConflict,
 	ErrConCodeRequired:         http.StatusForbidden,
 	ErrConCodeInvalid:          http.StatusForbidden,
 	ErrConFactorOn:             http.StatusConflict,

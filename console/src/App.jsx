@@ -22,6 +22,7 @@ import { Closes } from './screens/Closes.jsx'
 import { LEDGER, Ledger } from './screens/Ledger.jsx'
 import { ASSISTANTS, AUTHORIZE, Assistants, Authorize } from './screens/Assistants.jsx'
 import { WEBHOOKS, Webhooks } from './screens/Webhooks.jsx'
+import { DAILY, Daily } from './screens/Daily.jsx'
 import { Keys } from './screens/Keys.jsx'
 import { SSO, Sso } from './screens/Sso.jsx'
 import { Users } from './screens/Users.jsx'
@@ -42,6 +43,7 @@ const screens = {
   fechamentos: Closes,
   [LEDGER]: ({ id }) => <Ledger id={id} />,
   [ASSISTANTS]: Assistants,
+  [DAILY]: Daily,
   chaves: Keys,
   [WEBHOOKS]: Webhooks,
   usuarios: Users,

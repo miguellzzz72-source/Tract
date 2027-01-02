@@ -2,6 +2,8 @@
 // name of its address, so the menu, the page and the search box always agree.
 const paths = {
   inicio: 'M3.5 8.5 10 3.5l6.5 5v8h-13zM8 16.5V12h4v4.5',
+  // A phone with a line of light: something arrived.
+  resumo: 'M6 2.5h8v15H6zM8.5 5.5h3M8.5 8h3M9.2 14.8h1.6',
   conferir: 'M3.5 3.5h8v10h-8zM11.5 6.5h5v10h-8v-3',
   achados: 'M5 17V3.5h10.5L13 7l2.5 3.5H5',
   conciliacoes: 'M3 7h13l-3-3M17 13H4l3 3',

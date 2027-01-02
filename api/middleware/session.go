@@ -73,6 +73,12 @@ var sessionConsoleRoutes = map[string]bool{
 	"GET /console/assistants/request":          true,
 	"POST /console/assistants":                 true,
 	"DELETE /console/assistants/:id":           true,
+	"GET /console/today":                       true,
+	"GET /console/devices":                     true,
+	"POST /console/devices":                    true,
+	"PUT /console/devices/:id":                 true,
+	"DELETE /console/devices/:id":              true,
+	"POST /console/devices/:id/test":           true,
 	"GET /console/activity":                    true,
 	"GET /console/activity.csv":                true,
 }

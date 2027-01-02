@@ -40,6 +40,8 @@ var auditedRoutes = map[string]string{
 	"DELETE /console/sso":                                  "sso.removed",
 	"POST /console/assistants":                             "assistant.connected",
 	"DELETE /console/assistants/:id":                       "assistant.disconnected",
+	"POST /console/devices":                                "device.added",
+	"DELETE /console/devices/:id":                          "device.removed",
 	"POST /webhooks":                                       "webhook.created",
 	"PUT /webhooks/:id":                                    "webhook.changed",
 	"DELETE /webhooks/:id":                                 "webhook.removed",
@@ -112,6 +114,7 @@ var unauditedRoutes = map[string]string{
 	// They only read, or have not changed anything yet.
 	"POST /ledgers/filter": "reads", "POST /balances/filter": "reads", "POST /transactions/filter": "reads", "POST /identities/filter": "reads",
 	"POST /accounts/filter": "reads", "POST /search/:collection": "reads", "POST /multi-search": "reads", "POST /workflows/validate": "reads",
+	"PUT /console/devices/:id": "own", "POST /console/devices/:id/test": "starts",
 	"POST /webhooks/:id/test": "starts", "POST /webhooks/:id/deliveries/:delivery/resend": "starts",
 	"POST /billing/receipts/statement": "reads", "POST /mcp": "reads", "DELETE /mcp": "reads",
 	"POST /console/auth/sso": "starts", "POST /console/auth/second-factor": "starts", "POST /console/auth/forgot": "starts",

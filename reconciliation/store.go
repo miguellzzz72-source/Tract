@@ -108,6 +108,9 @@ type Store interface {
 	// SummarizeCases counts a run's cases and adds up the money of the open ones.
 	SummarizeCases(ctx context.Context, runID string) (*CaseSummary, error)
 
+	// Today adds up how the whole account stands, and what changed since a moment.
+	Today(ctx context.Context, since time.Time) (*Today, error)
+
 	// Adjustments. A rule is the explicit permission to prepare one kind of
 	// entry; a draft is the entry itself, prepared but never posted.
 	SaveAdjustmentRule(ctx context.Context, r *AdjustmentRule) error

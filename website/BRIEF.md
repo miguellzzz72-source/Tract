@@ -34,6 +34,7 @@ Available (on `main`):
 
 - Hosted app in Portuguese: sign-up, 14 days of Pro without a card, users and roles, two-step sign-in, corporate sign-in (OIDC), activity log, plans paid by Pix one period at a time. Each account sees only its own reconciliation data.
 - Fee check against the PSP contract.
+- Notice of the day: at 8 in the morning of Brazil, on the phone or browser of who turns it on, only when something was reconciled. Web Push, sealed end to end. On an iPhone the app has to be on the home screen.
 
 NOT available, never imply it: automatic or recurring charges, boleto or card checkout, a native mobile app, reading the bank directly (the person uploads the statement), certifications (SOC 2, PCI, ISO), customers, testimonials, usage numbers, uptime, benchmarks. Tract does not move or hold money.
 

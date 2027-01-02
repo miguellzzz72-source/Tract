@@ -66,6 +66,8 @@ func (a Api) registerConsoleRoutes(router *gin.Engine) {
 	group.GET("/assistants/request", r.GetAssistantRequest)
 	group.POST("/assistants", r.AnswerAssistantRequest)
 	group.DELETE("/assistants/:id", r.DisconnectConsoleAssistant)
+
+	r.registerNoticeRoutes(group)
 }
 
 func (r consoleRoutes) requireConsole(c *gin.Context) {

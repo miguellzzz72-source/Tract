@@ -2,7 +2,7 @@
 export function menu({ can, isOwner, deployment }) {
   const sells = deployment.billing_enabled
   return [
-    ['', [['inicio', 'Início']]],
+    ['', [['inicio', 'Início'], ['resumo', 'Resumo do dia']]],
     ['Conferência', [
       ['conferir', 'Conferir'],
       ['achados', 'Achados'],

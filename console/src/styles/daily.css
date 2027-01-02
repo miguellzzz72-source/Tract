@@ -1,0 +1,44 @@
+/* The notice of the day as a locked phone shows it: paper on black. */
+.lock {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.lock-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.875rem;
+  max-width: 24rem;
+  padding: 1rem 1.125rem 1.0625rem 1rem;
+  border-radius: var(--r-l);
+  background: var(--paper);
+  color: var(--black);
+  font-size: var(--t-small);
+  line-height: 1.4;
+}
+
+.lock-card > svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.5rem;
+  border-radius: var(--r-s);
+  background: var(--black);
+  color: var(--paper);
+}
+
+.lock-from {
+  display: flex;
+  justify-content: space-between;
+  color: var(--slate);
+  font-size: var(--t-fine);
+}
+
+.lock-title {
+  font-weight: 620;
+}
+
+.lock figcaption {
+  color: var(--ink-2);
+  font-size: var(--t-fine);
+}

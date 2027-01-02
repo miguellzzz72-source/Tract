@@ -607,6 +607,21 @@ func TestRateLimitMiddleware_NilCleanupIntervalDoesNotPanic(t *testing.T) {
 	})
 }
 
+// An iPhone only takes notices for an app on its home screen, and that needs the manifest.
+func TestTheConsoleMayBeInstalled(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(SecurityHeaders())
+	router.GET("/app/", func(c *gin.Context) { c.Status(http.StatusOK) })
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app/", nil))
+	policy := rec.Header().Get("Content-Security-Policy")
+	assert.Contains(t, policy, "manifest-src 'self'")
+	assert.Contains(t, policy, "worker-src 'self'")
+	assert.Contains(t, policy, "default-src 'none'")
+	assert.NotContains(t, policy, "unsafe")
+}
+
 // TestSecurityHeadersRelaxThePolicyOnlyForTheStudio is the fix for a blank page.
 //
 // The API answers JSON, so default-src 'none' is right for it. The Workflow Studio

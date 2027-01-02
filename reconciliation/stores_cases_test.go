@@ -215,6 +215,13 @@ func isolationCases() map[string]isolationCase {
 				t.Errorf("closed %d finding(s) of A, %v", n, err)
 			}
 		},
+		// TestPostgresStatementInPieces checks that it adds up, and for whom.
+		"Today": func(t *testing.T, s Store, _, _ isolationIDs) {
+			got, err := s.Today(ctx, day0.AddDate(-1, 0, 0))
+			if err != nil || got.Open.Cases > 1 {
+				t.Errorf("counts the cases of A: %+v, %v", got, err)
+			}
+		},
 		"CountExceptions": func(t *testing.T, s Store, a, _ isolationIDs) {
 			counts, err := s.CountExceptions(ctx, a.run)
 			if err != nil {

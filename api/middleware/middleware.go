@@ -192,7 +192,8 @@ func SecurityHeaders() gin.HandlerFunc {
 			// The console holds a session, so it gets the narrower version: nothing
 			// inline, and no form may be submitted anywhere.
 			policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-				"connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+				"connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; " +
+				"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		}
 		c.Header("Content-Security-Policy", policy)
 		c.Header("Cache-Control", "no-store")
